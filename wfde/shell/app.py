@@ -77,7 +77,16 @@ class Shell:
         sm = Adw.StyleManager.get_default()
         sm.connect("notify::dark", lambda *_: self._apply_palette())
         self.cfg.connect("changed", lambda c, k: k == "appearance.transparency" and self._apply_palette())
+        self.cfg.connect("changed", lambda c, k: k == "appearance.dark_shell" and self._apply_color_scheme())
+        self._apply_color_scheme()
         self._apply_palette()
+
+    def _apply_color_scheme(self):
+        """"Dark taskbar" option (Windows' separate Windows/app mode): force
+        the whole shell dark, so libadwaita widgets in flyouts match too."""
+        sm = Adw.StyleManager.get_default()
+        sm.set_color_scheme(Adw.ColorScheme.FORCE_DARK if self.cfg["appearance.dark_shell"]
+                            else Adw.ColorScheme.DEFAULT)
 
     def _apply_palette(self):
         dark = Adw.StyleManager.get_default().get_dark()
