@@ -1,12 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <!-- An app rosette; symbolic fill follows the panel accent. -->
+  <!-- Cairn: an offset menu stack; symbolic fill follows the panel accent. -->
   <g fill="#2e3436">
-    <circle cx="12" cy="12" r="2.5"/>
-    <circle cx="12" cy="4.5" r="2.5"/>
-    <circle cx="18.5" cy="8.25" r="2.5"/>
-    <circle cx="18.5" cy="15.75" r="2.5"/>
-    <circle cx="12" cy="19.5" r="2.5"/>
-    <circle cx="5.5" cy="15.75" r="2.5"/>
-    <circle cx="5.5" cy="8.25" r="2.5"/>
+    <rect x="9" y="2" width="8" height="5" rx="2.5"/>
+    <rect x="4" y="9.5" width="15" height="5" rx="2.5"/>
+    <rect x="6" y="17" width="15" height="5" rx="2.5"/>
   </g>
 </svg>
