@@ -22,7 +22,7 @@ DEFAULTS = {
         "buttons_on": "all",          # all | own: which taskbar shows a window
         "current_workspace_only": True,
         "show_desktop": True,
-        "tray_overflow": True,
+        "tray_overflow": False,       # True: icons go behind the ^ button (Windows 10)
         "seconds": False,
     },
     "pinned": [

@@ -381,9 +381,7 @@ class Tray(Gtk.Box):
         promoted = set(self.cfg.lookup("taskbar.tray_promoted", []) or [])
         for it in items:
             key = it.props.get("Id") or it.item
-            # Passive items only go to the overflow, like KDE's hidden icons.
-            if it.status == "Passive" or (use_overflow and key not in promoted
-                                           and it.status != "NeedsAttention"):
+            if use_overflow and key not in promoted and it.status != "NeedsAttention":
                 self.overflow.append(TrayIcon(it))
             else:
                 self.inline.append(TrayIcon(it))
