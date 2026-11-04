@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="440" viewBox="0 0 960 440">
+  <defs>
+    <g id="orbit" fill="currentColor">
+      <path d="M15 3.5a9 9 0 1 0 5.5 12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="12" cy="12" r="2"/>
+      <circle cx="17" cy="8" r="2"/>
+      <circle cx="21" cy="3" r="2"/>
+    </g>
+    <g id="petals" fill="currentColor">
+      <path id="petal" d="M10.5 9V4.5C10.5 1 17 1 17 5.5c0 2-1.5 3.5-4 5z"/>
+      <use href="#petal" transform="rotate(120 12 12)"/>
+      <use href="#petal" transform="rotate(240 12 12)"/>
+    </g>
+    <g id="doorway" fill="currentColor">
+      <path d="M5 21V6a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v16h-3V6H8v15z"/>
+      <path d="M9 7.5 14 9v12l-5-1.5z"/>
+    </g>
+  </defs>
+  <rect width="960" height="440" fill="#11151c"/>
+  <g font-family="sans-serif" fill="#edf1f7">
+    <text x="36" y="43" font-size="23" font-weight="600">Start menu / identity sketches</text>
+    <text x="36" y="70" font-size="14" fill="#a5afbd">One color · no panes · no flame · enlarged marks + 22px previews</text>
+  </g>
+  <g fill="#1c232e" stroke="#303b4a">
+    <rect x="28" y="96" width="288" height="310" rx="18"/>
+    <rect x="336" y="96" width="288" height="310" rx="18"/>
+    <rect x="644" y="96" width="288" height="310" rx="18"/>
+  </g>
+  <g color="#8ab4ff">
+    <use href="#orbit" transform="translate(124 133) scale(4)"/>
+    <use href="#petals" transform="translate(432 133) scale(4)"/>
+    <use href="#doorway" transform="translate(740 133) scale(4)"/>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle" fill="#edf1f7">
+    <g font-size="19" font-weight="600">
+      <text x="172" y="268">A / Launch</text>
+      <text x="480" y="268">B / Bloom</text>
+      <text x="788" y="268">C / Enter</text>
+    </g>
+    <g font-size="13" fill="#a5afbd">
+      <text x="172" y="293">Apps leaving an open ring</text>
+      <text x="480" y="293">Three petals, one distinct mark</text>
+      <text x="788" y="293">A doorway into your apps</text>
+    </g>
+  </g>
+  <g fill="#11151c">
+    <rect x="122" y="322" width="100" height="48" rx="8"/>
+    <rect x="430" y="322" width="100" height="48" rx="8"/>
+    <rect x="738" y="322" width="100" height="48" rx="8"/>
+  </g>
+  <g color="#8ab4ff">
+    <use href="#orbit" transform="translate(139 335) scale(.9166667)"/>
+    <use href="#petals" transform="translate(447 335) scale(.9166667)"/>
+    <use href="#doorway" transform="translate(755 335) scale(.9166667)"/>
+  </g>
+  <g color="#edf1f7">
+    <use href="#orbit" transform="translate(183 335) scale(.9166667)"/>
+    <use href="#petals" transform="translate(491 335) scale(.9166667)"/>
+    <use href="#doorway" transform="translate(799 335) scale(.9166667)"/>
+  </g>
+</svg>
