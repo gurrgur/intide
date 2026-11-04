@@ -1,0 +1,139 @@
+# wfde — a Windows-style desktop on Wayfire
+
+A desktop environment for [Wayfire](https://wayfire.org) 0.11 that works like
+Windows 10 and looks like Windows 11: a taskbar with Start, window buttons,
+tray and quick settings, plus a Settings app. Apps (file manager, terminal,
+...) are not part of it; use whatever you like.
+
+Everything you see is GTK 4 + libadwaita, so scrolling with a touchpad feels
+like any GTK 4 app: kinetic, at the speed set in Settings.
+
+## What's in it
+
+**Session** — `wfde` in the login screen's session list. It starts Wayfire
+with its own config (`~/.config/wfde/wayfire.ini`), publishes the session
+environment to systemd and D-Bus, and starts the session services as systemd
+user units (`wfde-session.target`): the shell, a polkit agent and the XDG
+autostart apps. Portals: GTK for dialogs and settings, wlr for screenshots and
+screen sharing (`wfde-portals.conf`). Logging out stops it all.
+
+**Taskbar** (one per monitor). Every item reaches the screen edges (Fitts'
+law): push the pointer into the bottom edge and click, or into the bottom-left
+corner for Start and the bottom-right corner for Show desktop.
+- Start button, search box, Task View button (Wayfire overview)
+- Window buttons: pinned and running apps grouped per app, Windows 11 style
+  running/active indicator. Click to focus, click again to minimize; a group
+  with several windows opens a window list. Middle click or Shift+click opens a
+  new window. Right click: jump list with the app's actions, pin/unpin, close.
+  Drag pinned buttons to reorder. Minimize/restore animate into the button
+  (with the `kinetic` plugin).
+- Option: never combine (one button per window, with titles), centered icons,
+  buttons only on the monitor/desktop where the window is.
+- System tray (StatusNotifierItem) with the ^ overflow, app menus included.
+- Network / volume / battery icons → **quick settings**: Wi-Fi (network list,
+  password entry), Bluetooth (devices), airplane mode, power mode, night
+  light, **dark mode**, do not disturb; brightness and volume sliders, output
+  device and per-app volume, media controls, battery.
+- Clock → **notification center + calendar**. Notifications are a full
+  `org.freedesktop.Notifications` server: banners bottom-right (paused while
+  hovered, suppressed for fullscreen apps and do-not-disturb), actions, images,
+  history.
+- Show desktop strip at the far right.
+
+**Start menu** — all apps A–Z (click a letter to jump), pinned apps grid
+(right click to pin/unpin, drag to reorder), typing searches apps, settings
+pages and offers to run the text as a command; the best match shows its
+actions. User menu (lock, sign out), folders, settings, power (sleep,
+hibernate, shut down, restart).
+
+**Also**: Win+X power user menu (also right click on Start), Run dialog,
+volume/brightness OSD, wallpaper with desktop right-click menu, Bluetooth
+pairing prompts, idle lock/suspend (swayidle + gtklock), night light
+(gammastep).
+
+**Settings app** (`wfde-settings [page]`)
+
+| | |
+|---|---|
+| System | Display (drag to arrange monitors, resolution, refresh rate, scale, orientation, VRR, "Keep these display settings?" countdown, night light), Sound (devices, volumes, app mixer), Notifications, Power & battery, Multitasking, About |
+| Bluetooth & devices | Bluetooth (pair, connect, remove), Mouse, Touchpad (tap, scroll speed, natural scrolling, ...), Keyboard (layouts, repeat, Caps Lock, compose) |
+| Network & internet | Wi-Fi (networks, known networks), status, Ethernet, airplane mode, VPN |
+| Personalization | Background, Colors (light/dark, accent color, transparency), Themes & fonts, Taskbar, Start |
+| Apps | Default apps, Startup apps |
+| Accounts, Time & language, Accessibility | name and picture, time zone, clock format, language, text size, pointer size |
+
+Input and display settings are written to `~/.config/wfde/wayfire.ini`, which
+Wayfire reloads by itself, so they apply right away. Shell settings live in
+`~/.config/wfde/shell.json`. Light/dark mode and the accent color are the
+standard GNOME settings, so GTK, libadwaita, Firefox, Chromium/Electron and
+the Wayfire window decorations follow them.
+
+## Keyboard shortcuts
+
+| | |
+|---|---|
+| Super | Start |
+| Super+S | Search |
+| Super+A / Super+N | Quick settings / notification center |
+| Super+X / Super+R / Super+I | Power user menu / Run / Settings |
+| Super+L, Super+D, Super+E | Lock, show desktop, file manager |
+| Super+Tab | Task View (also 3-finger swipe up) |
+| Alt+Tab | Switch windows |
+| Super+←/→/↑/↓ | Snap left/right, maximize, restore |
+| Super+Ctrl+←/→ | Switch desktop (Shift: take the window along) |
+| Super+Shift+←/→ | Move the window to the next monitor |
+| Print / Super+Shift+S | Screenshot / snip an area (clipboard + Pictures/Screenshots) |
+| Ctrl+Shift+Esc, Ctrl+Alt+T | Task manager, terminal |
+| Volume, brightness, media keys | with on-screen display |
+
+All of them are in the `[wfde]` and `[command]` sections of `wayfire.ini`.
+`wfde-ctl ACTION` triggers the same actions from scripts.
+
+## How it fits together
+
+```
+wayfire ──ipc──▶ wfde-shell (Python, GTK 4, gtk4-layer-shell, libadwaita)
+   │                ├─ taskbar / start / flyouts / notifications / tray / OSD
+   │                └─ services: NetworkManager, BlueZ, WirePlumber, UPower,
+   │                   power-profiles-daemon, logind, MPRIS
+   └─ libwfde.so (plugin): minimize targets for taskbar buttons, activate /
+      minimize / show desktop, Super-key bindings as IPC events, "wfde:NAME"
+      bindings to trigger other plugins (Task View → overview), log out
+wfde-settings (libadwaita) ──▶ wayfire.ini, shell.json, GSettings, D-Bus
+```
+
+It uses the Wayfire plugins from the sibling repos for the window
+manager part: `windeco` (Windows 11 frames), `kinetic` (animations), `alttab`,
+`overview` (Task View), `edge-clamp` and `menu-focus`. Without them, replace
+them with the stock `decoration animate switcher expo` in `wayfire.ini`.
+
+## Build and install
+
+Needs Wayfire 0.11, Python 3 with PyGObject, GTK 4, gtk4-layer-shell,
+libadwaita, libnm, WirePlumber (with GObject introspection), BlueZ, UPower,
+wlr-randr, swayidle, gtklock, polkit-gnome, grim/slurp/wl-clipboard.
+Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme.
+
+Arch Linux:
+
+```sh
+cd packaging/arch && makepkg -si
+```
+
+Anywhere else:
+
+```sh
+meson setup build --prefix=/usr
+ninja -C build
+sudo meson install -C build
+```
+
+Then pick **wfde** on the login screen.
+
+## Development
+
+`dev/restart-nested.sh` runs the whole thing in a nested Wayfire window with
+its own session bus, straight from the source tree (`dev/nested.log` has the
+output). `dev/drive.py` clicks, types and takes screenshots in it through
+Wayfire's `stipc` plugin, e.g. `dev/drive.py click 30 695`,
+`dev/drive.py key KEY_LEFTMETA`, `dev/drive.py shot /tmp/x.png`.
