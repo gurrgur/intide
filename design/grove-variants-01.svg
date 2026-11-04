@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1030" viewBox="0 0 1080 1030" role="img" aria-labelledby="title description">
+  <title id="title">Grove / six close relatives</title>
+  <desc id="description">Current Grove, unchanged, followed by six mirrored three-leaf studies. Upright, swept, tapered, lowered, lifted and gently joined silhouettes explore the balance between foliage and a W. Each card includes an enlarged mark and blue and white previews in actual 22 pixel viewports. Exploration only; the active icon is unchanged.</desc>
+  <defs>
+    <!-- Original geometry copied verbatim from the active symbolic icon. -->
+    <symbol id="grove-0" viewBox="0 0 24 24" fill="currentColor">
+      <path id="original-side" d="M3 6C6 6 9 11 9 16C9 19 8 21 6 21C3 21 1 17 1 12C1 8 1 6 3 6Z"/>
+      <use href="#original-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 1C14 1 15 4 15 7C15 10 14 13 12 15C10 13 9 10 9 7C9 4 10 1 12 1Z"/>
+    </symbol>
+    <!-- Every side pair shares one path; each center is symmetric about x=12. -->
+    <symbol id="grove-1" viewBox="0 0 24 24" fill="currentColor">
+      <path id="upright-side" d="M5 5C7 6 8.5 11 8.5 16C8.5 19 7.5 21 6 21C3.5 21 2.5 17 2.5 12C2.5 8 3.5 5 5 5Z"/>
+      <use href="#upright-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 1C13.5 1 14.5 4 14.5 7C14.5 10 13.5 13 12 15C10.5 13 9.5 10 9.5 7C9.5 4 10.5 1 12 1Z"/>
+    </symbol>
+    <symbol id="grove-2" viewBox="0 0 24 24" fill="currentColor">
+      <path id="swept-side" d="M1.5 4C5 5 8.5 10 9.5 16C10 19 9 21 7 21C4.5 21 2 17 1 12C0.5 8 0.5 5 1.5 4Z"/>
+      <use href="#swept-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 2C14 2 15 5 15 8C15 11 13.5 14 12 16C10.5 14 9 11 9 8C9 5 10 2 12 2Z"/>
+    </symbol>
+    <symbol id="grove-3" viewBox="0 0 24 24" fill="currentColor">
+      <path id="tapered-side" d="M2 4C5.5 6 9 11 9 16C9 19 8 21 6.5 22C3.5 20 1.5 16 1.5 11C1.5 8 1.5 6 2 4Z"/>
+      <use href="#tapered-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 0.5C14 3 15 5 15 8C15 11 13.5 13 12 15C10.5 13 9 11 9 8C9 5 10 3 12 0.5Z"/>
+    </symbol>
+    <symbol id="grove-4" viewBox="0 0 24 24" fill="currentColor">
+      <path id="low-side" d="M2.5 3C5.5 4 8 10 8.5 16C8.5 19 7.5 21 6 21C3 21 1 16 1 11C1 7 1 3 2.5 3Z"/>
+      <use href="#low-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 6C14 6 15 8 15 11C15 14 13.5 16 12 18C10.5 16 9 14 9 11C9 8 10 6 12 6Z"/>
+    </symbol>
+    <symbol id="grove-5" viewBox="0 0 24 24" fill="currentColor">
+      <path id="lifted-side" d="M2 9C5 8 8.5 11 9 16C9.5 19 8 21 6 21C3 21 1 18 1 14C1 11 1 9.5 2 9Z"/>
+      <use href="#lifted-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 1C14 1 15 3 15 5.5C15 8 13.5 10 12 11.5C10.5 10 9 8 9 5.5C9 3 10 1 12 1Z"/>
+    </symbol>
+    <symbol id="grove-6" viewBox="0 0 24 24" fill="currentColor">
+      <path id="joined-side" d="M2 5C5 5 8 10 8.5 15C8.5 17 9 18 10 17C11 16 11 14 12 13V16C11 19 9 21 7 21C3.5 21 1 17 1 12C1 8 1 5 2 5Z"/>
+      <use href="#joined-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 1C14 1 15 4 15 7C15 10 14 13 12 16C10 13 9 10 9 7C9 4 10 1 12 1Z"/>
+    </symbol>
+    <g id="card">
+      <rect width="328" height="326" rx="16" fill="#1c232e" stroke="#303b4a"/>
+      <rect x="106" y="249" width="116" height="44" rx="10" fill="#11151c"/>
+      <path d="M164 259V283" stroke="#303b4a"/>
+      <text x="164" y="312" font-size="10" letter-spacing="1.2" fill="#a5afbd">22 PX / ACTUAL SIZE</text>
+    </g>
+  </defs>
+  <rect width="1080" height="1030" fill="#11151c"/>
+  <g font-family="sans-serif" fill="#edf1f7">
+    <text x="30" y="34" font-size="11" letter-spacing="2.5" fill="#8ab4ff">WFDE / GROVE STUDIES / 01</text>
+    <text x="30" y="76" font-size="32" font-weight="600">One grove, six directions</text>
+    <text x="30" y="105" font-size="14" fill="#a5afbd">Three leaves. Exact mirror balance. Exploring the W without turning it into a letter.</text>
+    <g transform="translate(30 128)" color="#8ab4ff">
+      <rect width="1020" height="174" rx="16" fill="#1c232e" stroke="#5776a4"/>
+      <use href="#grove-0" x="36" y="15" width="144" height="144"/>
+      <text x="218" y="51" font-size="22" font-weight="600">0 / Original Grove</text>
+      <text x="218" y="82" font-size="14" fill="#a5afbd">Current icon · unmodified geometry</text>
+      <text x="218" y="111" font-size="14" fill="#a5afbd">Rounded side leaves, lifted central leaf.</text>
+      <text x="218" y="139" font-size="12" fill="#8ab4ff">REFERENCE / NOT A NEW PROPOSAL</text>
+      <rect x="842" y="51" width="116" height="44" rx="10" fill="#11151c"/>
+      <path d="M900 61V85" stroke="#303b4a"/>
+      <use href="#grove-0" x="860" y="62" width="22" height="22"/>
+      <use href="#grove-0" x="918" y="62" width="22" height="22" color="#ffffff"/>
+      <text x="900" y="118" text-anchor="middle" font-size="10" letter-spacing="1.2" fill="#a5afbd">22 PX / ACTUAL SIZE</text>
+    </g>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle" color="#8ab4ff" fill="#edf1f7">
+    <g transform="translate(30 322)">
+      <use href="#card"/><use href="#grove-1" x="92" y="19" width="144" height="144"/>
+      <text x="164" y="194" font-size="20" font-weight="600">1 / Upright</text>
+      <text x="164" y="222" font-size="13" fill="#a5afbd">Straighter leaves · quieter W</text>
+      <use href="#grove-1" x="124" y="260" width="22" height="22"/><use href="#grove-1" x="182" y="260" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(376 322)">
+      <use href="#card"/><use href="#grove-2" x="92" y="19" width="144" height="144"/>
+      <text x="164" y="194" font-size="20" font-weight="600">2 / Sweep</text>
+      <text x="164" y="222" font-size="13" fill="#a5afbd">Outward lean · a stronger W rhythm</text>
+      <use href="#grove-2" x="124" y="260" width="22" height="22"/><use href="#grove-2" x="182" y="260" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(722 322)">
+      <use href="#card"/><use href="#grove-3" x="92" y="19" width="144" height="144"/>
+      <text x="164" y="194" font-size="20" font-weight="600">3 / Taper</text>
+      <text x="164" y="222" font-size="13" fill="#a5afbd">Fine tips · a more botanical contour</text>
+      <use href="#grove-3" x="124" y="260" width="22" height="22"/><use href="#grove-3" x="182" y="260" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(30 666)">
+      <use href="#card"/><use href="#grove-4" x="92" y="19" width="144" height="144"/>
+      <text x="164" y="194" font-size="20" font-weight="600">4 / Low crown</text>
+      <text x="164" y="222" font-size="13" fill="#a5afbd">Lower center · open, W-like shoulders</text>
+      <use href="#grove-4" x="124" y="260" width="22" height="22"/><use href="#grove-4" x="182" y="260" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(376 666)">
+      <use href="#card"/><use href="#grove-5" x="92" y="19" width="144" height="144"/>
+      <text x="164" y="194" font-size="20" font-weight="600">5 / New growth</text>
+      <text x="164" y="222" font-size="13" fill="#a5afbd">Floating bud · foliage before letter</text>
+      <use href="#grove-5" x="124" y="260" width="22" height="22"/><use href="#grove-5" x="182" y="260" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(722 666)">
+      <use href="#card"/><use href="#grove-6" x="92" y="19" width="144" height="144"/>
+      <text x="164" y="194" font-size="20" font-weight="600">6 / Graft</text>
+      <text x="164" y="222" font-size="13" fill="#a5afbd">Soft lower joins · one flowing silhouette</text>
+      <use href="#grove-6" x="124" y="260" width="22" height="22"/><use href="#grove-6" x="182" y="260" width="22" height="22" color="#ffffff"/>
+    </g>
+  </g>
+  <g font-family="sans-serif" font-size="11" fill="#a5afbd">
+    <text x="30" y="1017">EXPLORATION ONLY / Active start-menu icon unchanged</text>
+    <text x="1050" y="1017" text-anchor="end">0 ORIGINAL + 6 VARIANTS / VIEW AT 100% FOR 22 PX</text>
+  </g>
+</svg>
