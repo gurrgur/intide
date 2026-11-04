@@ -4,6 +4,13 @@
   Chromium/Electron, Wayfire decorations (windeco follows it).
 - gtk-theme: GTK3 apps (adw-gtk3 / adw-gtk3-dark when installed).
 - icon-theme: Papirus / Papirus-Dark follow the mode if one of them is in use.
+- gtk-3.0/4.0 settings.ini: if they name a theme, it follows too. GTK 3 reads
+  them at startup, and tools that can't use the portal (e.g. the windeco
+  plugin's fallback) look there.
+
+Light mode is written as "prefer-light", not "default": the portal turns
+"default" into "no preference", which apps and the windeco plugin may
+resolve from other hints (such as a dark GTK theme name).
 """
 
 import os
@@ -36,7 +43,7 @@ def is_dark():
 
 def set_dark(dark):
     s = _settings()
-    s.set_string("color-scheme", "prefer-dark" if dark else "default")
+    s.set_string("color-scheme", "prefer-dark" if dark else "prefer-light")
     gtk = s.get_string("gtk-theme")
     if gtk.startswith("adw-gtk3") or gtk in ("Adwaita", "Adwaita-dark", "Default"):
         want = "adw-gtk3-dark" if dark else "adw-gtk3"
@@ -49,6 +56,30 @@ def set_dark(dark):
         s.set_string("icon-theme", "Papirus-Dark" if dark else "Papirus")
     elif icons.startswith("breeze"):
         s.set_string("icon-theme", "breeze-dark" if dark else "breeze")
+    _sync_settings_ini(s.get_string("gtk-theme"), s.get_string("icon-theme"))
+
+
+def _sync_settings_ini(gtk_theme, icon_theme):
+    """Update theme names in existing gtk-3.0/4.0 settings.ini files (only
+    lines that are already there; prefer-dark stays as it is)."""
+    base = GLib.get_user_config_dir()
+    for sub in ("gtk-3.0", "gtk-4.0"):
+        path = os.path.join(base, sub, "settings.ini")
+        try:
+            with open(path) as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        changed = False
+        for i, line in enumerate(lines):
+            key = line.split("=", 1)[0].strip()
+            new = {"gtk-theme-name": gtk_theme, "gtk-icon-theme-name": icon_theme}.get(key)
+            if new and line != f"{key}={new}":
+                lines[i] = f"{key}={new}"
+                changed = True
+        if changed:
+            with open(path, "w") as f:
+                f.write("\n".join(lines) + "\n")
 
 
 def accent():
