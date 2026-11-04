@@ -1,0 +1,220 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1500" viewBox="0 0 1240 1500" role="img" aria-labelledby="title description">
+  <title id="title">Upright Grove / sixteen block-built drafts</title>
+  <desc id="description">Sixteen new sharp, mirror-balanced emblems derived from Upright Grove's raised center and two upright side leaves. Detached facets evolve through steps and interlocks into joined W-like marks. Each card shows an enlarged mark and blue and white versions in actual 22 pixel viewports. The curved thumbnail is the unchanged active icon, not a draft.</desc>
+  <defs>
+    <!-- Drafts use straight segments only. Side pairs reflect exactly about x=12. -->
+    <symbol id="draft-01" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-01" d="M3 5H5L8 10V19L6 21H4L2 18V8Z"/>
+      <use href="#side-01" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M11 1H13L15 4V10L12 15L9 10V4Z"/>
+    </symbol>
+    <symbol id="draft-02" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-02" d="M2 5H6V9H8V21H4V17H2Z"/>
+      <use href="#side-02" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14V11H13V15H11V11H10Z"/>
+    </symbol>
+    <symbol id="draft-03" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-03" d="M2 5L6 7L9 16L7 22L3 18Z"/>
+      <use href="#side-03" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 2H14L15 8L12 14L9 8Z"/>
+    </symbol>
+    <symbol id="draft-04" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-04" d="M2 4H5V13L9 17V21H6L2 17Z"/>
+      <use href="#side-04" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14V10L12 13L10 10Z"/>
+    </symbol>
+    <symbol id="draft-05" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-05" d="M2 6H5V10H7V14H9V21H5V18H3V14H2Z"/>
+      <use href="#side-05" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 2H14V8H13V13H11V8H10Z"/>
+    </symbol>
+    <symbol id="draft-06" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-06" d="M2 5H6V15H9V21H4L2 19Z"/>
+      <use href="#side-06" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14V9H13V17H11V9H10Z"/>
+    </symbol>
+    <symbol id="draft-07" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-07" d="M2 7L7 10V15L9 17V21H5L2 18Z"/>
+      <use href="#side-07" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M9 2H15V8L12 12L9 8Z"/>
+    </symbol>
+    <symbol id="draft-08" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-08" d="M2 4H5L7 13L9 16L7 21H5L2 12Z"/>
+      <use href="#side-08" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M11 1H13L15 9L12 17L9 9Z"/>
+    </symbol>
+    <symbol id="draft-09" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-09" d="M2 5H6V16H8L10 12L12 15L9 21H5L2 18Z"/>
+      <use href="#side-09" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14V10L13 16H11L10 10Z"/>
+    </symbol>
+    <symbol id="draft-10" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-10" d="M2 5H5V14H8V17H10V21H5V18H2Z"/>
+      <use href="#side-10" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 2H14V13H15V17H9V13H10Z"/>
+    </symbol>
+    <symbol id="draft-11" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-11" d="M2 5H5L7 16L10 12L11 16L8 21H5Z"/>
+      <use href="#side-11" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14L15 8L12 13L9 8Z"/>
+    </symbol>
+    <symbol id="draft-12" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-12" d="M2 4H6V12L8 15L10 11L12 14L9 21H6L2 15Z"/>
+      <use href="#side-12" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M11 1H13L15 5L13 15H11L9 5Z"/>
+    </symbol>
+    <symbol id="draft-13" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-13" d="M2 5H6V17H8V13H10V9H12V16H10V21H2Z"/>
+      <use href="#side-13" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14V11H10Z"/>
+    </symbol>
+    <symbol id="draft-14" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-14" d="M2 5H5L7 15L10 8L12 12L8 21H5Z"/>
+      <use href="#side-14" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14V6L12 9L10 6Z"/>
+    </symbol>
+    <symbol id="draft-15" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-15" d="M2 4H5V15L7 18L10 12V8H12V15L9 21H5L2 17Z"/>
+      <use href="#side-15" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M10 1H14V10H10Z"/>
+    </symbol>
+    <symbol id="draft-16" viewBox="0 0 24 24" fill="currentColor">
+      <path id="side-16" d="M2 5H6V14H8V11H10V7H12V16H10V21H6L2 17Z"/>
+      <use href="#side-16" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M11 1H13L15 3V7L12 10L9 7V3Z"/>
+    </symbol>
+    <!-- Active Upright Grove: reference only; geometry copied verbatim. -->
+    <symbol id="reference" viewBox="0 0 24 24" fill="currentColor">
+      <path id="reference-side" d="M5 5C7 6 8.5 11 8.5 16C8.5 19 7.5 21 6 21C3.5 21 2.5 17 2.5 12C2.5 8 3.5 5 5 5Z"/>
+      <use href="#reference-side" transform="translate(24 0) scale(-1 1)"/>
+      <path d="M12 1C13.5 1 14.5 4 14.5 7C14.5 10 13.5 13 12 15C10.5 13 9.5 10 9.5 7C9.5 4 10.5 1 12 1Z"/>
+    </symbol>
+    <g id="card">
+      <rect width="280" height="288" rx="12" fill="#1c232e" stroke="#303b4a"/>
+      <rect x="82" y="221" width="116" height="42" rx="8" fill="#11151c"/>
+      <path d="M140 231V253" stroke="#303b4a"/>
+      <text x="140" y="278" font-size="9" letter-spacing="1.2" fill="#a5afbd">22 PX / ACTUAL SIZE</text>
+    </g>
+  </defs>
+  <rect width="1240" height="1500" fill="#11151c"/>
+  <g font-family="sans-serif" fill="#edf1f7">
+    <text x="30" y="35" font-size="11" letter-spacing="2.5" fill="#8ab4ff">WFDE / UPRIGHT GROVE / BLOCK STUDIES 01</text>
+    <text x="30" y="80" font-size="36" font-weight="600">Three uprights. Sharper character.</text>
+    <text x="30" y="111" font-size="14" fill="#a5afbd">16 bespoke silhouettes / mirrored geometry / raised center / a quiet W becoming clearer.</text>
+    <use href="#reference" x="1004" y="38" width="52" height="52" color="#8ab4ff"/>
+    <text x="1070" y="58" font-size="13">Upright Grove</text>
+    <text x="1070" y="80" font-size="11" fill="#a5afbd">Current / unchanged</text>
+    <path d="M30 137H1210" stroke="#303b4a"/>
+    <text x="30" y="169" font-size="11" letter-spacing="1.7" fill="#8ab4ff">A / CUT FROM GROVE</text>
+    <text x="1210" y="169" text-anchor="end" font-size="11" fill="#a5afbd">Detached silhouettes · chamfers, facets, folded feet</text>
+    <text x="30" y="487" font-size="11" letter-spacing="1.7" fill="#8ab4ff">B / BUILT ON A GRID</text>
+    <text x="1210" y="487" text-anchor="end" font-size="11" fill="#a5afbd">Stepped rhythm · fitted gaps · a lifted crown</text>
+    <text x="30" y="805" font-size="11" letter-spacing="1.7" fill="#8ab4ff">C / CLOSING THE GAPS</text>
+    <text x="1210" y="805" text-anchor="end" font-size="11" fill="#a5afbd">Small bridges · open notches · three-part memory</text>
+    <text x="30" y="1123" font-size="11" letter-spacing="1.7" fill="#8ab4ff">D / TOWARD THE W</text>
+    <text x="1210" y="1123" text-anchor="end" font-size="11" fill="#a5afbd">Joined foundations · upright stems · bespoke monograms</text>
+  </g>
+  <g font-family="sans-serif" text-anchor="middle" fill="#edf1f7" color="#8ab4ff">
+    <g transform="translate(30 182)">
+      <use href="#card"/><use href="#draft-01" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">01 / Cut stem</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Clipped leaves · closest to Upright</text>
+      <use href="#draft-01" x="100" y="231" width="22" height="22"/><use href="#draft-01" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(330 182)">
+      <use href="#card"/><use href="#draft-02" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">02 / Riser</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Square shoulders · stepped stems</text>
+      <use href="#draft-02" x="100" y="231" width="22" height="22"/><use href="#draft-02" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(630 182)">
+      <use href="#card"/><use href="#draft-03" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">03 / Quarry</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Oblique faces · heavy lower facets</text>
+      <use href="#draft-03" x="100" y="231" width="22" height="22"/><use href="#draft-03" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(930 182)">
+      <use href="#card"/><use href="#draft-04" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">04 / Fold</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Vertical blades · inward-cut feet</text>
+      <use href="#draft-04" x="100" y="231" width="22" height="22"/><use href="#draft-04" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(30 500)">
+      <use href="#card"/><use href="#draft-05" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">05 / Terrace</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Three inward steps · square terminals</text>
+      <use href="#draft-05" x="100" y="231" width="22" height="22"/><use href="#draft-05" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(330 500)">
+      <use href="#card"/><use href="#draft-06" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">06 / Mortise</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Broad feet · a narrow hanging tenon</text>
+      <use href="#draft-06" x="100" y="231" width="22" height="22"/><use href="#draft-06" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(630 500)">
+      <use href="#card"/><use href="#draft-07" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">07 / High crown</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Floating cap · low angular shoulders</text>
+      <use href="#draft-07" x="100" y="231" width="22" height="22"/><use href="#draft-07" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(930 500)">
+      <use href="#card"/><use href="#draft-08" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">08 / Keel</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Long central facet · bent side blades</text>
+      <use href="#draft-08" x="100" y="231" width="22" height="22"/><use href="#draft-08" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(30 818)">
+      <use href="#card"/><use href="#draft-09" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">09 / Graft cut</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Angular roots · central contact</text>
+      <use href="#draft-09" x="100" y="231" width="22" height="22"/><use href="#draft-09" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(330 818)">
+      <use href="#card"/><use href="#draft-10" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">10 / Lap joint</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Stair-cut arms · a squared bridge</text>
+      <use href="#draft-10" x="100" y="231" width="22" height="22"/><use href="#draft-10" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(630 818)">
+      <use href="#card"/><use href="#draft-11" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">11 / Split root</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Two bent roots · detached head</text>
+      <use href="#draft-11" x="100" y="231" width="22" height="22"/><use href="#draft-11" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(930 818)">
+      <use href="#card"/><use href="#draft-12" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">12 / Dovetail</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Deep V cuts · a wedged center</text>
+      <use href="#draft-12" x="100" y="231" width="22" height="22"/><use href="#draft-12" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(30 1136)">
+      <use href="#card"/><use href="#draft-13" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">13 / Switchback</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">All right angles · stepped valleys</text>
+      <use href="#draft-13" x="100" y="231" width="22" height="22"/><use href="#draft-13" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(330 1136)">
+      <use href="#card"/><use href="#draft-14" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">14 / Crown notch</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Floating crest · an open W below</text>
+      <use href="#draft-14" x="100" y="231" width="22" height="22"/><use href="#draft-14" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(630 1136)">
+      <use href="#card"/><use href="#draft-15" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">15 / Rootline</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Slim uprights · bevelled W roots</text>
+      <use href="#draft-15" x="100" y="231" width="22" height="22"/><use href="#draft-15" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+    <g transform="translate(930 1136)">
+      <use href="#card"/><use href="#draft-16" x="76" y="16" width="128" height="128"/>
+      <text x="140" y="174" font-size="19" font-weight="600">16 / Keystone</text>
+      <text x="140" y="199" font-size="12" fill="#a5afbd">Faceted crown · solid stepped base</text>
+      <use href="#draft-16" x="100" y="231" width="22" height="22"/><use href="#draft-16" x="158" y="231" width="22" height="22" color="#ffffff"/>
+    </g>
+  </g>
+  <path d="M30 1448H1210" stroke="#303b4a"/>
+  <g font-family="sans-serif" font-size="11" fill="#a5afbd">
+    <text x="30" y="1475">EXPLORATION ONLY / Active start-menu icon unchanged</text>
+    <text x="1210" y="1475" text-anchor="end">16 NEW DRAFTS / VIEW AT 100% FOR 22 PX</text>
+  </g>
+</svg>
