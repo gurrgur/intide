@@ -97,6 +97,8 @@ class StartMenu(Flyout):
         self.search.set_key_capture_widget(self)
         self.search.connect("search-changed", lambda *_: self._on_search())
         self.search.connect("activate", lambda *_: self._activate_selection())
+        # The search entry eats Escape (as "stop-search"); Escape closes Start.
+        self.search.connect("stop-search", lambda *_: self.close())
         key = Gtk.EventControllerKey()
         key.connect("key-pressed", self._on_search_key)
         self.search.add_controller(key)
@@ -386,10 +388,39 @@ class StartMenu(Flyout):
         row.set_child(box)
         row.activate_cb = cb
         row.app = app
+        # Hovering selects the row (shows it in the preview) after a short
+        # pause, so passing over rows on the way to the preview doesn't
+        # change it. Clicking still opens it; right click shows its menu.
+        hover = Gtk.EventControllerMotion()
+        hover.connect("enter", lambda *_: self._hover_select(row))
+        hover.connect("leave", lambda *_: self._hover_cancel(row))
+        row.add_controller(hover)
+        if app is not None:
+            self.attach_context(row, app)
         row.title = title
         row.gicon = gicon
         row.kind = kind
         return row
+
+    _hover_id = 0
+    _hover_row = None
+
+    def _hover_select(self, row):
+        self._hover_cancel()
+        self._hover_row = row
+        self._hover_id = GLib.timeout_add(120, self._hover_fire)
+
+    def _hover_cancel(self, row=None):
+        if self._hover_id and (row is None or row is self._hover_row):
+            GLib.source_remove(self._hover_id)
+            self._hover_id = 0
+            self._hover_row = None
+
+    def _hover_fire(self):
+        row, self._hover_id, self._hover_row = self._hover_row, 0, None
+        if row is not None and row.get_parent() is self.results:
+            self.results.select_row(row)
+        return False
 
     def _show_preview(self, row):
         clear(self.preview)
