@@ -1,0 +1,32 @@
+#!/bin/sh
+# Control the running wfde shell, for key bindings and scripts.
+#
+#   wfde-ctl start-menu | search | quick-settings | notification-center | run
+#   wfde-ctl power-menu | settings | lock | logout | show-desktop
+#   wfde-ctl volume-up | volume-down | volume-mute | mic-mute
+#   wfde-ctl brightness-up | brightness-down
+#   wfde-ctl media-play-pause | media-next | media-previous
+#   wfde-ctl terminal | file-manager | task-manager
+#   wfde-ctl screenshot [area|window]     (saved to Pictures/Screenshots + clipboard)
+set -e
+action="${1:?usage: wfde-ctl ACTION}"
+
+shot() {
+    dir="$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")/Screenshots"
+    mkdir -p "$dir"
+    file="$dir/Screenshot $(date '+%Y-%m-%d %H-%M-%S').png"
+    case "$1" in
+        area) geom="$(slurp -d)" || exit 0; grim -g "$geom" "$file" ;;
+        *) grim "$file" ;;
+    esac
+    command -v wl-copy >/dev/null && wl-copy --type image/png < "$file"
+    notify-send -a Screenshot -i "$file" -h "string:image-path:$file" "Screenshot saved" \
+        "Copied to the clipboard and saved to Pictures/Screenshots." >/dev/null 2>&1 || true
+}
+
+case "$action" in
+    screenshot) shot "${2:-full}"; exit 0 ;;
+esac
+
+exec gdbus call --session --dest org.wfde.Shell --object-path /org/wfde/Shell \
+    --method org.wfde.Shell.Action "$action" >/dev/null

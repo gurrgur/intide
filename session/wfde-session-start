@@ -1,0 +1,27 @@
+#!/bin/sh
+# Run by Wayfire's autostart once its sockets exist: publish the session
+# environment and start the session services.
+
+vars="WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP
+      XDG_SESSION_TYPE DESKTOP_SESSION QT_QPA_PLATFORM MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT
+      _JAVA_AWT_WM_NONREPARENTING"
+
+if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
+    # shellcheck disable=SC2086
+    dbus-update-activation-environment --systemd $vars
+    systemctl --user reset-failed 2>/dev/null
+    exec systemctl --user start wfde-session.target
+fi
+
+# No systemd user instance: start things directly.
+# shellcheck disable=SC2086
+dbus-update-activation-environment $vars
+for agent in /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
+             /usr/libexec/polkit-gnome-authentication-agent-1; do
+    [ -x "$agent" ] && { "$agent" & break; }
+done
+command -v dex >/dev/null && dex --autostart --environment wfde &
+while true; do
+    wfde-shell
+    sleep 1
+done

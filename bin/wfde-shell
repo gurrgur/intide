@@ -1,0 +1,18 @@
+#!/bin/sh
+# wfde shell: taskbar, start menu, flyouts, notifications, tray.
+here="$(dirname "$(readlink -f "$0")")"
+if [ -d "@pkgdatadir@" ]; then                 # installed
+    export WFDE_DATA_DIR="${WFDE_DATA_DIR:-@pkgdatadir@}"
+fi
+if [ -f "$here/../wfde/__init__.py" ]; then   # running from a source checkout
+    export PYTHONPATH="$here/..${PYTHONPATH:+:$PYTHONPATH}"
+fi
+# gtk4-layer-shell has to be loaded before libwayland-client.
+for lib in /usr/lib/libgtk4-layer-shell.so.0 /usr/lib64/libgtk4-layer-shell.so.0 \
+           /usr/lib/x86_64-linux-gnu/libgtk4-layer-shell.so.0 /usr/lib/libgtk4-layer-shell.so; do
+    if [ -e "$lib" ]; then
+        export LD_PRELOAD="$lib${LD_PRELOAD:+ $LD_PRELOAD}"
+        break
+    fi
+done
+exec python3 -m wfde.shell "$@"

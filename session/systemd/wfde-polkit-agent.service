@@ -1,0 +1,11 @@
+[Unit]
+Description=Polkit authentication agent for wfde
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+ConditionPathExists=/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+
+[Service]
+ExecStart=/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1
+Restart=on-failure
+Slice=session.slice

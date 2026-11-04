@@ -1,0 +1,10 @@
+#!/bin/sh
+# wfde Settings. Optional argument: a page id (display, sound, wifi, ...).
+here="$(dirname "$(readlink -f "$0")")"
+if [ -d "@pkgdatadir@" ]; then                 # installed
+    export WFDE_DATA_DIR="${WFDE_DATA_DIR:-@pkgdatadir@}"
+fi
+if [ -f "$here/../wfde/__init__.py" ]; then
+    export PYTHONPATH="$here/..${PYTHONPATH:+:$PYTHONPATH}"
+fi
+exec python3 -m wfde.settings "$@"

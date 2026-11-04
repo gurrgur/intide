@@ -1,0 +1,36 @@
+#!/bin/sh
+# Start a wfde session. The display manager runs this (wfde.desktop).
+
+export XDG_CURRENT_DESKTOP=wfde
+export XDG_SESSION_DESKTOP=wfde
+export DESKTOP_SESSION=wfde
+export XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+export _JAVA_AWT_WM_NONREPARENTING=1
+# A new login must not inherit another desktop's session manager.
+unset SESSION_MANAGER
+
+datadir="${WFDE_DATA_DIR:-@datadir@}"
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/wfde"
+mkdir -p "$config_dir"
+if [ ! -f "$config_dir/wayfire.ini" ]; then
+    cp "$datadir/wayfire.ini" "$config_dir/wayfire.ini"
+fi
+export WFDE_WAYFIRE_CONFIG="$config_dir/wayfire.ini"
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    exec dbus-run-session -- "$0" "$@"
+fi
+
+wayfire -c "$WFDE_WAYFIRE_CONFIG" "$@"
+status=$?
+
+# Wayfire is gone: stop the session services and forget its environment.
+if command -v systemctl >/dev/null; then
+    systemctl --user stop wfde-session.target 2>/dev/null
+    systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG \
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP 2>/dev/null
+fi
+exit $status

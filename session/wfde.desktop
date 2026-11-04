@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=wfde
+Comment=Windows-style desktop on the Wayfire compositor
+Exec=wfde-session
+TryExec=wfde-session
+Type=Application
+DesktopNames=wfde
