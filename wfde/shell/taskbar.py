@@ -1,5 +1,7 @@
 """The taskbar: one per monitor."""
 
+import os
+
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from wfde.common.config import Config
@@ -11,6 +13,48 @@ from wfde.shell.clock import Clock
 from wfde.shell.surface import TASKBAR_HEIGHT, Edge, KB, Layer, layer_window
 from wfde.shell.tasks import TaskList
 from wfde.shell.tray import Tray
+
+
+def _os_release():
+    out = {}
+    for path in ("/etc/os-release", "/usr/lib/os-release"):
+        try:
+            with open(path) as f:
+                for line in f:
+                    k, _, v = line.strip().partition("=")
+                    out[k] = v.strip('"')
+            return out
+        except OSError:
+            continue
+    return out
+
+
+def start_logo(choice):
+    """("icon", name) or ("paintable", texture) for the Start button.
+
+    "distro": the distribution's logo (os-release LOGO=, e.g. archlinux-logo),
+    preferring a symbolic version (tinted with the accent color), then a
+    themed icon, then a file in /usr/share/pixmaps. Falls back to the wfde
+    mark when the distribution has none."""
+    if choice == "distro":
+        osr = _os_release()
+        names = [n for n in (osr.get("LOGO"), f"start-here-{osr.get('ID', '')}", "distributor-logo") if n]
+        theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+        for n in names:
+            if theme.has_icon(f"{n}-symbolic"):
+                return "icon", f"{n}-symbolic"
+        for n in names:
+            if theme.has_icon(n):
+                return "icon", n
+        for n in names:
+            for ext in ("svg", "png"):
+                path = f"/usr/share/pixmaps/{n}.{ext}"
+                if os.path.isfile(path):
+                    try:
+                        return "paintable", Gdk.Texture.new_from_filename(path)
+                    except GLib.Error:
+                        pass
+    return "icon", "wfde-logo-symbolic"
 
 
 class StatusButton(Gtk.Button):
@@ -92,8 +136,10 @@ class Taskbar(Gtk.Window):
         self.start_btn = Gtk.Button()
         self.start_btn.add_css_class("taskbar-button")
         self.start_btn.add_css_class("start-button")
-        self.start_btn.set_child(Gtk.Image(icon_name="wfde-start-symbolic", pixel_size=22))
-        self.start_btn.set_tooltip_text("Start")
+        self.start_icon = Gtk.Image(pixel_size=22)
+        self.start_btn.set_child(self.start_icon)
+        self.start_btn.set_tooltip_text("Apps")
+        self._update_start_icon()
         self.start_btn.connect("clicked", lambda *_: shell.toggle_start(self))
         rc = Gtk.GestureClick(button=3)
         rc.connect("released", lambda *_: shell.toggle_power_menu(self))
@@ -113,7 +159,7 @@ class Taskbar(Gtk.Window):
         self.taskview = Gtk.Button()
         self.taskview.add_css_class("taskbar-button")
         self.taskview.set_child(Gtk.Image(icon_name="wfde-taskview-symbolic", pixel_size=20))
-        self.taskview.set_tooltip_text("Task View")
+        self.taskview.set_tooltip_text("Overview")
         self.taskview.connect("clicked", lambda *_: Wayfire.get().try_call("wfde/trigger", {"name": "taskview"}))
         self.start_group.append(self.taskview)
 
@@ -156,6 +202,15 @@ class Taskbar(Gtk.Window):
     def _on_config(self, cfg, key):
         if key.startswith("taskbar"):
             self._apply_config()
+        if key == "appearance.start_logo":
+            self._update_start_icon()
+
+    def _update_start_icon(self):
+        kind, value = start_logo(self.cfg["appearance.start_logo"])
+        if kind == "icon":
+            self.start_icon.set_from_icon_name(value)
+        else:
+            self.start_icon.set_from_paintable(value)
 
     def _apply_config(self):
         t = self.cfg["taskbar"]

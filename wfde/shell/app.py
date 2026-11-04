@@ -168,7 +168,7 @@ class Shell:
 
     def taskbar_menu(self, taskbar, x, y):
         menu = Gio.Menu()
-        menu.append("Task Manager", "tb.taskmgr")
+        menu.append("System monitor", "tb.taskmgr")
         menu.append("Taskbar settings", "tb.settings")
         group = Gio.SimpleActionGroup()
         from wfde.common.apps import launch_preferred, spawn

@@ -66,7 +66,8 @@ DEFAULTS = {
         "wallpaper_mode": "fill",     # fill | fit | stretch | center
         "wallpaper_color": "#1c3f6e",
         "transparency": True,
-        "dark_shell": True,           # taskbar, Start and flyouts stay dark in light mode
+        "dark_shell": True,
+        "start_logo": "distro",       # distro (from os-release LOGO=) | wfde           # taskbar, Start and flyouts stay dark in light mode
     },
     "commands": {
         "terminal": "",
