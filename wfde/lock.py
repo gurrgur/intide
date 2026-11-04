@@ -103,8 +103,8 @@ def layout(name, has_avatar):
   </child>
   <child>
    <object class="GtkRevealer" id="body-revealer">
-    <property name="transition-type">crossfade</property>
-    <property name="transition-duration">200</property>
+    <!-- Map the entry before gtklock forwards the wake-up key, not on an animation frame. -->
+    <property name="transition-type">none</property>
     <property name="reveal-child">0</property>
     <property name="halign">center</property>
     <property name="valign">center</property>
