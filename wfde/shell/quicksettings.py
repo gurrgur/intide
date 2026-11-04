@@ -136,9 +136,10 @@ class SubPage(Gtk.Box):
 
 
 class QuickSettings(Flyout):
-    def __init__(self, app):
+    def __init__(self, app, caffeine):
         super().__init__("wfde-quick-settings", side="right", css_class="quick-settings")
         self.set_application(app)
+        self.caffeine = caffeine
         self.audio = Audio.get()
         self.net = Network.get()
         self.bt = Bluetooth.get()
@@ -167,7 +168,8 @@ class QuickSettings(Flyout):
         for svc, cb in ((self.audio, self.update_audio), (self.net, self.update_network),
                         (self.bt, self.update_bluetooth), (self.power, self.update_power),
                         (self.bright, self.update_brightness), (self.night, self.update_toggles),
-                        (self.notif, self.update_toggles), (self.media, self.update_media)):
+                        (self.notif, self.update_toggles), (self.media, self.update_media),
+                        (self.caffeine, self.update_caffeine)):
             svc.connect("changed", lambda *_, cb=cb: self.is_open and cb())
         self.net.connect("access-points-changed", lambda *_: self.is_open and self._fill_wifi())
         self._iface = Gio.Settings.new(theme.IFACE)   # keep a reference, or the signal is lost
@@ -194,10 +196,19 @@ class QuickSettings(Flyout):
         self.t_dark = Tile("wfde-dark-mode-symbolic", "Dark mode", lambda: theme.set_dark(not theme.is_dark()))
         self.t_dnd = Tile("notifications-disabled-symbolic", "Do not disturb",
                           lambda: self.notif.set_dnd(not self.notif.dnd))
-        tiles = [self.t_wifi, self.t_bt, self.t_air, self.t_profile, self.t_night, self.t_dark, self.t_dnd]
+        self.t_caffeine = Tile("display-brightness-symbolic", "Caffeine",
+                               lambda: self.caffeine.set_enabled(not self.caffeine.enabled))
+        self.t_caffeine.toggle.set_tooltip_text(
+            "Prevent automatic screen-off, lock and sleep; manual lock, sleep and lid actions still work")
+        tiles = [self.t_wifi, self.t_bt, self.t_air, self.t_profile, self.t_night, self.t_dark, self.t_dnd,
+                 self.t_caffeine]
         for i, t in enumerate(tiles):
             grid.attach(tile_cell(t), i % 3, i // 3, 1, 1)
         body.append(grid)
+        self.caffeine_error = Gtk.Label(xalign=0, wrap=True, max_width_chars=32)
+        self.caffeine_error.add_css_class("error")
+        body.append(self.caffeine_error)
+        self.update_caffeine()
 
         self.s_bright = SliderRow("display-brightness-symbolic", self.bright.set)
         body.append(self.s_bright)
@@ -284,6 +295,7 @@ class QuickSettings(Flyout):
         self.update_network()
         self.update_bluetooth()
         self.update_toggles()
+        self.update_caffeine()
         self.update_power()
         self.update_brightness()
         self.update_audio()
@@ -321,6 +333,13 @@ class QuickSettings(Flyout):
         self.t_night.get_parent().set_visible(self.night.available)
         self.t_night.set_state(self.night.enabled)
         self.t_dnd.set_state(self.notif.dnd)
+
+    def update_caffeine(self):
+        self.t_caffeine.set_state(self.caffeine.enabled)
+        label = "Caffeine — On" if self.caffeine.enabled else "Caffeine — Off"
+        self.t_caffeine.toggle.update_property([Gtk.AccessibleProperty.LABEL], [label])
+        self.caffeine_error.set_text(self.caffeine.error or "")
+        self.caffeine_error.set_visible(bool(self.caffeine.error))
 
     def update_power(self):
         p = self.power

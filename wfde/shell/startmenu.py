@@ -83,9 +83,8 @@ class PinnedTile(Gtk.Button):
 
 
 class StartMenu(Flyout):
-    def __init__(self, app, taskbar_pin, caffeine):
+    def __init__(self, app, taskbar_pin):
         super().__init__("wfde-start-menu", side="left", css_class="start-menu")
-        self.caffeine = caffeine
         self.set_application(app)
         self.apps = Apps.get()
         self.cfg = Config.get()
@@ -237,31 +236,9 @@ class StartMenu(Flyout):
         items += [("system-shutdown-symbolic", "Shut down", power.power_off),
                   ("system-reboot-symbolic", "Restart", power.reboot)]
         pop = self._menu_popover(items, close_start=True)
-        self._add_caffeine(pop.get_child())
         pw.set_popover(pop)
         foot.append(pw)
         return foot
-
-    def _add_caffeine(self, box):
-        button = Gtk.ToggleButton(label="Caffeine")
-        button.add_css_class("flat")
-        button.add_css_class("menu-item")
-        button.set_tooltip_text("Prevent automatic screen-off, lock and sleep; manual lock, sleep and lid actions still work")
-        error = Gtk.Label(xalign=0, wrap=True, max_width_chars=32)
-        error.add_css_class("error")
-
-        def refresh(*_):
-            button.set_active(self.caffeine.enabled)
-            button.set_label("Caffeine — On" if self.caffeine.enabled else "Caffeine — Off")
-            error.set_text(self.caffeine.error or "")
-            error.set_visible(bool(self.caffeine.error))
-
-        # clicked, not toggled: reflecting backend state must not issue requests.
-        button.connect("clicked", lambda *_: (self.caffeine.set_enabled(button.get_active()), refresh()))
-        self.caffeine.connect("changed", refresh)
-        box.append(button)
-        box.append(error)
-        refresh()
 
     def _menu_popover(self, items, *, close_start=False):
         pop = Gtk.Popover(has_arrow=False, position=Gtk.PositionType.TOP)

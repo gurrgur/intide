@@ -32,8 +32,8 @@ corner for Start and the bottom-right corner for Show desktop.
 - System tray (StatusNotifierItem) with the ^ overflow, app menus included.
 - Network / volume / battery icons → **quick settings**: Wi-Fi (network list,
   password entry), Bluetooth (devices), airplane mode, power mode, night
-  light, **dark mode**, do not disturb; brightness and volume sliders, output
-  device and per-app volume, media controls, battery.
+  light, **dark mode**, do not disturb, **Caffeine**; brightness and volume
+  sliders, output device and per-app volume, media controls, battery.
 - Clock → **notification center + calendar**. Notifications are a full
   `org.freedesktop.Notifications` server: banners bottom-right (paused while
   hovered, suppressed for fullscreen apps and do-not-disturb), actions, images,
@@ -44,8 +44,10 @@ corner for Start and the bottom-right corner for Show desktop.
 (right click to pin/unpin, drag to reorder), typing searches apps, settings
 pages and offers to run the text as a command; the best match shows its
 actions. User menu (lock, sign out), folders, settings, power (sleep,
-hibernate, shut down, restart). **Caffeine** in the Power popup temporarily
-prevents automatic screen-off, idle locking and idle suspend. Manual lock,
+hibernate, shut down, restart).
+
+**Caffeine** in the taskbar tray's **Quick Settings** popup temporarily prevents
+automatic screen-off, idle locking and idle suspend. Manual lock,
 Sleep/Hibernate and lid-close policy remain unchanged; no power settings are
 saved. Turning it off or exiting the shell releases its inhibitors. Errors
 leave the toggle off and show a message. Requires the updated `wfde` compositor
