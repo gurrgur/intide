@@ -29,7 +29,7 @@ status=$?
 
 # Wayfire is gone: stop the session services and forget its environment.
 if command -v systemctl >/dev/null; then
-    systemctl --user stop wfde-session.target 2>/dev/null
+    systemctl --user stop wfde-session.target wfde-shell.service wfde-polkit-agent.service 2>/dev/null
     systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG \
         XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP 2>/dev/null
 fi

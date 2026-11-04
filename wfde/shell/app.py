@@ -9,7 +9,16 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Gtk4LayerShell", "1.0")
+# Layer shell is Wayland-only: never fall back to X11 (Xwayland). PyGObject
+# initializes GTK on import, so the backend is set around the import and
+# restored afterwards, so apps launched from the shell don't inherit it.
+_backend = os.environ.get("GDK_BACKEND")
+os.environ["GDK_BACKEND"] = "wayland"
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+if _backend is None:
+    os.environ.pop("GDK_BACKEND", None)
+else:
+    os.environ["GDK_BACKEND"] = _backend
 
 from wfde import data_path  # noqa: E402
 from wfde.common.config import Config  # noqa: E402
@@ -359,15 +368,33 @@ def main():
     if not Wayfire.get().available:
         print("wfde-shell: WAYFIRE_SOCKET is not set; window buttons will not work.", file=sys.stderr)
 
+    if Gdk.Display.get_default() is None:
+        print("wfde-shell: cannot connect to the Wayland compositor", file=sys.stderr)
+        return 1
+
     app = Adw.Application(application_id="org.wfde.Shell", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
     holder = {}
 
     def activate(app):
         if "shell" in holder:
             return
+        # Without a compositor there's nothing to show. Exit with an error
+        # instead of idling, so systemd sees the failure and a later start
+        # (the next login) really starts a new shell.
+        if Gdk.Display.get_default() is None:
+            print("wfde-shell: no Wayland display", file=sys.stderr)
+            holder["status"] = 1
+            return
+        try:
+            holder["shell"] = Shell(app)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            holder["status"] = 1
+            return
         app.hold()
-        holder["shell"] = Shell(app)
     app.connect("activate", activate)
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: (app.quit(), False)[1])
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: (app.quit(), False)[1])
-    return app.run([sys.argv[0]])
+    status = app.run([sys.argv[0]])
+    return holder.get("status", status)

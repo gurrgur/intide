@@ -9,6 +9,9 @@ vars="WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG XDG_CURRENT_DES
 if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
     # shellcheck disable=SC2086
     dbus-update-activation-environment --systemd $vars
+    # Services left over from a previous session (e.g. a quick logout and
+    # login) still have the old environment: stop them so they start fresh.
+    systemctl --user stop wfde-shell.service wfde-polkit-agent.service 2>/dev/null
     systemctl --user reset-failed 2>/dev/null
     exec systemctl --user start wfde-session.target
 fi
