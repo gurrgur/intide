@@ -1,0 +1,54 @@
+project('wfde', 'cpp',
+    version: '0.1.0',
+    license: 'MIT',
+    meson_version: '>=0.60.0',
+    default_options: ['cpp_std=c++17', 'warning_level=2', 'buildtype=release'])
+
+prefix      = get_option('prefix')
+bindir      = prefix / get_option('bindir')
+datadir     = prefix / get_option('datadir')
+libexecdir  = prefix / 'lib' / 'wfde'
+pkgdatadir  = datadir / 'wfde'
+
+python = import('python').find_installation('python3')
+
+if get_option('plugin')
+    subdir('plugin')
+endif
+
+conf = configuration_data()
+conf.set('bindir', bindir)
+conf.set('datadir', pkgdatadir)
+conf.set('pkgdatadir', pkgdatadir)
+conf.set('libexecdir', libexecdir)
+
+# Python package
+install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directories: ['__pycache__'])
+
+# Programs
+foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session']
+    configure_file(input: 'bin' / prog, output: prog, configuration: conf,
+                   install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
+endforeach
+install_data('bin/wfde-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
+install_data('session/wfde-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
+
+# Data
+install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'data/settings.css',
+             install_dir: pkgdatadir)
+install_subdir('data/icons', install_dir: pkgdatadir)
+configure_file(input: 'data/wayfire.ini', output: 'wayfire.ini', configuration: conf,
+               install: true, install_dir: pkgdatadir)
+install_data('data/org.wfde.Settings.desktop', install_dir: datadir / 'applications')
+
+# Session
+install_data('session/wfde.desktop', install_dir: datadir / 'wayland-sessions')
+install_data('session/wfde-portals.conf', install_dir: datadir / 'xdg-desktop-portal')
+unitdir = get_option('systemd_user_unit_dir')
+if unitdir == ''
+    unitdir = prefix / 'lib' / 'systemd' / 'user'
+endif
+install_data('session/systemd/wfde-session.target', 'session/systemd/wfde-polkit-agent.service',
+             install_dir: unitdir)
+configure_file(input: 'session/systemd/wfde-shell.service', output: 'wfde-shell.service',
+               configuration: conf, install: true, install_dir: unitdir)

@@ -1,0 +1,10 @@
+dev/nested.log
+dev/.nested.pid
+build/
+__pycache__/
+*.pyc
+subprojects/*/
+!subprojects/*.wrap
+subprojects/.wraplock
+packaging/arch/*
+!packaging/arch/PKGBUILD

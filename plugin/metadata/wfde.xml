@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="wfde">
+		<_short>wfde Shell</_short>
+		<_long>Compositor side of the wfde desktop shell: taskbar integration (minimize targets, window activation, show desktop) and key bindings for the start menu and flyouts.</_long>
+		<category>Desktop</category>
+		<option name="start_menu" type="activator">
+			<_short>Start menu</_short>
+			<default>&lt;super&gt;</default>
+		</option>
+		<option name="quick_settings" type="activator">
+			<_short>Quick settings</_short>
+			<default>&lt;super&gt; KEY_A</default>
+		</option>
+		<option name="notification_center" type="activator">
+			<_short>Notification center</_short>
+			<default>&lt;super&gt; KEY_N</default>
+		</option>
+		<option name="settings" type="activator">
+			<_short>Settings</_short>
+			<default>&lt;super&gt; KEY_I</default>
+		</option>
+		<option name="run" type="activator">
+			<_short>Run dialog</_short>
+			<default>&lt;super&gt; KEY_R</default>
+		</option>
+		<option name="lock" type="activator">
+			<_short>Lock screen</_short>
+			<default>&lt;super&gt; KEY_L</default>
+		</option>
+		<option name="power_menu" type="activator">
+			<_short>Power user menu</_short>
+			<default>&lt;super&gt; KEY_X</default>
+		</option>
+		<option name="show_desktop" type="activator">
+			<_short>Show desktop</_short>
+			<default>&lt;super&gt; KEY_D</default>
+		</option>
+	</plugin>
+</wayfire>
