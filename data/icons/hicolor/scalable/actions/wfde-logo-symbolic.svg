@@ -1,6 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <!-- wfde mark: a rounded tile with a flame (Wayfire) cut out. Symbolic, so it takes the accent color. -->
-  <path fill="#2e3436" fill-rule="evenodd"
-        d="M8 2.5h8a5.5 5.5 0 0 1 5.5 5.5v8a5.5 5.5 0 0 1-5.5 5.5H8A5.5 5.5 0 0 1 2.5 16V8A5.5 5.5 0 0 1 8 2.5z
-           M12.5 5.6c.35 2.2-.45 3.7-1.55 4.9-1.35 1.45-3.45 3-3.45 5.45 0 2.55 2.05 4.35 4.5 4.35s4.5-1.8 4.5-4.35c0-1.7-.7-2.95-1.55-3.95-.15 1.15-.65 2-1.4 2.4.4-2.8-.2-5.4-1.05-8.8z"/>
+  <!-- An app grid with one lifted tile; symbolic fill follows the panel accent. -->
+  <g fill="#2e3436">
+    <rect x="3" y="4" width="7" height="7" rx="1.5"/>
+    <rect x="3" y="14" width="7" height="7" rx="1.5"/>
+    <rect x="13" y="14" width="7" height="7" rx="1.5"/>
+    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" transform="rotate(45 17 7)"/>
+  </g>
 </svg>
