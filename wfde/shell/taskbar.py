@@ -186,6 +186,11 @@ class Taskbar(Gtk.Window):
         bar.set_end_widget(right)
         self.set_child(bar)
 
+        # The flyout surface excludes the taskbar; observe presses before buttons consume them.
+        click = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        click.connect("pressed", self._on_bar_press)
+        bar.add_controller(click)
+
         # Right click on empty taskbar space: taskbar settings menu.
         rc2 = Gtk.GestureClick(button=3)
         rc2.connect("pressed", self._on_bar_right_click)
@@ -234,6 +239,15 @@ class Taskbar(Gtk.Window):
             self.bar.set_center_widget(self.left)
         else:
             self.bar.set_start_widget(self.left)
+
+    def _on_bar_press(self, gesture, n, x, y):
+        w = self.bar.pick(x, y, Gtk.PickFlags.DEFAULT)
+        while w is not None and w is not self.bar:
+            # Start owns its toggle; search keeps the current Start search intact.
+            if w is self.start_btn or w is self.search_box:
+                return
+            w = w.get_parent()
+        self.shell.start.close()
 
     def _on_bar_right_click(self, gesture, n, x, y):
         picked = self.bar.pick(x, y, Gtk.PickFlags.DEFAULT)

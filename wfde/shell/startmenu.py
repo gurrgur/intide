@@ -203,9 +203,9 @@ class StartMenu(Flyout):
                             else GLib.get_user_name()))
         user.set_child(ub)
         user.set_popover(self._menu_popover([
-            ("system-lock-screen-symbolic", "Lock", self._lock),
+            ("system-lock-screen-symbolic", "Lock", power.lock),
             ("avatar-default-symbolic", "Change account settings", lambda: spawn(["wfde-settings", "accounts"])),
-        ]))
+        ], close_start=True))
         foot.append(user)
         foot.append(Gtk.Box(hexpand=True))
         for key in self.cfg["start.folders"]:
@@ -227,23 +227,19 @@ class StartMenu(Flyout):
         pw = Gtk.MenuButton(icon_name="system-shutdown-symbolic", tooltip_text="Power")
         pw.add_css_class("flat")
         pw.add_css_class("footer-button")
-        items = [("system-lock-screen-symbolic", "Lock", self._lock),
+        items = [("system-lock-screen-symbolic", "Lock", power.lock),
                  ("system-log-out-symbolic", "Log out", power.logout)]
         if power.can("Suspend"):
-            items.append(("weather-clear-night-symbolic", "Sleep", lambda: (self.close(), power.suspend())))
+            items.append(("weather-clear-night-symbolic", "Sleep", power.suspend))
         if power.can("Hibernate"):
-            items.append(("document-save-symbolic", "Hibernate", lambda: (self.close(), power.hibernate())))
+            items.append(("document-save-symbolic", "Hibernate", power.hibernate))
         items += [("system-shutdown-symbolic", "Shut down", power.power_off),
                   ("system-reboot-symbolic", "Restart", power.reboot)]
-        pw.set_popover(self._menu_popover(items))
+        pw.set_popover(self._menu_popover(items, close_start=True))
         foot.append(pw)
         return foot
 
-    def _lock(self):
-        self.close()
-        power.lock()
-
-    def _menu_popover(self, items):
+    def _menu_popover(self, items, *, close_start=False):
         pop = Gtk.Popover(has_arrow=False, position=Gtk.PositionType.TOP)
         pop.add_css_class("wfde-menu")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -255,7 +251,7 @@ class StartMenu(Flyout):
             r.append(Gtk.Image(icon_name=icon))
             r.append(Gtk.Label(label=text, xalign=0, hexpand=True))
             b.set_child(r)
-            b.connect("clicked", lambda *_, cb=cb: (pop.popdown(), cb()))
+            b.connect("clicked", lambda *_, cb=cb: (pop.popdown(), self.close() if close_start else None, cb()))
             box.append(b)
         pop.set_child(box)
         return pop
