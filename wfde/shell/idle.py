@@ -32,7 +32,7 @@ class Idle:
             print("wfde: swayidle not found; idle lock/suspend disabled")
             return
         p = self.cfg["power"]
-        locker = self.cfg["commands.lock"] or "gtklock -d"
+        locker = self.cfg["commands.lock"] or "wfde-lock"
         argv = ["swayidle", "-w"]
         if p.get("lock_after"):
             argv += ["timeout", str(int(p["lock_after"])), "loginctl lock-session"]
@@ -42,7 +42,9 @@ class Idle:
         if p.get("lock_on_suspend", True):
             argv += ["before-sleep", "loginctl lock-session"]
         # logind's Lock signal (loginctl lock-session, Super+L) runs the locker.
-        argv += ["lock", f"pgrep -x {locker.split()[0]} >/dev/null || {locker}"]
+        # wfde-lock runs gtklock (and checks for a running one itself).
+        proc = "gtklock" if locker.split()[0] == "wfde-lock" else locker.split()[0]
+        argv += ["lock", f"pgrep -x {proc} >/dev/null || {locker}"]
         try:
             self.pid, *_ = GLib.spawn_async(argv, flags=GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD)
             GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.pid, self._on_exit)

@@ -71,7 +71,7 @@ DEFAULTS = {
         "terminal": "",
         "file_manager": "",
         "task_manager": "",
-        "lock": "gtklock -d",
+        "lock": "wfde-lock",
     },
 }
 

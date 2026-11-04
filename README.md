@@ -48,8 +48,13 @@ hibernate, shut down, restart).
 
 **Also**: Win+X power user menu (also right click on Start), Run dialog,
 volume/brightness OSD, wallpaper with desktop right-click menu, Bluetooth
-pairing prompts, idle lock/suspend (swayidle + gtklock), night light
-(gammastep).
+pairing prompts, idle lock/suspend (swayidle), night light (gammastep).
+
+**Lock screen** (`wfde-lock`) — Windows 11 style: your wallpaper with a
+large clock and the date; any key or click shows your picture, name and the
+password field, which hides again after 30 seconds. It's gtklock (which does
+the locking and the PAM password check) with a generated layout and
+stylesheet that follow the wallpaper, accent color and clock format.
 
 **Settings app** (`wfde-settings [page]`)
 
