@@ -25,8 +25,9 @@ class Clock(Gtk.Button):
         self.cfg = Config.get()
         box = Gtk.Box(spacing=8)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
-        self.time = Gtk.Label(xalign=1)
-        self.date = Gtk.Label(xalign=1)
+        self.time = Gtk.Label()
+        self.date = Gtk.Label()
+        self.date.add_css_class("clock-date")
         text.append(self.time)
         text.append(self.date)
         box.append(text)
@@ -48,7 +49,7 @@ class Clock(Gtk.Button):
         secs = self.cfg["taskbar.seconds"]
         fmt = ("%H:%M" if _use_24h() else "%-I:%M %p") if not secs else ("%H:%M:%S" if _use_24h() else "%-I:%M:%S %p")
         self.time.set_text(now.format(fmt))
-        self.date.set_text(now.format("%x"))
+        self.date.set_text(now.format("%a %-d %b"))
         self.set_tooltip_text(now.format("%A, %e %B %Y"))
         delay = 1000 - now.get_microsecond() // 1000 if secs else (60 - now.get_second()) * 1000
         GLib.timeout_add(max(50, delay), self._tick_cb)

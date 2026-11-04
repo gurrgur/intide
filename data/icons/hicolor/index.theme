@@ -1,12 +1,6 @@
 [Icon Theme]
 Name=Hicolor
-Directories=scalable/apps,scalable/actions
-
-[scalable/apps]
-Size=48
-MinSize=8
-MaxSize=512
-Type=Scalable
+Directories=scalable/actions
 
 [scalable/actions]
 Size=16

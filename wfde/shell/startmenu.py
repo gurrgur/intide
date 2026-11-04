@@ -92,7 +92,7 @@ class StartMenu(Flyout):
         self._popover = None
 
         # search
-        self.search = Gtk.SearchEntry(placeholder_text="Type here to search", hexpand=True)
+        self.search = Gtk.SearchEntry(placeholder_text="Search apps, settings and commands", hexpand=True)
         self.search.add_css_class("start-search")
         self.search.set_key_capture_widget(self)
         self.search.connect("search-changed", lambda *_: self._on_search())
