@@ -8,7 +8,7 @@ from gi.repository import Gdk, Gio, GLib, Graphene, Gtk, Pango
 from wfde.common.apps import Apps, icon_for, launch, open_uri, spawn
 from wfde.common.config import Config
 from wfde.services import power
-from wfde.shell.surface import Flyout, clear
+from wfde.shell.surface import TASKBAR_HEIGHT, Flyout, clear
 
 FOLDERS = {
     "documents": ("Documents", "folder-documents-symbolic", GLib.UserDirectory.DIRECTORY_DOCUMENTS),
@@ -491,7 +491,7 @@ class StartMenu(Flyout):
     def on_open(self):
         # Windows 11 size, but never taller than the space above the taskbar.
         geo = self.monitor.get_geometry()
-        self.content.set_size_request(min(680, geo.width - 24), min(720, geo.height - 48 - 24))
+        self.content.set_size_request(min(680, geo.width - 24), min(720, geo.height - TASKBAR_HEIGHT - 24))
         self.content.set_vexpand(False)
         self.search.set_text("")
         self.stack.set_visible_child_name("home")

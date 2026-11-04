@@ -21,7 +21,7 @@ from gi.repository import Gtk4LayerShell as Layer
 Edge = Layer.Edge
 KB = Layer.KeyboardMode
 
-TASKBAR_HEIGHT = 48
+TASKBAR_HEIGHT = 40
 # Flyouts draw their own 12px margin (room for the shadow), so the surface
 # itself sits flush on the taskbar.
 GAP = 0

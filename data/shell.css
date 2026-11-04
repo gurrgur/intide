@@ -26,7 +26,7 @@ window.flyout-surface {
   background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.035), transparent 60%);
   box-shadow: inset 0 1px var(--wfde-taskbar-border);
   padding: 0;
-  min-height: 48px;
+  min-height: 40px;
 }
 
 .taskbar-button, .task, .search-box, .tray-chevron > button {
@@ -36,7 +36,7 @@ window.flyout-surface {
   box-shadow: none;
   outline: none;
   margin: 0;
-  padding: 4px 1px;
+  padding: 2px 1px;
   min-height: 0;
   min-width: 0;
   color: var(--wfde-fg);
@@ -45,7 +45,7 @@ window.flyout-surface {
 /* the visible part */
 .taskbar-button > *:not(popover), .task > overlay, .tray-chevron > button > *:not(popover) {
   border-radius: 6px;
-  min-height: 40px;
+  min-height: 36px;
   min-width: 24px;
   padding: 0 8px;
   transition: background-color 83ms linear;
@@ -78,7 +78,7 @@ window.flyout-surface {
 }
 
 .search-box {
-  padding: 8px 6px;
+  padding: 4px 6px;
 }
 
 .search-box > *:not(popover) {
@@ -97,7 +97,7 @@ window.flyout-surface {
 }
 
 .search-box.icon-only {
-  padding: 4px 1px;
+  padding: 2px 1px;
 }
 
 .search-box.icon-only > *:not(popover) {
@@ -105,7 +105,7 @@ window.flyout-surface {
   box-shadow: none;
   border-radius: 4px;
   min-width: 24px;
-  min-height: 40px;
+  min-height: 36px;
   padding: 0 10px;
   color: var(--wfde-fg);
 }
@@ -240,7 +240,7 @@ window.flyout-surface {
   box-shadow: none;
   border-radius: 0;
   min-width: 12px;
-  min-height: 48px;
+  min-height: 40px;
   padding: 0;
   margin: 0 0 0 4px;
   background-image: linear-gradient(to right, var(--wfde-border) 1px, transparent 1px);
