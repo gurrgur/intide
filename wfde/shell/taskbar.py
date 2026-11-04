@@ -34,8 +34,8 @@ def start_logo(choice):
 
     "distro": the distribution's logo (os-release LOGO=, e.g. archlinux-logo),
     preferring a symbolic version (tinted with the accent color), then a
-    themed icon, then a file in /usr/share/pixmaps. Falls back to the wfde
-    mark when the distribution has none."""
+    themed icon, then a file in /usr/share/pixmaps. "wfde" (the default), or
+    a distribution without a logo, gets the wfde mark."""
     if choice == "distro":
         osr = _os_release()
         names = [n for n in (osr.get("LOGO"), f"start-here-{osr.get('ID', '')}", "distributor-logo") if n]
