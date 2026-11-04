@@ -545,9 +545,10 @@ window.flyout-surface {
 }
 
 .calendar-card calendar > grid > label.day-number:selected {
-  background: var(--accent-bg-color);
+  /* Paint a circle without changing the rectangular grid cell or hit target. */
+  background: radial-gradient(circle closest-side, var(--accent-bg-color) calc(100% - 1px), transparent 100%);
   color: var(--accent-fg-color);
-  border-radius: 50%;
+  border-radius: 0;
 }
 
 .calendar-header {
