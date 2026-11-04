@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <!-- Cairn: an offset menu stack; symbolic fill follows the panel accent. -->
+  <!-- Grove: mirrored leaves with a lifted center; symbolic fill follows the panel accent. -->
   <g fill="#2e3436">
-    <rect x="9" y="2" width="8" height="5" rx="2.5"/>
-    <rect x="4" y="9.5" width="15" height="5" rx="2.5"/>
-    <rect x="6" y="17" width="15" height="5" rx="2.5"/>
+    <path id="grove-side" d="M3 6C6 6 9 11 9 16C9 19 8 21 6 21C3 21 1 17 1 12C1 8 1 6 3 6Z"/>
+    <use href="#grove-side" transform="translate(24 0) scale(-1 1)"/>
+    <path d="M12 1C14 1 15 4 15 7C15 10 14 13 12 15C10 13 9 10 9 7C9 4 10 1 12 1Z"/>
   </g>
 </svg>
