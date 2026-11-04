@@ -1,9 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <!-- An app grid with one lifted tile; symbolic fill follows the panel accent. -->
+  <!-- An app rosette; symbolic fill follows the panel accent. -->
   <g fill="#2e3436">
-    <rect x="3" y="4" width="7" height="7" rx="1.5"/>
-    <rect x="3" y="14" width="7" height="7" rx="1.5"/>
-    <rect x="13" y="14" width="7" height="7" rx="1.5"/>
-    <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" transform="rotate(45 17 7)"/>
+    <circle cx="12" cy="12" r="2.5"/>
+    <circle cx="12" cy="4.5" r="2.5"/>
+    <circle cx="18.5" cy="8.25" r="2.5"/>
+    <circle cx="18.5" cy="15.75" r="2.5"/>
+    <circle cx="12" cy="19.5" r="2.5"/>
+    <circle cx="5.5" cy="15.75" r="2.5"/>
+    <circle cx="5.5" cy="8.25" r="2.5"/>
   </g>
 </svg>
