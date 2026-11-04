@@ -1,0 +1,475 @@
+"""Display settings: arrangement, resolution, refresh rate, scale,
+orientation, adaptive sync. Applied by writing [output:NAME] sections to
+wayfire.ini (Wayfire reloads it live), with a Windows-style
+"Keep these display settings?" countdown."""
+
+import json
+import math
+import shutil
+import subprocess
+
+from gi.repository import Adw, Gdk, GLib, Gtk
+
+from wfde.common.ini import WayfireIni
+from wfde.settings import widgets as W
+
+SCALES = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
+TRANSFORMS = [("normal", "Landscape"), ("90", "Portrait"), ("180", "Landscape (flipped)"),
+              ("270", "Portrait (flipped)")]
+
+
+class Output:
+    def __init__(self, d):
+        self.name = d["name"]
+        self.description = d.get("description") or d["name"]
+        self.make = d.get("make") or ""
+        self.model = d.get("model") or ""
+        self.enabled = d.get("enabled", True)
+        self.modes = d.get("modes", [])
+        cur = next((m for m in self.modes if m.get("current")), None) or (self.modes[0] if self.modes else
+                                                                          {"width": 1920, "height": 1080,
+                                                                           "refresh": 60.0})
+        self.width, self.height, self.refresh = cur["width"], cur["height"], cur.get("refresh", 60.0)
+        pos = d.get("position") or {"x": 0, "y": 0}
+        self.x, self.y = pos.get("x", 0), pos.get("y", 0)
+        self.scale = float(d.get("scale") or 1.0)
+        self.transform = str(d.get("transform") or "normal")
+        self.vrr = bool(d.get("adaptive_sync"))
+        self.physical = d.get("physical_size") or {}
+
+    @property
+    def title(self):
+        if self.builtin:
+            return "Built-in display"
+        name = " ".join(x for x in (self.make, self.model) if x and x != "Unknown")
+        return name or self.name
+
+    @property
+    def builtin(self):
+        return self.name.startswith(("eDP", "LVDS", "DSI"))
+
+    def logical_size(self):
+        w, h = self.width, self.height
+        if self.transform in ("90", "270", "flipped-90", "flipped-270"):
+            w, h = h, w
+        return w / self.scale, h / self.scale
+
+    def resolutions(self):
+        seen = []
+        for m in sorted(self.modes, key=lambda m: (-m["width"] * m["height"], -m["width"])):
+            r = (m["width"], m["height"])
+            if r not in seen:
+                seen.append(r)
+        return seen
+
+    def rates(self, w, h):
+        return sorted({round(m["refresh"], 3) for m in self.modes if (m["width"], m["height"]) == (w, h)},
+                      reverse=True)
+
+    def preferred(self):
+        return next(((m["width"], m["height"]) for m in self.modes if m.get("preferred")), None)
+
+    def snapshot(self):
+        return (self.enabled, self.width, self.height, self.refresh, self.x, self.y, self.scale,
+                self.transform, self.vrr)
+
+    def restore(self, snap):
+        (self.enabled, self.width, self.height, self.refresh, self.x, self.y, self.scale,
+         self.transform, self.vrr) = snap
+
+
+def read_outputs():
+    if not shutil.which("wlr-randr"):
+        return None
+    try:
+        out = subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True, timeout=5).stdout
+        return [Output(d) for d in json.loads(out)]
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def write_outputs(outputs):
+    ini = WayfireIni()
+    for o in outputs:
+        sec = f"output:{o.name}"
+        if not o.enabled:
+            ini.set(sec, "mode", "off")
+            continue
+        rate = f"@{int(round(o.refresh * 1000))}" if o.refresh > 0 else ""
+        ini.set(sec, "mode", f"{o.width}x{o.height}{rate}")
+        ini.set(sec, "position", f"{int(o.x)},{int(o.y)}")
+        ini.set(sec, "scale", f"{o.scale:.6f}")
+        ini.set(sec, "transform", o.transform)
+        ini.set(sec, "vrr", "true" if o.vrr else "false")
+    ini.save()
+
+
+class Arrangement(Gtk.DrawingArea):
+    """Drag monitors to arrange them; they snap to each other's edges."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+        self.add_css_class("display-arrangement")
+        self.set_content_height(220)
+        self.set_hexpand(True)
+        self.set_draw_func(self._draw)
+        self._drag = None
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self._begin)
+        drag.connect("drag-update", self._update)
+        drag.connect("drag-end", self._end)
+        self.add_controller(drag)
+
+    def _layout(self):
+        outs = [o for o in self.page.outputs if o.enabled]
+        if not outs:
+            return 1, 0, 0
+        x0 = min(o.x for o in outs)
+        y0 = min(o.y for o in outs)
+        x1 = max(o.x + o.logical_size()[0] for o in outs)
+        y1 = max(o.y + o.logical_size()[1] for o in outs)
+        w, h = self.get_width(), self.get_height()
+        s = min((w - 40) / max(1, x1 - x0), (h - 40) / max(1, y1 - y0))
+        ox = (w - (x1 - x0) * s) / 2 - x0 * s
+        oy = (h - (y1 - y0) * s) / 2 - y0 * s
+        return s, ox, oy
+
+    def _rect(self, o, layout):
+        s, ox, oy = layout
+        lw, lh = o.logical_size()
+        return ox + o.x * s, oy + o.y * s, lw * s, lh * s
+
+    def _draw(self, area, cr, w, h):
+        layout = self._layout()
+        fg = self.get_color()
+        accent = Adw.StyleManager.get_default().get_accent_color_rgba()
+        for i, o in enumerate(self.page.outputs):
+            if not o.enabled:
+                continue
+            x, y, rw, rh = self._rect(o, layout)
+            if self._drag and self._drag[0] is o:
+                x += self._drag[3]
+                y += self._drag[4]
+            sel = o is self.page.selected
+            r = 6
+            cr.new_sub_path()
+            cr.arc(x + rw - r, y + r, r, -math.pi / 2, 0)
+            cr.arc(x + rw - r, y + rh - r, r, 0, math.pi / 2)
+            cr.arc(x + r, y + rh - r, r, math.pi / 2, math.pi)
+            cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+            cr.close_path()
+            if sel:
+                cr.set_source_rgba(accent.red, accent.green, accent.blue, 0.85)
+            else:
+                cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.18)
+            cr.fill_preserve()
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.5 if sel else 0.3)
+            cr.set_line_width(1)
+            cr.stroke()
+            cr.set_source_rgba(1, 1, 1, 1) if sel else cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.9)
+            cr.select_font_face("Sans", 0, 1)
+            cr.set_font_size(min(28, rh * 0.35))
+            label = str(i + 1)
+            ext = cr.text_extents(label)
+            cr.move_to(x + rw / 2 - ext.width / 2 - ext.x_bearing, y + rh / 2 - ext.height / 2 - ext.y_bearing)
+            cr.show_text(label)
+
+    def _hit(self, x, y):
+        layout = self._layout()
+        for o in reversed(self.page.outputs):
+            if not o.enabled:
+                continue
+            rx, ry, rw, rh = self._rect(o, layout)
+            if rx <= x <= rx + rw and ry <= y <= ry + rh:
+                return o
+        return None
+
+    def _begin(self, g, x, y):
+        o = self._hit(x, y)
+        if o is None:
+            return
+        self.page.select(o)
+        self._drag = [o, x, y, 0, 0, self._layout()]
+
+    def _update(self, g, dx, dy):
+        if self._drag:
+            self._drag[3], self._drag[4] = dx, dy
+            self.queue_draw()
+
+    def _end(self, g, dx, dy):
+        if not self._drag:
+            return
+        o, _, _, _, _, layout = self._drag
+        self._drag = None
+        s = layout[0]
+        if abs(dx) + abs(dy) < 3:
+            self.queue_draw()
+            return
+        o.x += dx / s
+        o.y += dy / s
+        snap(o, [p for p in self.page.outputs if p is not o and p.enabled])
+        normalize(self.page.outputs)
+        self.page.mark_dirty()
+        self.queue_draw()
+
+
+def snap(o, others):
+    """Attach @o to the closest edge of another output, without overlap."""
+    if not others:
+        o.x, o.y = 0, 0
+        return
+    w, h = o.logical_size()
+    best = None
+    for p in others:
+        pw, ph = p.logical_size()
+        cands = [
+            (p.x + pw, o.y), (p.x - w, o.y),          # right / left of p
+            (o.x, p.y + ph), (o.x, p.y - h),          # below / above p
+        ]
+        for cx, cy in cands:
+            # keep some overlap along the shared edge
+            if cx in (p.x + pw, p.x - w):
+                cy = min(max(cy, p.y - h + 1), p.y + ph - 1)
+                for edge in (p.y, p.y + ph - h):    # snap aligned edges
+                    if abs(cy - edge) < 40:
+                        cy = edge
+            else:
+                cx = min(max(cx, p.x - w + 1), p.x + pw - 1)
+                for edge in (p.x, p.x + pw - w):
+                    if abs(cx - edge) < 40:
+                        cx = edge
+            d = math.hypot(cx - o.x, cy - o.y)
+            if best is None or d < best[0]:
+                best = (d, cx, cy)
+    o.x, o.y = round(best[1]), round(best[2])
+
+
+def normalize(outputs):
+    en = [o for o in outputs if o.enabled]
+    if not en:
+        return
+    x0 = min(o.x for o in en)
+    y0 = min(o.y for o in en)
+    for o in en:
+        o.x = int(round(o.x - x0))
+        o.y = int(round(o.y - y0))
+
+
+class DisplayPage(Adw.PreferencesPage):
+    def __init__(self):
+        super().__init__()
+        self.outputs = read_outputs()
+        self.selected = None
+        self._saved = None
+        self._busy = False
+        if self.outputs is None:
+            g = W.group(self)
+            g.add(W.row(Adw.ActionRow, "Can't read display information",
+                                subtitle="wlr-randr is needed to list monitors."))
+            return
+        self._saved = [o.snapshot() for o in self.outputs]
+
+        g = W.group(self, "Arrangement", "Drag displays to rearrange them. Select a display to change its settings.")
+        self.arr = Arrangement(self)
+        frame = Gtk.Box(margin_bottom=6)
+        frame.append(self.arr)
+        g.add(frame)
+        btns = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+        self.apply_btn = Gtk.Button(label="Apply", sensitive=False)
+        self.apply_btn.add_css_class("suggested-action")
+        self.apply_btn.connect("clicked", lambda *_: self.apply())
+        self.revert_btn = Gtk.Button(label="Revert", sensitive=False)
+        self.revert_btn.connect("clicked", lambda *_: self.revert())
+        btns.append(self.revert_btn)
+        btns.append(self.apply_btn)
+        g.set_header_suffix(btns)
+
+        self.sel_group = W.group(self, "")
+        self.chooser = W.row(Adw.ComboRow, "Display")
+        self.chooser.set_model(Gtk.StringList.new([f"{i + 1}. {o.title}" for i, o in enumerate(self.outputs)]))
+        self.chooser.connect("notify::selected", lambda r, _: self._busy or self.select(
+            self.outputs[r.get_selected()]))
+        self.sel_group.add(self.chooser)
+        self.enabled = W.row(Adw.SwitchRow, "Use this display")
+        self.enabled.connect("notify::active", lambda *_: self._set("enabled", self.enabled.get_active()))
+        self.sel_group.add(self.enabled)
+
+        sg = W.group(self, "Scale & layout")
+        self.scale = W.row(Adw.ComboRow, "Scale", subtitle="Change the size of text, apps and other items")
+        self.scale.set_model(Gtk.StringList.new([f"{round(s * 100)}%" for s in SCALES]))
+        self.scale.connect("notify::selected", self._on_scale)
+        sg.add(self.scale)
+        self.res = W.row(Adw.ComboRow, "Display resolution")
+        self.res.connect("notify::selected", self._on_res)
+        sg.add(self.res)
+        self.orient = W.row(Adw.ComboRow, "Display orientation")
+        self.orient.set_model(Gtk.StringList.new([t for _, t in TRANSFORMS]))
+        self.orient.connect("notify::selected", lambda r, _: self._busy or self._set(
+            "transform", TRANSFORMS[r.get_selected()][0]))
+        sg.add(self.orient)
+
+        ag = W.group(self, "Advanced display")
+        self.rate = W.row(Adw.ComboRow, "Refresh rate",
+                                 subtitle="A higher rate gives smoother motion, but also uses more power")
+        self.rate.connect("notify::selected", self._on_rate)
+        ag.add(self.rate)
+        self.vrr = W.row(Adw.SwitchRow, "Variable refresh rate",
+                                 subtitle="Adaptive sync (FreeSync / G-Sync compatible) for games and video")
+        self.vrr.connect("notify::active", lambda *_: self._set("vrr", self.vrr.get_active()))
+        ag.add(self.vrr)
+        self.info = W.row(Adw.ActionRow, "Display information")
+        ag.add(self.info)
+
+        from wfde.settings.pages import system
+        system.night_light_group(self)
+        self.select(next((o for o in self.outputs if o.enabled), self.outputs[0]))
+
+    # ---- selection --------------------------------------------------------------
+
+    def select(self, o):
+        self.selected = o
+        self._busy = True
+        self.chooser.set_selected(self.outputs.index(o))
+        self.chooser.set_visible(len(self.outputs) > 1)
+        self.enabled.set_visible(len(self.outputs) > 1)
+        self.enabled.set_active(o.enabled)
+        self.sel_group.set_title(W.esc(f"{self.outputs.index(o) + 1}. {o.title}"))
+        self.sel_group.set_description(W.esc(o.description) if o.description != o.title else None)
+        best = min(range(len(SCALES)), key=lambda i: abs(SCALES[i] - o.scale))
+        self.scale.set_selected(best)
+        self._res_list = o.resolutions()
+        pref = o.preferred()
+        labels = [f"{w} × {h}" + (" (Recommended)" if (w, h) == pref else "") for w, h in self._res_list]
+        self.res.set_model(Gtk.StringList.new(labels))
+        if (o.width, o.height) in self._res_list:
+            self.res.set_selected(self._res_list.index((o.width, o.height)))
+        self._fill_rates()
+        self.orient.set_selected(next((i for i, (t, _) in enumerate(TRANSFORMS) if t == o.transform), 0))
+        self.vrr.set_active(o.vrr)
+        phys = o.physical
+        size = ""
+        if phys.get("width") and phys.get("height"):
+            diag = math.hypot(phys["width"], phys["height"]) / 25.4
+            size = f' · {diag:.1f}"'
+        self.info.set_subtitle(f"{o.name} · {o.width}×{o.height} @ {o.refresh:.2f} Hz{size}")
+        self._busy = False
+        if hasattr(self, "arr"):
+            self.arr.queue_draw()
+
+    def _fill_rates(self):
+        o = self.selected
+        self._rates = o.rates(o.width, o.height) or [o.refresh]
+        self.rate.set_model(Gtk.StringList.new([f"{r:.2f} Hz" for r in self._rates]))
+        best = min(range(len(self._rates)), key=lambda i: abs(self._rates[i] - o.refresh))
+        self.rate.set_selected(best)
+
+    def _set(self, attr, value):
+        if self._busy or self.selected is None:
+            return
+        setattr(self.selected, attr, value)
+        if attr in ("transform", "enabled"):
+            snap_all(self.outputs)
+        self.mark_dirty()
+        self.arr.queue_draw()
+
+    def _on_scale(self, row, _):
+        if self._busy:
+            return
+        self._set("scale", SCALES[row.get_selected()])
+        snap_all(self.outputs)
+
+    def _on_res(self, row, _):
+        if self._busy:
+            return
+        i = row.get_selected()
+        if 0 <= i < len(self._res_list):
+            o = self.selected
+            o.width, o.height = self._res_list[i]
+            rates = o.rates(o.width, o.height)
+            o.refresh = min(rates, key=lambda r: abs(r - o.refresh)) if rates else o.refresh
+            self._busy = True
+            self._fill_rates()
+            self._busy = False
+            snap_all(self.outputs)
+            self.mark_dirty()
+            self.arr.queue_draw()
+
+    def _on_rate(self, row, _):
+        if self._busy:
+            return
+        i = row.get_selected()
+        if 0 <= i < len(self._rates):
+            self._set("refresh", self._rates[i])
+
+    # ---- apply / revert ------------------------------------------------------------
+
+    def mark_dirty(self):
+        dirty = [o.snapshot() for o in self.outputs] != self._saved
+        self.apply_btn.set_sensitive(dirty)
+        self.revert_btn.set_sensitive(dirty)
+
+    def revert(self):
+        for o, snap_ in zip(self.outputs, self._saved):
+            o.restore(snap_)
+        self.select(self.selected)
+        self.mark_dirty()
+
+    def apply(self):
+        if not any(o.enabled for o in self.outputs):
+            W.toast(self, "At least one display has to stay on")
+            return
+        previous = self._saved
+        write_outputs(self.outputs)
+        self._confirm(previous)
+
+    def _confirm(self, previous):
+        secs = [15]
+        d = Adw.AlertDialog(heading="Keep these display settings?",
+                            body=f"Reverting to previous display settings in {secs[0]} seconds.")
+        d.add_response("revert", "Revert")
+        d.add_response("keep", "Keep changes")
+        d.set_response_appearance("keep", Adw.ResponseAppearance.SUGGESTED)
+        d.set_default_response("revert")
+        d.set_close_response("revert")
+
+        def tick():
+            secs[0] -= 1
+            if secs[0] <= 0:
+                d.close()
+                return False
+            d.set_body(f"Reverting to previous display settings in {secs[0]} seconds.")
+            return True
+        src = GLib.timeout_add_seconds(1, tick)
+
+        def response(dlg, r):
+            GLib.source_remove(src) if secs[0] > 0 else None
+            if r == "keep":
+                self._saved = [o.snapshot() for o in self.outputs]
+            else:
+                for o, snap_ in zip(self.outputs, previous):
+                    o.restore(snap_)
+                write_outputs(self.outputs)
+                self.select(self.selected)
+            self.mark_dirty()
+        d.connect("response", response)
+        # Present after Wayfire applied the change (the window may move or rescale).
+        GLib.timeout_add(600, lambda: (d.present(self), False)[1])
+
+
+def snap_all(outputs):
+    """Re-attach outputs after a size change so they don't overlap or float."""
+    en = [o for o in outputs if o.enabled]
+    if len(en) < 2:
+        normalize(outputs)
+        return
+    en.sort(key=lambda o: (o.x, o.y))
+    placed = [en[0]]
+    for o in en[1:]:
+        snap(o, placed)
+        placed.append(o)
+    normalize(outputs)
+
+
+def build():
+    return DisplayPage()

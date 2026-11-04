@@ -1,0 +1,270 @@
+"""wfde Settings — Windows 11 style settings app built with libadwaita."""
+
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+from wfde import data_path  # noqa: E402
+from wfde.settings import widgets as W  # noqa: E402
+from wfde.settings.registry import PAGES  # noqa: E402
+
+# category id, title, icon, [subpage ids]
+CATEGORIES = [
+    ("system", "System", "computer-symbolic",
+     ["display", "sound", "notifications", "power", "multitasking", "about"]),
+    ("devices", "Bluetooth & devices", "bluetooth-symbolic", ["bluetooth", "mouse", "touchpad", "keyboard"]),
+    ("net", "Network & internet", "network-wireless-symbolic", ["wifi", "network"]),
+    ("personalization", "Personalization", "applications-graphics-symbolic",
+     ["background", "colors", "themes", "taskbar", "start"]),
+    ("apps", "Apps", "view-app-grid-symbolic", ["default-apps", "startup"]),
+    ("accounts-cat", "Accounts", "avatar-default-symbolic", ["accounts"]),
+    ("time", "Time & language", "preferences-system-time-symbolic", ["datetime", "region"]),
+    ("access", "Accessibility", "preferences-desktop-accessibility-symbolic", ["accessibility"]),
+]
+
+PAGE_INFO = {pid: (title, icon) for pid, title, icon, _ in PAGES}
+
+SUBTITLES = {
+    "display": "Monitors, resolution, scale, night light",
+    "sound": "Volume levels, output, input, sound devices",
+    "notifications": "Alerts from apps and system, do not disturb",
+    "power": "Sleep, screen timeout, battery usage, power mode",
+    "multitasking": "Snap windows, desktops, task switching",
+    "about": "Device specifications, rename PC",
+    "bluetooth": "Devices, pairing",
+    "mouse": "Buttons, pointer speed, scrolling",
+    "touchpad": "Taps, gestures, scrolling, zooming",
+    "keyboard": "Layouts, key repeat",
+    "wifi": "Connect, manage known networks",
+    "network": "Status, Ethernet, airplane mode, VPN",
+    "background": "Picture, solid color",
+    "colors": "Light or dark mode, accent color, transparency",
+    "themes": "App theme, icons, cursor, fonts",
+    "taskbar": "Taskbar behaviors, system tray",
+    "start": "Pinned apps, folders",
+    "default-apps": "Defaults for file and link types",
+    "startup": "Apps that start when you sign in",
+    "accounts": "Your info, profile picture",
+    "datetime": "Time zone, automatic clock settings",
+    "region": "Language, regional format",
+    "accessibility": "Text size, cursor, animations",
+}
+
+
+def build_page(pid):
+    from wfde.settings.pages import (accessibility, apps, devices, display, network, personalization,
+                                     system, timelang)
+    builders = {
+        "display": display.build, "sound": system.sound, "notifications": system.notifications,
+        "power": system.power, "multitasking": system.multitasking, "about": system.about,
+        "bluetooth": devices.bluetooth, "mouse": devices.mouse, "touchpad": devices.touchpad,
+        "keyboard": devices.keyboard, "wifi": network.wifi, "network": network.overview,
+        "background": personalization.background, "colors": personalization.colors,
+        "themes": personalization.themes, "taskbar": personalization.taskbar, "start": personalization.start,
+        "default-apps": apps.default_apps, "startup": apps.startup, "accounts": accessibility.accounts,
+        "datetime": timelang.datetime, "region": timelang.region, "accessibility": accessibility.accessibility,
+    }
+    return builders[pid]()
+
+
+class SettingsWindow(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Settings", default_width=1080, default_height=760)
+        self.set_size_request(360, 400)
+        self.toast_overlay = Adw.ToastOverlay()
+        self.split = Adw.NavigationSplitView(min_sidebar_width=260, max_sidebar_width=300)
+        self.toast_overlay.set_child(self.split)
+        self.set_content(self.toast_overlay)
+
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 720sp"))
+        bp.add_setter(self.split, "collapsed", True)
+        self.add_breakpoint(bp)
+
+        # sidebar
+        side = Adw.ToolbarView()
+        sh = Adw.HeaderBar()
+        sh.set_title_widget(Adw.WindowTitle(title="Settings"))
+        side.add_top_bar(sh)
+        sbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.search = Gtk.SearchEntry(placeholder_text="Find a setting", margin_start=12, margin_end=12,
+                                      margin_bottom=8)
+        self.search.connect("search-changed", lambda *_: self._on_search())
+        self.search.connect("activate", lambda *_: self._activate_first_result())
+        sbox.append(self._user_card())
+        sbox.append(self.search)
+        self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.sidebar.add_css_class("navigation-sidebar")
+        self.sidebar.connect("row-selected", self._on_category)
+        for cid, title, icon, _ in CATEGORIES:
+            row = Gtk.ListBoxRow()
+            row.cid = cid
+            b = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6)
+            b.append(Gtk.Image(icon_name=icon))
+            b.append(Gtk.Label(label=title, xalign=0))
+            row.set_child(b)
+            self.sidebar.append(row)
+        self.results = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, visible=False)
+        self.results.add_css_class("navigation-sidebar")
+        self.results.connect("row-activated", lambda lb, row: self.open_page(row.pid))
+        sc = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sb2 = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        sb2.append(self.results)
+        sb2.append(self.sidebar)
+        sc.set_child(sb2)
+        sbox.append(sc)
+        side.set_content(sbox)
+        self.split.set_sidebar(Adw.NavigationPage(title="Settings", child=side))
+
+        # content
+        self.nav = Adw.NavigationView()
+        self.split.set_content(Adw.NavigationPage(title="Content", child=self.nav))
+        self._current_cat = None
+
+    def _user_card(self):
+        from wfde.shell.startmenu import user_avatar
+        box = Gtk.Box(spacing=12, margin_start=16, margin_end=12, margin_bottom=12, margin_top=4)
+        av = Adw.Avatar(size=56, text=GLib.get_real_name(), show_initials=True)
+        tex = user_avatar()
+        if tex:
+            av.set_custom_image(tex)
+        box.append(av)
+        tb = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        name = Gtk.Label(label=GLib.get_real_name() or GLib.get_user_name(), xalign=0)
+        name.add_css_class("heading")
+        tb.append(name)
+        sub = Gtk.Label(label="Local account", xalign=0)
+        sub.add_css_class("dim-label")
+        sub.add_css_class("caption")
+        tb.append(sub)
+        box.append(tb)
+        btn = Gtk.Button(child=box)
+        btn.add_css_class("flat")
+        btn.connect("clicked", lambda *_: self.open_page("accounts"))
+        return btn
+
+    # ---- navigation ------------------------------------------------------------
+
+    def _category_page(self, cid):
+        for c, title, icon, subs in CATEGORIES:
+            if c != cid:
+                continue
+            p = Adw.PreferencesPage()
+            g = Adw.PreferencesGroup()
+            p.add(g)
+            for pid in subs:
+                t, ic = PAGE_INFO[pid]
+                r = W.row(Adw.ActionRow, t, subtitle=SUBTITLES.get(pid, ""), activatable=True)
+                r.add_prefix(Gtk.Image(icon_name=ic, pixel_size=24))
+                r.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+                r.connect("activated", lambda *_, pid=pid: self.push(pid))
+                g.add(r)
+            tv = Adw.ToolbarView()
+            hb = Adw.HeaderBar()
+            tv.add_top_bar(hb)
+            tv.set_content(p)
+            return Adw.NavigationPage(title=title, child=tv, tag=cid)
+
+    def _on_category(self, lb, row):
+        if row is None or row.cid == self._current_cat:
+            return
+        self._current_cat = row.cid
+        self.nav.replace([self._category_page(row.cid)])
+        self.split.set_show_content(True)
+        cat = next(c for c in CATEGORIES if c[0] == row.cid)
+        if len(cat[3]) == 1:
+            self.push(cat[3][0], animate=False)
+
+    def push(self, pid, animate=True):
+        title, icon = PAGE_INFO[pid]
+        try:
+            content = build_page(pid)
+        except Exception as e:  # keep the app usable if one page breaks
+            import traceback
+            traceback.print_exc()
+            content = Adw.StatusPage(title="This page couldn't be loaded", description=str(e),
+                                     icon_name="dialog-error-symbolic")
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar())
+        tv.set_content(content)
+        page = Adw.NavigationPage(title=title, child=tv, tag=pid)
+        if animate:
+            self.nav.push(page)
+        else:
+            self.nav.set_animate_transitions(False) if hasattr(self.nav, "set_animate_transitions") else None
+            self.nav.push(page)
+            self.nav.set_animate_transitions(True) if hasattr(self.nav, "set_animate_transitions") else None
+        self.split.set_show_content(True)
+
+    def open_page(self, pid):
+        for i, (cid, _, _, subs) in enumerate(CATEGORIES):
+            if pid in subs or pid == cid:
+                self._current_cat = cid
+                self.sidebar.select_row(self.sidebar.get_row_at_index(i))
+                self.nav.replace([self._category_page(cid)])
+                if pid != cid:
+                    self.push(pid, animate=False)
+                self.split.set_show_content(True)
+                return
+        print(f"wfde-settings: unknown page {pid}")
+
+    # ---- search -------------------------------------------------------------------
+
+    def _on_search(self):
+        from wfde.settings.registry import search_pages
+        text = self.search.get_text()
+        while (r := self.results.get_row_at_index(0)) is not None:
+            self.results.remove(r)
+        hits = search_pages(text, limit=12) if text else []
+        for pid, title, icon in hits:
+            row = Gtk.ListBoxRow()
+            row.pid = pid
+            b = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6)
+            b.append(Gtk.Image(icon_name=icon))
+            b.append(Gtk.Label(label=title, xalign=0))
+            row.set_child(b)
+            self.results.append(row)
+        self.results.set_visible(bool(text))
+        self.sidebar.set_visible(not text)
+
+    def _activate_first_result(self):
+        r = self.results.get_row_at_index(0)
+        if r:
+            self.open_page(r.pid)
+
+
+class SettingsApp(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="org.wfde.Settings", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.win = None
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(data_path("icons"))
+        css = Gtk.CssProvider()
+        css.load_from_path(data_path("settings.css"))
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        quit_ = Gio.SimpleAction.new("quit", None)
+        quit_.connect("activate", lambda *_: self.quit())
+        self.add_action(quit_)
+        self.set_accels_for_action("app.quit", ["<Ctrl>q"])
+        self.set_accels_for_action("window.close", ["<Ctrl>w"])
+
+    def do_command_line(self, cmdline):
+        args = cmdline.get_arguments()[1:]
+        if self.win is None:
+            self.win = SettingsWindow(self)
+            if not args:
+                self.win.open_page("system")
+        if args:
+            self.win.open_page(args[0])
+        self.win.present()
+        return 0
+
+
+def main():
+    return SettingsApp().run(sys.argv)

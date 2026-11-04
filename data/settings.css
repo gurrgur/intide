@@ -1,0 +1,28 @@
+.display-arrangement {
+  background: alpha(currentColor, 0.04);
+  border-radius: 12px;
+}
+
+.accent-chip {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+  padding: 0;
+}
+
+.accent-chip:checked {
+  box-shadow: 0 0 0 3px alpha(currentColor, 0.6);
+}
+
+.wallpaper-thumb {
+  border-radius: 8px;
+}
+
+.wallpaper-thumb:checked, button.selected .wallpaper-thumb {
+  box-shadow: 0 0 0 3px var(--accent-bg-color);
+}
+
+/* searchable lists (layouts, time zones, locales) have long entries */
+.wide-combo popover > contents {
+  min-width: 420px;
+}
