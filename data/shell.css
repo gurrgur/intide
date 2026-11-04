@@ -1,0 +1,700 @@
+/* wfde shell — Windows 11 look. Colors come from shell-dark.css /
+ * shell-light.css (CSS custom properties), accents from libadwaita. */
+
+window.wfde-surface {
+  background: none;
+  color: var(--wfde-fg);
+}
+
+window.flyout-surface {
+  background: none;
+}
+
+/* ---------------------------------------------------------------- taskbar */
+
+/* Fitts' law: every taskbar target reaches the screen edges.
+ *
+ * Buttons are square, full-height boxes with no margins, so the bottom row of
+ * pixels hits the button above it, the bottom-left pixel is Start and the
+ * bottom-right pixel is Show desktop. GTK 4 hit-tests with border-radius, so
+ * the rounded hover/active shape is drawn by the button's child instead
+ * ("> *"), inside the button's transparent padding. */
+
+.taskbar {
+  background-color: var(--wfde-taskbar-bg);
+  box-shadow: inset 0 1px var(--wfde-taskbar-border);
+  padding: 0;
+  min-height: 48px;
+}
+
+.taskbar-button, .task, .search-box, .tray-chevron > button {
+  background: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  margin: 0;
+  padding: 4px 1px;
+  min-height: 0;
+  min-width: 0;
+  color: var(--wfde-fg);
+}
+
+/* the visible part */
+.taskbar-button > *, .task > overlay, .tray-chevron > button > * {
+  border-radius: 4px;
+  min-height: 40px;
+  min-width: 24px;
+  padding: 0 8px;
+  transition: background-color 83ms linear;
+}
+
+.taskbar-button:hover > *, .task.hover > overlay, .tray-chevron > button:hover > * {
+  background-color: var(--wfde-hover);
+  box-shadow: inset 0 1px var(--wfde-card-border);
+}
+
+.taskbar-button:active > *, .task:active > overlay, .tray-chevron > button:active > * {
+  background-color: var(--wfde-press);
+}
+
+.start-button {
+  padding-left: 4px;
+}
+
+.start-button > * {
+  min-width: 28px;
+}
+
+.start-button image {
+  transition: transform 120ms ease-out;
+}
+
+.start-button:active image {
+  transform: scale(0.86);
+}
+
+.search-box {
+  padding: 8px 6px;
+}
+
+.search-box > * {
+  background-color: var(--wfde-search-bg);
+  box-shadow: inset 0 0 0 1px var(--wfde-control-border);
+  border-radius: 16px;
+  min-height: 32px;
+  min-width: 192px;
+  padding: 0 14px;
+  color: var(--wfde-fg-dim);
+  transition: background-color 83ms linear;
+}
+
+.search-box:hover > * {
+  background-color: var(--wfde-hover);
+}
+
+.search-box.icon-only {
+  padding: 4px 1px;
+}
+
+.search-box.icon-only > * {
+  background: none;
+  box-shadow: none;
+  border-radius: 4px;
+  min-width: 24px;
+  min-height: 40px;
+  padding: 0 10px;
+  color: var(--wfde-fg);
+}
+
+.search-box.icon-only:hover > * {
+  background-color: var(--wfde-hover);
+}
+
+/* window buttons */
+
+.task > overlay {
+  min-width: 44px;
+  padding: 0;
+}
+
+.task .task-content {
+  padding: 0 10px;
+}
+
+.task.labeled .task-content {
+  padding: 0 12px 0 10px;
+}
+
+.task.labeled > overlay {
+  min-width: 160px;
+}
+
+.task.active > overlay {
+  background-color: var(--wfde-active);
+  box-shadow: inset 0 1px var(--wfde-card-border);
+}
+
+.task.active.hover > overlay {
+  background-color: var(--wfde-hover);
+}
+
+.task image {
+  transition: transform 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.task:active image {
+  transform: scale(0.86);
+}
+
+.task.launching image {
+  animation: launch-bounce 600ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes launch-bounce {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(-5px); }
+  60% { transform: translateY(0); }
+  80% { transform: translateY(-2px); }
+  100% { transform: translateY(0); }
+}
+
+.task .pill {
+  min-height: 3px;
+  min-width: 0;
+  border-radius: 2px;
+  margin-bottom: 2px;
+  background: transparent;
+  transition: min-width 200ms cubic-bezier(0.2, 0, 0, 1), background 120ms linear;
+}
+
+.task.running .pill {
+  min-width: 6px;
+  background-color: var(--wfde-pill);
+}
+
+.task.running.active .pill {
+  min-width: 16px;
+  background-color: var(--accent-bg-color);
+}
+
+.task.labeled.running .pill {
+  min-width: 20px;
+}
+
+.task.labeled.running.active .pill {
+  min-width: 36px;
+}
+
+.task-label {
+  font-size: 0.92em;
+}
+
+/* right side */
+
+.tray-icon > * {
+  min-width: 16px;
+  padding: 0 6px;
+}
+
+.tray-chevron {
+  padding: 0;
+  margin: 0;
+}
+
+.tray-chevron > button > * {
+  min-width: 16px;
+  padding: 0 4px;
+}
+
+.status-button > *, .clock > * {
+  padding: 0 10px;
+}
+
+.clock label {
+  font-size: 0.85em;
+  font-feature-settings: "tnum";
+}
+
+.notif-badge {
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  border-radius: 10px;
+  min-width: 18px;
+  min-height: 18px;
+  font-size: 0.72em;
+  font-weight: bold;
+  padding: 0 4px;
+}
+
+/* Full height and flush with the right edge; the divider is drawn inside,
+ * so the whole strip including the corner pixel is clickable. */
+.show-desktop {
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  min-width: 12px;
+  min-height: 48px;
+  padding: 0;
+  margin: 0 0 0 4px;
+  background-image: linear-gradient(to right, var(--wfde-border) 1px, transparent 1px);
+  background-size: 1px 24px;
+  background-position: left center;
+  background-repeat: no-repeat;
+  transition: background-color 83ms linear;
+}
+
+.show-desktop:hover {
+  background-color: var(--wfde-hover);
+}
+
+/* --------------------------------------------------------------- flyouts */
+
+.flyout {
+  background: var(--wfde-flyout-bg);
+  color: var(--wfde-fg);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 24px var(--wfde-shadow);
+  margin: 12px;
+}
+
+.flyout.opening {
+  animation: flyout-in 250ms cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+@keyframes flyout-in {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.flyout .heading, .start-heading {
+  font-weight: 600;
+}
+
+.flyout button.flat:hover {
+  background: var(--wfde-hover);
+}
+
+.flyout entry, .flyout passwordentry {
+  min-height: 32px;
+}
+
+/* start menu */
+
+.start-menu {
+  min-width: 640px;
+}
+
+.start-top {
+  padding: 24px 28px 12px 28px;
+}
+
+.start-search {
+  min-height: 34px;
+  border-radius: 18px;
+  background: var(--wfde-search-bg);
+  box-shadow: inset 0 0 0 1px var(--wfde-control-border), inset 0 -2px var(--accent-bg-color);
+  padding: 0 12px;
+}
+
+.start-home, .start-results {
+  padding: 0 20px 12px 20px;
+}
+
+.start-apps {
+  min-width: 250px;
+  padding-right: 12px;
+  box-shadow: inset -1px 0 var(--wfde-border);
+}
+
+.start-heading {
+  margin: 8px 8px 8px 8px;
+}
+
+.start-pinned {
+  padding-left: 12px;
+}
+
+.app-row {
+  border-radius: 4px;
+  min-height: 36px;
+  padding: 2px 8px;
+  font-weight: normal;
+}
+
+.letter-header {
+  border-radius: 4px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.letter-overlay {
+  background: var(--wfde-flyout-bg);
+}
+
+.letter-grid button.letter {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-size: 1.1em;
+}
+
+.pinned-tile {
+  border-radius: 4px;
+  padding: 12px 4px 8px 4px;
+  min-width: 84px;
+}
+
+.start-footer {
+  background: var(--wfde-flyout-footer);
+  box-shadow: inset 0 1px var(--wfde-border);
+  border-radius: 0 0 8px 8px;
+  padding: 10px 36px;
+  min-height: 44px;
+}
+
+.start-footer .user-button > button {
+  border-radius: 4px;
+  padding: 4px 10px;
+  background: none;
+  box-shadow: none;
+}
+
+.start-footer .user-button > button:hover {
+  background: var(--wfde-hover);
+}
+
+.avatar {
+  border-radius: 50%;
+}
+
+.footer-button, .start-footer menubutton > button {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 4px;
+}
+
+.results-list {
+  background: none;
+}
+
+.results-list row {
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin: 1px 0;
+}
+
+.results-list row:selected {
+  background: var(--wfde-active);
+  color: var(--wfde-fg);
+  box-shadow: inset 3px 0 var(--accent-bg-color);
+}
+
+.start-preview {
+  background: var(--wfde-card-bg);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--wfde-card-border);
+  padding: 12px;
+}
+
+/* quick settings */
+
+.quick-settings {
+  min-width: 360px;
+}
+
+.qs-body {
+  padding: 24px 24px 20px 24px;
+}
+
+.qs-tile {
+  border-radius: 6px;
+  min-height: 48px;
+}
+
+.qs-tile button {
+  background: var(--wfde-control);
+  box-shadow: inset 0 0 0 1px var(--wfde-control-border);
+  border-radius: 6px;
+  min-height: 48px;
+  padding: 0;
+  color: var(--wfde-fg);
+}
+
+.qs-tile.split .qs-toggle {
+  border-radius: 6px 0 0 6px;
+}
+
+.qs-tile .qs-more {
+  border-radius: 0 6px 6px 0;
+  min-width: 30px;
+  margin-left: 1px;
+}
+
+.qs-tile button:hover {
+  filter: brightness(1.08);
+}
+
+.qs-tile.on button {
+  background: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  box-shadow: none;
+}
+
+.qs-caption {
+  font-size: 0.85em;
+}
+
+.qs-slider scale {
+  padding: 8px 4px;
+}
+
+.qs-slider scale trough highlight {
+  background: var(--accent-bg-color);
+}
+
+.qs-footer {
+  background: var(--wfde-flyout-footer);
+  box-shadow: inset 0 1px var(--wfde-border);
+  border-radius: 0 0 8px 8px;
+  padding: 6px 16px;
+  min-height: 48px;
+}
+
+.qs-media {
+  padding: 16px 20px;
+  box-shadow: inset 0 -1px var(--wfde-border);
+}
+
+.qs-media .art {
+  border-radius: 6px;
+}
+
+.qs-media .title {
+  font-weight: 600;
+}
+
+.qs-subpage {
+  padding: 16px;
+  min-height: 300px;
+}
+
+.qs-row {
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.qs-row.active {
+  background: var(--wfde-active);
+}
+
+.qs-expand {
+  padding: 8px 10px 12px 38px;
+  background: var(--wfde-card-bg);
+  border-radius: 0 0 4px 4px;
+}
+
+.qs-section {
+  margin: 12px 8px 4px 8px;
+}
+
+.qs-mixer {
+  padding: 0 8px;
+}
+
+.link {
+  color: var(--accent-color);
+}
+
+/* calendar + notifications */
+
+.calendar-flyout {
+  background: none;
+  box-shadow: none;
+  min-width: 360px;
+}
+
+.flyout-card {
+  background: var(--wfde-flyout-bg);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 24px var(--wfde-shadow);
+}
+
+.notification-center {
+  padding: 12px;
+}
+
+.notification-center .empty {
+  padding: 32px 0;
+}
+
+.calendar-card calendar {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 4px 12px 16px 12px;
+}
+
+.calendar-card calendar > grid > label.day-number:selected {
+  background: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+  border-radius: 50%;
+}
+
+.calendar-header {
+  padding: 12px 16px;
+  font-weight: 600;
+  border-radius: 8px 8px 0 0;
+  box-shadow: inset 0 -1px var(--wfde-border);
+}
+
+.notification {
+  background: var(--wfde-card-bg);
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--wfde-card-border);
+  padding: 10px 12px 12px 12px;
+}
+
+.notification .header .app-name, .notification .header .time {
+  font-size: 0.8em;
+  color: var(--wfde-fg-dim);
+}
+
+.notification .header button.close {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  opacity: 0.6;
+}
+
+.notification .summary {
+  font-weight: 600;
+}
+
+.notification .image {
+  border-radius: 4px;
+}
+
+.notification.critical {
+  box-shadow: inset 0 0 0 1px var(--wfde-card-border), inset 3px 0 var(--error-bg-color);
+}
+
+.banner .notification {
+  background: var(--wfde-flyout-bg);
+  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 24px var(--wfde-shadow);
+  min-width: 340px;
+  margin: 12px;
+}
+
+.banner {
+  opacity: 0;
+  transform: translateX(80px);
+  transition: opacity 200ms ease-out, transform 300ms cubic-bezier(0.1, 0.9, 0.2, 1);
+}
+
+.banner.shown {
+  opacity: 1;
+  transform: none;
+}
+
+/* menus (popovers) */
+
+popover.wfde-menu > contents {
+  background: var(--wfde-flyout-bg);
+  color: var(--wfde-fg);
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 16px var(--wfde-shadow);
+  padding: 4px;
+}
+
+popover.wfde-menu .menu-item {
+  border-radius: 4px;
+  padding: 6px 12px;
+  min-height: 28px;
+  font-weight: normal;
+}
+
+popover.wfde-menu .menu-heading {
+  font-size: 0.8em;
+  font-weight: 600;
+  margin: 6px 12px 2px 12px;
+  color: var(--wfde-fg-dim);
+}
+
+popover.wfde-menu .window-row {
+  padding: 2px 0;
+  min-width: 260px;
+}
+
+popover.wfde-menu .window-row.active {
+  font-weight: 600;
+}
+
+.tray-overflow flowboxchild {
+  padding: 0;
+}
+
+/* small flyouts */
+
+.run-dialog {
+  padding: 20px;
+  min-width: 420px;
+}
+
+.power-menu {
+  padding: 4px;
+  min-width: 220px;
+}
+
+.power-menu .menu-item {
+  border-radius: 4px;
+  padding: 6px 12px;
+  font-weight: normal;
+}
+
+.power-menu separator {
+  margin: 4px 0;
+}
+
+/* OSD */
+
+.osd-pill {
+  background: var(--wfde-flyout-bg);
+  border-radius: 24px;
+  box-shadow: 0 0 0 1px var(--wfde-border), 0 6px 16px var(--wfde-shadow);
+  padding: 12px 20px;
+  margin: 12px;
+}
+
+.osd-pill levelbar block.filled {
+  background: var(--accent-bg-color);
+}
+
+.osd-pill levelbar trough {
+  min-height: 4px;
+}
+
+popover.wfde-menu button {
+  font-weight: normal;
+}
+
+popover.wfde-menu .window-row.active label {
+  font-weight: 600;
+}
+
+.flyout .menu-item, .flyout .app-row, .flyout .pinned-tile {
+  font-weight: normal;
+}
+
+.power-menu .menu-item {
+  padding: 4px 12px;
+  min-height: 26px;
+}
+
+.power-menu .submenu .menu-item {
+  padding-left: 28px;
+}

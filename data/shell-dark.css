@@ -1,0 +1,19 @@
+window.wfde-surface {
+  --wfde-fg: #ffffff;
+  --wfde-fg-dim: rgba(255, 255, 255, 0.62);
+  --wfde-taskbar-bg: rgba(28, 28, 28, var(--wfde-alpha, 0.86));
+  --wfde-taskbar-border: rgba(255, 255, 255, 0.08);
+  --wfde-flyout-bg: rgba(40, 40, 40, var(--wfde-alpha, 1));
+  --wfde-flyout-footer: rgba(32, 32, 32, var(--wfde-alpha, 1));
+  --wfde-card-bg: rgba(255, 255, 255, 0.05);
+  --wfde-card-border: rgba(255, 255, 255, 0.07);
+  --wfde-border: rgba(255, 255, 255, 0.10);
+  --wfde-hover: rgba(255, 255, 255, 0.07);
+  --wfde-press: rgba(255, 255, 255, 0.04);
+  --wfde-active: rgba(255, 255, 255, 0.10);
+  --wfde-control: rgba(255, 255, 255, 0.07);
+  --wfde-control-border: rgba(255, 255, 255, 0.09);
+  --wfde-pill: rgba(255, 255, 255, 0.55);
+  --wfde-shadow: rgba(0, 0, 0, 0.45);
+  --wfde-search-bg: rgba(255, 255, 255, 0.07);
+}

@@ -1,0 +1,191 @@
+"""The taskbar: one per monitor."""
+
+from gi.repository import Gdk, Gio, GLib, Gtk
+
+from wfde.common.config import Config
+from wfde.common.ipc import Wayfire
+from wfde.services.audio import SINK, Audio, volume_icon
+from wfde.services.network import Network
+from wfde.services.power import Power
+from wfde.shell.clock import Clock
+from wfde.shell.surface import TASKBAR_HEIGHT, Edge, KB, Layer, layer_window
+from wfde.shell.tasks import TaskList
+from wfde.shell.tray import Tray
+
+
+class StatusButton(Gtk.Button):
+    """Network / volume / battery icons, opens quick settings (Windows 11)."""
+
+    def __init__(self, on_click):
+        super().__init__()
+        self.add_css_class("taskbar-button")
+        self.add_css_class("status-button")
+        box = Gtk.Box(spacing=8)
+        self.net_icon = Gtk.Image(pixel_size=16)
+        self.vol_icon = Gtk.Image(pixel_size=16)
+        self.bat_icon = Gtk.Image(pixel_size=16)
+        for i in (self.net_icon, self.vol_icon, self.bat_icon):
+            box.append(i)
+        self.set_child(box)
+        self.connect("clicked", lambda *_: on_click(self))
+        self.net = Network.get()
+        self.audio = Audio.get()
+        self.power = Power.get()
+        self.net.connect("changed", lambda *_: self.update())
+        self.audio.connect("changed", lambda *_: self.update())
+        self.power.connect("changed", lambda *_: self.update())
+        scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
+        scroll.connect("scroll", self._on_scroll)
+        self.vol_icon.add_controller(scroll)
+        self.set_has_tooltip(True)
+        self.connect("query-tooltip", self._tooltip)
+        self.update()
+
+    def _on_scroll(self, ctl, dx, dy):
+        self.audio.step_default(-dy * 0.02)
+        return True
+
+    def update(self):
+        icon, title, sub = self.net.status()
+        self.net_icon.set_from_icon_name(icon)
+        self.net_icon.set_visible(self.net.available)
+        self.vol_icon.set_from_icon_name(volume_icon(self.audio.default(SINK)))
+        self.vol_icon.set_visible(self.audio.ready)
+        self.bat_icon.set_visible(self.power.has_battery)
+        if self.power.has_battery:
+            self.bat_icon.set_from_icon_name(self.power.icon)
+
+    def _tooltip(self, w, x, y, kb, tip):
+        icon, title, sub = self.net.status()
+        lines = [f"{title}\n{sub}".strip()]
+        n = self.audio.default(SINK)
+        if n:
+            lines.append(f"{n.description}: {'muted' if n.mute else f'{round(n.volume * 100)}%'}")
+        if self.power.has_battery:
+            t = f"Battery: {round(self.power.percentage)}%"
+            if self.power.time_text:
+                t += f" ({self.power.time_text})"
+            lines.append(t)
+        tip.set_text("\n".join(lines))
+        return True
+
+
+class Taskbar(Gtk.Window):
+    def __init__(self, shell, monitor):
+        super().__init__(application=shell.app)
+        self.shell = shell
+        self.monitor = monitor
+        self.connector = monitor.get_connector()
+        self.cfg = Config.get()
+        layer_window(self, layer=Layer.Layer.TOP, anchors=(Edge.BOTTOM, Edge.LEFT, Edge.RIGHT),
+                     monitor=monitor, namespace="wfde-taskbar", keyboard=KB.NONE, exclusive="auto")
+        self.set_default_size(-1, TASKBAR_HEIGHT)
+        self.add_css_class("taskbar-window")
+
+        bar = Gtk.CenterBox()
+        bar.add_css_class("taskbar")
+        bar.set_size_request(-1, TASKBAR_HEIGHT)
+        self.bar = bar
+
+        # left / center: start, search, task view, task list
+        self.start_group = Gtk.Box(spacing=0)
+        self.start_btn = Gtk.Button()
+        self.start_btn.add_css_class("taskbar-button")
+        self.start_btn.add_css_class("start-button")
+        self.start_btn.set_child(Gtk.Image(icon_name="wfde-start", pixel_size=24))
+        self.start_btn.set_tooltip_text("Start")
+        self.start_btn.connect("clicked", lambda *_: shell.toggle_start(self))
+        rc = Gtk.GestureClick(button=3)
+        rc.connect("released", lambda *_: shell.toggle_power_menu(self))
+        self.start_btn.add_controller(rc)
+        self.start_group.append(self.start_btn)
+
+        self.search_box = Gtk.Button()
+        self.search_box.add_css_class("search-box")
+        sb = Gtk.Box(spacing=8)
+        sb.append(Gtk.Image(icon_name="system-search-symbolic"))
+        self.search_label = Gtk.Label(label="Type here to search", xalign=0)
+        sb.append(self.search_label)
+        self.search_box.set_child(sb)
+        self.search_box.connect("clicked", lambda *_: shell.open_search(self))
+        self.start_group.append(self.search_box)
+
+        self.taskview = Gtk.Button()
+        self.taskview.add_css_class("taskbar-button")
+        self.taskview.set_child(Gtk.Image(icon_name="wfde-taskview-symbolic", pixel_size=20))
+        self.taskview.set_tooltip_text("Task View")
+        self.taskview.connect("clicked", lambda *_: Wayfire.get().try_call("wfde/trigger", {"name": "taskview"}))
+        self.start_group.append(self.taskview)
+
+        self.tasklist = TaskList(self)
+        self.left = Gtk.Box(spacing=0)
+        self.left.append(self.start_group)
+        self.left.append(self.tasklist)
+
+        # right: tray, status, clock, show desktop
+        right = Gtk.Box(spacing=0)
+        right.add_css_class("taskbar-right")
+        self.tray = Tray(self)
+        right.append(self.tray)
+        self.status = StatusButton(lambda b: shell.toggle_quick_settings(self))
+        right.append(self.status)
+        self.clock = Clock(lambda b: shell.toggle_calendar(self))
+        right.append(self.clock)
+        self.show_desktop = Gtk.Button()
+        self.show_desktop.add_css_class("show-desktop")
+        self.show_desktop.set_tooltip_text("Show desktop")
+        self.show_desktop.connect("clicked", lambda *_: Wayfire.get().try_call(
+            "wfde/show-desktop", {"output-id": self._output_id()} if self._output_id() is not None else {}))
+        right.append(self.show_desktop)
+        bar.set_end_widget(right)
+        self.set_child(bar)
+
+        # Right click on empty taskbar space: taskbar settings menu.
+        rc2 = Gtk.GestureClick(button=3)
+        rc2.connect("pressed", self._on_bar_right_click)
+        bar.add_controller(rc2)
+
+        self.cfg.connect("changed", self._on_config)
+        self._apply_config()
+        self.present()
+
+    def _output_id(self):
+        o = self.shell.tracker.output_info(self.connector)
+        return o.get("id") if o else None
+
+    def _on_config(self, cfg, key):
+        if key.startswith("taskbar"):
+            self._apply_config()
+
+    def _apply_config(self):
+        t = self.cfg["taskbar"]
+        self.search_box.set_visible(t["search"] == "box")
+        self.search_label.set_visible(True)
+        if t["search"] == "icon":
+            self.search_box.set_visible(True)
+            self.search_label.set_visible(False)
+            self.search_box.add_css_class("icon-only")
+        else:
+            self.search_box.remove_css_class("icon-only")
+        self.taskview.set_visible(t["task_view"])
+        self.show_desktop.set_visible(t["show_desktop"])
+        # Windows 10: everything on the left. Windows 11: icons centered.
+        if self.left.get_parent() is not None:
+            if self.bar.get_start_widget() is self.left:
+                self.bar.set_start_widget(None)
+            else:
+                self.bar.set_center_widget(None)
+        if t["alignment"] == "center":
+            self.bar.set_center_widget(self.left)
+        else:
+            self.bar.set_start_widget(self.left)
+
+    def _on_bar_right_click(self, gesture, n, x, y):
+        picked = self.bar.pick(x, y, Gtk.PickFlags.DEFAULT)
+        # Only on empty space, not on buttons.
+        w = picked
+        while w is not None and w is not self.bar:
+            if isinstance(w, (Gtk.Button, Gtk.MenuButton)) or w.has_css_class("task"):
+                return
+            w = w.get_parent()
+        self.shell.taskbar_menu(self, x, y)
