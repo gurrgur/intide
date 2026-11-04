@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <!-- Grove: mirrored leaves with a lifted center; symbolic fill follows the panel accent. -->
+  <!-- Upright Grove: mirrored leaves with a lifted center; symbolic fill follows the panel accent. -->
   <g fill="#2e3436">
-    <path id="grove-side" d="M3 6C6 6 9 11 9 16C9 19 8 21 6 21C3 21 1 17 1 12C1 8 1 6 3 6Z"/>
+    <path id="grove-side" d="M5 5C7 6 8.5 11 8.5 16C8.5 19 7.5 21 6 21C3.5 21 2.5 17 2.5 12C2.5 8 3.5 5 5 5Z"/>
     <use href="#grove-side" transform="translate(24 0) scale(-1 1)"/>
-    <path d="M12 1C14 1 15 4 15 7C15 10 14 13 12 15C10 13 9 10 9 7C9 4 10 1 12 1Z"/>
+    <path d="M12 1C13.5 1 14.5 4 14.5 7C14.5 10 13.5 13 12 15C10.5 13 9.5 10 9.5 7C9.5 4 10.5 1 12 1Z"/>
   </g>
 </svg>
