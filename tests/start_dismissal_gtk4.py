@@ -15,8 +15,8 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Graphene", "1.0")
-from gi.repository import Gtk
-from wfde.shell import startmenu
+from gi.repository import GLib, Gtk
+from wfde.shell import startmenu, surface
 from wfde.shell.taskbar import Taskbar
 
 
@@ -153,6 +153,126 @@ class DismissalTest(unittest.TestCase):
             self.assertEqual(self.events, [])
         # Observe, never claim the sequence: target buttons/tray retain their actions.
         gesture.set_state.assert_not_called()
+
+
+class FlyoutAnimationTest(unittest.TestCase):
+    def setUp(self):
+        self.settings = Gtk.Settings.get_default()
+        previous = self.settings.get_property("gtk-enable-animations")
+        self.addCleanup(self.settings.set_property, "gtk-enable-animations", previous)
+        self.settings.set_property("gtk-enable-animations", True)
+        self.layer = patch.object(surface, "Layer")
+        self.layer_mock = self.layer.start()
+        self.addCleanup(self.layer.stop)
+        self.flyout = surface.Flyout("test")
+        self.flyout.set_body(Gtk.Button(label="Test"))
+        self.addCleanup(self.flyout.destroy)
+        self.addCleanup(setattr, surface.FlyoutManager, "current", None)
+        self.closed = Mock()
+        self.flyout.connect("closed", self.closed)
+        self.flyout.on_close = Mock()
+        self.flyout.popup(None)
+
+    def drain(self):
+        loop = GLib.MainLoop()
+        GLib.timeout_add(350, lambda: (loop.quit(), False)[1])
+        loop.run()
+
+    def test_close_releases_input_before_visual_tail(self):
+        native = Mock()
+        with patch.object(self.flyout, "get_surface", return_value=native):
+            self.flyout.close()
+        self.assertTrue(native.set_input_region.call_args.args[0].is_empty())
+        self.layer_mock.set_keyboard_mode.assert_called_with(self.flyout, surface.KB.NONE)
+        self.assertFalse(self.flyout.is_open)
+        self.assertIsNone(surface.FlyoutManager.current)
+        self.assertTrue(self.flyout.get_visible())
+        self.assertFalse(self.flyout.content.get_sensitive())
+        self.assertTrue(self.flyout.content.has_css_class("closing"))
+        self.assertFalse(self.flyout.content.has_css_class("opening"))
+        source = self.flyout._close_source
+        self.flyout.close()
+        self.assertEqual(self.flyout._close_source, source)
+        self.flyout.on_close.assert_called_once()
+        self.closed.assert_called_once()
+        self.drain()
+        self.assertFalse(self.flyout.get_visible())
+        self.assertEqual(self.flyout._close_source, 0)
+
+    def test_quick_reopen_cancels_old_close(self):
+        self.flyout.close()
+        native = Mock()
+        with patch.object(self.flyout, "get_surface", return_value=native):
+            self.flyout.toggle(None)
+        native.set_input_region.assert_called_once_with(None)
+        self.layer_mock.set_keyboard_mode.assert_called_with(self.flyout, self.flyout._keyboard)
+        self.assertTrue(self.flyout.content.get_sensitive())
+        self.assertFalse(self.flyout.content.has_css_class("closing"))
+        self.assertEqual(self.flyout._close_source, 0)
+        self.drain()
+        self.assertTrue(self.flyout.is_open)
+        self.assertTrue(self.flyout.get_visible())
+        self.assertIs(surface.FlyoutManager.current, self.flyout)
+
+    def test_late_focus_and_manager_replacement(self):
+        entry = Gtk.Entry()
+        self.flyout.set_body(entry)
+        GLib.idle_add(lambda: (entry.grab_focus(), False)[1])
+        other = surface.Flyout("replacement")
+        self.addCleanup(other.destroy)
+        other.popup(None)
+        self.assertFalse(self.flyout.is_open)
+        self.drain()
+        self.assertIsNone(self.flyout.get_focus())
+        self.assertIs(surface.FlyoutManager.current, other)
+        self.assertTrue(other.get_visible())
+
+    def test_close_css_parses(self):
+        provider = Gtk.CssProvider()
+        errors = []
+        provider.connect("parsing-error", lambda p, section, error: errors.append(error))
+        provider.load_from_path(str(Path(__file__).resolve().parents[1] / "data/shell.css"))
+        self.assertEqual(errors, [])
+
+    def test_animations_disabled(self):
+        self.settings.set_property("gtk-enable-animations", False)
+        self.flyout.close()
+        self.assertFalse(self.flyout.get_visible())
+        self.assertEqual(self.flyout._close_source, 0)
+        self.flyout.popup(None)
+        self.assertFalse(self.flyout.content.has_css_class("opening"))
+        self.assertEqual(self.flyout._open_source, 0)
+        self.flyout.close()
+        self.assertFalse(self.flyout.get_visible())
+
+    def test_missing_optional_cairo_hides_immediately(self):
+        with patch.object(surface, "cairo", None):
+            self.flyout.close()
+        self.assertFalse(self.flyout.get_visible())
+        self.assertEqual(self.flyout._close_source, 0)
+
+    def test_destroy_and_shutdown_cancel_sources(self):
+        self.flyout.close()
+        self.flyout.destroy()
+        self.assertEqual(self.flyout._close_source, 0)
+        other = surface.Flyout("shutdown-test")
+        self.addCleanup(other.destroy)
+        other.popup(None)
+        other.close()
+        other._finish_close()  # Application shutdown uses the same immediate teardown.
+        self.assertEqual(other._close_source, 0)
+        self.assertEqual(other._open_source, 0)
+        self.drain()
+
+    def test_nested_popover_dismissed_immediately(self):
+        button = Gtk.MenuButton(label="Menu")
+        pop = Gtk.Popover(child=Gtk.Button(label="Action"))
+        button.set_popover(pop)
+        self.flyout.set_body(button)
+        pop.popup()
+        self.flyout.close()
+        self.assertFalse(pop.get_visible())
+        self.assertTrue(self.flyout.get_visible())
 
 
 if __name__ == "__main__":

@@ -8,6 +8,11 @@ buttons keep working (and can toggle the flyout).
 
 import gi
 
+try:
+    import cairo
+except ImportError:
+    cairo = None
+
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, Gio, GLib, GObject, Gtk
@@ -92,6 +97,12 @@ class Flyout(Gtk.Window):
         self._layered = False
         self._namespace = namespace
         self._keyboard = keyboard
+        self._open_source = 0
+        self._close_source = 0
+        self.connect("unmap", lambda *_: self._cancel_animations())
+        app = self.get_application()
+        if app is not None:
+            app.connect("shutdown", lambda *_: self._finish_close())
         self.set_decorated(False)
         self.add_css_class("flyout-surface")
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.END)
@@ -144,18 +155,47 @@ class Flyout(Gtk.Window):
             self.close()
             return
         FlyoutManager.open(self)
+        self._cancel_animations()
         self.monitor = monitor
         self.place(monitor, side, x)
+        Layer.set_keyboard_mode(self, self._keyboard)
+        if self.get_surface() is not None:
+            self.get_surface().set_input_region(None)
+        self.content.set_sensitive(True)
         self.is_open = True
         self.on_open()
-        self.content.add_css_class("opening")
+        if self.get_settings().get_property("gtk-enable-animations"):
+            self.content.add_css_class("opening")
+            self._open_source = GLib.timeout_add(300, self._end_open_anim)
         self.present()
-        GLib.timeout_add(300, self._end_open_anim)
         self.emit("opened")
 
     def _end_open_anim(self):
+        self._open_source = 0
         self.content.remove_css_class("opening")
         return False
+
+    def _cancel_animations(self):
+        for name in ("_open_source", "_close_source"):
+            source = getattr(self, name)
+            if source:
+                GLib.source_remove(source)
+                setattr(self, name, 0)
+        self.content.remove_css_class("opening")
+        self.content.remove_css_class("closing")
+
+    def _finish_close(self):
+        self._cancel_animations()
+        self.set_visible(False)
+        return False
+
+    def _dismiss_popovers(self, widget):
+        child = widget.get_first_child()
+        while child is not None:
+            if isinstance(child, Gtk.Popover):
+                child.popdown()
+            self._dismiss_popovers(child)
+            child = child.get_next_sibling()
 
     def toggle(self, monitor, side=None, x=None):
         if self.is_open and (monitor is None or self.monitor == monitor):
@@ -167,9 +207,23 @@ class Flyout(Gtk.Window):
         if not self.is_open:
             return True
         self.is_open = False
-        self.on_close()
-        self.set_visible(False)
+        self._cancel_animations()
+        # Keep only the visual tail: release keyboard, pointer input and child grabs now.
+        Layer.set_keyboard_mode(self, KB.NONE)
+        surface = self.get_surface()
+        if surface is not None and cairo is not None:
+            surface.set_input_region(cairo.Region())
+        self._dismiss_popovers(self.content)
+        self.set_focus(None)
+        self.content.set_sensitive(False)
+        # Without optional Pycairo, hide immediately rather than leave a click blocker.
+        if cairo is not None and self.get_mapped() and self.get_settings().get_property("gtk-enable-animations"):
+            self.content.add_css_class("closing")
+            self._close_source = GLib.timeout_add(120, self._finish_close)
+        else:
+            self.set_visible(False)
         FlyoutManager.closed(self)
+        self.on_close()
         self.emit("closed")
         return True
 
