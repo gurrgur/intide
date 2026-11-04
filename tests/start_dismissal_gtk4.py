@@ -18,6 +18,7 @@ gi.require_version("Graphene", "1.0")
 from gi.repository import GLib, Gtk
 from wfde.shell import quicksettings, startmenu, surface
 from wfde.shell.taskbar import Taskbar
+from wfde.shell.app import Shell
 
 
 def children(widget):
@@ -91,27 +92,136 @@ class DismissalTest(unittest.TestCase):
         startmenu.StartMenu._activate_selection(self.menu)
         self.assertEqual(self.events, ["activate"])
 
-    def test_taskbar_press_and_exclusions(self):
-        bar = Gtk.Box()
-        start, search, taskview, task, tray = [Gtk.Button() for _ in range(5)]
-        for button in (start, search, taskview, task, tray):
-            button.set_child(Gtk.Image())
-            bar.append(button)
-        tb = SimpleNamespace(bar=Mock(), start_btn=start, search_box=search,
-                             shell=SimpleNamespace(start=self.menu))
+
+class TaskbarDismissalTest(unittest.TestCase):
+    def setUp(self):
+        layer = patch.object(surface, "Layer")
+        layer.start()
+        self.addCleanup(layer.stop)
+        self.addCleanup(setattr, surface.FlyoutManager, "current", None)
+        self.shell = SimpleNamespace()
+        for name in ("start", "quick", "calendar", "power_menu", "run"):
+            flyout = surface.Flyout(name)
+            setattr(self.shell, name, flyout)
+            self.addCleanup(flyout.destroy)
+        self.bar = Gtk.Box()
+        self.tb = SimpleNamespace(bar=Mock(), shell=self.shell, monitor=None)
+        self.shell._tb = lambda tb: tb
+        self.shell._side = lambda: "left"
+        for name in ("start_btn", "search_box", "status", "clock", "task", "taskview", "tray", "show_desktop"):
+            button = Gtk.Button(child=Gtk.Image())
+            setattr(self.tb, name, button)
+            self.bar.append(button)
+        self.triggers = ((self.tb.start_btn, self.shell.start, 1),
+                         (self.tb.status, self.shell.quick, 1),
+                         (self.tb.clock, self.shell.calendar, 1),
+                         (self.tb.start_btn, self.shell.power_menu, 3))
+        for button, callback in ((self.tb.start_btn, Shell.toggle_start),
+                                 (self.tb.status, Shell.toggle_quick_settings),
+                                 (self.tb.clock, Shell.toggle_calendar)):
+            button.connect("clicked", lambda *_, cb=callback: cb(self.shell, self.tb))
+        self.shell.start.search = Gtk.Entry(text="existing query")
+        self.shell.start.set_body(self.shell.start.search)
+        self.shell.start.open_search = lambda monitor, side: startmenu.StartMenu.open_search(
+            self.shell.start, monitor, side)
+        self.tb.search_box.connect("clicked", lambda *_: Shell.open_search(self.shell, self.tb))
+        self.power_release = Gtk.GestureClick(button=3)
+        self.power_release.connect("released", lambda *_: Shell.toggle_power_menu(self.shell, self.tb))
+        self.tb.start_btn.add_controller(self.power_release)
+
+    def press(self, target, mouse=1):
+        self.tb.bar.pick.return_value = target
         gesture = Mock()
-        for target in (None, bar, taskview, task.get_child(), tray.get_child()):
-            self.events.clear()
-            tb.bar.pick.return_value = target
-            Taskbar._on_bar_press(tb, gesture, 1, 0, 0)
-            self.assertEqual(self.events, ["close"])
-        for target in (start, start.get_child(), search, search.get_child()):
-            self.events.clear()
-            tb.bar.pick.return_value = target
-            Taskbar._on_bar_press(tb, gesture, 1, 0, 0)
-            self.assertEqual(self.events, [])
-        # Observe, never claim the sequence: target buttons/tray retain their actions.
+        gesture.get_current_button.return_value = mouse
+        Taskbar._on_bar_press(self.tb, gesture, 1, 0, 0)
         gesture.set_state.assert_not_called()
+
+    def release(self, button, mouse):
+        if mouse == 3:
+            self.power_release.emit("released", 1, 0., 0.)
+        else:
+            button.emit("clicked")
+
+    def test_own_trigger_closes_without_reopening(self):
+        for button, flyout, mouse in self.triggers:
+            with self.subTest(flyout=flyout._namespace):
+                flyout.popup(None)
+                self.press(button.get_child(), mouse)
+                self.assertTrue(flyout.is_open)
+                self.release(button, mouse)
+                self.assertFalse(flyout.is_open)
+                self.assertIsNone(surface.FlyoutManager.current)
+
+    def test_switch_every_trigger_pair_during_animation(self):
+        for _, old, _ in self.triggers:
+            for button, target, mouse in self.triggers:
+                if old is target:
+                    continue
+                with self.subTest(old=old._namespace, target=target._namespace):
+                    old.popup(None)
+                    self.press(button.get_child(), mouse)
+                    self.assertFalse(old.is_open)
+                    self.release(button, mouse)
+                    self.assertTrue(target.is_open)
+                    self.assertIs(surface.FlyoutManager.current, target)
+                    target.close()
+
+    def test_other_taskbar_clicks_dismiss_every_flyout(self):
+        for flyout in (self.shell.start, self.shell.quick, self.shell.calendar,
+                       self.shell.power_menu, self.shell.run):
+            for name in (None, "task", "taskview", "tray", "show_desktop"):
+                for mouse in (1, 2, 3):
+                    with self.subTest(flyout=flyout._namespace, target=name, mouse=mouse):
+                        flyout.popup(None)
+                        self.press(getattr(self.tb, name).get_child() if name else None, mouse)
+                        self.assertFalse(flyout.is_open)
+                        self.assertIsNone(surface.FlyoutManager.current)
+
+    def test_search_preserves_start_but_dismisses_other_flyouts(self):
+        self.shell.start.popup(None)
+        self.press(self.tb.search_box.get_child())
+        self.tb.search_box.emit("clicked")
+        self.assertTrue(self.shell.start.is_open)
+        self.assertEqual(self.shell.start.search.get_text(), "existing query")
+        for name in ("quick", "calendar", "power_menu", "run"):
+            flyout = getattr(self.shell, name)
+            flyout.popup(None)
+            self.press(self.tb.search_box.get_child())
+            self.assertFalse(flyout.is_open)
+            self.tb.search_box.emit("clicked")
+            self.assertIs(surface.FlyoutManager.current, self.shell.start)
+        self.shell.start.close()
+        self.shell.start.popup(None)
+        self.press(self.tb.search_box, 3)
+        self.assertFalse(self.shell.start.is_open)
+
+    def test_non_trigger_mouse_button_dismisses(self):
+        for button, flyout, _ in self.triggers:
+            flyout.popup(None)
+            self.press(button, 2)
+            self.assertFalse(flyout.is_open)
+        for button, flyout in ((self.tb.status, self.shell.quick), (self.tb.clock, self.shell.calendar)):
+            flyout.popup(None)
+            self.press(button, 3)
+            self.assertFalse(flyout.is_open)
+
+    def test_right_click_menu_only_on_empty_space(self):
+        self.shell.taskbar_menu = Mock()
+        for target in (self.tb.start_btn.get_child(), self.tb.status, self.tb.task):
+            self.tb.bar.pick.return_value = target
+            Taskbar._on_bar_right_click(self.tb, Mock(), 1, 0, 0)
+        self.shell.taskbar_menu.assert_not_called()
+        self.tb.bar.pick.return_value = None
+        Taskbar._on_bar_right_click(self.tb, Mock(), 1, 0, 0)
+        self.shell.taskbar_menu.assert_called_once_with(self.tb, 0, 0)
+
+    def test_native_popover_interaction_is_not_outside_click(self):
+        pop = Gtk.Popover(child=Gtk.Button(label="Action"))
+        pop.set_parent(self.tb.tray)
+        self.addCleanup(pop.unparent)
+        self.shell.quick.popup(None)
+        self.press(pop.get_child())
+        self.assertTrue(self.shell.quick.is_open)
 
 
 class QuickSettingsCaffeineTest(unittest.TestCase):

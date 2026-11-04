@@ -10,7 +10,7 @@ from wfde.services.audio import SINK, Audio, volume_icon
 from wfde.services.network import Network
 from wfde.services.power import Power
 from wfde.shell.clock import Clock
-from wfde.shell.surface import TASKBAR_HEIGHT, Edge, KB, Layer, layer_window
+from wfde.shell.surface import TASKBAR_HEIGHT, Edge, FlyoutManager, KB, Layer, layer_window
 from wfde.shell.tasks import TaskList
 from wfde.shell.tray import Tray
 
@@ -241,13 +241,22 @@ class Taskbar(Gtk.Window):
             self.bar.set_start_widget(self.left)
 
     def _on_bar_press(self, gesture, n, x, y):
+        button = gesture.get_current_button()
+        triggers = {self.start_btn: self.shell.start, self.search_box: self.shell.start,
+                    self.status: self.shell.quick, self.clock: self.shell.calendar} if button == 1 else {}
+        if button == 3:
+            triggers[self.start_btn] = self.shell.power_menu
+        target = None
         w = self.bar.pick(x, y, Gtk.PickFlags.DEFAULT)
         while w is not None and w is not self.bar:
-            # Start owns its toggle; search keeps the current Start search intact.
-            if w is self.start_btn or w is self.search_box:
+            if isinstance(w, Gtk.Popover):
                 return
+            if w in triggers:
+                target = triggers[w]
             w = w.get_parent()
-        self.shell.start.close()
+        # Own-trigger toggles run on release; closing here would reopen them.
+        if FlyoutManager.current is not target:
+            FlyoutManager.close_current()
 
     def _on_bar_right_click(self, gesture, n, x, y):
         picked = self.bar.pick(x, y, Gtk.PickFlags.DEFAULT)
