@@ -44,7 +44,19 @@ corner for Start and the bottom-right corner for Show desktop.
 (right click to pin/unpin, drag to reorder), typing searches apps, settings
 pages and offers to run the text as a command; the best match shows its
 actions. User menu (lock, sign out), folders, settings, power (sleep,
-hibernate, shut down, restart).
+hibernate, shut down, restart). **Caffeine** in the Power popup temporarily
+prevents automatic screen-off, idle locking and idle suspend. Manual lock,
+Sleep/Hibernate and lid-close policy remain unchanged; no power settings are
+saved. Turning it off or exiting the shell releases its inhibitors. Errors
+leave the toggle off and show a message. Requires the updated `wfde` compositor
+plugin to be loaded (an older running plugin reports Caffeine unavailable).
+It uses a connection-owned Wayfire idle inhibitor and a logind **idle-only**
+inhibitor, not a blanket sleep/lid inhibitor.
+
+**Wayfire 0.11 limitation:** changing idle/display-off settings, hotplugging
+outputs, or reloading the idle plugin can recreate display timers despite an
+existing inhibitor. Toggle Caffeine off and on afterward; its On state does
+not guarantee display inhibition across those compositor changes.
 
 **Also**: Win+X power user menu (also right click on Start), Run dialog,
 volume/brightness OSD, wallpaper with desktop right-click menu, Bluetooth

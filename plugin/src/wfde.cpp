@@ -16,6 +16,7 @@
  *   wfde/trigger {name}       Run the activator bindings that contain the
  *       extension binding "wfde:<name>", e.g. "overview/toggle = <super> KEY_TAB | wfde:taskview".
  *   wfde/exit                 End the session.
+ *   wfde/inhibit-idle {enabled: bool}  Inhibit idle until this client disconnects.
  *
  * Bindings for shell actions (start menu, quick settings, ...) are sent to
  * the shell as the IPC event "wfde-action#" {action: "<name>"}.
@@ -91,6 +92,34 @@ class wfde_plugin_t : public wf::plugin_interface_t
     /* Per output: the windows show-desktop minimized, by view id. */
     std::map<wf::output_t*, std::set<uint32_t>> desktop_shown;
     bool toggling = false;
+    std::map<wf::ipc::client_interface_t*, std::unique_ptr<wf::idle_inhibitor_t>> idle_inhibitors;
+    wf::signal::connection_t<wf::ipc::client_disconnected_signal> on_client_disconnected =
+        [this] (wf::ipc::client_disconnected_signal *ev)
+    {
+        idle_inhibitors.erase(ev->client);
+    };
+    wf::ipc::method_callback_full inhibit_idle = [this] (const wf::json_t& data,
+        wf::ipc::client_interface_t *client)
+    {
+        if (!client || !data.is_object() || !data.has_member("enabled") || !data["enabled"].is_bool())
+        {
+            throw wf::ipc::ipc_method_exception_t("enabled must be a boolean on a client connection");
+        }
+
+        if (data["enabled"].as_bool())
+        {
+            if (!idle_inhibitors.count(client))
+            {
+                // shortcut: Wayfire can recreate idle timers on config/hotplug; revisit when upstream handles this.
+                idle_inhibitors[client] = std::make_unique<wf::idle_inhibitor_t>();
+            }
+        } else
+        {
+            idle_inhibitors.erase(client);
+        }
+
+        return wf::ipc::json_ok();
+    };
 
   public:
     void init() override
@@ -124,6 +153,8 @@ class wfde_plugin_t : public wf::plugin_interface_t
         repo->register_method("wfde/show-desktop", show_desktop);
         repo->register_method("wfde/trigger", trigger);
         repo->register_method("wfde/exit", exit_session);
+        repo->connect(&on_client_disconnected);
+        repo->register_method("wfde/inhibit-idle", inhibit_idle);
     }
 
     void fini() override
@@ -141,6 +172,16 @@ class wfde_plugin_t : public wf::plugin_interface_t
         repo->unregister_method("wfde/show-desktop");
         repo->unregister_method("wfde/trigger");
         repo->unregister_method("wfde/exit");
+        repo->unregister_method("wfde/inhibit-idle");
+        on_client_disconnected.disconnect();
+        for (auto& [client, inhibitor] : idle_inhibitors)
+        {
+            wf::json_t event;
+            event["error"] = "wfde plugin unloaded";
+            client->send_json(event);
+        }
+
+        idle_inhibitors.clear();
     }
 
   private:

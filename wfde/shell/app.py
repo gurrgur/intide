@@ -48,7 +48,10 @@ class Shell:
         from wfde.shell.osd import OSD
         from wfde.shell.quicksettings import QuickSettings
         from wfde.shell.startmenu import StartMenu
-        self.start = StartMenu(app, (self._is_taskbar_pinned, self._pin_taskbar))
+        from wfde.services.caffeine import Caffeine
+        self.caffeine = Caffeine()
+        app.connect("shutdown", lambda *_: self.caffeine.close())
+        self.start = StartMenu(app, (self._is_taskbar_pinned, self._pin_taskbar), self.caffeine)
         self.quick = QuickSettings(app)
         self.calendar = CalendarFlyout(app)
         self.run = RunDialog(app)

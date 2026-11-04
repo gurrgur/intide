@@ -31,7 +31,9 @@ class DismissalTest(unittest.TestCase):
     def setUp(self):
         self.events = []
         self.menu = SimpleNamespace(close=lambda: self.events.append("close"),
-                                    cfg={"start.folders": []})
+                                    cfg={"start.folders": []},
+                                    caffeine=SimpleNamespace(enabled=False, error=None, connect=Mock()))
+        self.menu._add_caffeine = lambda box: startmenu.StartMenu._add_caffeine(self.menu, box)
         self.menu._menu_popover = lambda *args, **kw: startmenu.StartMenu._menu_popover(
             self.menu, *args, **kw)
 
@@ -56,13 +58,55 @@ class DismissalTest(unittest.TestCase):
             self.assertEqual(self.events, [])
             for menu, expected in ((user, ["lock", ["wfde-settings", "accounts"]]),
                                    (power, ["lock", "logout", "suspend", "hibernate", "power_off", "reboot"])):
-                for button, action in zip(children(menu.get_popover().get_child()), expected, strict=True):
+                buttons = list(children(menu.get_popover().get_child()))
+                if menu is power:
+                    buttons = buttons[:-2]  # Caffeine toggle and its error label stay open.
+                for button, action in zip(buttons, expected, strict=True):
                     self.events.clear()
                     button.emit("clicked")
                     self.assertEqual(self.events, ["close", action])
             self.events.clear()
             settings.emit("clicked")
             self.assertEqual(self.events, ["close", ["wfde-settings"]])
+
+    def test_caffeine_state_and_failure_stay_open(self):
+        caffeine = self.menu.caffeine
+        def set_enabled(on):
+            caffeine.enabled = on
+        caffeine.set_enabled = set_enabled
+        box = Gtk.Box()
+        self.menu._add_caffeine(box)
+        button, error = list(children(box))
+        self.assertFalse(button.get_active())
+        button.emit("clicked")
+        self.assertTrue(caffeine.enabled)
+        self.assertEqual(button.get_label(), "Caffeine — On")
+        button.emit("clicked")
+        self.assertFalse(caffeine.enabled)
+        def fail(on):
+            caffeine.error = "Inhibitor unavailable"
+        caffeine.set_enabled = fail
+        button.emit("clicked")
+        self.assertFalse(button.get_active())
+        self.assertTrue(error.get_visible())
+        self.assertEqual(error.get_text(), caffeine.error)
+        self.assertEqual(self.events, [])
+
+    def test_caffeine_connection_loss_updates_ui_without_request(self):
+        caffeine = self.menu.caffeine
+        caffeine.enabled = True
+        caffeine.set_enabled = Mock()
+        box = Gtk.Box()
+        self.menu._add_caffeine(box)
+        button, error = list(children(box))
+        self.assertTrue(button.get_active())
+        caffeine.enabled = False
+        caffeine.error = "Connection lost"
+        caffeine.connect.call_args.args[1]()
+        self.assertFalse(button.get_active())
+        self.assertEqual(button.get_label(), "Caffeine — Off")
+        self.assertEqual(error.get_text(), "Connection lost")
+        caffeine.set_enabled.assert_not_called()
 
     def test_context_pin_does_not_close(self):
         pop = self.menu._menu_popover([("", "Pin", lambda: self.events.append("pin"))])
