@@ -1,0 +1,29 @@
+# Builds wfde from this source checkout:  cd packaging/arch && makepkg -si
+pkgname=wfde
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
+arch=('x86_64')
+license=('MIT')
+depends=('wayfire>=0.11' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+         'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
+         'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
+         'gsettings-desktop-schemas' 'wlr-randr' 'swayidle' 'gtklock' 'polkit-gnome'
+         'grim' 'slurp' 'wl-clipboard' 'libnotify' 'xorg-xwayland')
+optdepends=('power-profiles-daemon: power mode in quick settings'
+            'gammastep: night light'
+            'playerctl: media controls in quick settings'
+            'adw-gtk-theme: GTK 3 apps that follow light/dark mode'
+            'network-manager-applet: advanced network settings (nm-connection-editor)'
+            'gnome-keyring: secrets portal')
+makedepends=('meson' 'ninja' 'glm')
+
+build() {
+  arch-meson "$startdir/../.." build
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  python -m compileall -q -d /usr/lib "$pkgdir/usr/lib"
+}
