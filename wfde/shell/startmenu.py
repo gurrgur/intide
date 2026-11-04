@@ -204,7 +204,6 @@ class StartMenu(Flyout):
         user.set_child(ub)
         user.set_popover(self._menu_popover([
             ("system-lock-screen-symbolic", "Lock", self._lock),
-            ("system-log-out-symbolic", "Sign out", power.logout),
             ("avatar-default-symbolic", "Change account settings", lambda: spawn(["wfde-settings", "accounts"])),
         ]))
         foot.append(user)
@@ -228,7 +227,8 @@ class StartMenu(Flyout):
         pw = Gtk.MenuButton(icon_name="system-shutdown-symbolic", tooltip_text="Power")
         pw.add_css_class("flat")
         pw.add_css_class("footer-button")
-        items = [("system-lock-screen-symbolic", "Lock", self._lock)]
+        items = [("system-lock-screen-symbolic", "Lock", self._lock),
+                 ("system-log-out-symbolic", "Log out", power.logout)]
         if power.can("Suspend"):
             items.append(("weather-clear-night-symbolic", "Sleep", lambda: (self.close(), power.suspend())))
         if power.can("Hibernate"):

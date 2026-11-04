@@ -75,7 +75,7 @@ class PowerMenu(Flyout):
             ("Run", lambda: shell.open_run(None)),
             None,
         ]
-        power_items = [("Lock", power.lock), ("Sign out", power.logout)]
+        power_items = [("Lock", power.lock), ("Log out", power.logout)]
         if power.can("Suspend"):
             power_items.append(("Sleep", power.suspend))
         power_items += [("Shut down", power.power_off), ("Restart", power.reboot)]
@@ -93,7 +93,7 @@ class PowerMenu(Flyout):
                 box.append(Gtk.Separator())
             else:
                 add(box, *it)
-        # Windows 10: "Shut down or sign out" opens a submenu.
+        # Power actions open in a submenu.
         sub = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         sub.add_css_class("submenu")
         for label, cb in power_items:
@@ -104,7 +104,7 @@ class PowerMenu(Flyout):
         toggle.add_css_class("flat")
         toggle.add_css_class("menu-item")
         row = Gtk.Box()
-        row.append(Gtk.Label(label="Shut down or sign out", xalign=0, hexpand=True))
+        row.append(Gtk.Label(label="Shut down or log out", xalign=0, hexpand=True))
         self.arrow = Gtk.Image(icon_name="pan-end-symbolic")
         row.append(self.arrow)
         toggle.set_child(row)
