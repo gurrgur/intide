@@ -16,7 +16,7 @@ PAGES = [
     ("network", "Network & internet", "network-workgroup-symbolic", "ethernet airplane vpn proxy"),
     ("background", "Background", "preferences-desktop-wallpaper-symbolic", "wallpaper picture"),
     ("colors", "Colors", "preferences-color-symbolic", "dark mode light theme accent transparency"),
-    ("taskbar", "Taskbar", "view-continuous-symbolic", "tray search alignment combine labels"),
+    ("taskbar", "Taskbar", "view-continuous-symbolic", "tray alignment combine labels"),
     ("start", "Start", "view-app-grid-symbolic", "menu pinned folders"),
     ("themes", "Themes & fonts", "applications-graphics-symbolic", "icons cursor font gtk"),
     ("default-apps", "Default apps", "application-x-executable-symbolic", "browser mail file associations"),

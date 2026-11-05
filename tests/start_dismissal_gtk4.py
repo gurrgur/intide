@@ -108,7 +108,7 @@ class TaskbarDismissalTest(unittest.TestCase):
         self.tb = SimpleNamespace(bar=Mock(), shell=self.shell, monitor=None)
         self.shell._tb = lambda tb: tb
         self.shell._side = lambda: "left"
-        for name in ("start_btn", "search_box", "status", "clock", "task", "taskview", "tray", "show_desktop"):
+        for name in ("start_btn", "status", "clock", "task", "taskview", "tray", "show_desktop"):
             button = Gtk.Button(child=Gtk.Image())
             setattr(self.tb, name, button)
             self.bar.append(button)
@@ -124,7 +124,6 @@ class TaskbarDismissalTest(unittest.TestCase):
         self.shell.start.set_body(self.shell.start.search)
         self.shell.start.open_search = lambda monitor, side: startmenu.StartMenu.open_search(
             self.shell.start, monitor, side)
-        self.tb.search_box.connect("clicked", lambda *_: Shell.open_search(self.shell, self.tb))
         self.power_release = Gtk.GestureClick(button=3)
         self.power_release.connect("released", lambda *_: Shell.toggle_power_menu(self.shell, self.tb))
         self.tb.start_btn.add_controller(self.power_release)
@@ -177,23 +176,17 @@ class TaskbarDismissalTest(unittest.TestCase):
                         self.assertFalse(flyout.is_open)
                         self.assertIsNone(surface.FlyoutManager.current)
 
-    def test_search_preserves_start_but_dismisses_other_flyouts(self):
+    def test_search_action_preserves_start_but_dismisses_other_flyouts(self):
         self.shell.start.popup(None)
-        self.press(self.tb.search_box.get_child())
-        self.tb.search_box.emit("clicked")
+        Shell.open_search(self.shell, self.tb)
         self.assertTrue(self.shell.start.is_open)
         self.assertEqual(self.shell.start.search.get_text(), "existing query")
         for name in ("quick", "calendar", "power_menu", "run"):
             flyout = getattr(self.shell, name)
             flyout.popup(None)
-            self.press(self.tb.search_box.get_child())
+            Shell.open_search(self.shell, self.tb)
             self.assertFalse(flyout.is_open)
-            self.tb.search_box.emit("clicked")
             self.assertIs(surface.FlyoutManager.current, self.shell.start)
-        self.shell.start.close()
-        self.shell.start.popup(None)
-        self.press(self.tb.search_box, 3)
-        self.assertFalse(self.shell.start.is_open)
 
     def test_non_trigger_mouse_button_dismisses(self):
         for button, flyout, _ in self.triggers:

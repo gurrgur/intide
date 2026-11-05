@@ -17,7 +17,6 @@ DEFAULTS = {
     "taskbar": {
         "alignment": "left",          # left (Windows 10) | center (Windows 11)
         "combine": "always",          # always | when_full | never (show labels)
-        "search": "box",              # box | icon | hidden
         "task_view": True,
         "buttons_on": "all",          # all | own: which taskbar shows a window
         "current_workspace_only": True,

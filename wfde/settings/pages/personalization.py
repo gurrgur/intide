@@ -250,8 +250,6 @@ def _icon_bases():
 def taskbar():
     p = W.page()
     g = W.group(p, "Taskbar items")
-    W.combo_row(g, "Search", ConfigKey("taskbar.search"),
-                [("box", "Search box"), ("icon", "Search icon only"), ("hidden", "Hide")])
     W.switch_row(g, "Task view", ConfigKey("taskbar.task_view"))
     g2 = W.group(p, "Taskbar behaviors")
     W.combo_row(g2, "Taskbar alignment", ConfigKey("taskbar.alignment"),

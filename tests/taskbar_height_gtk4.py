@@ -27,12 +27,11 @@ from wfde.shell.tray import TrayModel
 class TaskbarHeightTest(unittest.TestCase):
     def test_allocations(self):
         for alignment in ("left", "center"):
-            for search in ("box", "icon", "hidden"):
-                for overflow in (False, True):
-                    with self.subTest(alignment=alignment, search=search, overflow=overflow):
-                        self.check_allocation(alignment, search, overflow)
+            for overflow in (False, True):
+                with self.subTest(alignment=alignment, overflow=overflow):
+                    self.check_allocation(alignment, overflow)
 
-    def check_allocation(self, alignment, search, overflow):
+    def check_allocation(self, alignment, overflow):
         settings = Gtk.Settings.get_default()
         # Pin default metrics; host font scaling/theme must not change this regression.
         for key, value in (("gtk-font-name", "Sans 11"), ("gtk-xft-dpi", 96 * 1024),
@@ -42,7 +41,7 @@ class TaskbarHeightTest(unittest.TestCase):
             self.addCleanup(settings.set_property, key, old)
         cfg = MagicMock()
         values = copy.deepcopy(DEFAULTS)
-        values["taskbar"].update(alignment=alignment, search=search, tray_overflow=overflow)
+        values["taskbar"].update(alignment=alignment, tray_overflow=overflow)
         cfg.__getitem__.side_effect = lambda key: (values[key] if "." not in key else
                                                   values[key.split(".")[0]][key.split(".")[1]])
         cfg.lookup.return_value = []
@@ -89,7 +88,7 @@ class TaskbarHeightTest(unittest.TestCase):
             loop.run()
             self.assertEqual(bar.get_height(), 40)
             self.assertEqual(bar.bar.get_height(), 40)
-            for widget in (bar.start_btn, bar.search_box, bar.taskview, task,
+            for widget in (bar.start_btn, bar.taskview, task,
                            bar.tray, bar.status, bar.clock, bar.show_desktop):
                 if widget.get_visible():
                     self.assertLessEqual(widget.measure(Gtk.Orientation.VERTICAL, -1)[0], 40)

@@ -131,7 +131,7 @@ class Taskbar(Gtk.Window):
         bar.set_size_request(-1, TASKBAR_HEIGHT)
         self.bar = bar
 
-        # left / center: start, search, task view, task list
+        # left / center: start, task view, task list
         self.start_group = Gtk.Box(spacing=0)
         self.start_btn = Gtk.Button()
         self.start_btn.add_css_class("taskbar-button")
@@ -145,16 +145,6 @@ class Taskbar(Gtk.Window):
         rc.connect("released", lambda *_: shell.toggle_power_menu(self))
         self.start_btn.add_controller(rc)
         self.start_group.append(self.start_btn)
-
-        self.search_box = Gtk.Button()
-        self.search_box.add_css_class("search-box")
-        sb = Gtk.Box(spacing=8)
-        sb.append(Gtk.Image(icon_name="system-search-symbolic"))
-        self.search_label = Gtk.Label(label="Search apps and settings", xalign=0)
-        sb.append(self.search_label)
-        self.search_box.set_child(sb)
-        self.search_box.connect("clicked", lambda *_: shell.open_search(self))
-        self.start_group.append(self.search_box)
 
         self.taskview = Gtk.Button()
         self.taskview.add_css_class("taskbar-button")
@@ -219,14 +209,6 @@ class Taskbar(Gtk.Window):
 
     def _apply_config(self):
         t = self.cfg["taskbar"]
-        self.search_box.set_visible(t["search"] == "box")
-        self.search_label.set_visible(True)
-        if t["search"] == "icon":
-            self.search_box.set_visible(True)
-            self.search_label.set_visible(False)
-            self.search_box.add_css_class("icon-only")
-        else:
-            self.search_box.remove_css_class("icon-only")
         self.taskview.set_visible(t["task_view"])
         self.show_desktop.set_visible(t["show_desktop"])
         # Windows 10: everything on the left. Windows 11: icons centered.
@@ -242,7 +224,7 @@ class Taskbar(Gtk.Window):
 
     def _on_bar_press(self, gesture, n, x, y):
         button = gesture.get_current_button()
-        triggers = {self.start_btn: self.shell.start, self.search_box: self.shell.start,
+        triggers = {self.start_btn: self.shell.start,
                     self.status: self.shell.quick, self.clock: self.shell.calendar} if button == 1 else {}
         if button == 3:
             triggers[self.start_btn] = self.shell.power_menu
