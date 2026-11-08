@@ -115,6 +115,9 @@ class TaskButton(Gtk.Widget):
         if wins:
             w = self._main_window()
             self.label.set_text(w.title or g.name)
+        self.update_property([Gtk.AccessibleProperty.LABEL],
+                             [f"{g.name} — {len(wins)} windows" if len(wins) > 1
+                              else (wins[0].title or g.name) if wins else g.name])
         running = bool(wins)
         active = any(w.activated and not w.minimized for w in wins)
         for cls, on in (("running", running), ("active", active), ("multiple", len(wins) > 1),
@@ -132,6 +135,8 @@ class TaskButton(Gtk.Widget):
         if not g.windows:
             tooltip.set_text(g.name)
         elif len(g.windows) == 1:
+            if not kb:
+                return False
             tooltip.set_text(g.windows[0].title or g.name)
         else:
             if not kb:
@@ -142,19 +147,21 @@ class TaskButton(Gtk.Widget):
     # ---- input -------------------------------------------------------
 
     def _on_click(self, gesture, n, x, y):
-        if PreviewManager._instance:
-            PreviewManager._instance.cancel()
         button = gesture.get_current_button()
         state = gesture.get_current_event_state()
         g = self.group
+        if (button == 1 and len(g.windows) > 1
+                and not state & Gdk.ModifierType.SHIFT_MASK):
+            PreviewManager.get().toggle(self)
+            return
+        if PreviewManager._instance:
+            PreviewManager._instance.cancel()
         tracker = WindowTracker.get()
         if button == 1:
             if not g.windows or state & Gdk.ModifierType.SHIFT_MASK:
                 self._launch()
             elif len(g.windows) == 1:
                 tracker.toggle(g.windows[0])
-            else:
-                self.tasklist.show_window_list(self)
         elif button == 2:
             self._launch()
         elif button == 3:
@@ -376,34 +383,6 @@ class TaskList(Gtk.Box):
         if pop.get_parent() is not None:
             pop.unparent()
         return False
-
-    def show_window_list(self, button):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        box.add_css_class("window-list")
-        g = button.group
-        pop_ref = []
-        for w in g.windows:
-            row = Gtk.Box(spacing=10)
-            row.add_css_class("window-row")
-            if w.activated:
-                row.add_css_class("active")
-            img = Gtk.Image(gicon=icon_for(g.app_info, g.app_id), pixel_size=20)
-            lbl = Gtk.Label(label=w.title or g.name, xalign=0, hexpand=True,
-                            ellipsize=Pango.EllipsizeMode.END, max_width_chars=40)
-            if w.minimized:
-                lbl.add_css_class("dim-label")
-            close = Gtk.Button(icon_name="window-close-symbolic", valign=Gtk.Align.CENTER)
-            close.add_css_class("flat")
-            close.add_css_class("close")
-            close.connect("clicked", lambda _b, w=w: (self.tracker.close(w), pop_ref[0].popdown()))
-            row.append(img)
-            row.append(lbl)
-            row.append(close)
-            btn = Gtk.Button(child=row)
-            btn.add_css_class("flat")
-            btn.connect("clicked", lambda _b, w=w: (self.tracker.activate(w), pop_ref[0].popdown()))
-            box.append(btn)
-        pop_ref.append(self._popover_for(button, box))
 
     def show_context_menu(self, button):
         """Jump list: launch, pin/unpin, close."""

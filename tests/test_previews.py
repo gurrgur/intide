@@ -44,6 +44,8 @@ class PreviewTests(unittest.TestCase):
         self.manager._show()
         other = Mock()
         other.group.windows = [1, 2]
+        other.tasklist.preview_data.return_value = dict(self.manager.data, ids=[3],
+            anchor=dict(x=60, y=680, width=40, height=40))
         self.manager.enter(other)
         self.manager.leave(self.button)
         self.assertIs(self.manager.button, other)
@@ -51,8 +53,36 @@ class PreviewTests(unittest.TestCase):
         self.assertIsNone(self.manager.button)
         self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
 
-    def test_limits_singletons_and_missing_anchor(self):
-        for count in [0, 1, 65]:
+    def test_single_window_hover(self):
+        self.button.group.windows = [SimpleNamespace(id=1)]
+        self.button.tasklist.preview_data.return_value["ids"] = [1]
+        self.manager.enter(self.button)
+        self.manager._show()
+        self.assertEqual(self.transport.send.call_args.args[0]["ids"], [1])
+
+    def test_click_is_immediate_and_always_uses_native_toggle(self):
+        self.manager.enter(self.button)
+        self.manager.toggle(self.button)
+        self.timer.source_remove.assert_called_once_with(10)
+        self.assertEqual(self.manager.source, 0)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "toggle")
+        self.manager.toggle(self.button)
+        self.assertEqual([c.args[0]["action"] for c in self.transport.send.call_args_list],
+                         ["toggle", "toggle"])
+        # Native outside-click/escape/leave can dismiss without any client state event.
+        self.manager.leave(self.button)
+        self.manager.toggle(self.button)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "toggle")
+
+    def test_hover_shown_click_does_not_hide_before_toggle(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        self.manager.toggle(self.button)
+        self.assertEqual([c.args[0]["action"] for c in self.transport.send.call_args_list],
+                         ["show", "toggle"])
+
+    def test_limits_and_missing_anchor(self):
+        for count in [0, 65]:
             self.button.group.windows = list(range(count))
             self.manager.enter(self.button)
             self.assertIsNone(self.manager.button)
@@ -73,7 +103,7 @@ class PreviewTests(unittest.TestCase):
         self.manager.shutdown()
         self.transport.close.assert_called_once()
 
-    def test_anchor_and_group_reconciliation(self):
+    def test_anchor_and_group_reconciliation_retargets(self):
         self.manager.enter(self.button)
         self.manager._show()
         self.manager.reconcile()
@@ -81,10 +111,11 @@ class PreviewTests(unittest.TestCase):
         self.button.tasklist.preview_data.return_value = dict(output="HEADLESS-2", ids=[1, 3],
             anchor=dict(x=0, y=680, width=40, height=40))
         self.manager.reconcile()
-        self.assertIsNone(self.manager.button)
-        self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+        self.assertIs(self.manager.button, self.button)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "retarget")
+        self.assertEqual(self.manager.data["output"], "HEADLESS-2")
 
-    def test_removal_keeps_native_cards_but_reorder_cancels(self):
+    def test_removal_keeps_native_cards_but_reorder_retargets(self):
         self.manager.enter(self.button)
         self.manager._show()
         data = self.button.tasklist.preview_data.return_value.copy()
@@ -97,18 +128,19 @@ class PreviewTests(unittest.TestCase):
         data = dict(data, ids=[2, 1])
         self.button.tasklist.preview_data.return_value = data
         self.manager.reconcile()
-        self.assertIsNone(self.manager.button)
+        self.assertIs(self.manager.button, self.button)
+        self.assertEqual(self.manager.data["ids"], [2, 1])
 
-    def test_moved_window_still_mapped_cancels_group(self):
+    def test_moved_window_still_mapped_updates_group(self):
         self.manager.enter(self.button)
         self.manager._show()
         self.button.tasklist.tracker.windows = {1: object(), 2: object()}
         self.button.tasklist.preview_data.return_value = dict(self.manager.data, ids=[2])
         self.manager.reconcile()
-        self.assertIsNone(self.manager.button)
-        self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+        self.assertIs(self.manager.button, self.button)
+        self.assertEqual(self.transport.send.call_args.args[0]["ids"], [2])
 
-    def test_appearance_metadata_and_change_cancellation(self):
+    def test_appearance_metadata_and_change_retargets(self):
         data = dict(self.button.tasklist.preview_data.return_value, dark=False, animations=False)
         self.button.tasklist.preview_data.return_value = data
         self.manager.enter(self.button)
@@ -118,8 +150,8 @@ class PreviewTests(unittest.TestCase):
         self.assertIs(sent["animations"], False)
         self.button.tasklist.preview_data.return_value = dict(data, dark=True)
         self.manager.reconcile()
-        self.assertIsNone(self.manager.button)
-        self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+        self.assertIs(self.manager.button, self.button)
+        self.assertTrue(self.transport.send.call_args.args[0]["dark"])
 
     def test_task_popover_blocks_hover_on_other_monitor(self):
         popover = Mock()
@@ -142,6 +174,123 @@ class PreviewTests(unittest.TestCase):
         worker.close()
         worker.send(dict(action="show", generation=10))
         self.assertFalse(worker.pending)
+
+    def test_scrubbing_uses_latest_immediate_state_and_toggle(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        buttons = []
+        for i in (3, 4):
+            button = Mock()
+            button.group.windows = [i]
+            button.tasklist.preview_data.return_value = dict(self.manager.data, ids=[i],
+                anchor=dict(x=i * 40, y=680, width=40, height=40))
+            buttons.append(button)
+            previous = self.manager.button
+            self.manager.leave(previous)
+            self.manager.enter(button)
+            self.manager.leave(previous)  # stale GTK leave must not dismiss new owner
+            self.manager.reconcile()
+        self.timer.timeout_add.assert_called_once_with(300, self.manager._show)
+        self.assertEqual([c.args[0]["action"] for c in self.transport.send.call_args_list],
+                         ["show", "leave", "retarget", "leave", "retarget"])
+        self.assertEqual(self.manager.data["ids"], [4])
+        self.manager.toggle(buttons[-1])
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "toggle")
+        self.manager.cancel()
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+
+    def test_native_miss_restores_delay_only_for_latest_hover(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        self.manager._show()
+        generation = self.manager.generation
+        self.manager._missed(generation - 1)
+        self.assertTrue(self.manager.sent)
+        self.manager._missed(generation)
+        self.assertFalse(self.manager.sent)
+        self.timer.timeout_add.assert_called_with(300, self.manager._show)
+        self.manager._show()
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "show")
+        self.manager.cancel()
+        self.manager._missed(generation)
+        self.assertIsNone(self.manager.button)
+
+    def test_missed_reconciliation_after_leave_does_not_resurrect(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        self.manager.leave(self.button)
+        self.timer.timeout_add.reset_mock()
+        self.button.tasklist.preview_data.return_value = dict(self.manager.data,
+            anchor=dict(x=60, y=680, width=40, height=40))
+        self.manager.reconcile()
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "retarget")
+        self.manager._missed(self.manager.generation)
+        self.assertFalse(self.manager.sent)
+        self.assertEqual(self.manager.source, 0)
+        self.timer.timeout_add.assert_not_called()
+        self.manager.reconcile()
+        self.manager.enter(self.button)
+        self.timer.timeout_add.assert_called_once_with(300, self.manager._show)
+
+    def test_toggle_without_hover_does_not_schedule_missed_show(self):
+        self.manager.toggle(self.button)
+        self.manager._missed(self.manager.generation)
+        self.timer.timeout_add.assert_not_called()
+        self.assertFalse(self.manager.sent)
+
+    def test_stale_leave_does_not_clear_new_button_hover(self):
+        self.manager.enter(self.button)
+        other = Mock()
+        other.group.windows = [3]
+        self.manager.enter(other)
+        self.manager.leave(self.button)
+        self.assertIs(self.manager.hovered, other)
+
+    def test_initial_scrub_replaces_delay_and_invalid_update_cancels(self):
+        self.manager.enter(self.button)
+        other = Mock()
+        other.group.windows = [3]
+        other.tasklist.preview_data.return_value = dict(output="HEADLESS-1", ids=[3],
+            anchor=dict(x=60, y=680, width=40, height=40))
+        self.manager.enter(other)
+        self.timer.source_remove.assert_called_with(10)
+        self.transport.send.assert_not_called()
+        self.manager._show()
+        self.assertEqual(self.manager.data["ids"], [3])
+        other.tasklist.preview_data.return_value = None
+        self.manager.reconcile()
+        self.assertIsNone(self.manager.button)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+
+    def test_transport_coalesces_only_consecutive_hover_states(self):
+        import threading
+        from collections import deque
+        worker = object.__new__(PreviewTransport)
+        worker.condition = threading.Condition()
+        worker.pending = deque()
+        worker.stopped = False
+        for action, generation in [("show", 1), ("show", 2), ("toggle", 3),
+                                   ("retarget", 4), ("retarget", 5)]:
+            worker.send(dict(action=action, generation=generation))
+        self.assertEqual([d["generation"] for d in worker.pending], [2, 3, 5])
+
+    def test_transport_reports_native_miss_on_main_loop(self):
+        import threading
+        from collections import deque
+        worker = object.__new__(PreviewTransport)
+        worker.condition = threading.Condition()
+        worker.pending = deque([dict(action="retarget", generation=7)])
+        worker.stopped = False
+        worker.missed = Mock()
+        def reply(*args, **kwargs):
+            worker.stopped = True
+            return dict(result="ok", visible=False)
+        client = Mock()
+        client.call.side_effect = reply
+        with patch("wfde.shell.previews.Wayfire", return_value=client), \
+                patch("wfde.shell.previews.GLib.idle_add") as idle:
+            worker._run()
+        idle.assert_called_once_with(worker.missed, 7)
 
     def test_old_plugin_failure_closes_connection(self):
         from wfde.common.ipc import IPCError

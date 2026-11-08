@@ -11,7 +11,7 @@ from wfde.services.network import Network
 from wfde.services.power import Power
 from wfde.shell.clock import Clock
 from wfde.shell.surface import TASKBAR_HEIGHT, Edge, FlyoutManager, KB, Layer, layer_window
-from wfde.shell.tasks import TaskList
+from wfde.shell.tasks import TaskButton, TaskList
 from wfde.shell.tray import Tray
 
 
@@ -224,9 +224,8 @@ class Taskbar(Gtk.Window):
 
     def _on_bar_press(self, gesture, n, x, y):
         from wfde.shell.previews import PreviewManager
-        if PreviewManager._instance:
-            PreviewManager._instance.cancel()
         button = gesture.get_current_button()
+        grouped_click = False
         triggers = {self.start_btn: self.shell.start,
                     self.status: self.shell.quick, self.clock: self.shell.calendar} if button == 1 else {}
         if button == 3:
@@ -238,7 +237,12 @@ class Taskbar(Gtk.Window):
                 return
             if w in triggers:
                 target = triggers[w]
+            if isinstance(w, TaskButton):
+                grouped_click = (button == 1 and len(w.group.windows) > 1
+                                 and not gesture.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
             w = w.get_parent()
+        if PreviewManager._instance and not grouped_click:
+            PreviewManager._instance.cancel()
         # Own-trigger toggles run on release; closing here would reopen them.
         if FlyoutManager.current is not target:
             FlyoutManager.close_current()

@@ -603,15 +603,6 @@ popover.wfde-menu .menu-heading {
   color: var(--wfde-fg-dim);
 }
 
-popover.wfde-menu .window-row {
-  padding: 2px 0;
-  min-width: 260px;
-}
-
-popover.wfde-menu .window-row.active {
-  font-weight: 600;
-}
-
 .tray-overflow flowboxchild {
   padding: 0;
 }
@@ -658,10 +649,6 @@ popover.wfde-menu .window-row.active {
 
 popover.wfde-menu button {
   font-weight: normal;
-}
-
-popover.wfde-menu .window-row.active label {
-  font-weight: 600;
 }
 
 .flyout .menu-item, .flyout .app-row, .flyout .pinned-tile {

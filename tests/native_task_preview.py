@@ -113,7 +113,7 @@ def main():
                     children.append(subprocess.Popen(["foot", "--config=/dev/null", "--override=colors-dark.background=0077aa", f"--title=Preview test {i}",
                         "sh", "-c", "printf 'Synthetic preview test\\n'; read line"], env=env,
                         stdout=log, stderr=log))
-                views = until(lambda: (v if len(v) == 6 else None)
+                views = until(lambda: (v if len(v) == 6 and all(w["mapped"] for w in v) else None)
                               if (v := ipc.call("window-rules/list-views")) else None)
                 ids = [v["id"] for v in views]
                 output = ipc.call("window-rules/list-outputs")[0]
@@ -139,7 +139,7 @@ def main():
                     ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
                 bad(request(dark="dark"))
                 bad(request(animations=1))
-                bad(request(ids=[ids[0]]))
+                bad(request(ids=[]))
                 bad(request(ids=ids * 12))
                 bad(request(ids=[ids[0], ids[0]]))
                 bad(request(ids=[ids[0], 2147483647]))
@@ -160,6 +160,58 @@ def main():
                 click()
                 until(lambda: focused() == ids[0])
                 print("PASS validation, stale request, client ownership, card click-to-focus")
+                focus(ids[-1])
+                ok(request(ids=[ids[0]]))
+                click(420, 550)  # singleton is centered above its anchor
+                until(lambda: focused() == ids[0])
+                print("PASS single-window hover preview activation")
+                focus(ids[-1])
+                ok(request("toggle"))
+                click(420, 700)  # owning anchor press must not pre-dismiss before release/IPC
+                ok(request("toggle"))
+                click()
+                assert focused() == ids[-1], "second grouped click reopened preview"
+                ok(request("toggle"))
+                click()
+                until(lambda: focused() == ids[0])
+                focus(ids[-1])
+                ok(request())  # hover-shown group must hide on click, too
+                click(420, 700)
+                ok(request("toggle"))
+                click()
+                assert focused() == ids[-1], "hover-shown toggle did not hide"
+                ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                ok(request())
+                ok(request("leave"))
+                ok(request("toggle"))
+                time.sleep(.3)
+                click()
+                assert focused() == ids[-1], "pending leave resurrected a toggled-off popup"
+                for dismiss in ("outside", "escape", "leave"):
+                    ok(request(animations=True))
+                    if dismiss == "outside":
+                        click(900, 400)
+                    elif dismiss == "escape":
+                        ipc.call("stipc/feed_key", {"key": "KEY_ESC", "state": True})
+                        ipc.call("stipc/feed_key", {"key": "KEY_ESC", "state": False})
+                    else:
+                        ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                        ok(request("leave"))
+                        time.sleep(.22)
+                    focus(ids[-1])
+                    # Includes visual-only closing tail: it is not a live popup.
+                    ok(request("toggle", animations=False))
+                    click()
+                    until(lambda: focused() == ids[0])
+                    focus(ids[-1])
+                ok(request("toggle", animations=True))
+                click(420, 700)
+                assert focused() == ids[-1], "opening popup intercepted owning taskbar icon"
+                ok(request("toggle", animations=True))
+                time.sleep(.3)
+                click()
+                assert focused() == ids[-1], "toggle during opening reopened popup"
+                print("PASS immediate grouped toggle, anchor click, hover toggle and stale native dismissal")
                 ok(request())
                 click(440, 662)  # pagination footer, then first card on second page
                 time.sleep(.08)
@@ -245,10 +297,12 @@ def main():
                 print("PASS close hover feedback and press/release target separation")
                 focus(ids[-1])
                 ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                ok(request("hide"))
                 ok(request(dark=False, animations=True))
                 assert pixel_at("opening.png") != (246, 246, 246)
                 time.sleep(.3)
-                assert all(abs(v - 246) < 3 for v in pixel_at("opened.png"))
+                opened = pixel_at("opened.png")
+                assert all(abs(v - 246) < 3 for v in opened), opened
                 ok(request("leave"))
                 time.sleep(.23)  # inside 120ms visual tail, after 200ms pointer grace
                 tail = pixel_at("tail.png")
@@ -266,6 +320,135 @@ def main():
                 focus(ids[-1])
                 ok(request(connection=owner, animations=True))
                 print("PASS opening, visual-only dismissal, rapid reopen and forced cancellation")
+                # A -> B -> C keeps the drawn shell, retargets size/position from its current
+                # frame, and never repeats the 40px opening slide or drops to zero opacity.
+                ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                ok(request("hide"))
+                def anchor(x, y=680):
+                    return dict(x=x, y=y, width=40, height=40)
+                def bounds(name, y=492):
+                    subprocess.run(["grim", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
+                    image = Image.open(tmp / name).convert("RGB")
+                    xs = [x for x in range(image.width)
+                          if all(abs(v - 246) < 3 for v in image.getpixel((x, y))) ]
+                    assert xs, (name, "popup vanished or repeated opening slide")
+                    return min(xs), max(xs)
+                ok(request(ids=ids[:1], anchor=anchor(100), dark=False, animations=False))
+                a = bounds("scrub-a.png")
+                reused = request("retarget", ids=ids[:2], anchor=anchor(700), dark=False, animations=True)
+                ok(reused)
+                assert reused.get("reused") is True, reused
+                b_mid = bounds("scrub-b-mid.png")
+                assert a[0] <= b_mid[0] < 505, (a, b_mid)
+                assert a[1] <= b_mid[1] < 945, (a, b_mid)
+                ipc.call("stipc/move_cursor", dict(x=520, y=700))
+                reused = request("retarget", ids=ids[2:3], anchor=anchor(500), dark=False, animations=True)
+                assert reused.get("reused") is True, reused
+                c_mid = bounds("scrub-c-mid.png")
+                assert min(b_mid[0], 413) - 5 <= c_mid[0] <= 505, (b_mid, c_mid)
+                assert 220 < b_mid[1] - b_mid[0] < 440, b_mid
+                assert 220 < c_mid[1] - c_mid[0] < 440, c_mid
+                time.sleep(.25)
+                c = bounds("scrub-c.png")
+                assert abs(c[0] - 413) < 5 and abs(c[1] - 626) < 5, c
+                ok(request("toggle", ids=ids[2:3], anchor=anchor(500), dark=False, animations=True))
+                focus(ids[-1])
+                click(520, 550)
+                assert focused() == ids[-1], "toggle after retarget did not hide"
+                # Disabled animations jump directly to final geometry, including mid-transition.
+                ok(request(ids=ids[:1], anchor=anchor(100), dark=False, animations=True))
+                ok(request(ids=ids[:2], anchor=anchor(700), dark=False, animations=False))
+                reduced = bounds("scrub-reduced.png")
+                assert abs(reduced[0] - 503) < 5 and abs(reduced[1] - 936) < 5, reduced
+                click(610, 550)
+                until(lambda: focused() == ids[0])
+                focus(ids[-1])
+                ok(request(ids=ids[:2], anchor=anchor(700), dark=False, animations=False))
+                ipc.call("stipc/move_cursor", dict(x=720, y=550))
+                ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
+                ok(request("retarget", ids=ids[2:3], anchor=anchor(700), dark=False, animations=False))
+                ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+                assert focused() == ids[-1], "old card press activated new retarget content"
+                click(720, 550)
+                until(lambda: focused() == ids[2])
+                focus(ids[-1])
+                ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                # Retarget an opening frame, then a closing tail; callbacks must survive both.
+                ok(request(ids=ids[:1], anchor=anchor(100), dark=False, animations=True))
+                ipc.call("stipc/move_cursor", dict(x=720, y=700))
+                ok(request(ids=ids[:2], anchor=anchor(700), dark=False, animations=True))
+                time.sleep(.25)
+                bounds("scrub-opening-retarget.png")
+                ok(request("leave"))
+                time.sleep(.23)
+                ipc.call("stipc/move_cursor", dict(x=520, y=700))
+                reused = request("retarget", ids=ids[2:3], anchor=anchor(500), dark=False, animations=True)
+                assert reused.get("reused") is True, reused
+                time.sleep(.25)
+                bounds("scrub-closing-retarget.png")
+                click(520, 550)
+                until(lambda: focused() == ids[2])
+                ok(request(ids=ids[:2], anchor=anchor(700), dark=False, animations=True))
+                ok(request(ids=ids[:1], anchor=anchor(100), dark=False, animations=True))
+                ok(request("hide"))
+                time.sleep(.3)
+                focus(ids[-1])
+                click(120, 550)
+                assert focused() == ids[-1], "forced cancellation left a retarget alive"
+                missed = request("retarget", ids=ids[:1], anchor=anchor(100))
+                ok(missed)
+                assert missed.get("visible") is False, missed
+                click(120, 550)
+                assert focused() == ids[-1], "missed retarget reopened without first-hover delay"
+                ok(request(ids=ids[:1], anchor=anchor(100), animations=False))
+                ok(request("retarget", ids=ids[:2], anchor=anchor(700), animations=True))
+                owner.close()
+                owner = IPC(path)
+                missed = request("retarget", ids=ids[:1], anchor=anchor(100))
+                assert missed.get("visible") is False, missed
+                print("PASS A->B->C same-node reuse, continuous geometry, reduced motion, stale presses, opening/closing retarget, toggle and cancellation")
+                # Reconciliation outside popup + new anchor must not erase leave dismissal.
+                ipc.call("stipc/move_cursor", dict(x=1000, y=400))
+                ok(request(ids=ids[:1], anchor=anchor(100), animations=False))
+                ok(request("leave"))
+                ok(request("retarget", ids=ids[:2], anchor=anchor(700), animations=False))
+                time.sleep(.25)
+                missed = request("retarget", ids=ids[:1], anchor=anchor(100))
+                assert missed.get("visible") is False, "reconciliation cancelled grace dismissal"
+                print("PASS outside-pointer reconciliation retains grace dismissal")
+
+                # Sample actual thumbnail alpha relative to chrome, not only popup bounds.
+                # Synthetic clients have zero red; dividing cancels the global closing fade.
+                def content_fade(name):
+                    subprocess.run(["grim", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
+                    image = Image.open(tmp / name).convert("RGB")
+                    chrome = image.getpixel((316, 530))[0]
+                    content = image.getpixel((420, 590))[0]
+                    alpha = (chrome - backdrop[0]) / (246 - backdrop[0])
+                    assert alpha > .2, (name, chrome, content)
+                    card = 252 * alpha + backdrop[1] * (1-alpha)
+                    return (card - content) / (alpha * card)
+                for mid_fade in (False, True):
+                    ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                    ok(request("hide"))
+                    subprocess.run(["grim", str(tmp / "content-backdrop.png")], env=env, check=True, stderr=log, timeout=5)
+                    background = Image.open(tmp / "content-backdrop.png").convert("RGB")
+                    backdrop = [background.getpixel(p)[0] for p in ((316, 530), (420, 590))]
+                    ok(request(ids=ids[:1], dark=False, animations=False))
+                    ok(request("retarget", ids=ids[1:2], dark=False, animations=True))
+                    time.sleep(.07 if mid_fade else .22)
+                    before = content_fade("content-before.png")
+                    if mid_fade:
+                        ok(request("retarget", ids=ids[2:3], dark=False, animations=True))
+                        rapid = content_fade("content-rapid.png")
+                        assert rapid >= before - .10, ("rapid retarget alpha jump", before, rapid)
+                        before = rapid
+                    ipc.call("stipc/feed_key", {"key": "KEY_ESC", "state": True})
+                    ipc.call("stipc/feed_key", {"key": "KEY_ESC", "state": False})
+                    after = content_fade("content-closing.png")
+                    assert abs(after - before) < .14, ("closing content alpha flash", mid_fade, before, after)
+                ok(request("hide"))
+                print("PASS settled/mid-retarget closing and rapid-retarget thumbnail pixel alpha continuity")
                 # Closing a minimized card must neither restore it nor focus another card.
                 ok(ipc.call("wfde/minimize", dict(id=ids[1])))
                 ok(request(ids=[ids[1], ids[2]]))

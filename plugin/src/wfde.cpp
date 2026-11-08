@@ -221,6 +221,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
     std::map<wf::ipc::client_interface_t*, int> preview_generations;
     wf::wl_timer<false> preview_timer;
     bool preview_hovered = false;
+    wf::geometry_t preview_anchor{};
     wf::plugin_activation_data_t preview_activation{
         .name = "wfde-task-preview",
         .capabilities = wf::CAPABILITY_MANAGE_DESKTOP,
@@ -275,7 +276,16 @@ class wfde_plugin_t : public wf::plugin_interface_t
     wf::signal::connection_t<wf::input_event_signal<wlr_keyboard_key_event>> preview_key =
         [this] (auto*) { close_preview(true); };
     wf::signal::connection_t<wf::input_event_signal<wlr_pointer_button_event>> preview_click =
-        [this] (auto*) { if (!preview_hovered) close_preview(true); };
+        [this] (auto*)
+    {
+        if (!preview || preview_hovered) return;
+        auto p = wf::get_core().get_cursor_position();
+        auto g = preview->output->get_layout_geometry();
+        // Let the owning taskbar button's release reach the authoritative toggle.
+        if (p.x >= g.x + preview_anchor.x && p.x < g.x + preview_anchor.x + preview_anchor.width &&
+            p.y >= g.y + preview_anchor.y && p.y < g.y + preview_anchor.y + preview_anchor.height) return;
+        close_preview(true);
+    };
     wf::ipc::method_callback_full task_preview = [this] (const wf::json_t& data,
         wf::ipc::client_interface_t *client)
     {
@@ -298,9 +308,9 @@ class wfde_plugin_t : public wf::plugin_interface_t
                 }
                 return wf::ipc::json_ok();
             }
-            if (action != "show" || !data.has_member("output") || !data["output"].is_string() ||
+            if ((action != "show" && action != "toggle" && action != "retarget") || !data.has_member("output") || !data["output"].is_string() ||
                 !data.has_member("ids") || !data["ids"].is_array() ||
-                data["ids"].size() < 2 || data["ids"].size() > 64 ||
+                data["ids"].size() < 1 || data["ids"].size() > 64 ||
                 !data.has_member("anchor") || !data["anchor"].is_object())
                 throw std::runtime_error("Invalid preview group");
             wf::output_t *output = nullptr;
@@ -333,14 +343,56 @@ class wfde_plugin_t : public wf::plugin_interface_t
                     throw std::runtime_error("Invalid preview appearance");
             bool dark = data.has_member("dark") ? data["dark"].as_bool() : true;
             bool animations = data.has_member("animations") ? data["animations"].as_bool() : false;
+            if (action == "retarget" && (!preview || preview_client != client))
+            {
+                auto reply = wf::ipc::json_ok();
+                reply["visible"] = false;
+                return reply;
+            }
+            if (action == "toggle" && preview && !preview->closing && preview_client == client &&
+                preview->output == output && preview->views == views &&
+                preview_anchor.x == anchor.x && preview_anchor.y == anchor.y &&
+                preview_anchor.width == anchor.width && preview_anchor.height == anchor.height)
+            {
+                close_preview();
+                return wf::ipc::json_ok();
+            }
+            if (preview && preview_client == client && preview->output == output)
+            {
+                preview_timer.disconnect();
+                preview_animation.disconnect();
+                preview_anchor = anchor;
+                preview->retarget(anchor, std::move(views), dark, animations);
+                animate_preview();
+                auto p = wf::get_core().get_cursor_position();
+                auto g = output->get_layout_geometry();
+                preview_hovered = bool(preview->find_node_at(p));
+                if (!preview_hovered &&
+                    (p.x < g.x + anchor.x || p.x >= g.x + anchor.x + anchor.width ||
+                     p.y < g.y + anchor.y || p.y >= g.y + anchor.y + anchor.height))
+                    leave_preview();
+                else preview_timer.disconnect();
+                auto reply = wf::ipc::json_ok();
+                reply["reused"] = true;
+                return reply;
+            }
             close_preview();
             if (!output->activate_plugin(&preview_activation)) throw std::runtime_error("Preview inhibited");
             preview_client = client;
+            preview_anchor = anchor;
             preview = std::make_shared<wfde::preview_node>(output, anchor, std::move(views), dark, animations);
             preview->hover = [this] (bool inside)
             {
                 preview_hovered = inside;
-                if (inside) preview_timer.disconnect(); else leave_preview();
+                if (inside) preview_timer.disconnect();
+                else
+                {
+                    auto p = wf::get_core().get_cursor_position();
+                    auto g = preview->output->get_layout_geometry();
+                    if (p.x < g.x + preview_anchor.x || p.x >= g.x + preview_anchor.x + preview_anchor.width ||
+                        p.y < g.y + preview_anchor.y || p.y >= g.y + preview_anchor.y + preview_anchor.height)
+                        leave_preview();
+                }
             };
             preview->action = [this] (int index, bool close)
             {

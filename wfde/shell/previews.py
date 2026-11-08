@@ -1,4 +1,4 @@
-"""One passive compositor preview across taskbars; GTK click list stays accessible."""
+"""One compositor-owned hover/click preview across taskbars."""
 
 from collections import deque
 import threading
@@ -15,6 +15,7 @@ class PreviewTransport:
         self.condition = threading.Condition()
         self.pending = deque()
         self.stopped = False
+        self.missed = lambda generation: None
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -22,6 +23,8 @@ class PreviewTransport:
         with self.condition:
             if self.stopped:
                 return
+            if data["action"] in ("show", "retarget") and self.pending and self.pending[-1].get("action") == data["action"]:
+                self.pending.pop()  # Only the latest hover state matters; never coalesce toggles.
             if len(self.pending) >= 8:
                 # Fail closed under churn rather than build an unbounded hover backlog.
                 self.pending.clear()
@@ -45,9 +48,11 @@ class PreviewTransport:
                         return
                     data = self.pending.popleft()
                 try:
-                    client.call("wfde/task-preview", data, retry=False)
+                    reply = client.call("wfde/task-preview", data, retry=False)
+                    if reply.get("visible") is False:
+                        GLib.idle_add(self.missed, data["generation"])
                 except (IPCError, OSError):
-                    # Old plugin / unavailable window: preserve grouped-click GTK fallback.
+                    # Unavailable plugin/window: discard requests rather than replay stale previews.
                     client.close()
                     with self.condition:
                         self.pending.clear()
@@ -69,10 +74,12 @@ class PreviewManager:
         self.transport = transport or PreviewTransport()
         self.timer = timer
         self.button = None
+        self.hovered = None
         self.source = 0
         self.generation = 0
         self.sent = False
         self.data = None
+        self.transport.missed = self._missed
         if transport is None:
             Wayfire.get().connect("disconnected", lambda *_: self.cancel())
             app = Gio.Application.get_default()
@@ -84,28 +91,57 @@ class PreviewManager:
         self.transport.send(dict(action=action, generation=self.generation, **data))
 
     def enter(self, button):
-        self.cancel()
-        if len(button.group.windows) < 2 or len(button.group.windows) > 64:
+        if self.source:
+            self.timer.source_remove(self.source)
+            self.source = 0
+        if not 1 <= len(button.group.windows) <= 64:
+            self.cancel()
             return
         from wfde.shell.surface import FlyoutManager
         if FlyoutManager.current is not None or self.popovers:
+            self.cancel()
             return
         self.button = button
-        self.source = self.timer.timeout_add(300, self._show)
+        self.hovered = button
+        if self.sent:
+            self._show()
+        else:
+            self.source = self.timer.timeout_add(300, self._show)
 
-    def _show(self):
+    def toggle(self, button):
+        # Only the compositor knows whether an earlier popup was auto-dismissed.
+        if self.source:
+            self.timer.source_remove(self.source)
+            self.source = 0
+        from wfde.shell.surface import FlyoutManager
+        if FlyoutManager.current is not None or self.popovers:
+            self.cancel()
+            return
+        self.button = button
+        self._show("toggle")
+
+    def _missed(self, generation):
+        # Native dismissal is authoritative; restore first-hover delay only for latest request.
+        if generation == self.generation and self.button and self.sent:
+            self.sent = False
+            if self.hovered is self.button:
+                self.source = self.timer.timeout_add(300, self._show)
+        return False
+
+    def _show(self, action=None):
         self.source = 0
+        action = action or ("retarget" if self.sent else "show")
         button = self.button
-        if button is None or not button.get_mapped() or not 2 <= len(button.group.windows) <= 64:
+        if button is None or not button.get_mapped() or not 1 <= len(button.group.windows) <= 64:
             self.cancel()
             return False
         data = button.tasklist.preview_data(button)
         if data is None:
             self.cancel()
             return False
-        self._send("show", **data)
+        self._send(action, **data)
         self.data = data
-        self.sent = True
+        self.sent = True  # A request exists, not proof the native popup is still visible.
         return False
 
     def reconcile(self):
@@ -121,10 +157,14 @@ class PreviewManager:
                     and {k: v for k, v in data.items() if k != "ids"}
                     == {k: v for k, v in self.data.items() if k != "ids"}):
                 self.data = data
+            elif data and data["ids"]:
+                self._show()
             else:
                 self.cancel()
 
     def leave(self, button):
+        if self.hovered is button:
+            self.hovered = None
         if self.button is not button:
             return
         if self.source:
@@ -144,6 +184,7 @@ class PreviewManager:
         if self.sent:
             self._send("hide")
         self.button = None
+        self.hovered = None
         self.sent = False
         self.data = None
 

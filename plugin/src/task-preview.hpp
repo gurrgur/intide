@@ -18,7 +18,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     struct closed_signal {};
     bool closed = false, closing = false, animations, dark;
     wf::output_t *output;
-    wf::geometry_t box;
+    wf::geometry_t box, from_box{}, target_box{};
     std::vector<wayfire_toplevel_view> views;
     std::function<void(int, bool)> action;
     std::function<void(bool)> hover;
@@ -31,15 +31,26 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     std::vector<wf::dimensions_t> title_sizes;
     wf::cairo_text_t page_label;
     std::shared_ptr<wf::texture_t> chrome;
-    float opacity = 1, close_opacity = 1;
-    double offset = 0, close_offset = 0;
+    float opacity = 1, close_opacity = 1, content_opacity = 1;
+    double offset = 0, close_offset = 0, input_bottom = 0;
+    bool relocating = false;
     std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
 
     preview_node(wf::output_t *out, wf::geometry_t anchor,
         std::vector<wayfire_toplevel_view> windows, bool dark, bool animations) :
         node_t(false), animations(animations), dark(dark), output(out), views(std::move(windows))
     {
+        configure(anchor);
+        from_box = target_box = box;
+        if (animations) { opacity = 0; offset = 40; }
+    }
+
+    void configure(wf::geometry_t anchor)
+    {
+        titles.clear();
+        title_sizes.clear();
         auto g = output->get_layout_geometry();
+        input_bottom = g.y + anchor.y;
         per_page = std::min<size_t>(4, std::max(1, int(g.width - 24) / 220));
         double width = std::min(g.width - 24, double(std::min(per_page, views.size()) * 220));
         double height = std::min(180.0, anchor.y - 20);
@@ -57,7 +68,35 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             title_sizes.push_back(text.get_size());
         }
         update_page_label();
-        if (animations) { opacity = 0; offset = 40; }
+    }
+
+    void retarget(wf::geometry_t anchor, std::vector<wayfire_toplevel_view> windows,
+        bool new_dark, bool new_animations)
+    {
+        wf::scene::damage_node(shared_from_this(), get_bounding_box());
+        auto drawn = box;
+        float fade = content_fade();
+        bool changed = views != windows || dark != new_dark;
+        views = std::move(windows);
+        dark = new_dark;
+        animations = new_animations;
+        page = 0;
+        selected = -1;
+        close_selected = pressed_close = pressed_page = false;
+        pressed_id = 0;
+        configure(anchor);
+        target_box = box;
+        from_box = drawn;
+        box = animations ? drawn : target_box;
+        close_opacity = animations ? opacity : 1;
+        close_offset = animations ? offset : 0;
+        content_opacity = animations ? (changed && fade >= 1 ? .35 : fade) : 1;
+        relocating = true;
+        closing = false;
+        started = std::chrono::steady_clock::now();
+        // Refresh render sources immediately: no old window remains a click/render target.
+        wf::scene::update(shared_from_this(), wf::scene::update_flag::CHILDREN_LIST);
+        animate();
     }
 
     wf::color_t foreground() const { return dark ? wf::color_t{1, 1, 1, 1} : wf::color_t{.106, .106, .106, 1}; }
@@ -77,25 +116,41 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     bool animate()
     {
         double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-        double t = animations ? std::min(1.0, elapsed / (closing ? 120 : 250)) : 1;
-        double p = closing ? ease(t, 0, 0, .58, 1) : ease(t, .1, .9, .2, 1);
-        opacity = closing ? close_opacity * (1-p) : p;
-        offset = closing ? close_offset + 6*p : 40*(1-p);
+        double t = animations ? std::min(1.0, elapsed / (closing ? 120 : relocating ? 180 : 250)) : 1;
+        double p = t >= 1 ? 1 : closing ? ease(t, 0, 0, .58, 1) : ease(t, .1, .9, .2, 1);
+        wf::scene::damage_node(shared_from_this(), get_bounding_box());
+        opacity = closing ? close_opacity * (1-p) : relocating ? close_opacity + (1-close_opacity)*p : p;
+        offset = closing ? close_offset + 6*p : relocating ? close_offset*(1-p) : 40*(1-p);
+        if (relocating && !closing)
+        {
+            box = {from_box.x + (target_box.x-from_box.x)*p,
+                from_box.y + (target_box.y-from_box.y)*p,
+                from_box.width + (target_box.width-from_box.width)*p,
+                from_box.height + (target_box.height-from_box.height)*p};
+            chrome.reset();
+        }
         wf::scene::update(shared_from_this(), wf::scene::update_flag::INPUT_STATE);
+        if (!closing) handle_pointer_motion(wf::get_core().get_cursor_position(), 0);
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
         return t < 1;
     }
+    float content_fade() const
+    {
+        if (!animations) return 1;
+        if (closing) return content_opacity;
+        double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+        return content_opacity + (1-content_opacity)*std::min(1.0, elapsed/180);
+    }
     void begin_close()
     {
+        content_opacity = content_fade();
         closing = true;
         selected = -1;
         close_selected = false;
         close_opacity = opacity;
         close_offset = offset;
         started = std::chrono::steady_clock::now();
-        // No input or callbacks during the visual tail; activation cancellation still kills it.
-        hover = [] (bool) {};
-        action = [] (int, bool) {};
+        // Input is disabled during the visual tail; callbacks survive a hover retarget.
         wf::scene::update(shared_from_this(), wf::scene::update_flag::INPUT_STATE);
     }
     void update_page_label()
@@ -129,7 +184,10 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         double width = std::min(g.width - 24, double(std::min(per_page, views.size()) * 220));
         box.x = std::clamp(box.x + (box.width - width) / 2, g.x + 12.0, g.x + g.width - width - 12);
         box.width = width;
+        from_box = target_box = box;
         selected = -1;
+        pressed_id = 0;
+        pressed_page = false;
         close_selected = false;
         update_page_label();
         wf::scene::update(shared_from_this(), wf::scene::update_flag::CHILDREN_LIST);
@@ -166,20 +224,21 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     {
         auto p = at;
         p.y -= offset;
-        if (!closed && !closing && at.y < box.y + box.height && p.x >= box.x && p.y >= box.y && p.x < box.x + box.width && p.y < box.y + box.height &&
+        // The opening slide must never intercept clicks on its owning taskbar icon.
+        if (!closed && !closing && at.y < input_bottom && p.x >= box.x && p.y >= box.y && p.x < box.x + box.width && p.y < box.y + box.height &&
             (p.x < box.x + count() * card_width() || (views.size() > per_page && p.y >= box.y + box.height - 24)))
             return wf::scene::input_node_t{this, at};
         return {};
     }
     wf::pointer_interaction_t& pointer_interaction() override { return *this; }
-    void handle_pointer_enter(wf::pointf_t p) override { hover(true); handle_pointer_motion(p, 0); }
+    void handle_pointer_enter(wf::pointf_t p) override { if (!closing) hover(true); handle_pointer_motion(p, 0); }
     void handle_pointer_leave() override
     {
         selected = -1;
         close_selected = false;
         chrome.reset();
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
-        hover(false);
+        if (!closing) hover(false);
     }
     void handle_pointer_motion(wf::pointf_t p, uint32_t) override
     {
@@ -358,13 +417,15 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         void render(const wf::scene::render_instruction_t& data) override
         {
             if (self->closed || self->output->is_inhibited()) return;
+            float alpha = self->opacity;
             auto texture = [&] (std::shared_ptr<wf::texture_t> tex, wf::geometry_t rect)
             {
                 rect.y += self->offset;
-                if (tex) data.pass->add_texture(tex, data.target, rect, data.damage, self->opacity);
+                if (tex) data.pass->add_texture(tex, data.target, rect, data.damage, alpha);
             };
             if (!self->chrome) self->make_chrome();
             texture(self->chrome, {self->box.x-12, self->box.y-12, self->box.width+24, self->box.height+32});
+            alpha *= self->content_fade();
             for (size_t i = 0; i < sources.size() && i < self->count(); ++i)
             {
                 auto c = self->card(i);
@@ -378,7 +439,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 else if (c.height >= 72)
                 {
                     // Title and generic glyph remain visible without unminimizing for a frame.
-                    auto fg = self->foreground(); fg.a = .5 * self->opacity;
+                    auto fg = self->foreground(); fg.a = .5 * alpha;
                     wf::geometry_t icon{c.x + c.width/2 - 20, c.y + c.height/2 + self->offset, 40, 2};
                     data.pass->add_rect(fg, data.target, icon, data.damage);
                     icon.height = 28; icon.width = 2;

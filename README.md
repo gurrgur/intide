@@ -22,19 +22,21 @@ law): push the pointer into the bottom edge and click, or into the bottom-left
 corner for Start and the bottom-right corner for Show desktop.
 - Start button, Task View button (Wayfire overview)
 - Window buttons: pinned and running apps grouped per app, Windows 11 style
-  running/active indicator. Click to focus, click again to minimize; a group
-  with several windows opens a window list. Middle click or Shift+click opens a
+  running/active indicator. Single-window buttons toggle focus/restore and
+  minimize; clicking a multi-window group shows/hides its native previews.
+  Middle click or Shift+click opens a
   new window. Right click: jump list with the app's actions, pin/unpin, close.
   Drag pinned buttons to reorder. Minimize/restore animate into the button
   (with the `kinetic` plugin).
-- Hover a multi-window group for 300 ms to see live, compositor-rendered window
+- Hover any running app button for 300 ms to see live, compositor-rendered window
   cards; click a card to restore/focus that window. A 200 ms grace period bridges
-  the button-to-preview gap. Scroll or click **Next windows** to page through
+  the button-to-preview gap. Moving between running-app buttons reuses the open
+  popup and animates its position/size without another initial hover delay.
+  Scroll or click **Next windows** to page through
   larger groups (up to four cards at once, 64 windows maximum). Minimized or
   unavailable frames show a generic window icon and title without restoring the
-  window. Single-window buttons keep their normal tooltip/click behavior.
-  Grouped click still opens the accessible GTK window list, also the fallback
-  with an older/unavailable plugin or groups above the limit.
+  window. Single-window clicks keep their minimize/restore behavior; grouped
+  clicks toggle previews immediately instead of opening a separate window list.
   Previews require the updated `wfde` compositor plugin and a **new session**
   after installation; restarting only the shell does not load the new endpoint.
   Cards follow the shell's light/dark flyout palette, rounded borders and shadow,
