@@ -14,6 +14,7 @@ optdepends=('power-profiles-daemon: power mode in quick settings'
             'gammastep: night light'
             'playerctl: media controls in quick settings'
             'adw-gtk-theme: GTK 3 apps that follow light/dark mode'
+            'mousepad: opt-in GTK 3 appearance preview (wfde-mousepad)'
             'network-manager-applet: advanced network settings (nm-connection-editor)'
             'gnome-keyring: secrets portal')
 makedepends=('meson' 'ninja' 'glm')

@@ -26,7 +26,7 @@ conf.set('libexecdir', libexecdir)
 install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directories: ['__pycache__'])
 
 # Programs
-foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock']
+foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock', 'wfde-mousepad']
     configure_file(input: 'bin' / prog, output: prog, configuration: conf,
                    install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 endforeach
@@ -35,6 +35,7 @@ install_data('session/wfde-session-start', install_dir: libexecdir, install_mode
 
 # Data
 install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'data/settings.css',
+             'data/gtk3-mousepad.css',
              install_dir: pkgdatadir)
 install_subdir('data/icons', install_dir: pkgdatadir)
 install_subdir('data/caption-icons', install_dir: pkgdatadir)

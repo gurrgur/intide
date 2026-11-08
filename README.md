@@ -125,6 +125,18 @@ Preview Settings from this checkout (close any already running Settings instance
 WFDE_DATA_DIR="$PWD/data" bin/wfde-settings
 ```
 
+For a real GTK3 example, `wfde-mousepad [FILES...]` launches Mousepad with a
+temporary WFDE theme based on adw-gtk3. Existing Mousepad windows and global GTK
+settings are untouched. Your existing font, DPI and scale settings are preserved;
+opened and saved documents are real files. Appearance is selected at launch.
+From this checkout:
+
+```sh
+WFDE_DATA_DIR="$PWD/data" bin/wfde-mousepad
+```
+
+Requires Mousepad and adw-gtk3. See [GTK3 styling notes](docs/gtk3-mousepad.md).
+
 Runtime chrome checks use a disposable headless Wayfire compositor:
 `python tests/settings_chrome_gtk4.py`. They check native headerbar heights,
 large fonts, 1×/2× scaling, and maximized corner widget picking.

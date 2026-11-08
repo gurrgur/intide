@@ -1,0 +1,85 @@
+/* Loaded only by wfde-mousepad's temporary GTK3 theme. */
+window.background { background-color: @wfde_bg; color: @wfde_fg; }
+window.background headerbar {
+  background-image: none;
+  background-color: @wfde_header;
+  color: @wfde_fg;
+  border-radius: 8px 8px 0 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+window.background headerbar:backdrop { background-color: @wfde_backdrop; }
+window.background headerbar .title { color: @wfde_fg; }
+window.background headerbar .title:backdrop { color: alpha(@wfde_fg, 0.4); }
+/* Only GTK's caption-only titlebar shrinks; real headerbars keep native metrics. */
+window.background headerbar.default-decoration {
+  min-height: 30px;
+  padding: 0;
+  border-bottom-width: 1px;
+}
+window.background.maximized headerbar.default-decoration {
+  min-height: 23px;
+  border-bottom-width: 0;
+}
+/* Specificity also overrides adw-gtk3's backdrop/hover background shorthands. */
+window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) {
+  min-width: 46px;
+  min-height: 30px;
+  padding: 0;
+  margin: 0 0 16px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: @wfde_fg;
+  box-shadow: none;
+  -gtk-icon-shadow: none;
+  background-size: 10px 10px;
+  background-position: center 10px;
+  background-repeat: no-repeat;
+}
+window.background.maximized headerbar button.titlebutton:not(.appmenu) {
+  min-height: 23px;
+  margin-bottom: 23px;
+  background-position: center 6px;
+}
+window.background headerbar.default-decoration button.titlebutton:not(.appmenu),
+window.background.maximized headerbar.default-decoration button.titlebutton:not(.appmenu) { margin-bottom: 0; }
+window.background headerbar button.titlebutton.close:not(.appmenu) { border-top-right-radius: 8px; }
+window.background headerbar:not(.selection-mode) button.titlebutton:backdrop:not(.appmenu) { color: alpha(@wfde_fg, 0.4); }
+window.background headerbar:not(.selection-mode) button.titlebutton:hover:not(.appmenu) {
+  color: @wfde_fg;
+  background-color: alpha(@wfde_fg, 0.1019607843);
+}
+window.background headerbar:not(.selection-mode) button.titlebutton:active:not(.appmenu) {
+  color: @wfde_fg;
+  background-color: alpha(@wfde_fg, 0.2);
+}
+window.background headerbar:not(.selection-mode) button.titlebutton.close:hover:not(.appmenu) {
+  background-color: #c42b1c;
+  color: #ffffff;
+}
+window.background headerbar:not(.selection-mode) button.titlebutton.close:active:not(.appmenu) {
+  background-color: rgba(196,43,28,0.902);
+  color: rgba(255,255,255,0.702);
+}
+/* GtkImage's named GIcon ignores -gtk-icon-source in GTK3; replace its painted glyph. */
+button.titlebutton image { -gtk-icon-transform: scale(0); }
+window.background headerbar button.titlebutton.minimize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
+window.background headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
+window.background.maximized headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
+window.background headerbar button.titlebutton.close:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
+window.background headerbar button.titlebutton.close:hover:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
+window.background decoration { border-radius: 8px; }
+window.background.maximized decoration {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+}
+window.background.maximized decoration, window.background.maximized headerbar, window.background.maximized headerbar button.titlebutton.close:not(.appmenu),
+window.background.tiled decoration, window.background.tiled headerbar, window.background.tiled headerbar button.titlebutton.close:not(.appmenu),
+window.background.tiled-top decoration, window.background.tiled-top headerbar, window.background.tiled-top headerbar button.titlebutton.close:not(.appmenu),
+window.background.tiled-right decoration, window.background.tiled-right headerbar, window.background.tiled-right headerbar button.titlebutton.close:not(.appmenu),
+window.background.tiled-bottom decoration, window.background.tiled-bottom headerbar, window.background.tiled-bottom headerbar button.titlebutton.close:not(.appmenu),
+window.background.tiled-left decoration, window.background.tiled-left headerbar, window.background.tiled-left headerbar button.titlebutton.close:not(.appmenu) { border-radius: 0; }
+textview text, entry { background-color: @wfde_view; color: @wfde_fg; }
