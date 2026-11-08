@@ -1,7 +1,6 @@
 """Display settings: arrangement, resolution, refresh rate, scale,
-orientation, adaptive sync. Applied by writing [output:NAME] sections to
-wayfire.ini (Wayfire reloads it live), with a Windows-style
-"Keep these display settings?" countdown."""
+orientation, adaptive sync. Previewed through verified native output IPC;
+persisted only after confirmation, with compositor-side timeout rollback."""
 
 import json
 import math
@@ -11,6 +10,7 @@ import subprocess
 from gi.repository import Adw, Gdk, GLib, Gtk
 
 from wfde.common.ini import WayfireIni
+from wfde.common.ipc import IPCError, Wayfire
 from wfde.settings import widgets as W
 
 SCALES = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
@@ -29,7 +29,8 @@ class Output:
         cur = next((m for m in self.modes if m.get("current")), None) or (self.modes[0] if self.modes else
                                                                           {"width": 1920, "height": 1080,
                                                                            "refresh": 60.0})
-        self.width, self.height, self.refresh = cur["width"], cur["height"], cur.get("refresh", 60.0)
+        self.width, self.height = cur["width"], cur["height"]
+        self.refresh = round(cur.get("refresh", 60.0), 3)
         pos = d.get("position") or {"x": 0, "y": 0}
         self.x, self.y = pos.get("x", 0), pos.get("y", 0)
         self.scale = float(d.get("scale") or 1.0)
@@ -82,14 +83,14 @@ def read_outputs():
     if not shutil.which("wlr-randr"):
         return None
     try:
-        out = subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True, timeout=5, check=True).stdout
         return [Output(d) for d in json.loads(out)]
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return None
 
 
-def write_outputs(outputs):
-    ini = WayfireIni()
+def write_outputs(outputs, ini=None):
+    ini = ini if ini is not None else WayfireIni()
     for o in outputs:
         sec = f"output:{o.name}"
         if not o.enabled:
@@ -102,6 +103,82 @@ def write_outputs(outputs):
         ini.set(sec, "transform", o.transform)
         ini.set(sec, "vrr", "true" if o.vrr else "false")
     ini.save()
+
+
+def output_request(o):
+    transforms = ["normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"]
+    return dict(name=o.name, enabled=o.enabled, width=o.width, height=o.height,
+                refresh=int(round(o.refresh * 1000)), x=int(o.x), y=int(o.y), scale=o.scale,
+                transform=transforms.index(o.transform), vrr=o.vrr)
+
+
+class DisplayPreview:
+    """One native transaction; never fall back to lossy output-management conversion."""
+
+    def __init__(self, outputs):
+        self.outputs = outputs
+        self.ipc = Wayfire(timeout=5)
+        self.ini = None
+        self.original_options = None
+
+    def call(self, action):
+        data = {"action": action}
+        if action == "apply":
+            data["outputs"] = [output_request(o) for o in self.outputs]
+        try:
+            reply = self.ipc.call("wfde/configure-outputs", data, retry=False)
+        except IPCError as error:
+            if "method" in str(error).lower():
+                raise IPCError("Display control needs the updated wfde plugin. Install it and start a new session.") from error
+            raise
+        if not isinstance(reply, dict) or reply.get("result") != "ok":
+            raise IPCError("Invalid display-control reply")
+
+    def persist(self):
+        self.call("check")
+        self.ini = WayfireIni()
+        # Unlike the generic editor, display persistence must not hide read errors.
+        with open(self.ini.path) as config:
+            self.ini.lines = config.read().splitlines()
+        self.original_options = {
+            f"output:{o.name}": {key: self.ini.get(f"output:{o.name}", key)
+                                for key in ("mode", "position", "scale", "transform", "vrr")}
+            for o in self.outputs}
+        original_lines = self.ini.lines[:]
+        try:
+            write_outputs(self.outputs, self.ini)
+        except OSError as error:
+            self.ini.lines = original_lines
+            try:
+                self.ini.save()
+            except OSError as restore_error:
+                raise OSError(f"Could not save display config: {error}; could not restore file: {restore_error}") from error
+            raise
+
+    def revert(self):
+        errors = []
+        if self.original_options is not None:
+            try:
+                with open(self.ini.path) as config:
+                    self.ini.lines = config.read().splitlines()
+                for section, options in self.original_options.items():
+                    for key, value in options.items():
+                        if value is None:
+                            self.ini.remove(section, key)
+                        else:
+                            self.ini.set(section, key, value)
+                self.ini.save()
+            except OSError as error:
+                errors.append(f"Could not restore display config: {error}")
+        try:
+            self.call("revert")
+        except (IPCError, OSError) as error:
+            errors.append(f"Could not verify display rollback: {error}")
+        if errors:
+            raise IPCError("; ".join(errors))
+
+    def close(self):
+        self.ipc.close()
 
 
 class Arrangement(Gtk.DrawingArea):
@@ -263,7 +340,8 @@ class DisplayPage(Adw.PreferencesPage):
         self.selected = None
         self._saved = None
         self._busy = False
-        if self.outputs is None:
+        self._pending = False
+        if not self.outputs:
             g = W.group(self)
             g.add(W.row(Adw.ActionRow, "Can't read display information",
                                 subtitle="wlr-randr is needed to list monitors."))
@@ -391,7 +469,6 @@ class DisplayPage(Adw.PreferencesPage):
             self._busy = True
             self._fill_rates()
             self._busy = False
-            snap_all(self.outputs)
             self.mark_dirty()
             self.arr.queue_draw()
 
@@ -416,14 +493,68 @@ class DisplayPage(Adw.PreferencesPage):
         self.mark_dirty()
 
     def apply(self):
+        if self._pending:
+            return
         if not any(o.enabled for o in self.outputs):
             W.toast(self, "At least one display has to stay on")
             return
-        previous = self._saved
-        write_outputs(self.outputs)
-        self._confirm(previous)
+        current = read_outputs()
+        if current is None or {o.name: o.snapshot() for o in current} != dict(zip(
+                [o.name for o in self.outputs], self._saved)):
+            self._error("Displays changed or could not be read. Reopen Display settings before applying.")
+            return
+        changed = [o for o, saved in zip(self.outputs, self._saved) if o.snapshot() != saved]
+        if not changed:
+            return
+        preview = DisplayPreview(changed)
+        try:
+            preview.call("apply")
+        except (IPCError, OSError, ValueError) as error:
+            preview.close()
+            self._error(str(error))
+            return
+        self._pending = True
+        self.set_sensitive(False)
+        self._confirm(preview)
 
-    def _confirm(self, previous):
+    def _error(self, message):
+        dialog = Adw.AlertDialog(heading="Couldn't apply display settings", body=message)
+        dialog.add_response("close", "Close")
+        dialog.present(self)
+
+    def _finish_preview(self, preview, keep=False, error=None):
+        try:
+            if keep:
+                preview.call("keep")
+                self._saved = [o.snapshot() for o in self.outputs]
+            else:
+                preview.revert()
+                self.revert()
+                GLib.timeout_add(600, self._verify_rollback)
+        except (IPCError, OSError) as failure:
+            error = f"{error}\n{failure}" if error else str(failure)
+            if keep:
+                return self._finish_preview(preview, error=error)
+        finally:
+            if not keep or error is None:
+                preview.close()
+                self._pending = False
+                self.set_sensitive(True)
+                self.mark_dirty()
+        if error:
+            self._error(error)
+        return False
+
+    def _verify_rollback(self):
+        if self._pending:
+            return False
+        current = read_outputs()
+        if current is None or {o.name: o.snapshot() for o in current} != dict(zip(
+                [o.name for o in self.outputs], self._saved)):
+            self._error("Previous display settings could not be verified after rollback. Reopen Display settings to inspect the current state.")
+        return False
+
+    def _confirm(self, preview):
         secs = [15]
         d = Adw.AlertDialog(heading="Keep these display settings?",
                             body=f"Reverting to previous display settings in {secs[0]} seconds.")
@@ -445,13 +576,15 @@ class DisplayPage(Adw.PreferencesPage):
         def response(dlg, r):
             GLib.source_remove(src) if secs[0] > 0 else None
             if r == "keep":
-                self._saved = [o.snapshot() for o in self.outputs]
+                try:
+                    preview.persist()
+                except (IPCError, OSError) as error:
+                    self._finish_preview(preview, error=str(error))
+                    return
+                # Let the config reload finish before accepting the hardware state.
+                GLib.timeout_add(600, lambda: self._finish_preview(preview, keep=True))
             else:
-                for o, snap_ in zip(self.outputs, previous):
-                    o.restore(snap_)
-                write_outputs(self.outputs)
-                self.select(self.selected)
-            self.mark_dirty()
+                self._finish_preview(preview)
         d.connect("response", response)
         # Present after Wayfire applied the change (the window may move or rescale).
         GLib.timeout_add(600, lambda: (d.present(self), False)[1])

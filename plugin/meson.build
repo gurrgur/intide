@@ -26,4 +26,9 @@ shared_module('wfde',
     install: true,
     install_dir: plugindir)
 
+output_config_test = executable('test-output-config', '../tests/test_output_config.cpp',
+    cpp_args: plugin_args,
+    dependencies: [wayfire, wlroots, wfconfig, glm])
+test('output-config', output_config_test)
+
 install_data('metadata/wfde.xml', install_dir: metadatadir)

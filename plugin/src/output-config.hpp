@@ -1,0 +1,213 @@
+#pragma once
+
+#include <wayfire/output-layout.hpp>
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <optional>
+#include <set>
+#include <stdexcept>
+
+namespace wfde
+{
+using configuration = wf::output_configuration_t;
+
+// Wayfire's cached mode/VRR can differ from hardware after a failed commit.
+inline configuration observed_configuration(configuration config)
+{
+    for (auto& [output, state] : config)
+    {
+        if (state.source == wf::OUTPUT_IMAGE_SOURCE_SELF || state.source == wf::OUTPUT_IMAGE_SOURCE_NONE)
+        {
+            state.source = output->enabled ? wf::OUTPUT_IMAGE_SOURCE_SELF : wf::OUTPUT_IMAGE_SOURCE_NONE;
+            if (!output->enabled) continue;
+            state.mode.width = output->width;
+            state.mode.height = output->height;
+            state.mode.refresh = output->refresh;
+            state.uses_custom_mode = !output->current_mode;
+            state.scale = output->scale;
+            state.transform = output->transform;
+            state.vrr = output->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
+        }
+    }
+
+    return config;
+}
+
+inline bool hardware_matches(const configuration& config)
+{
+    for (const auto& [output, state] : config)
+    {
+        if (state.source == wf::OUTPUT_IMAGE_SOURCE_NONE)
+        {
+            if (output->enabled) return false;
+        } else if (state.source == wf::OUTPUT_IMAGE_SOURCE_SELF)
+        {
+            if (!output->enabled || output->width != state.mode.width || output->height != state.mode.height ||
+                output->refresh != state.mode.refresh || std::abs(output->scale - state.scale) > 0.001 ||
+                output->transform != state.transform ||
+                (output->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED) != state.vrr)
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+struct output_request
+{
+    std::string name;
+    bool enabled, vrr;
+    int width, height, refresh, x, y, transform;
+    double scale;
+};
+
+inline configuration requested_configuration(const configuration& current, const std::vector<output_request>& requests)
+{
+    if (requests.empty()) throw std::runtime_error("outputs must be a nonempty array");
+    auto result = current;
+    std::set<std::string> names;
+    for (const auto& item : requests)
+    {
+        const auto& name = item.name;
+        if (!names.insert(name).second) throw std::runtime_error("Duplicate output: " + name);
+        auto entry = std::find_if(result.begin(), result.end(), [&] (const auto& pair)
+        {
+            return name == pair.first->name;
+        });
+        if (entry == result.end()) throw std::runtime_error("Output disconnected: " + name);
+        auto& [output, state] = *entry;
+        if (state.source == wf::OUTPUT_IMAGE_SOURCE_MIRROR || state.source == wf::OUTPUT_IMAGE_SOURCE_DPMS)
+            throw std::runtime_error("Wake or stop mirroring this output before editing it: " + name);
+        if (!std::isfinite(item.scale) || item.scale < 0.25 || item.scale > 8 ||
+            item.transform < 0 || item.transform > 7 || std::abs((int64_t)item.x) > 1000000 ||
+            std::abs((int64_t)item.y) > 1000000 || item.width <= 0 || item.height <= 0 || item.refresh <= 0)
+            throw std::runtime_error("Invalid mode, scale, transform or position");
+        state.source = item.enabled ? wf::OUTPUT_IMAGE_SOURCE_SELF : wf::OUTPUT_IMAGE_SOURCE_NONE;
+        if (state.source == wf::OUTPUT_IMAGE_SOURCE_NONE) continue;
+        const int width = item.width, height = item.height, refresh = item.refresh;
+        wlr_output_mode *mode;
+        bool found = false;
+        wl_list_for_each(mode, &output->modes, link)
+        {
+            if (mode->width == width && mode->height == height && mode->refresh == refresh)
+            {
+                state.mode = *mode;
+                state.uses_custom_mode = false;
+                found = true;
+                break;
+            }
+        }
+        // An existing custom mode may be retained, but clients cannot invent modes.
+        if (!found && (width != output->width || height != output->height || refresh != output->refresh))
+            throw std::runtime_error("Mode is not advertised by output: " + name);
+        state.vrr = item.vrr;
+        if (state.vrr && !output->adaptive_sync_supported &&
+            output->adaptive_sync_status != WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED)
+            throw std::runtime_error("VRR is not supported by this output/backend: " + name);
+        state.position = {item.x, item.y};
+        state.scale = item.scale;
+        state.transform = static_cast<wl_output_transform>(item.transform);
+    }
+
+    if (std::none_of(result.begin(), result.end(), [] (const auto& pair)
+        { return pair.second.source == wf::OUTPUT_IMAGE_SOURCE_SELF; }))
+        throw std::runtime_error("At least one display must remain enabled");
+    return result;
+}
+
+// Retain the full native state, including custom modes/HDR/mirroring, for rollback.
+class output_transaction
+{
+  public:
+    std::optional<configuration> previous, requested;
+    std::string rollback_error;
+    bool accepted = false;
+    std::map<wlr_output*, std::string> names;
+    std::function<configuration()> current;
+    std::function<bool(const configuration&)> apply;
+
+    void revert()
+    {
+        if (!previous)
+        {
+            if (!rollback_error.empty()) throw std::runtime_error(rollback_error);
+            if (accepted) throw std::runtime_error("Preview was already accepted; rollback is no longer available");
+            return;
+        }
+        auto restore = *previous;
+        const auto present = current();
+        // Never dereference disconnected outputs or disable newly connected ones.
+        for (auto it = restore.begin(); it != restore.end();)
+            if (!present.count(it->first) || names.at(it->first) != it->first->name)
+                it = restore.erase(it);
+            else ++it;
+        for (const auto& [output, state] : present)
+            if (!restore.count(output)) restore[output] = state;
+        if (std::none_of(restore.begin(), restore.end(), [] (const auto& pair)
+            { return pair.second.source == wf::OUTPUT_IMAGE_SOURCE_SELF; }))
+        {
+            previous.reset();
+            requested.reset();
+            rollback_error = "Previous display disconnected; refusing rollback that would disable all remaining displays";
+            throw std::runtime_error(rollback_error);
+        }
+        bool ok = apply(restore) && hardware_matches(restore);
+        previous.reset();
+        requested.reset();
+        if (!ok)
+        {
+            rollback_error = "Could not restore previous display settings; check connected displays";
+            throw std::runtime_error(rollback_error);
+        }
+    }
+
+    void begin(const std::vector<output_request>& data)
+    {
+        if (previous) throw std::runtime_error("A display confirmation is already pending");
+        auto before = observed_configuration(current());
+        auto target = requested_configuration(before, data);
+        rollback_error.clear();
+        accepted = false;
+        names.clear();
+        for (const auto& [output, state] : before) names[output] = output->name;
+        previous = before;
+        requested = target;
+        if (!apply(target) || !hardware_matches(target))
+        {
+            revert();
+            throw std::runtime_error("Compositor/backend did not apply requested display settings (mode or VRR); previous settings restored");
+        }
+    }
+
+    void check()
+    {
+        if (!rollback_error.empty()) throw std::runtime_error(rollback_error);
+        if (!requested) throw std::runtime_error("Display preview expired; apply again");
+        const auto present = current();
+        if (present.size() != requested->size() || std::any_of(requested->begin(), requested->end(),
+            [&] (const auto& pair)
+            {
+                const auto found = present.find(pair.first);
+                return found == present.end() || names.at(pair.first) != pair.first->name ||
+                    found->second.source != pair.second.source ||
+                    (!pair.second.position.is_automatic_position() &&
+                     !(found->second.position == pair.second.position));
+            }) || !hardware_matches(*requested))
+        {
+            revert();
+            throw std::runtime_error("Display settings changed or were rejected; previous settings restored");
+        }
+    }
+
+    void keep()
+    {
+        check();
+        previous.reset();
+        requested.reset();
+        accepted = true;
+    }
+};
+}

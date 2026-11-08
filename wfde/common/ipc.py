@@ -67,8 +67,9 @@ class Wayfire(GObject.Object):
             cls._instance = cls()
         return cls._instance
 
-    def __init__(self):
+    def __init__(self, timeout=None):
         super().__init__()
+        self._timeout = timeout
         self._req = None
         self._ev = None
         self._ev_buf = b""
@@ -82,12 +83,13 @@ class Wayfire(GObject.Object):
 
     def _connect_req(self):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(self._timeout)
         s.connect(_socket_path())
         self._req = s
 
-    def call(self, method, data=None):
-        """Call an IPC method; returns the reply dict. Raises IPCError on errors."""
-        for attempt in (0, 1):
+    def call(self, method, data=None, *, retry=True):
+        """Call an IPC method; disable retry for connection-owned transactions."""
+        for attempt in ((0, 1) if retry else (0,)):
             try:
                 if self._req is None:
                     self._connect_req()
@@ -95,14 +97,23 @@ class Wayfire(GObject.Object):
                 (n,) = struct.unpack("<I", _recv_exact(self._req, 4))
                 reply = json.loads(_recv_exact(self._req, n))
                 break
+            except ValueError as error:
+                self.close()
+                raise IPCError("Invalid JSON IPC reply") from error
             except (OSError, IPCError):
-                self._req = None
-                if attempt:
+                self.close()
+                if attempt or not retry:
                     raise
         if isinstance(reply, dict) and (reply.get("result") == "error"
                                         or ("error" in reply and "result" not in reply)):
             raise IPCError(reply.get("error", "unknown error"))
         return reply
+
+    def close(self):
+        """Close a request-only client (also releases connection-owned previews)."""
+        if self._req is not None:
+            self._req.close()
+            self._req = None
 
     def try_call(self, method, data=None, default=None):
         try:

@@ -81,9 +81,17 @@ stylesheet that follow the wallpaper, accent color and clock format.
 | Apps | Default apps, Startup apps |
 | Accounts, Time & language, Accessibility | name and picture, time zone, clock format, language, text size, pointer size |
 
-Input and display settings are written to `~/.config/wfde/wayfire.ini`, which
-Wayfire reloads by itself, so they apply right away. Shell settings live in
-`~/.config/wfde/shell.json`. Light/dark mode and the accent color are the
+Input settings use Wayfire's live config reload. Display changes instead use
+verified native output IPC: hardware rejection (including unsupported VRR) is
+reported, not treated as success. **Keep changes** saves accepted settings to
+`~/.config/wfde/wayfire.ini`; Revert, the countdown, or client disconnection
+restores the previous native output state. The compositor also enforces a
+20-second preview timeout. Display control requires the updated `wfde` plugin;
+after installing it, start a new session rather than reloading a running
+compositor during a display change. `wlr-randr` is used only to read monitors.
+Mirrored/sleeping outputs must be unmirrored/awakened before editing them.
+
+Shell settings live in `~/.config/wfde/shell.json`. Light/dark mode and the accent color are the
 standard GNOME settings, so GTK, libadwaita, Firefox, Chromium/Electron and
 the Wayfire window decorations follow them.
 
@@ -150,6 +158,18 @@ sudo meson install -C build
 Then pick **wfde** on the login screen.
 
 ## Development
+
+Safe display regression checks (synthetic outputs/mocked IPC; no modesets):
+
+```sh
+python3 -m unittest discover -s tests -v
+meson compile -C build
+meson test -C build --print-errorlogs
+```
+
+These do not prove a particular monitor/backend supports VRR or a modeset.
+The GTK3 lock and GTK4 Start integration checks require separate isolated
+Broadway displays and otherwise skip.
 
 `dev/restart-nested.sh` runs the whole thing in a nested Wayfire window with
 its own session bus, straight from the source tree (`dev/nested.log` has the

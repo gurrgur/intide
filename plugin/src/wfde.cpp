@@ -17,6 +17,8 @@
  *       extension binding "wfde:<name>", e.g. "overview/toggle = <super> KEY_TAB | wfde:taskview".
  *   wfde/exit                 End the session.
  *   wfde/inhibit-idle {enabled: bool}  Inhibit idle until this client disconnects.
+ *   wfde/configure-outputs {action: apply|check|keep|revert, outputs?: [...]}
+ *       Verified native display preview, reverted on disconnect or after 20 seconds.
  *
  * Bindings for shell actions (start menu, quick settings, ...) are sent to
  * the shell as the IPC event "wfde-action#" {action: "<name>"}.
@@ -37,6 +39,10 @@
 #include <wayfire/plugins/common/shared-core-data.hpp>
 #include <wayfire/plugins/ipc/ipc-method-repository.hpp>
 #include <wayfire/plugins/ipc/ipc-helpers.hpp>
+
+#include "output-config.hpp"
+#include <wayfire/util.hpp>
+#include <wayfire/debug.hpp>
 
 #include <map>
 #include <memory>
@@ -97,6 +103,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         [this] (wf::ipc::client_disconnected_signal *ev)
     {
         idle_inhibitors.erase(ev->client);
+        if (display_client == ev->client) revert_display();
     };
     wf::ipc::method_callback_full inhibit_idle = [this] (const wf::json_t& data,
         wf::ipc::client_interface_t *client)
@@ -119,6 +126,91 @@ class wfde_plugin_t : public wf::plugin_interface_t
         }
 
         return wf::ipc::json_ok();
+    };
+
+    wfde::output_transaction display_transaction;
+    wf::ipc::client_interface_t *display_client = nullptr;
+    wf::wl_timer<false> display_timer;
+
+    void revert_display()
+    {
+        display_timer.disconnect();
+        display_client = nullptr;
+        try
+        {
+            if (display_transaction.previous) display_transaction.revert();
+        } catch (const std::exception& error)
+        {
+            LOGE("wfde: ", error.what());
+        }
+    }
+
+    wf::ipc::method_callback_full configure_outputs = [this] (const wf::json_t& data,
+        wf::ipc::client_interface_t *client)
+    {
+        try
+        {
+            if (!client || !data.is_object() || !data.has_member("action") || !data["action"].is_string())
+                throw std::runtime_error("Missing display action");
+            const auto action = data["action"].as_string();
+            if (display_client && display_client != client)
+                throw std::runtime_error("Another client is confirming display settings");
+            if (action == "apply")
+            {
+                if (!data.has_member("outputs") || !data["outputs"].is_array())
+                    throw std::runtime_error("Missing outputs array");
+                std::vector<wfde::output_request> requests;
+                for (size_t i = 0; i < data["outputs"].size(); ++i)
+                {
+                    const auto item = data["outputs"][i];
+                    const std::set<std::string> fields = {"name", "enabled", "vrr", "width", "height",
+                        "refresh", "x", "y", "transform", "scale"};
+                    if (!item.is_object() || item.get_member_names().size() != fields.size())
+                        throw std::runtime_error("Invalid output settings");
+                    for (const auto& field : fields)
+                        if (!item.has_member(field)) throw std::runtime_error("Missing output field: " + field);
+                    if (!item["name"].is_string() || !item["enabled"].is_bool() || !item["vrr"].is_bool())
+                        throw std::runtime_error("Invalid output name, enabled or vrr");
+                    for (auto field : {"width", "height", "refresh", "x", "y", "transform"})
+                        if (!item[field].is_int()) throw std::runtime_error(std::string("Invalid integer: ") + field);
+                    if (!item["scale"].is_double() && !item["scale"].is_int())
+                        throw std::runtime_error("Invalid scale");
+                    requests.push_back({item["name"].as_string(), item["enabled"].as_bool(), item["vrr"].as_bool(),
+                        item["width"].as_int(), item["height"].as_int(), item["refresh"].as_int(),
+                        item["x"].as_int(), item["y"].as_int(), item["transform"].as_int(),
+                        item["scale"].is_double() ? item["scale"].as_double() : double(item["scale"].as_int())});
+                }
+
+                display_transaction.begin(requests);
+                display_client = client;
+                // A stalled/crashed settings client must not strand the user on an unusable mode.
+                display_timer.set_timeout(20000, [this] () { revert_display(); });
+            } else if (action == "keep" || action == "revert" || action == "check")
+            {
+                if (action == "keep") display_transaction.keep();
+                else if (action == "check") display_transaction.check();
+                else display_transaction.revert();
+                if (action != "check")
+                {
+                    display_timer.disconnect();
+                    display_client = nullptr;
+                }
+            } else
+            {
+                throw std::runtime_error("Unknown display action");
+            }
+
+            return wf::ipc::json_ok();
+        } catch (const std::exception& error)
+        {
+            if (!display_transaction.previous)
+            {
+                display_timer.disconnect();
+                display_client = nullptr;
+            }
+
+            return wf::ipc::json_error(error.what());
+        }
     };
 
   public:
@@ -155,6 +247,10 @@ class wfde_plugin_t : public wf::plugin_interface_t
         repo->register_method("wfde/exit", exit_session);
         repo->connect(&on_client_disconnected);
         repo->register_method("wfde/inhibit-idle", inhibit_idle);
+        display_transaction.current = [] { return wf::get_core().output_layout->get_current_configuration(); };
+        display_transaction.apply = [] (const wfde::configuration& config)
+        { return wf::get_core().output_layout->apply_configuration(config); };
+        repo->register_method("wfde/configure-outputs", configure_outputs);
     }
 
     void fini() override
@@ -173,6 +269,8 @@ class wfde_plugin_t : public wf::plugin_interface_t
         repo->unregister_method("wfde/trigger");
         repo->unregister_method("wfde/exit");
         repo->unregister_method("wfde/inhibit-idle");
+        repo->unregister_method("wfde/configure-outputs");
+        revert_display();
         on_client_disconnected.disconnect();
         for (auto& [client, inhibitor] : idle_inhibitors)
         {
