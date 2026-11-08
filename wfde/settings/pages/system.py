@@ -259,8 +259,22 @@ def multitasking():
     W.spin_row(g, "Number of desktops", Grid(), 1, 9, 1)
     W.switch_row(g, "On the taskbar, show only windows of the current desktop",
                  ConfigKey("taskbar.current_workspace_only"))
+    g = W.group(p, "Alt+Tab")
+    W.combo_row(g, "Show windows as", IniKey("alttab/style", str, "thumbnails"),
+                [("thumbnails", "Live thumbnails"), ("icons", "App icons")])
     W.switch_row(g, "Alt+Tab shows windows of all desktops", IniKey("alttab/all_workspaces", bool, False))
     W.switch_row(g, "Alt+Tab includes minimized windows", IniKey("alttab/include_minimized", bool, True))
+    W.spin_row(g, "Delay before showing Alt+Tab (ms)", IniKey("alttab/delay", int, 100), 0, 1000, 10,
+               subtitle="Quick Alt+Tab switches windows without showing the panel")
+
+    g = W.group(p, "Task view", "Show windows side by side with Super+Tab or a touchpad swipe")
+    W.switch_row(g, "Include minimized windows", IniKey("overview/include_minimized", bool, True))
+    W.switch_row(g, "Middle-click a window to close it", IniKey("overview/middle_click_close", bool, True))
+    W.spin_row(g, "Fingers for touchpad swipes", IniKey("overview/fingers", int, 3), 2, 5, 1)
+    W.switch_row(g, "Swipe down to open Task view", IniKey("overview/invert", bool, False),
+                 subtitle="By default, swipe up to open and down to close")
+    W.switch_row(g, "Swipe horizontally to switch desktops", IniKey("overview/workspace_swipe", bool, True))
+
     return p
 
 

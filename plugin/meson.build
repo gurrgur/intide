@@ -5,6 +5,15 @@ if not wlroots.found()
 endif
 wfconfig = dependency('wf-config')
 glm      = dependency('glm', fallback: ['glm', 'glm_dep'])
+cairo    = dependency('cairo')
+pango    = dependency('pango')
+pangocairo = dependency('pangocairo')
+rsvg     = dependency('librsvg-2.0')
+glib     = dependency('glib-2.0')
+gio      = dependency('gio-2.0')
+
+plugin_deps = [wayfire, wlroots, wfconfig, glm]
+text_deps = [cairo, pango, pangocairo]
 
 plugin_args = ['-DWLR_USE_UNSTABLE', '-DWAYFIRE_PLUGIN', '-Wno-unused-parameter']
 # GNU unique symbols make dlclose() a no-op, so a rebuilt plugin could not be reloaded.
@@ -22,13 +31,75 @@ endif
 shared_module('wfde',
     ['src/wfde.cpp'],
     cpp_args: plugin_args,
-    dependencies: [wayfire, wlroots, wfconfig, glm, dependency('pangocairo')],
+    dependencies: plugin_deps + [pangocairo],
     install: true,
     install_dir: plugindir)
 
+# Keep module targets here so all libraries land in build/plugin.
+shared_module('kinetic', ['kinetic/src/kinetic.cpp', 'kinetic/src/nodes.cpp'],
+    cpp_args: plugin_args,
+    dependencies: plugin_deps,
+    install: true,
+    install_dir: plugindir)
+
+shared_module('edge-clamp', 'edge-clamp/src/edge-clamp.cpp',
+    cpp_args: plugin_args,
+    dependencies: plugin_deps,
+    install: true,
+    install_dir: plugindir)
+
+shared_module('overview', ['overview/src/overview.cpp', 'overview/src/stage.cpp'],
+    cpp_args: plugin_args,
+    dependencies: plugin_deps + text_deps,
+    install: true,
+    install_dir: plugindir)
+
+shared_module('alttab',
+    ['alttab/src/alttab.cpp', 'alttab/src/layout.cpp', 'alttab/src/panel-node.cpp',
+     'alttab/src/thumbnail.cpp', 'alttab/src/painter.cpp', 'alttab/src/icons.cpp',
+     'alttab/src/rounded.cpp'],
+    cpp_args: plugin_args,
+    dependencies: plugin_deps + text_deps + [rsvg, glib],
+    install: true,
+    install_dir: plugindir)
+
+# wlroots' layer-shell header needs this generated server protocol header.
+wayland_scanner = find_program(dependency('wayland-scanner', native: true).get_variable(pkgconfig: 'wayland_scanner'))
+layer_shell_header = custom_target('wlr-layer-shell-unstable-v1-protocol.h',
+    input: 'menu-focus/protocol/wlr-layer-shell-unstable-v1.xml',
+    output: 'wlr-layer-shell-unstable-v1-protocol.h',
+    command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'])
+
+shared_module('menu-focus', ['menu-focus/src/menu-focus.cpp', layer_shell_header],
+    cpp_args: plugin_args,
+    dependencies: plugin_deps,
+    install: true,
+    install_dir: plugindir)
+
+shared_module('windeco',
+    ['windeco/src/windeco.cpp', 'windeco/src/deco-node.cpp', 'windeco/src/style.cpp',
+     'windeco/src/painter.cpp', 'windeco/src/icons.cpp', 'windeco/src/darkmode.cpp'],
+    cpp_args: plugin_args,
+    dependencies: plugin_deps + text_deps + [rsvg, glib, gio],
+    install: true,
+    install_dir: plugindir)
+
+curves_test = executable('curves-test', 'kinetic/tests/curves-test.cpp',
+    include_directories: include_directories('kinetic/src'))
+test('curves', curves_test)
+
+layout_test = executable('layout-test', ['alttab/tests/layout-test.cpp', 'alttab/src/layout.cpp'],
+    cpp_args: plugin_args,
+    include_directories: include_directories('alttab/src'),
+    dependencies: [wayfire.partial_dependency(compile_args: true, includes: true),
+                   wlroots.partial_dependency(compile_args: true, includes: true)])
+test('layout', layout_test)
+
 output_config_test = executable('test-output-config', '../tests/test_output_config.cpp',
     cpp_args: plugin_args,
-    dependencies: [wayfire, wlroots, wfconfig, glm])
+    dependencies: plugin_deps)
 test('output-config', output_config_test)
 
-install_data('metadata/wfde.xml', install_dir: metadatadir)
+install_data('metadata/wfde.xml', 'metadata/kinetic.xml', 'metadata/edge-clamp.xml',
+    'metadata/overview.xml', 'metadata/alttab.xml', 'metadata/menu-focus.xml',
+    'metadata/windeco.xml', install_dir: metadatadir)

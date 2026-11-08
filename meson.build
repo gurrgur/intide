@@ -21,6 +21,10 @@ conf.set('bindir', bindir)
 conf.set('datadir', pkgdatadir)
 conf.set('pkgdatadir', pkgdatadir)
 conf.set('libexecdir', libexecdir)
+if get_option('plugin')
+    conf.set('wayfire_plugindir', plugindir)
+    conf.set('wayfire_metadatadir', metadatadir)
+endif
 
 # Python package
 install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directories: ['__pycache__'])
@@ -30,6 +34,11 @@ foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock', 'wfd
     configure_file(input: 'bin' / prog, output: prog, configuration: conf,
                    install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 endforeach
+if get_option('plugin')
+    configure_file(input: 'bin/wfde-migrate-plugins', output: 'wfde-migrate-plugins',
+                   configuration: conf, install: true, install_dir: bindir,
+                   install_mode: 'rwxr-xr-x')
+endif
 install_data('bin/wfde-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
 install_data('session/wfde-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
 

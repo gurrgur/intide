@@ -1,0 +1,188 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="windeco">
+		<_short>Windows Decoration</_short>
+		<_long>Server-side decorations that look and behave like Windows 10 or Windows 11 window frames.</_long>
+		<category>Effects</category>
+
+		<group>
+			<_short>Appearance</_short>
+			<option name="style" type="string">
+				<_short>Style</_short>
+				<_long>Frame style: win10 (square, 1px border) or win11 (rounded corners, outline).</_long>
+				<default>win10</default>
+				<desc>
+					<value>win10</value>
+					<_name>Windows 10</_name>
+				</desc>
+				<desc>
+					<value>win11</value>
+					<_name>Windows 11</_name>
+				</desc>
+			</option>
+			<option name="theme" type="string">
+				<_short>Theme</_short>
+				<_long>Light or dark frame colors. Auto follows the desktop dark mode (XDG portal color-scheme, else the GTK theme name).</_long>
+				<default>auto</default>
+				<desc>
+					<value>auto</value>
+					<_name>Follow system</_name>
+				</desc>
+				<desc>
+					<value>light</value>
+					<_name>Light</_name>
+				</desc>
+				<desc>
+					<value>dark</value>
+					<_name>Dark</_name>
+				</desc>
+			</option>
+			<option name="accent_titlebar" type="bool">
+				<_short>Accent color on title bars and borders</_short>
+				<_long>Like the Windows setting "Show accent color on title bars and window borders".</_long>
+				<default>false</default>
+			</option>
+			<option name="accent_color" type="color">
+				<_short>Accent color</_short>
+				<_long>Accent color used when accent title bars are enabled.</_long>
+				<default>#0078D7FF</default>
+			</option>
+			<option name="font" type="string">
+				<_short>Title font</_short>
+				<_long>Font family used for window titles.</_long>
+				<default>Segoe UI</default>
+			</option>
+			<option name="font_size" type="double">
+				<_short>Title font size (pt)</_short>
+				<_long>Title font size in points at 96 DPI (Windows uses 9pt).</_long>
+				<default>9.0</default>
+				<min>4.0</min>
+				<max>32.0</max>
+			</option>
+			<option name="show_icon" type="bool">
+				<_short>Show application icon</_short>
+				<_long>Show the application icon at the left of the title bar.</_long>
+				<default>true</default>
+			</option>
+			<option name="icon_theme" type="string">
+				<_short>Icon theme</_short>
+				<_long>Icon theme used for application icons. Empty reads the GTK setting, then falls back to hicolor.</_long>
+				<default></default>
+			</option>
+			<option name="shadows" type="bool">
+				<_short>Shadows</_short>
+				<_long>Draw a drop shadow around windows.</_long>
+				<default>true</default>
+			</option>
+		</group>
+
+		<group>
+			<_short>Metrics</_short>
+			<option name="titlebar_height" type="int">
+				<_short>Title bar height</_short>
+				<_long>Caption height in logical pixels, excluding the 1px top border.</_long>
+				<default>30</default>
+				<min>16</min>
+				<max>96</max>
+			</option>
+			<option name="maximized_titlebar_height" type="int">
+				<_short>Maximized title bar height</_short>
+				<_long>Caption height of maximized windows in logical pixels.</_long>
+				<default>23</default>
+				<min>16</min>
+				<max>96</max>
+			</option>
+			<option name="button_width" type="int">
+				<_short>Caption button width</_short>
+				<_long>Width of the minimize/maximize/close buttons in logical pixels.</_long>
+				<default>46</default>
+				<min>16</min>
+				<max>128</max>
+			</option>
+			<option name="resize_border" type="int">
+				<_short>Invisible resize border</_short>
+				<_long>Width of the invisible resize area outside the left, right and bottom borders.</_long>
+				<default>7</default>
+				<min>0</min>
+				<max>32</max>
+			</option>
+		</group>
+
+		<group>
+			<_short>Animation</_short>
+			<option name="hover_fade_in" type="int">
+				<_short>Button hover fade-in (ms)</_short>
+				<_long>-1 uses the style default (Windows 10: 0, Windows 11: 150).</_long>
+				<default>-1</default>
+				<min>-1</min>
+				<max>2000</max>
+			</option>
+			<option name="hover_fade_out" type="int">
+				<_short>Button hover fade-out (ms)</_short>
+				<_long>-1 uses the style default (Windows 10: 200, Windows 11: 150).</_long>
+				<default>-1</default>
+				<min>-1</min>
+				<max>2000</max>
+			</option>
+		</group>
+
+		<group>
+			<_short>Color overrides</_short>
+			<option name="active_titlebar_color" type="string">
+				<_short>Active title bar color</_short>
+				<_long>Override, e.g. #FFFFFFFF. Empty uses the style default.</_long>
+				<default></default>
+			</option>
+			<option name="inactive_titlebar_color" type="string">
+				<_short>Inactive title bar color</_short>
+				<_long>Override. Empty uses the style default.</_long>
+				<default></default>
+			</option>
+			<option name="active_border_color" type="string">
+				<_short>Active border color</_short>
+				<_long>Override. Empty uses the style default.</_long>
+				<default></default>
+			</option>
+			<option name="inactive_border_color" type="string">
+				<_short>Inactive border color</_short>
+				<_long>Override. Empty uses the style default.</_long>
+				<default></default>
+			</option>
+		</group>
+
+		<group>
+			<_short>Outline</_short>
+			<option name="outline_views" type="string">
+				<_short>Outline only</_short>
+				<_long>Windows matching this criteria, which draw their own title bar (client-side decorations), get only the outline, rounded corners and shadow, without a title bar. Example: app_id is "chromium" | app_id is "code" | app_id is "obsidian"</_long>
+				<default>none</default>
+			</option>
+			<option name="outline_radius" type="double">
+				<_short>Outline corner radius</_short>
+				<_long>Corner radius of outline-only windows in logical pixels. 0 for square corners.</_long>
+				<default>8.0</default>
+				<min>0.0</min>
+				<max>32.0</max>
+			</option>
+			<option name="outline_shadows" type="bool">
+				<_short>Outline shadows</_short>
+				<_long>Draw a drop shadow around outline-only windows (if shadows are enabled). Turn off for apps which draw their own shadow.</_long>
+				<default>true</default>
+			</option>
+		</group>
+
+		<group>
+			<_short>Rules</_short>
+			<option name="ignore_views" type="string">
+				<_short>Never decorate</_short>
+				<_long>Windows matching this criteria are never decorated.</_long>
+				<default>none</default>
+			</option>
+			<option name="forced_views" type="string">
+				<_short>Always decorate</_short>
+				<_long>Windows matching this criteria are decorated even if they asked for client-side decorations.</_long>
+				<default>none</default>
+			</option>
+		</group>
+	</plugin>
+</wayfire>

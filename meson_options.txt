@@ -1,4 +1,4 @@
-option('plugin', type: 'boolean', value: true, description: 'Build the wfde Wayfire plugin')
+option('plugin', type: 'boolean', value: true, description: 'Build WFDE and its bundled window-management plugins')
 option('wayfire_plugindir', type: 'string', value: '', description: 'Wayfire plugin directory (default: from wayfire.pc)')
 option('wayfire_metadatadir', type: 'string', value: '', description: 'Wayfire metadata directory (default: from wayfire.pc)')
 option('systemd_user_unit_dir', type: 'string', value: '', description: 'systemd user unit directory (default: <prefix>/lib/systemd/user)')

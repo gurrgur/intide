@@ -1,0 +1,503 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="kinetic">
+		<_short>Kinetic</_short>
+		<_long>Snappy window animations for open, close, minimize, restore, maximize, fullscreen and popup menus. Every animation reacts on the very next frame and eases out calmly.</_long>
+		<category>Effects</category>
+		<group>
+			<_short>General</_short>
+			<option name="enabled_for" type="string">
+				<_short>Enabled for</_short>
+				<_long>Windows to animate (a window matcher, like animate/enabled_for).</_long>
+				<default>(type equals "toplevel" | (type equals "x-or" &amp; focusable equals true))</default>
+			</option>
+			<option name="skip_first_frame" type="bool">
+				<_short>Skip first frame</_short>
+				<_long>Start every animation one frame interval in, so the first frame after a click already shows movement instead of repeating what is on screen.</_long>
+				<default>true</default>
+			</option>
+		</group>
+		<group>
+			<_short>Open</_short>
+			<option name="open_duration" type="int">
+				<_short>Open duration</_short>
+				<_long>Duration of the zoom-in when a window opens, in milliseconds. 0 disables the open animation (together with the fade).</_long>
+				<default>334</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="open_curve" type="string">
+				<_short>Open curve</_short>
+				<_long>Easing of the zoom-in.</_long>
+				<default>out-expo</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="open_fade_duration" type="int">
+				<_short>Open fade duration</_short>
+				<_long>Duration of the fade-in, in milliseconds.</_long>
+				<default>150</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="open_fade_curve" type="string">
+				<_short>Open fade curve</_short>
+				<_long>Easing of the fade-in.</_long>
+				<default>linear</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="open_scale" type="double">
+				<_short>Open scale</_short>
+				<_long>Size the window zooms in from, relative to its real size.</_long>
+				<default>0.9</default>
+				<min>0.1</min>
+				<max>1.0</max>
+				<precision>0.01</precision>
+			</option>
+		</group>
+		<group>
+			<_short>Close</_short>
+			<option name="close_duration" type="int">
+				<_short>Close duration</_short>
+				<_long>Duration of the zoom-out when a window closes, in milliseconds. 0 disables the close animation (together with the fade).</_long>
+				<default>150</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="close_curve" type="string">
+				<_short>Close curve</_short>
+				<_long>Easing of the zoom-out.</_long>
+				<default>linear</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="close_fade_duration" type="int">
+				<_short>Close fade duration</_short>
+				<_long>Duration of the fade-out, in milliseconds.</_long>
+				<default>150</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="close_fade_curve" type="string">
+				<_short>Close fade curve</_short>
+				<_long>Easing of the fade-out.</_long>
+				<default>linear</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="close_scale" type="double">
+				<_short>Close scale</_short>
+				<_long>Size the window zooms out to, relative to its real size.</_long>
+				<default>0.925</default>
+				<min>0.1</min>
+				<max>1.0</max>
+				<precision>0.01</precision>
+			</option>
+		</group>
+		<group>
+			<_short>Minimize</_short>
+			<option name="minimize_duration" type="int">
+				<_short>Minimize duration</_short>
+				<_long>Duration of the movement into the taskbar button, in milliseconds. 0 disables the minimize animation (together with the fade).</_long>
+				<default>250</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="minimize_curve" type="string">
+				<_short>Minimize curve</_short>
+				<_long>Easing of the movement.</_long>
+				<default>out-cubic</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="minimize_fade_duration" type="int">
+				<_short>Minimize fade duration</_short>
+				<_long>Duration of the fade-out, in milliseconds.</_long>
+				<default>200</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="minimize_fade_curve" type="string">
+				<_short>Minimize fade curve</_short>
+				<_long>Easing of the fade-out.</_long>
+				<default>linear</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="minimize_distance" type="double">
+				<_short>Minimize distance</_short>
+				<_long>How far the window travels towards its taskbar button: 1 = all the way, 0.15 = a short hint of the direction before it fades. Without a taskbar button, the target is the bottom of the screen below the window.</_long>
+				<default>1.0</default>
+				<min>0.0</min>
+				<max>1.0</max>
+				<precision>0.01</precision>
+			</option>
+		</group>
+		<group>
+			<_short>Restore</_short>
+			<option name="restore_duration" type="int">
+				<_short>Restore duration</_short>
+				<_long>Duration of the movement out of the taskbar button when a window is restored, in milliseconds. 0 disables the restore animation (together with the fade).</_long>
+				<default>317</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="restore_curve" type="string">
+				<_short>Restore curve</_short>
+				<_long>Easing of the movement.</_long>
+				<default>out-expo</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="restore_fade_duration" type="int">
+				<_short>Restore fade duration</_short>
+				<_long>Duration of the fade-in, in milliseconds.</_long>
+				<default>317</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="restore_fade_curve" type="string">
+				<_short>Restore fade curve</_short>
+				<_long>Easing of the fade-in.</_long>
+				<default>out-expo</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="restore_distance" type="double">
+				<_short>Restore distance</_short>
+				<_long>Where the window starts, as a fraction of the way from its real position to its taskbar button. Smaller values skip more of the movement.</_long>
+				<default>0.4</default>
+				<min>0.0</min>
+				<max>1.0</max>
+				<precision>0.01</precision>
+			</option>
+		</group>
+		<group>
+			<_short>Popups</_short>
+			<option name="popup_enabled_for" type="string">
+				<_short>Popups</_short>
+				<_long>Windows that only fade in and out: right click menus, dropdowns, tooltips (Wayland popups and X11 override-redirect windows that take no focus).</_long>
+				<default>(type equals "unmanaged" | (type equals "x-or" &amp; focusable equals false))</default>
+			</option>
+			<option name="popup_fade_in_duration" type="int">
+				<_short>Popup fade in duration</_short>
+				<_long>Duration of the fade-in when a popup opens, in milliseconds. 0 disables it.</_long>
+				<default>200</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="popup_fade_in_curve" type="string">
+				<_short>Popup fade in curve</_short>
+				<_long>Easing of the fade-in.</_long>
+				<default>out-cubic</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="popup_fade_out_duration" type="int">
+				<_short>Popup fade out duration</_short>
+				<_long>Duration of the fade-out when a popup closes, in milliseconds. 0 disables it.</_long>
+				<default>200</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="popup_fade_out_curve" type="string">
+				<_short>Popup fade out curve</_short>
+				<_long>Easing of the fade-out.</_long>
+				<default>out-cubic</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+		</group>
+		<group>
+			<_short>Maximize</_short>
+			<option name="maximize_duration" type="int">
+				<_short>Maximize duration</_short>
+				<_long>Duration of maximize, unmaximize and tiling, in milliseconds. 0 disables these animations.</_long>
+				<default>317</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="maximize_curve" type="string">
+				<_short>Maximize curve</_short>
+				<_long>Easing of the resize. The old contents fade out along the same curve.</_long>
+				<default>out-expo</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="maximize_head_start" type="double">
+				<_short>Maximize head start</_short>
+				<_long>Part of the resize that is skipped right away (like Windows 10, which jumps most of the way and eases the rest).</_long>
+				<default>0.37</default>
+				<min>0.0</min>
+				<max>1.0</max>
+				<precision>0.01</precision>
+			</option>
+		</group>
+		<group>
+			<_short>Fullscreen</_short>
+			<option name="fullscreen_duration" type="int">
+				<_short>Fullscreen duration</_short>
+				<_long>Duration of entering and leaving fullscreen, in milliseconds. 0 disables these animations.</_long>
+				<default>317</default>
+				<min>0</min>
+				<max>2000</max>
+			</option>
+			<option name="fullscreen_curve" type="string">
+				<_short>Fullscreen curve</_short>
+				<_long>Easing of the resize. The old contents fade out along the same curve.</_long>
+				<default>out-expo</default>
+				<desc><value>linear</value></desc>
+				<desc><value>out-sine</value></desc>
+				<desc><value>in-sine</value></desc>
+				<desc><value>in-out-sine</value></desc>
+				<desc><value>out-quad</value></desc>
+				<desc><value>in-quad</value></desc>
+				<desc><value>in-out-quad</value></desc>
+				<desc><value>out-cubic</value></desc>
+				<desc><value>in-cubic</value></desc>
+				<desc><value>in-out-cubic</value></desc>
+				<desc><value>out-quart</value></desc>
+				<desc><value>in-quart</value></desc>
+				<desc><value>in-out-quart</value></desc>
+				<desc><value>out-quint</value></desc>
+				<desc><value>in-quint</value></desc>
+				<desc><value>in-out-quint</value></desc>
+				<desc><value>out-expo</value></desc>
+				<desc><value>in-expo</value></desc>
+				<desc><value>in-out-expo</value></desc>
+				<desc><value>out-circ</value></desc>
+				<desc><value>in-circ</value></desc>
+				<desc><value>in-out-circ</value></desc>
+			</option>
+			<option name="fullscreen_head_start" type="double">
+				<_short>Fullscreen head start</_short>
+				<_long>Part of the resize that is skipped right away.</_long>
+				<default>0.37</default>
+				<min>0.0</min>
+				<max>1.0</max>
+				<precision>0.01</precision>
+			</option>
+		</group>
+	</plugin>
+</wayfire>

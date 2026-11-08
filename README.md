@@ -175,16 +175,28 @@ wayfire ──ipc──▶ wfde-shell (Python, GTK 4, gtk4-layer-shell, libadwai
 wfde-settings (libadwaita) ──▶ wayfire.ini, shell.json, GSettings, D-Bus
 ```
 
-It uses the Wayfire plugins from the sibling repos for the window
-manager part: `windeco` (Windows 11 frames), `kinetic` (animations), `alttab`,
-`overview` (Task View), `edge-clamp` and `menu-focus`. Without them, replace
-them with the stock `decoration animate switcher expo` in `wayfire.ini`.
+The window manager plugins are bundled in this repository and installed by the
+WFDE package: `windeco` (Windows 10/11 frames), `kinetic` (animations), `alttab`,
+`overview` (Task View), `edge-clamp` and `menu-focus`. They retain their existing
+plugin IDs and configuration sections; no sibling checkout or separate install
+is needed. Do not enable `decoration animate switcher expo` alongside their WFDE
+replacements.
+
+Settings → Personalization → Themes & fonts exposes frame style, colors and
+shadows. Settings → System → Multitasking includes Alt+Tab presentation, Task
+View gestures and behavior. `edge-clamp` and `menu-focus`
+are interaction fixes with no configurable options.
+
+See [bundled plugins and migration](docs/bundled-plugins.md) before removing an
+older user-local plugin installation.
 
 ## Build and install
 
 Needs Wayfire 0.11, Python 3 with PyGObject, GTK 4, gtk4-layer-shell,
 libadwaita, libnm, WirePlumber (with GObject introspection), BlueZ, UPower,
 wlr-randr, swayidle, gtklock, polkit-gnome, grim/slurp/wl-clipboard.
+Building the bundled plugins also needs cairo, pango/pangocairo, librsvg,
+GLib/GIO development files and `wayland-scanner` (plus glm and wf-config).
 Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme.
 
 Arch Linux:
@@ -211,6 +223,7 @@ Safe display regression checks (synthetic outputs/mocked IPC; no modesets):
 python3 -m unittest discover -s tests -v
 meson compile -C build
 meson test -C build --print-errorlogs
+python3 tests/bundled_plugins.py
 ```
 
 Native task-preview integration checks launch their own disposable headless

@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="menu-focus">
+		<_short>Menu Focus</_short>
+		<_long>Keeps keyboard focus on an open panel menu (Whisker Menu, xfce4-panel popups) when a new window opens. The new window is raised and gets focus once the menu closes.</_long>
+		<category>Utility</category>
+	</plugin>
+</wayfire>

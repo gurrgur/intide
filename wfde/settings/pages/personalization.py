@@ -219,6 +219,13 @@ def themes():
     W.combo_row(g, "Pointer size", CursorSize(), [(24, "Default (24)"), (32, "Large (32)"), (48, "Larger (48)"),
                                                   (64, "Largest (64)")])
 
+    frames = W.group(p, "Window frames", "For windows decorated by the compositor")
+    W.combo_row(frames, "Frame style", IniKey("windeco/style", str, "win10"),
+                [("win10", "Windows 10"), ("win11", "Windows 11")])
+    W.combo_row(frames, "Frame colors", IniKey("windeco/theme", str, "auto"),
+                [("auto", "Follow system"), ("light", "Light"), ("dark", "Dark")])
+    W.switch_row(frames, "Window shadows", IniKey("windeco/shadows", bool, True))
+
     f = W.group(p, "Fonts")
 
     def font_row(title, key):

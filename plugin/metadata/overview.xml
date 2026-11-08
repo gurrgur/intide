@@ -1,0 +1,196 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="overview">
+		<_short>Overview</_short>
+		<_long>Shows all windows of the current workspace side by side, like GNOME Activities or macOS Exposé. Follows a touchpad swipe: swipe up to open, swipe down to close.</_long>
+		<category>Desktop</category>
+		<group>
+			<_short>Gestures</_short>
+			<option name="fingers" type="int">
+				<_short>Fingers</_short>
+				<_long>Number of fingers for the touchpad swipe.</_long>
+				<default>3</default>
+				<min>2</min>
+				<max>5</max>
+			</option>
+			<option name="swipe_distance" type="double">
+				<_short>Swipe distance</_short>
+				<_long>Touchpad distance (in libinput units) of a full open or close swipe.</_long>
+				<default>300.0</default>
+				<min>50.0</min>
+				<max>2000.0</max>
+			</option>
+			<option name="threshold" type="double">
+				<_short>Threshold</_short>
+				<_long>Fraction of the way a swipe has to get to open or close the overview. Not just where the fingers stop counts, but where the motion would end if it coasted on with friction, so a quick short swipe is enough.</_long>
+				<default>0.5</default>
+				<min>0.0</min>
+				<max>1.0</max>
+			</option>
+			<option name="deceleration" type="double">
+				<_short>Deceleration</_short>
+				<_long>Friction for that coasting: the fraction of speed kept per millisecond. Higher values let quick swipes travel further. 0 disables coasting. GNOME uses 0.997 for touchpads.</_long>
+				<default>0.997</default>
+				<min>0.0</min>
+				<max>0.9999</max>
+				<precision>0.0001</precision>
+			</option>
+			<option name="soft_zone" type="double">
+				<_short>Soft zone</_short>
+				<_long>Last part of a swipe (as a fraction of the way) in which the windows slow down instead of following the fingers one to one, so the movement eases into its end. 0 = hard stop.</_long>
+				<default>0.15</default>
+				<min>0.0</min>
+				<max>0.5</max>
+			</option>
+			<option name="overshoot" type="double">
+				<_short>Overshoot</_short>
+				<_long>How far (as a fraction of the way) the windows can stretch past either end of a swipe before springing back on release. 0 = never past the end.</_long>
+				<default>0.04</default>
+				<min>0.0</min>
+				<max>0.3</max>
+			</option>
+			<option name="invert" type="bool">
+				<_short>Invert direction</_short>
+				<_long>Swipe down to open and up to close.</_long>
+				<default>false</default>
+			</option>
+			<option name="workspace_swipe" type="bool">
+				<_short>Workspace swipe</_short>
+				<_long>Horizontal swipes switch workspaces, on the desktop and in the overview.</_long>
+				<default>true</default>
+			</option>
+			<option name="workspace_swipe_distance" type="double">
+				<_short>Workspace swipe distance</_short>
+				<_long>Touchpad distance (in libinput units) of a full swipe to the next workspace.</_long>
+				<default>400.0</default>
+				<min>50.0</min>
+				<max>2000.0</max>
+			</option>
+		</group>
+		<group>
+			<_short>Bindings</_short>
+			<option name="toggle" type="activator">
+				<_short>Toggle</_short>
+				<_long>Opens or closes the overview.</_long>
+				<default>&lt;super&gt; KEY_W | &lt;super&gt; KEY_TAB</default>
+			</option>
+		</group>
+		<group>
+			<_short>Appearance</_short>
+			<option name="duration" type="animation">
+				<_short>Animation</_short>
+				<_long>Duration and easing of the animation for the toggle binding, keys and clicks. After a swipe the animation instead continues at the speed of the fingers.</_long>
+				<default>300ms cubic-bezier 0.25 0.1 0.25 1</default>
+			</option>
+			<option name="workspace_scale" type="double">
+				<_short>Workspace scale</_short>
+				<_long>Size of the workspace card in the overview, relative to the screen.</_long>
+				<default>0.85</default>
+				<min>0.3</min>
+				<max>1.0</max>
+			</option>
+			<option name="corner_radius" type="int">
+				<_short>Corner radius</_short>
+				<_long>Corner radius of the workspace cards in the overview, in pixels.</_long>
+				<default>20</default>
+				<min>0</min>
+				<max>100</max>
+			</option>
+			<option name="workspace_gap" type="int">
+				<_short>Workspace gap</_short>
+				<_long>Space between workspaces while switching, in pixels.</_long>
+				<default>32</default>
+				<min>0</min>
+			</option>
+			<option name="workspace_background" type="color">
+				<_short>Workspace background</_short>
+				<_long>Color between workspaces while switching on the desktop.</_long>
+				<default>0.1 0.1 0.1 1.0</default>
+			</option>
+			<option name="spacing" type="int">
+				<_short>Spacing</_short>
+				<_long>Space between windows, in pixels.</_long>
+				<default>32</default>
+				<min>0</min>
+			</option>
+			<option name="outer_margin" type="int">
+				<_short>Outer margin</_short>
+				<_long>Space between the windows and the screen edges (work area), in pixels.</_long>
+				<default>48</default>
+				<min>0</min>
+			</option>
+			<option name="max_scale" type="double">
+				<_short>Maximum scale</_short>
+				<_long>Windows are never shown bigger than this, relative to their real size.</_long>
+				<default>1.0</default>
+				<min>0.1</min>
+				<max>1.0</max>
+			</option>
+			<option name="include_minimized" type="bool">
+				<_short>Include minimized</_short>
+				<_long>Show minimized windows too. Clicking one restores it.</_long>
+				<default>true</default>
+			</option>
+			<option name="background_color" type="color">
+				<_short>Background color</_short>
+				<_long>Solid color behind the workspace cards in the overview.</_long>
+				<default>0.06 0.06 0.08 1.0</default>
+			</option>
+			<option name="wallpaper_opacity" type="double">
+				<_short>Wallpaper opacity</_short>
+				<_long>Opacity of the wallpaper over the background color behind the cards (0 = solid color only, 1 = full wallpaper).</_long>
+				<default>0.3</default>
+				<min>0.0</min>
+				<max>1.0</max>
+			</option>
+			<option name="wallpaper_blur" type="int">
+				<_short>Wallpaper blur</_short>
+				<_long>Blur of the wallpaper behind the cards: each step halves the detail (0 = sharp). It is computed once, only when the wallpaper changes.</_long>
+				<default>4</default>
+				<min>0</min>
+				<max>8</max>
+			</option>
+			<option name="dim" type="double">
+				<_short>Background dim</_short>
+				<_long>Extra darkening of the background behind the cards (0 = none, 1 = black).</_long>
+				<default>0.2</default>
+				<min>0.0</min>
+				<max>1.0</max>
+			</option>
+			<option name="highlight_color" type="color">
+				<_short>Highlight color</_short>
+				<_long>Frame drawn around the window under the pointer.</_long>
+				<default>0.21 0.52 0.89 0.9</default>
+			</option>
+			<option name="highlight_width" type="int">
+				<_short>Highlight width</_short>
+				<_long>Width of the highlight frame, in pixels. 0 disables it.</_long>
+				<default>4</default>
+				<min>0</min>
+			</option>
+			<option name="highlight_radius" type="int">
+				<_short>Highlight corner radius</_short>
+				<_long>Outer corner radius of the highlight frame, in pixels. The frame also rounds off the corners of the highlighted window.</_long>
+				<default>12</default>
+				<min>0</min>
+				<max>64</max>
+			</option>
+			<option name="show_title" type="bool">
+				<_short>Show title</_short>
+				<_long>Show the title of the window under the pointer.</_long>
+				<default>true</default>
+			</option>
+			<option name="title_font_size" type="int">
+				<_short>Title font size</_short>
+				<_long>Font size of the title label.</_long>
+				<default>14</default>
+				<min>6</min>
+			</option>
+			<option name="middle_click_close" type="bool">
+				<_short>Middle click closes</_short>
+				<_long>Middle click on a window closes it.</_long>
+				<default>true</default>
+			</option>
+		</group>
+	</plugin>
+</wayfire>
