@@ -20,7 +20,8 @@ screen sharing (`wfde-portals.conf`). Logging out stops it all.
 **Taskbar** (one per monitor). Every item reaches the screen edges (Fitts'
 law): push the pointer into the bottom edge and click, or into the bottom-left
 corner for Start and the bottom-right corner for Show desktop.
-- Start button, Task View button (Wayfire overview)
+- Start button with a theme-aware matte Wayfire mark (or distribution logo),
+  Task View button (Wayfire overview)
 - Window buttons: pinned and running apps grouped per app, Windows 11 style
   running/active indicator. Single-window buttons toggle focus/restore and
   minimize; clicking a multi-window group shows/hides its native previews.

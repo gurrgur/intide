@@ -29,13 +29,14 @@ def _os_release():
     return out
 
 
-def start_logo(choice):
+def start_logo(choice, dark_shell):
     """("icon", name) or ("paintable", texture) for the Start button.
 
     "distro": the distribution's logo (os-release LOGO=, e.g. archlinux-logo),
     preferring a symbolic version (tinted with the accent color), then a
     themed icon, then a file in /usr/share/pixmaps. "wfde" (the default), or
-    a distribution without a logo, gets the wfde mark."""
+    a distribution without a logo, gets the full-color wfde mark for the
+    taskbar background (independent of the application color scheme)."""
     if choice == "distro":
         osr = _os_release()
         names = [n for n in (osr.get("LOGO"), f"start-here-{osr.get('ID', '')}", "distributor-logo") if n]
@@ -54,7 +55,7 @@ def start_logo(choice):
                         return "paintable", Gdk.Texture.new_from_filename(path)
                     except GLib.Error:
                         pass
-    return "icon", "wfde-logo-symbolic"
+    return "icon", "wfde-logo-dark" if dark_shell else "wfde-logo-light"
 
 
 class StatusButton(Gtk.Button):
@@ -197,11 +198,11 @@ class Taskbar(Gtk.Window):
     def _on_config(self, cfg, key):
         if key.startswith("taskbar"):
             self._apply_config()
-        if key == "appearance.start_logo":
+        if key in ("appearance.start_logo", "appearance.dark_shell"):
             self._update_start_icon()
 
     def _update_start_icon(self):
-        kind, value = start_logo(self.cfg["appearance.start_logo"])
+        kind, value = start_logo(self.cfg["appearance.start_logo"], self.cfg["appearance.dark_shell"])
         if kind == "icon":
             self.start_icon.set_from_icon_name(value)
         else:
