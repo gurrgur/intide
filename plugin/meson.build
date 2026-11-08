@@ -36,6 +36,13 @@ shared_module('wfde',
     install_dir: plugindir)
 
 # Keep module targets here so all libraries land in build/plugin.
+shared_module('snapping', ['snapping/src/snapping.cpp', 'snapping/src/move-drag-interface.cpp'],
+    cpp_args: plugin_args,
+    gnu_symbol_visibility: 'hidden',
+    dependencies: plugin_deps,
+    install: true,
+    install_dir: plugindir)
+
 shared_module('kinetic', ['kinetic/src/kinetic.cpp', 'kinetic/src/nodes.cpp'],
     cpp_args: plugin_args,
     dependencies: plugin_deps,
@@ -84,6 +91,10 @@ shared_module('windeco',
     install: true,
     install_dir: plugindir)
 
+snapping_geometry_test = executable('snapping-geometry-test', 'snapping/tests/geometry-test.cpp',
+    include_directories: include_directories('snapping/src'))
+test('snapping-geometry', snapping_geometry_test)
+
 curves_test = executable('curves-test', 'kinetic/tests/curves-test.cpp',
     include_directories: include_directories('kinetic/src'))
 test('curves', curves_test)
@@ -102,4 +113,6 @@ test('output-config', output_config_test)
 
 install_data('metadata/wfde.xml', 'metadata/kinetic.xml', 'metadata/edge-clamp.xml',
     'metadata/overview.xml', 'metadata/alttab.xml', 'metadata/menu-focus.xml',
-    'metadata/windeco.xml', install_dir: metadatadir)
+    'metadata/windeco.xml', 'metadata/snapping.xml', install_dir: metadatadir)
+install_data('snapping/LICENSE.wayfire',
+    install_dir: get_option('datadir') / 'licenses' / 'wfde', rename: 'Wayfire-snapping')

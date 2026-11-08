@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from native_task_preview import IPC, until
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGINS = ("wfde", "kinetic", "edge-clamp", "overview", "alttab", "menu-focus", "windeco")
+PLUGINS = ("wfde", "kinetic", "edge-clamp", "overview", "alttab", "menu-focus", "windeco", "snapping")
 
 # Synthetic on-demand layer surface, not the real shell or its settings.
 MENU = r'''
@@ -52,7 +52,7 @@ def main():
         runtime = tmp / "runtime"
         runtime.mkdir(mode=0o700)
         config = tmp / "wayfire.ini"
-        config.write_text("[core]\nplugins = ipc ipc-rules stipc place move resize grid vswitch wm-actions "
+        config.write_text("[core]\nplugins = ipc ipc-rules stipc place resize grid vswitch wm-actions "
                           + " ".join(PLUGINS) + "\nxwayland = false\npreferred_decoration_mode = server\n"
                           "[overview]\ntoggle = <super> KEY_TAB | wfde:taskview\n"
                           "[alttab]\nnext = <alt> KEY_TAB\ndelay = 0\n")
@@ -76,7 +76,7 @@ def main():
                     paths = {Path(line.split()[-1]).resolve() for line in mappings
                              if line.split()[-1].endswith(f"/lib{name}.so")}
                     assert paths == {(ROOT / "build/plugin" / f"lib{name}.so").resolve()}, (name, paths)
-                print("PASS all seven modules mapped exclusively from build/plugin; metadata parses")
+                print("PASS all eight modules mapped exclusively from build/plugin; metadata parses")
 
                 def ok(method, data=None):
                     reply = ipc.call(method, data)

@@ -29,7 +29,7 @@ class BundledPluginSettingsTest(unittest.TestCase):
                             log.seek(0)
                             self.fail(log.read().decode())
                         time.sleep(.03)
-                    subprocess.run([sys.executable, "tests/bundled_plugin_settings_gtk4.py", "-v"],
+                    subprocess.run([sys.executable, "tests/snapping_settings_gtk4.py", "-v"],
                                    cwd=root, env=env, check=True, timeout=30)
                 finally:
                     if server.poll() is None:

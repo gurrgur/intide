@@ -177,10 +177,11 @@ wfde-settings (libadwaita) ──▶ wayfire.ini, shell.json, GSettings, D-Bus
 
 The window manager plugins are bundled in this repository and installed by the
 WFDE package: `windeco` (Windows 10/11 frames), `kinetic` (animations), `alttab`,
-`overview` (Task View), `edge-clamp` and `menu-focus`. They retain their existing
-plugin IDs and configuration sections; no sibling checkout or separate install
-is needed. Do not enable `decoration animate switcher expo` alongside their WFDE
-replacements.
+`overview` (Task View), `edge-clamp`, `menu-focus`, and WFDE's `snapping` move
+controller. The imported plugins retain their existing IDs and configuration
+sections; no sibling checkout or separate install is needed. `snapping` replaces
+stock `move`, while stock `grid` remains responsible for keyboard tiling. Do not
+enable `move decoration animate switcher expo` alongside their WFDE replacements.
 
 Settings → Personalization → Themes & fonts exposes frame style, colors and
 shadows. Settings → System → Multitasking includes Alt+Tab presentation, Task
@@ -188,7 +189,9 @@ View gestures and behavior. `edge-clamp` and `menu-focus`
 are interaction fixes with no configurable options.
 
 See [bundled plugins and migration](docs/bundled-plugins.md) before removing an
-older user-local plugin installation.
+older user-local plugin installation. Existing profiles also need the
+[snapping migration](docs/snapping.md#existing-configurations-manual-migration)
+while the session is stopped.
 
 ## Build and install
 
@@ -224,6 +227,8 @@ python3 -m unittest discover -s tests -v
 meson compile -C build
 meson test -C build --print-errorlogs
 python3 tests/bundled_plugins.py
+python3 tests/snapping.py
+python3 tests/snapping.py --scale 1.25 --negative-origin
 ```
 
 Native task-preview integration checks launch their own disposable headless

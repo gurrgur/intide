@@ -1,6 +1,6 @@
 # Bundled window-management plugins
 
-WFDE builds and installs its compositor bridge plus six plugins in one package:
+WFDE builds and installs its compositor bridge plus seven plugins in one package:
 
 | Plugin ID | Original project | Purpose |
 | --- | --- | --- |
@@ -11,6 +11,7 @@ WFDE builds and installs its compositor bridge plus six plugins in one package:
 | `alttab` | wf-switcher | Window switching |
 | `menu-focus` | wf-whiskermenu | Preserve menu focus during shell interactions |
 | `windeco` | wf-win10-decoration | Windows 10/11 frames and outlines |
+| `snapping` | WFDE | Window dragging and edge snapping with titlebar-anchored restore |
 
 Sources, headers and original curve/layout tests live under `plugin/<id>/`.
 Metadata lives under `plugin/metadata/`. Existing attribution and the layer-shell
@@ -20,10 +21,10 @@ not build dependencies and are not deleted by this migration.
 All modules are built into `build/plugin/`, including the existing `libwfde.so`.
 This keeps `dev/run-nested.sh` self-contained. Meson installs modules and metadata
 into Wayfire's configured directories; `wayfire_plugindir` and
-`wayfire_metadatadir` overrides apply to all seven modules. `-Dplugin=false`
+`wayfire_metadatadir` overrides apply to all eight modules. `-Dplugin=false`
 disables all compositor modules, not just the shell bridge.
 
-Do not run `animate`, `decoration`, `switcher`/`fast-switcher` or `expo` alongside
+Do not run `move`, `animate`, `decoration`, `switcher`/`fast-switcher` or `expo` alongside
 the corresponding WFDE replacement. The packaged session configuration already
 selects the bundled modules and wires `wfde:taskview` to overview. Existing
 configurations are not replaced on upgrades, so custom bindings, displays,
@@ -38,7 +39,11 @@ keyboard layouts and input settings survive.
   Animation durations and easing are intentionally not exposed in Settings.
 - Edge-clamp and menu-focus have no metadata options; no artificial controls
   are added for these interaction fixes. Advanced plugin settings remain in
-  their existing sections of `~/.config/wfde/wayfire.ini`.
+  their existing sections of `~/.config/wfde/wayfire.ini`. `snapping` replaces the
+stock `move` controller; stock `grid` and its keyboard bindings remain in use.
+Existing profiles must replace `move` with `snapping` in `[core] plugins` and
+rename `[move]` to `[snapping]` while the session is stopped. Preserve option
+values; do not enable both controllers.
 
 ## Replace an older local installation
 
@@ -86,7 +91,7 @@ python3 tests/bundled_plugins.py
 ```
 
 The integration check launches a disposable headless Wayfire with a private
-runtime/configuration and verifies that all seven modules load from this build,
+runtime/configuration and verifies that all eight modules load from this build,
 not an older system or user-local installation. It never reloads the live
 session or changes physical display modes. Interactive hardware gestures and
 rendering still require desktop testing.
