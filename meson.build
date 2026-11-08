@@ -37,6 +37,7 @@ install_data('session/wfde-session-start', install_dir: libexecdir, install_mode
 install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'data/settings.css',
              install_dir: pkgdatadir)
 install_subdir('data/icons', install_dir: pkgdatadir)
+install_subdir('data/caption-icons', install_dir: pkgdatadir)
 configure_file(input: 'data/wayfire.ini', output: 'wayfire.ini', configuration: conf,
                install: true, install_dir: pkgdatadir)
 install_data('data/org.wfde.Settings.desktop', install_dir: datadir / 'applications')

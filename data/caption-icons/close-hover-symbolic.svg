@@ -1,0 +1,4 @@
+<!-- Filled outline of windeco's hovered 1.1px diagonal strokes. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10">
+  <path fill="#2e3436" d="M0 0H.777817L5 4.222183L9.222183 0H10V.777817L5.777817 5L10 9.222183V10H9.222183L5 5.777817L.777817 10H0V9.222183L4.222183 5L0 .777817Z"/>
+</svg>
