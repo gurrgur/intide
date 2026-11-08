@@ -41,6 +41,7 @@
 #include <wayfire/plugins/ipc/ipc-helpers.hpp>
 
 #include "output-config.hpp"
+#include "task-preview.hpp"
 #include <wayfire/util.hpp>
 #include <wayfire/debug.hpp>
 
@@ -103,6 +104,8 @@ class wfde_plugin_t : public wf::plugin_interface_t
         [this] (wf::ipc::client_disconnected_signal *ev)
     {
         idle_inhibitors.erase(ev->client);
+        if (preview_client == ev->client) close_preview();
+        preview_generations.erase(ev->client);
         if (display_client == ev->client) revert_display();
     };
     wf::ipc::method_callback_full inhibit_idle = [this] (const wf::json_t& data,
@@ -213,6 +216,123 @@ class wfde_plugin_t : public wf::plugin_interface_t
         }
     };
 
+    std::shared_ptr<wfde::preview_node> preview;
+    wf::ipc::client_interface_t *preview_client = nullptr;
+    std::map<wf::ipc::client_interface_t*, int> preview_generations;
+    wf::wl_timer<false> preview_timer;
+    bool preview_hovered = false;
+    wf::plugin_activation_data_t preview_activation{
+        .name = "wfde-task-preview",
+        .capabilities = wf::CAPABILITY_MANAGE_DESKTOP,
+        .cancel = [this] () { close_preview(); },
+    };
+    void close_preview()
+    {
+        preview_timer.disconnect();
+        preview_client = nullptr;
+        preview_hovered = false;
+        if (!preview) return;
+        auto output = preview->output;
+        preview->dismiss();
+        wf::scene::remove_child(preview);
+        preview.reset();
+        output->deactivate_plugin(&preview_activation);
+    }
+    void leave_preview()
+    {
+        preview_timer.set_timeout(200, [this] () { if (!preview_hovered) close_preview(); });
+    }
+    wf::signal::connection_t<wf::output_pre_remove_signal> preview_output_removed = [this] (auto *ev)
+    { if (preview && preview->output == ev->output) close_preview(); };
+    wf::signal::connection_t<wf::output_layout_configuration_changed_signal> preview_layout_changed =
+        [this] (auto*) { close_preview(); };
+    wf::signal::connection_t<wf::view_unmapped_signal> preview_view_unmapped = [this] (auto *ev)
+    {
+        if (preview && std::find(preview->views.begin(), preview->views.end(), ev->view) != preview->views.end())
+            close_preview();
+    };
+    wf::signal::connection_t<wf::input_event_signal<wlr_keyboard_key_event>> preview_key =
+        [this] (auto*) { close_preview(); };
+    wf::signal::connection_t<wf::input_event_signal<wlr_pointer_button_event>> preview_click =
+        [this] (auto*) { if (!preview_hovered) close_preview(); };
+    wf::ipc::method_callback_full task_preview = [this] (const wf::json_t& data,
+        wf::ipc::client_interface_t *client)
+    {
+        try
+        {
+            if (!client || !data.is_object() || !data.has_member("generation") ||
+                !data["generation"].is_int() || data["generation"].as_int() <= 0 ||
+                !data.has_member("action") || !data["action"].is_string())
+                throw std::runtime_error("Invalid preview request");
+            int generation = data["generation"].as_int();
+            if (generation <= preview_generations[client]) return wf::ipc::json_error("Stale preview request");
+            preview_generations[client] = generation;
+            auto action = data["action"].as_string();
+            if (action == "hide" || action == "leave")
+            {
+                if (preview_client == client)
+                {
+                    if (action == "hide") close_preview();
+                    else leave_preview();
+                }
+                return wf::ipc::json_ok();
+            }
+            if (action != "show" || !data.has_member("output") || !data["output"].is_string() ||
+                !data.has_member("ids") || !data["ids"].is_array() ||
+                data["ids"].size() < 2 || data["ids"].size() > 64 ||
+                !data.has_member("anchor") || !data["anchor"].is_object())
+                throw std::runtime_error("Invalid preview group");
+            wf::output_t *output = nullptr;
+            for (auto candidate : wf::get_core().output_layout->get_outputs())
+                if (candidate->handle->name == data["output"].as_string()) output = candidate;
+            if (!output || output->is_inhibited()) throw std::runtime_error("Output unavailable");
+            auto a = data["anchor"];
+            for (auto key : {"x", "y", "width", "height"})
+                if (!a.has_member(key) || !a[key].is_int()) throw std::runtime_error("Invalid anchor");
+            wf::geometry_t anchor{double(a["x"].as_int()), double(a["y"].as_int()),
+                double(a["width"].as_int()), double(a["height"].as_int())};
+            auto g = output->get_layout_geometry();
+            if (anchor.x < 0 || anchor.y < 80 || anchor.width < 1 || anchor.height < 1 ||
+                anchor.x + anchor.width > g.width || anchor.y + anchor.height > g.height || g.width < 100)
+                throw std::runtime_error("Anchor outside output");
+            std::vector<wayfire_toplevel_view> views;
+            std::set<uint32_t> ids;
+            for (size_t i = 0; i < data["ids"].size(); ++i)
+            {
+                auto id = data["ids"][i];
+                if (!id.is_int() || id.as_int() <= 0 || !ids.insert(id.as_int()).second)
+                    throw std::runtime_error("Invalid preview id");
+                auto view = wf::toplevel_cast(wf::ipc::find_view_by_id(id.as_int()));
+                if (!view || !view->is_mapped() || view->role != wf::VIEW_ROLE_TOPLEVEL || view->parent ||
+                    !view->get_output() || !view->get_wset()) throw std::runtime_error("Window unavailable");
+                views.push_back(view);
+            }
+            close_preview();
+            if (!output->activate_plugin(&preview_activation)) throw std::runtime_error("Preview inhibited");
+            preview_client = client;
+            preview = std::make_shared<wfde::preview_node>(output, anchor, std::move(views));
+            preview->hover = [this] (bool inside)
+            {
+                preview_hovered = inside;
+                if (inside) preview_timer.disconnect(); else leave_preview();
+            };
+            preview->action = [this] (int index)
+            {
+                if (!preview || preview->output->is_inhibited()) { close_preview(); return; }
+                auto view = preview->views.at(index);
+                close_preview();
+                if (view->is_mapped() && view->role == wf::VIEW_ROLE_TOPLEVEL && !view->parent &&
+                    view->get_output() && view->get_wset() && !view->get_output()->is_inhibited()) do_activate(view);
+            };
+            wf::scene::add_front(wf::get_core().scene()->layers[int(wf::scene::layer::OVERLAY)], preview);
+            return wf::ipc::json_ok();
+        } catch (const std::exception& error)
+        {
+            if (preview_client == client) close_preview();
+            return wf::ipc::json_error(error.what());
+        }
+    };
+
   public:
     void init() override
     {
@@ -251,10 +371,23 @@ class wfde_plugin_t : public wf::plugin_interface_t
         display_transaction.apply = [] (const wfde::configuration& config)
         { return wf::get_core().output_layout->apply_configuration(config); };
         repo->register_method("wfde/configure-outputs", configure_outputs);
+        repo->register_method("wfde/task-preview", task_preview);
+        wf::get_core().output_layout->connect(&preview_output_removed);
+        wf::get_core().output_layout->connect(&preview_layout_changed);
+        wf::get_core().connect(&preview_view_unmapped);
+        wf::get_core().connect(&preview_key);
+        wf::get_core().connect(&preview_click);
     }
 
     void fini() override
     {
+        close_preview();
+        preview_output_removed.disconnect();
+        preview_layout_changed.disconnect();
+        preview_view_unmapped.disconnect();
+        preview_key.disconnect();
+        preview_click.disconnect();
+        repo->unregister_method("wfde/task-preview");
         for (auto& action : actions)
         {
             wf::get_core().bindings->rem_binding(&action->callback);
@@ -454,8 +587,9 @@ class wfde_plugin_t : public wf::plugin_interface_t
         return wf::ipc::json_ok();
     };
 
-    wf::ipc::method_callback trigger = [] (const wf::json_t& data)
+    wf::ipc::method_callback trigger = [this] (const wf::json_t& data)
     {
+        close_preview();
         if (!data.has_member("name") || !data["name"].is_string())
         {
             return wf::ipc::json_error("missing name");

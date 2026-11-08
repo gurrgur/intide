@@ -27,6 +27,17 @@ corner for Start and the bottom-right corner for Show desktop.
   new window. Right click: jump list with the app's actions, pin/unpin, close.
   Drag pinned buttons to reorder. Minimize/restore animate into the button
   (with the `kinetic` plugin).
+- Hover a multi-window group for 300 ms to see live, compositor-rendered window
+  cards; click a card to restore/focus that window. A 200 ms grace period bridges
+  the button-to-preview gap. Scroll or click **Next windows** to page through
+  larger groups (up to four cards at once, 64 windows maximum). Minimized or
+  unavailable frames show a generic window icon and title without restoring the
+  window. Single-window buttons keep their normal tooltip/click behavior.
+  Grouped click still opens the accessible GTK window list, also the fallback
+  with an older/unavailable plugin or groups above the limit.
+  Previews require the updated `wfde` compositor plugin and a **new session**
+  after installation; restarting only the shell does not load the new endpoint.
+  Cards use a neutral dark palette and bounded, scale-aware textures.
 - Option: never combine (one button per window, with titles), centered icons,
   buttons only on the monitor/desktop where the window is.
 - System tray (StatusNotifierItem) with the ^ overflow, app menus included.
@@ -166,6 +177,23 @@ python3 -m unittest discover -s tests -v
 meson compile -C build
 meson test -C build --print-errorlogs
 ```
+
+Native task-preview integration checks launch their own disposable headless
+Wayfire with synthetic terminals (requires foot, grim, Pillow, wayland-scanner,
+a C compiler and wayland-client development files):
+
+```sh
+python3 tests/native_task_preview.py
+```
+
+This test uses an exact private runtime/socket, validates synthetic thumbnail
+pixels, activation/restore, pagination, ownership/stale requests and session-lock
+cancellation. It never captures or reloads the running desktop. Preview frames
+stay compositor-local: the IPC exchanges IDs and logical output-local anchors,
+not images. The scene node sits below LOCK and is removed synchronously on
+plugin cancellation/inhibition. Like ordinary compositor UI, this does **not**
+promise disappearance at the instant a lock request is accepted: Wayfire can
+remain in its pending-lock phase before inhibiting outputs.
 
 These do not prove a particular monitor/backend supports VRR or a modeset.
 The GTK3 lock and GTK4 Start integration checks require separate isolated

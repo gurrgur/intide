@@ -8,6 +8,7 @@ from wfde.common.apps import Apps, icon_for, launch
 from wfde.common.config import Config
 from wfde.shell.surface import clear
 from wfde.shell.windows import WindowTracker
+from wfde.shell.previews import PreviewManager
 
 
 class Group:
@@ -65,8 +66,9 @@ class TaskButton(Gtk.Widget):
         click.connect("released", self._on_click)
         self.add_controller(click)
         motion = Gtk.EventControllerMotion()
-        motion.connect("enter", lambda *_: self.add_css_class("hover"))
-        motion.connect("leave", lambda *_: self.remove_css_class("hover"))
+        motion.connect("enter", self._preview_enter)
+        motion.connect("leave", self._preview_leave)
+        self.connect("unmap", lambda *_: self._cancel_preview())
         self.add_controller(motion)
         self.set_has_tooltip(True)
         self.connect("query-tooltip", self._on_tooltip)
@@ -82,7 +84,21 @@ class TaskButton(Gtk.Widget):
         self.add_controller(drop)
         self.update()
 
+    def _preview_enter(self, *_):
+        self.add_css_class("hover")
+        PreviewManager.get().enter(self)
+
+    def _preview_leave(self, *_):
+        self.remove_css_class("hover")
+        if PreviewManager._instance:
+            PreviewManager._instance.leave(self)
+
+    def _cancel_preview(self):
+        if PreviewManager._instance:
+            PreviewManager._instance.cancel(self)
+
     def do_dispose(self):
+        self._cancel_preview()
         self.overlay.unparent()
         Gtk.Widget.do_dispose(self)
 
@@ -116,12 +132,16 @@ class TaskButton(Gtk.Widget):
         elif len(g.windows) == 1:
             tooltip.set_text(g.windows[0].title or g.name)
         else:
+            if not kb:
+                return False
             tooltip.set_text(f"{g.name} — {len(g.windows)} windows")
         return True
 
     # ---- input -------------------------------------------------------
 
     def _on_click(self, gesture, n, x, y):
+        if PreviewManager._instance:
+            PreviewManager._instance.cancel()
         button = gesture.get_current_button()
         state = gesture.get_current_event_state()
         g = self.group
@@ -146,6 +166,7 @@ class TaskButton(Gtk.Widget):
             launch(g.app_info)
 
     def _drag_prepare(self, src, x, y):
+        self._cancel_preview()
         if self.group.desktop_id and self.group.key in self.tasklist.pinned_keys():
             return Gdk.ContentProvider.new_for_value(self.group.desktop_id)
         return None
@@ -246,6 +267,7 @@ class TaskList(Gtk.Box):
                 self.reorder_child_after(b, prev)
                 b.update()
             prev = b
+        self._check_preview()
         self.schedule_hints()
 
     # ---- minimize targets ----------------------------------------------
@@ -276,8 +298,31 @@ class TaskList(Gtk.Box):
         self.tracker.set_hints(hints)
         return False
 
+    def preview_data(self, button):
+        win = self.get_root()
+        mon = self.taskbar.monitor
+        if win is None or mon is None:
+            return None
+        ok, r = button.compute_bounds(win)
+        if not ok:
+            return None
+        return {"output": self.taskbar.connector,
+                "ids": [w.id for w in button.group.windows],
+                "anchor": {"x": math.floor(r.origin.x),
+                           "y": math.floor(mon.get_geometry().height - win.get_height() + r.origin.y),
+                           "width": math.ceil(r.size.width), "height": math.ceil(r.size.height)}}
+
+    def _check_preview(self):
+        previews = PreviewManager._instance
+        if previews and previews.button and previews.button.tasklist is self:
+            if previews.button not in self.buttons.values():
+                previews.cancel()
+            else:
+                previews.reconcile()
+
     def do_size_allocate(self, w, h, baseline):
         Gtk.Box.do_size_allocate(self, w, h, baseline)
+        self._check_preview()
         self.schedule_hints()
 
     # ---- pin management -------------------------------------------------
@@ -302,7 +347,10 @@ class TaskList(Gtk.Box):
     # ---- popovers ---------------------------------------------------------
 
     def _popover_for(self, button, child):
+        if PreviewManager._instance:
+            PreviewManager._instance.cancel()
         if self._popover is not None:
+            PreviewManager.popovers.discard(self._popover)
             self._popover.popdown()
             self._popover.unparent()
         pop = Gtk.Popover(has_arrow=False, position=Gtk.PositionType.TOP)
@@ -311,11 +359,14 @@ class TaskList(Gtk.Box):
         pop.set_child(child)
         pop.set_parent(button)
         pop.connect("closed", lambda p: GLib.idle_add(self._drop_popover, p))
+        pop.connect("unmap", lambda p: PreviewManager.popovers.discard(p))
         self._popover = pop
+        PreviewManager.popovers.add(pop)
         pop.popup()
         return pop
 
     def _drop_popover(self, pop):
+        PreviewManager.popovers.discard(pop)
         if self._popover is pop:
             self._popover = None
         if pop.get_parent() is not None:

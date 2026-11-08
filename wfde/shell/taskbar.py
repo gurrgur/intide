@@ -223,6 +223,9 @@ class Taskbar(Gtk.Window):
             self.bar.set_start_widget(self.left)
 
     def _on_bar_press(self, gesture, n, x, y):
+        from wfde.shell.previews import PreviewManager
+        if PreviewManager._instance:
+            PreviewManager._instance.cancel()
         button = gesture.get_current_button()
         triggers = {self.start_btn: self.shell.start,
                     self.status: self.shell.quick, self.clock: self.shell.calendar} if button == 1 else {}

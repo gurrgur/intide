@@ -54,6 +54,9 @@ class FlyoutManager:
 
     @classmethod
     def open(cls, flyout):
+        from wfde.shell.previews import PreviewManager
+        if PreviewManager._instance:
+            PreviewManager._instance.cancel()
         if cls.current is not None and cls.current is not flyout:
             cls.current.close()
         cls.current = flyout
@@ -70,6 +73,10 @@ class FlyoutManager:
 
     @classmethod
     def forget_monitor(cls, monitor):
+        from wfde.shell.previews import PreviewManager
+        previews = PreviewManager._instance
+        if previews and previews.button and previews.button.tasklist.taskbar.monitor == monitor:
+            previews.cancel()
         if cls.current is not None and cls.current.monitor == monitor:
             cls.current.close()
 

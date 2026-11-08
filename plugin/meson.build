@@ -22,7 +22,7 @@ endif
 shared_module('wfde',
     ['src/wfde.cpp'],
     cpp_args: plugin_args,
-    dependencies: [wayfire, wlroots, wfconfig, glm],
+    dependencies: [wayfire, wlroots, wfconfig, glm, dependency('pangocairo')],
     install: true,
     install_dir: plugindir)
 

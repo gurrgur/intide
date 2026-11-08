@@ -1,0 +1,262 @@
+"""Disposable headless Wayfire test. Never connects to an existing session.
+
+Run after `meson compile -C build`: python tests/native_task_preview.py
+Requires wayfire, foot, grim, Pillow, wayland-scanner, C compiler and wayland-client development files.
+"""
+import json
+import os
+from pathlib import Path
+import select
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def until(check):
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        value = check()
+        if value:
+            return value
+        time.sleep(.03)
+    raise AssertionError("nested compositor did not reach expected state")
+
+
+class IPC:
+    def __init__(self, path):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(2)
+        self.sock.connect(str(path))
+
+    def call(self, method, data=None):
+        body = json.dumps(dict(method=method, data=data or {})).encode()
+        self.sock.sendall(struct.pack("<I", len(body)) + body)
+        def exact(n):
+            buf = b""
+            while len(buf) < n:
+                chunk = self.sock.recv(n - len(buf))
+                if not chunk:
+                    raise RuntimeError("nested compositor disconnected")
+                buf += chunk
+            return buf
+        n, = struct.unpack("<I", exact(4))
+        assert n < 1024 * 1024
+        return json.loads(exact(n))
+
+    def close(self):
+        self.sock.close()
+
+
+LOCK_CLIENT = r'''
+#include <stdio.h>
+#include <string.h>
+#include <wayland-client.h>
+#include "lock.h"
+static struct ext_session_lock_manager_v1 *manager;
+static int is_locked;
+static void global(void *data, struct wl_registry *r, uint32_t name, const char *interface, uint32_t version) {
+    if (!strcmp(interface, "ext_session_lock_manager_v1"))
+        manager = wl_registry_bind(r, name, &ext_session_lock_manager_v1_interface, 1);
+}
+static void removed(void *data, struct wl_registry *r, uint32_t name) {}
+static void locked(void *data, struct ext_session_lock_v1 *lock) { is_locked = 1; puts("locked"); fflush(stdout); }
+static void finished(void *data, struct ext_session_lock_v1 *lock) { puts("finished"); fflush(stdout); }
+int main(void) {
+    struct wl_display *display = wl_display_connect(NULL);
+    if (!display) return 2;
+    struct wl_registry *registry = wl_display_get_registry(display);
+    const struct wl_registry_listener rl = {global, removed};
+    wl_registry_add_listener(registry, &rl, NULL);
+    wl_display_roundtrip(display);
+    if (!manager) return 3;
+    struct ext_session_lock_v1 *lock = ext_session_lock_manager_v1_lock(manager);
+    const struct ext_session_lock_v1_listener ll = {locked, finished};
+    ext_session_lock_v1_add_listener(lock, &ll, NULL);
+    while (!is_locked && wl_display_dispatch(display) >= 0) {}
+    if (getchar() == 'u') {
+        ext_session_lock_v1_unlock_and_destroy(lock);
+        wl_display_roundtrip(display);
+    }
+    return 0;
+}
+'''
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="wfde-native-preview-") as directory:
+        tmp = Path(directory)
+        runtime = tmp / "runtime"
+        runtime.mkdir(mode=0o700)
+        config = tmp / "wayfire.ini"
+        config.write_text("[core]\nplugins = ipc ipc-rules stipc session-lock wfde place\nxwayland = false\n")
+        env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime),
+               "WAYFIRE_PLUGIN_PATH": str(ROOT / "build/plugin"),
+               "WAYFIRE_PLUGIN_XML_PATH": str(ROOT / "plugin/metadata"),
+               "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
+               "WLR_RENDERER": "gles2", "WLR_RENDERER_ALLOW_SOFTWARE": "1"}
+        for key in ("WAYLAND_DISPLAY", "WAYFIRE_SOCKET", "DISPLAY"):
+            env.pop(key, None)
+        children = []
+        with (tmp / "wayfire.log").open("w") as log:
+            compositor = subprocess.Popen(["wayfire", "-c", str(config)], env=env, stdout=log, stderr=log)
+            try:
+                path = until(lambda: next(iter(runtime.glob("wayfire-*.socket")), None))
+                ipc = IPC(path)
+                owner = IPC(path)
+                other = IPC(path)
+                env["WAYLAND_DISPLAY"] = next(p.name for p in runtime.glob("wayland-*") if p.suffix != ".lock")
+                for i in range(6):
+                    children.append(subprocess.Popen(["foot", "--config=/dev/null", "--override=colors-dark.background=0077aa", f"--title=Preview test {i}",
+                        "sh", "-c", "printf 'Synthetic preview test\\n'; read line"], env=env,
+                        stdout=log, stderr=log))
+                views = until(lambda: (v if len(v) == 6 else None)
+                              if (v := ipc.call("window-rules/list-views")) else None)
+                ids = [v["id"] for v in views]
+                output = ipc.call("window-rules/list-outputs")[0]
+                generation = 0
+                def request(action="show", connection=owner, **changes):
+                    nonlocal generation
+                    generation += 1
+                    data = dict(action=action, generation=generation, output=output["name"], ids=ids,
+                                anchor=dict(x=400, y=680, width=40, height=40))
+                    data.update(changes)
+                    return connection.call("wfde/task-preview", data)
+                def ok(reply):
+                    assert reply.get("result") == "ok", reply
+                def bad(reply):
+                    assert "error" in reply, reply
+                def focus(view):
+                    ok(ipc.call("wfde/activate", {"id": view}))
+                def focused():
+                    return (ipc.call("window-rules/get-focused-view").get("info") or {}).get("id")
+                def click(x=100, y=550):
+                    ipc.call("stipc/move_cursor", dict(x=x, y=y))
+                    ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
+                    ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+                bad(request(ids=[ids[0]]))
+                bad(request(ids=ids * 12))
+                bad(request(ids=[ids[0], ids[0]]))
+                bad(request(ids=[ids[0], 2147483647]))
+                bad(request(output="not-an-output"))
+                bad(request(anchor=dict(x=-1, y=680, width=40, height=40)))
+                bad(request(anchor=dict(x=0, y=680, width=2147483647, height=40)))
+                focus(ids[-1])
+                ok(request())
+                time.sleep(.15)
+                # Capture only this disposable synthetic compositor, never the parent session.
+                subprocess.run(["grim", str(tmp / "synthetic.png")], env=env, check=True, stderr=log, timeout=5)
+                from PIL import Image
+                pixel = Image.open(tmp / "synthetic.png").convert("RGB").getpixel((118, 590))
+                assert all(abs(a - b) < 12 for a, b in zip(pixel, (0, 119, 170))), pixel
+                print("PASS bounded native thumbnail rendering (synthetic pixels only)")
+                bad(owner.call("wfde/task-preview", dict(action="hide", generation=generation)))
+                ok(request("hide", connection=other))  # cannot hide another client's popup
+                click()
+                until(lambda: focused() == ids[0])
+                print("PASS validation, stale request, client ownership, card click-to-focus")
+                ok(request())
+                click(440, 662)  # pagination footer, then first card on second page
+                time.sleep(.08)
+                click()
+                until(lambda: focused() == ids[4])
+                print("PASS bounded pagination activation")
+                # A minimized view must stay minimized until its card is clicked.
+                ok(ipc.call("wfde/minimize", dict(id=ids[0])))
+                ok(request())
+                time.sleep(.12)
+                assert next(v for v in ipc.call("window-rules/list-views") if v["id"] == ids[0])["minimized"]
+                click()
+                until(lambda: focused() == ids[0])
+                print("PASS minimized title fallback and click restore")
+                focus(ids[-1])
+                ok(request())
+                ok(request("leave"))
+                ipc.call("stipc/move_cursor", dict(x=100, y=550))
+                time.sleep(.3)
+                click()
+                until(lambda: focused() == ids[0])
+                print("PASS 200ms pointer bridge")
+                focus(ids[-1])
+                ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                ok(request())
+                ok(request("leave"))
+                time.sleep(.3)
+                click()
+                assert focused() == ids[-1], "preview survived leave grace"
+                print("PASS delayed leave teardown")
+                ok(request())
+                owner.close()
+                # A new connection can activate after disconnect teardown.
+                owner = IPC(path)
+                focus(ids[-1])
+                ok(request(connection=owner))
+                print("PASS disconnect and replacement")
+                ok(ipc.call("wayfire/create-headless-output", {"width": 800, "height": 600}))
+                outputs = until(lambda: (o if len(o) == 2 else None)
+                                if (o := ipc.call("window-rules/list-outputs")) else None)
+                second = next(o for o in outputs if o["name"] != output["name"])
+                ok(request(connection=owner, output=second["name"],
+                           anchor=dict(x=100, y=int(second["geometry"]["height"]) - 40, width=40, height=40)))
+                ok(ipc.call("wayfire/destroy-headless-output", {"output": second["name"]}))
+                ok(request(connection=owner))
+                print("PASS cross-output hosting and output-removal cleanup")
+                ok(ipc.call("window-rules/close-view", {"id": ids[1]}))
+                until(lambda: len(ipc.call("window-rules/list-views")) == 5)
+                click()
+                assert focused() == ids[-1], "preview survived target unmap"
+                ids.pop(1)
+                ok(request(connection=owner))
+                print("PASS target-unmap cleanup")
+                # Lock without surfaces exercises timeout black fallback and cancellation.
+                protocol = "/usr/share/wayland-protocols/staging/ext-session-lock/ext-session-lock-v1.xml"
+                subprocess.run(["wayland-scanner", "client-header", protocol, str(tmp / "lock.h")], check=True)
+                subprocess.run(["wayland-scanner", "private-code", protocol, str(tmp / "lock-protocol.c")], check=True)
+                (tmp / "lock.c").write_text(LOCK_CLIENT)
+                subprocess.run(["cc", str(tmp / "lock.c"), str(tmp / "lock-protocol.c"),
+                                "-lwayland-client", "-o", str(tmp / "lock")], check=True)
+                locker = subprocess.Popen([str(tmp / "lock")], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
+                children.append(locker)
+                assert select.select([locker.stdout], [], [], 5)[0], "lock timeout"
+                assert locker.stdout.readline().strip() == b"locked"
+                bad(request(connection=owner))
+                subprocess.run(["grim", str(tmp / "locked.png")], env=env, check=True, stderr=log, timeout=5)
+                assert Image.open(tmp / "locked.png").convert("RGB").getpixel((118, 590)) == (0, 0, 0)
+                click()
+                assert focused() != ids[0]
+                locker.stdin.write(b"u\n"); locker.stdin.flush()
+                locker.wait(timeout=5)
+                click()
+                assert focused() != ids[0], "cancelled popup survived unlock"
+                subprocess.run(["grim", str(tmp / "unlocked.png")], env=env, check=True, stderr=log, timeout=5)
+                assert Image.open(tmp / "unlocked.png").convert("RGB").getpixel((118, 590)) != (0, 119, 170)
+                ok(request(connection=owner))
+                locker = subprocess.Popen([str(tmp / "lock")], env=env, stdin=subprocess.PIPE,
+                                          stdout=subprocess.PIPE, stderr=log)
+                children.append(locker)
+                assert select.select([locker.stdout], [], [], 5)[0]
+                assert locker.stdout.readline().strip() == b"locked"
+                locker.terminate()
+                locker.wait(timeout=5)
+                bad(request(connection=owner))
+                assert compositor.poll() is None
+                print("PASS settled lock cancellation, locked input, abandoned lock rejection")
+                ipc.close(); owner.close(); other.close()
+            except BaseException:
+                print((tmp / "wayfire.log").read_text()[-6000:])
+                raise
+            finally:
+                for child in children:
+                    if child.poll() is None:
+                        child.terminate()
+                    child.wait(timeout=5)
+                if compositor.poll() is None:
+                    compositor.terminate()
+                compositor.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()
