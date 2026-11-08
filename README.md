@@ -110,6 +110,25 @@ Shell settings live in `~/.config/wfde/shell.json`. Light/dark mode and the acce
 standard GNOME settings, so GTK, libadwaita, Firefox, Chromium/Electron and
 the Wayfire window decorations follow them.
 
+### Application appearance
+
+Settings uses an app-local palette and caption glyphs matching windeco's Win11
+style: 46px-wide controls, 30px tall (23px maximized), with bottom margin inside
+taller headerbars. Window and Close-button corners use an 8px radius when
+floating; maximized corners are square. Native headerbar metrics, system
+light/dark mode and accent colors are retained; high contrast uses libadwaita's
+original styling. No global GTK CSS is installed.
+
+Preview Settings from this checkout (close any already running Settings instance first):
+
+```sh
+WFDE_DATA_DIR="$PWD/data" bin/wfde-settings
+```
+
+Runtime chrome checks use a disposable headless Wayfire compositor:
+`python tests/settings_chrome_gtk4.py`. They check native headerbar heights,
+large fonts, 1×/2× scaling, and maximized corner widget picking.
+
 ## Keyboard shortcuts
 
 | | |

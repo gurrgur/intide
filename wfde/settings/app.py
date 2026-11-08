@@ -1,6 +1,7 @@
 """wfde Settings — Windows 11 style settings app built with libadwaita."""
 
 import sys
+import weakref
 
 import gi
 
@@ -71,10 +72,73 @@ def build_page(pid):
     return builders[pid]()
 
 
+def _update_caption_controls(widget, *_):
+    window = widget.get_root()
+    if not isinstance(window, Gtk.Window):
+        return
+    integrated = window.has_css_class("wfde-integrated")
+
+    def visit(child):
+        if isinstance(child, Gtk.WindowControls):
+            # Keep fixed captions above the native headerbar's unused lower area.
+            child.set_valign(Gtk.Align.START if integrated else Gtk.Align.FILL)
+            button = child.get_first_child()
+            while button:
+                image = button.get_child() if isinstance(button, Gtk.Button) else None
+                kind = next((name for name in ("minimize", "maximize", "close")
+                             if button.has_css_class(name)), None)
+                if isinstance(image, Gtk.Image) and kind:
+                    if kind == "maximize" and window.is_maximized():
+                        kind = "restore"
+                    # GTK4 GtkImage ignores CSS -gtk-icon-source; FileIcon keeps symbolic recoloring.
+                    if integrated:
+                        icon = Gio.FileIcon.new(Gio.File.new_for_path(
+                            data_path(f"caption-icons/{kind}-symbolic.svg")))
+                        current = image.get_gicon()
+                        if current is None or not current.equal(icon):
+                            image.set_from_gicon(icon)
+                    else:
+                        image.set_from_icon_name(f"window-{kind}-symbolic")
+                button = button.get_next_sibling()
+        descendant = child.get_first_child()
+        while descendant:
+            visit(descendant)
+            descendant = descendant.get_next_sibling()
+
+    visit(widget)
+
+
+def _configure_headerbar(bar):
+    bar.connect("map", _update_caption_controls)
+    return bar
+
+
+def _follow_appearance(window):
+    style = Adw.StyleManager.get_default()
+    window_ref = weakref.ref(window)
+
+    def update_style(*_):
+        current = window_ref()
+        if current is None:
+            return
+        for name, enabled in (("wfde-integrated", not style.get_high_contrast()),
+                              ("wfde-dark", style.get_dark())):
+            (current.add_css_class if enabled else current.remove_css_class)(name)
+
+    window.connect("notify::css-classes", _update_caption_controls)
+    window.connect("notify::maximized", _update_caption_controls)
+    update_style()
+    for prop in ("dark", "high-contrast"):
+        handler = style.connect(f"notify::{prop}", update_style)
+        window.connect("destroy", lambda *_, h=handler: style.disconnect(h))
+
+
 class SettingsWindow(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Settings", default_width=1080, default_height=760)
         self.set_size_request(360, 400)
+        self.add_css_class("wfde-settings")
+        _follow_appearance(self)
         self.toast_overlay = Adw.ToastOverlay()
         self.split = Adw.NavigationSplitView(min_sidebar_width=260, max_sidebar_width=300)
         self.toast_overlay.set_child(self.split)
@@ -86,7 +150,7 @@ class SettingsWindow(Adw.ApplicationWindow):
 
         # sidebar
         side = Adw.ToolbarView()
-        sh = Adw.HeaderBar()
+        sh = _configure_headerbar(Adw.HeaderBar())
         sh.set_title_widget(Adw.WindowTitle(title="Settings"))
         side.add_top_bar(sh)
         sbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -163,7 +227,7 @@ class SettingsWindow(Adw.ApplicationWindow):
                 r.connect("activated", lambda *_, pid=pid: self.push(pid))
                 g.add(r)
             tv = Adw.ToolbarView()
-            hb = Adw.HeaderBar()
+            hb = _configure_headerbar(Adw.HeaderBar())
             tv.add_top_bar(hb)
             tv.set_content(p)
             return Adw.NavigationPage(title=title, child=tv, tag=cid)
@@ -188,7 +252,7 @@ class SettingsWindow(Adw.ApplicationWindow):
             content = Adw.StatusPage(title="This page couldn't be loaded", description=str(e),
                                      icon_name="dialog-error-symbolic")
         tv = Adw.ToolbarView()
-        tv.add_top_bar(Adw.HeaderBar())
+        tv.add_top_bar(_configure_headerbar(Adw.HeaderBar()))
         tv.set_content(content)
         page = Adw.NavigationPage(title=title, child=tv, tag=pid)
         if animate:
@@ -243,6 +307,7 @@ class SettingsApp(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        Gtk.Settings.get_default().set_property("gtk-decoration-layout", ":minimize,maximize,close")
         Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).add_search_path(data_path("icons"))
         css = Gtk.CssProvider()
         css.load_from_path(data_path("settings.css"))

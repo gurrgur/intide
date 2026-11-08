@@ -22,6 +22,164 @@
   box-shadow: 0 0 0 3px var(--accent-bg-color);
 }
 
+/* App-scoped palette; high contrast keeps libadwaita's own styling. */
+window.wfde-settings.wfde-integrated {
+  --window-bg-color: #f6f6f6;
+  --window-fg-color: #1b1b1b;
+  --view-bg-color: #ffffff;
+  --view-fg-color: #1b1b1b;
+  --headerbar-bg-color: #ffffff;
+  --headerbar-fg-color: #000000;
+  --headerbar-backdrop-color: #f3f3f3;
+  --sidebar-bg-color: #eeeeee;
+  --sidebar-fg-color: #1b1b1b;
+  --popover-bg-color: #f6f6f6;
+  --popover-fg-color: #1b1b1b;
+}
+
+window.wfde-settings.wfde-integrated.wfde-dark {
+  --window-bg-color: #282828;
+  --window-fg-color: #ffffff;
+  --view-bg-color: #202020;
+  --view-fg-color: #ffffff;
+  --headerbar-bg-color: #202020;
+  --headerbar-fg-color: #ffffff;
+  --headerbar-backdrop-color: #2b2b2b;
+  --sidebar-bg-color: #202020;
+  --sidebar-fg-color: #ffffff;
+  --popover-bg-color: #282828;
+  --popover-fg-color: #ffffff;
+}
+
+window.wfde-integrated {
+  --window-radius: 8px;
+  border-radius: 8px;
+}
+
+window.wfde-integrated.maximized,
+window.wfde-integrated.tiled,
+window.wfde-integrated.tiled-top,
+window.wfde-integrated.tiled-right,
+window.wfde-integrated.tiled-bottom,
+window.wfde-integrated.tiled-left {
+  --window-radius: 0px;
+  border-radius: 0;
+}
+
+/* Move padding to content, not controls: keep native toolbar metrics while
+ * allowing the actual close button allocation to reach the window edge. */
+window.wfde-integrated headerbar {
+  margin-left: 0;
+  margin-right: 0;
+  background-color: var(--headerbar-bg-color);
+  color: var(--headerbar-fg-color);
+}
+
+window.wfde-integrated headerbar:backdrop {
+  background-color: var(--headerbar-backdrop-color);
+  color: alpha(var(--headerbar-fg-color), 0.4);
+}
+
+/* Windeco already dims inactive glyphs; do not apply Adwaita's second fade. */
+window.wfde-integrated headerbar:backdrop > windowhandle {
+  filter: none;
+}
+
+window.wfde-integrated headerbar > windowhandle > box {
+  padding: 0;
+}
+
+window.wfde-integrated headerbar > windowhandle > box > widget:not(:first-child):not(:last-child),
+window.wfde-integrated headerbar > windowhandle > box > label,
+window.wfde-integrated headerbar > windowhandle > box > windowtitle {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+window.wfde-integrated headerbar box.start > :not(windowcontrols),
+window.wfde-integrated headerbar box.end > :not(windowcontrols) {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+
+window.wfde-integrated headerbar box.start > :not(windowcontrols):first-child {
+  margin-left: 7px;
+}
+
+window.wfde-integrated headerbar windowcontrols {
+  border-spacing: 0;
+  margin-bottom: 16px;
+}
+
+window.wfde-integrated.maximized headerbar windowcontrols {
+  margin-bottom: 23px;
+}
+
+window.wfde-integrated headerbar windowcontrols > button {
+  min-width: 46px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+window.wfde-integrated.maximized headerbar windowcontrols > button {
+  min-height: 23px;
+}
+
+window.wfde-integrated headerbar windowcontrols > button.close {
+  border-top-right-radius: 8px;
+}
+
+window.wfde-integrated.maximized headerbar windowcontrols > button.close,
+window.wfde-integrated.tiled headerbar windowcontrols > button.close,
+window.wfde-integrated.tiled-top headerbar windowcontrols > button.close,
+window.wfde-integrated.tiled-right headerbar windowcontrols > button.close,
+window.wfde-integrated.tiled-bottom headerbar windowcontrols > button.close,
+window.wfde-integrated.tiled-left headerbar windowcontrols > button.close {
+  border-radius: 0;
+}
+
+window.wfde-integrated headerbar windowcontrols > button > image {
+  -gtk-icon-size: 10px;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+window.wfde-integrated headerbar windowcontrols > button {
+  color: var(--headerbar-fg-color);
+  background: none;
+  box-shadow: none;
+}
+
+window.wfde-integrated headerbar windowcontrols > button:backdrop {
+  color: alpha(var(--headerbar-fg-color), 0.4);
+}
+
+window.wfde-integrated headerbar windowcontrols > button:hover {
+  color: var(--headerbar-fg-color);
+  background: alpha(var(--headerbar-fg-color), 0.1019607843);
+  box-shadow: none;
+}
+
+window.wfde-integrated headerbar windowcontrols > button:active {
+  color: var(--headerbar-fg-color);
+  background: alpha(var(--headerbar-fg-color), 0.2);
+}
+
+window.wfde-integrated headerbar windowcontrols > button.close:hover {
+  background: #c42b1c;
+  color: #ffffff;
+}
+
+window.wfde-integrated headerbar windowcontrols > button.close:active {
+  background: rgba(196, 43, 28, 0.902);
+  color: rgba(255, 255, 255, 0.702);
+}
+
 /* searchable lists (layouts, time zones, locales) have long entries */
 .wide-combo popover > contents {
   min-width: 420px;
