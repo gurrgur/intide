@@ -1,8 +1,10 @@
 """Taskbar window buttons: pinned apps and running windows, grouped by app."""
 
 import math
+import gi
 
-from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Pango
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk, Pango
 
 from wfde.common.apps import Apps, icon_for, launch
 from wfde.common.config import Config
@@ -307,6 +309,8 @@ class TaskList(Gtk.Box):
         if not ok:
             return None
         return {"output": self.taskbar.connector,
+                "dark": Adw.StyleManager.get_default().get_dark(),
+                "animations": self.get_settings().get_property("gtk-enable-animations"),
                 "ids": [w.id for w in button.group.windows],
                 "anchor": {"x": math.floor(r.origin.x),
                            "y": math.floor(mon.get_geometry().height - win.get_height() + r.origin.y),

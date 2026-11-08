@@ -13,6 +13,7 @@ class PreviewTests(unittest.TestCase):
         self.manager = PreviewManager(self.transport, self.timer)
         self.button = Mock()
         self.button.group.windows = [SimpleNamespace(id=1), SimpleNamespace(id=2)]
+        self.button.tasklist.tracker.windows = {}
         self.button.tasklist.preview_data.return_value = dict(output="HEADLESS-1", ids=[1, 2],
             anchor=dict(x=10, y=680, width=40, height=40))
         self.flyouts = SimpleNamespace(current=None)
@@ -79,6 +80,43 @@ class PreviewTests(unittest.TestCase):
         self.assertIs(self.manager.button, self.button)
         self.button.tasklist.preview_data.return_value = dict(output="HEADLESS-2", ids=[1, 3],
             anchor=dict(x=0, y=680, width=40, height=40))
+        self.manager.reconcile()
+        self.assertIsNone(self.manager.button)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+
+    def test_removal_keeps_native_cards_but_reorder_cancels(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        data = self.button.tasklist.preview_data.return_value.copy()
+        data["ids"] = [2]
+        self.button.tasklist.preview_data.return_value = data
+        self.manager.reconcile()
+        self.assertIs(self.manager.button, self.button)
+        self.assertEqual(self.manager.data["ids"], [2])
+        self.assertEqual(self.transport.send.call_count, 1)
+        data = dict(data, ids=[2, 1])
+        self.button.tasklist.preview_data.return_value = data
+        self.manager.reconcile()
+        self.assertIsNone(self.manager.button)
+
+    def test_moved_window_still_mapped_cancels_group(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        self.button.tasklist.tracker.windows = {1: object(), 2: object()}
+        self.button.tasklist.preview_data.return_value = dict(self.manager.data, ids=[2])
+        self.manager.reconcile()
+        self.assertIsNone(self.manager.button)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+
+    def test_appearance_metadata_and_change_cancellation(self):
+        data = dict(self.button.tasklist.preview_data.return_value, dark=False, animations=False)
+        self.button.tasklist.preview_data.return_value = data
+        self.manager.enter(self.button)
+        self.manager._show()
+        sent = self.transport.send.call_args.args[0]
+        self.assertIs(sent["dark"], False)
+        self.assertIs(sent["animations"], False)
+        self.button.tasklist.preview_data.return_value = dict(data, dark=True)
         self.manager.reconcile()
         self.assertIsNone(self.manager.button)
         self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")

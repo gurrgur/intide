@@ -109,8 +109,20 @@ class PreviewManager:
         return False
 
     def reconcile(self):
-        if self.button and self.sent and self.button.tasklist.preview_data(self.button) != self.data:
-            self.cancel()
+        if self.button and self.sent:
+            data = self.button.tasklist.preview_data(self.button)
+            if data == self.data:
+                return
+            # Native unmap handling removes cards in place, including the last page.
+            if (data and data["ids"]
+                    and data["ids"] == [i for i in self.data["ids"] if i in data["ids"]]
+                    and (set(self.data["ids"]) - set(data["ids"])).isdisjoint(
+                        self.button.tasklist.tracker.windows)
+                    and {k: v for k, v in data.items() if k != "ids"}
+                    == {k: v for k, v in self.data.items() if k != "ids"}):
+                self.data = data
+            else:
+                self.cancel()
 
     def leave(self, button):
         if self.button is not button:

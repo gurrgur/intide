@@ -118,13 +118,13 @@ def main():
                 ids = [v["id"] for v in views]
                 output = ipc.call("window-rules/list-outputs")[0]
                 generation = 0
-                def request(action="show", connection=owner, **changes):
+                def request(action="show", connection=None, **changes):
                     nonlocal generation
                     generation += 1
                     data = dict(action=action, generation=generation, output=output["name"], ids=ids,
                                 anchor=dict(x=400, y=680, width=40, height=40))
                     data.update(changes)
-                    return connection.call("wfde/task-preview", data)
+                    return (connection or owner).call("wfde/task-preview", data)
                 def ok(reply):
                     assert reply.get("result") == "ok", reply
                 def bad(reply):
@@ -137,6 +137,8 @@ def main():
                     ipc.call("stipc/move_cursor", dict(x=x, y=y))
                     ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
                     ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+                bad(request(dark="dark"))
+                bad(request(animations=1))
                 bad(request(ids=[ids[0]]))
                 bad(request(ids=ids * 12))
                 bad(request(ids=[ids[0], ids[0]]))
@@ -207,10 +209,75 @@ def main():
                 ok(ipc.call("window-rules/close-view", {"id": ids[1]}))
                 until(lambda: len(ipc.call("window-rules/list-views")) == 5)
                 click()
-                assert focused() == ids[-1], "preview survived target unmap"
+                until(lambda: focused() == ids[0])
                 ids.pop(1)
+                print("PASS target-unmap updates remaining cards")
+                focus(ids[-2])
                 ok(request(connection=owner))
-                print("PASS target-unmap cleanup")
+                click(440, 650)  # last page now contains just one card
+                time.sleep(.08)
+                closing_id = ids[-1]
+                click(209, 511)  # distinct close target, not card activation
+                until(lambda: len(ipc.call("window-rules/list-views")) == 4)
+                assert focused() == ids[-2], "close button activated its target"
+                assert closing_id not in [v["id"] for v in ipc.call("window-rules/list-views")]
+                ids.pop()
+                click()  # removal clamps back to first page
+                until(lambda: focused() == ids[0])
+                print("PASS close-only target and last-page removal/clamping")
+                def pixel_at(name, point=(16, 510)):
+                    subprocess.run(["grim", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
+                    return Image.open(tmp / name).convert("RGB").getpixel(point)
+                ok(request(dark=False, animations=False))
+                assert all(abs(v - 246) < 3 for v in pixel_at("light.png"))
+                ok(request(dark=True, animations=False))
+                assert all(abs(v - 40) < 3 for v in pixel_at("dark.png"))
+                print("PASS theme palette and disabled animation settles immediately")
+                focus(ids[-1])
+                ipc.call("stipc/move_cursor", dict(x=209, y=511))
+                hot = pixel_at("close-hover.png", (201, 502))
+                assert hot[0] > 170 and hot[1] < 70 and hot[2] < 80, hot
+                ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
+                ipc.call("stipc/move_cursor", dict(x=100, y=550))
+                ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+                assert len(ipc.call("window-rules/list-views")) == 4
+                assert focused() == ids[-1], "release on a different target activated a card"
+                print("PASS close hover feedback and press/release target separation")
+                focus(ids[-1])
+                ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                ok(request(dark=False, animations=True))
+                assert pixel_at("opening.png") != (246, 246, 246)
+                time.sleep(.3)
+                assert all(abs(v - 246) < 3 for v in pixel_at("opened.png"))
+                ok(request("leave"))
+                time.sleep(.23)  # inside 120ms visual tail, after 200ms pointer grace
+                tail = pixel_at("tail.png")
+                assert tail != (246, 246, 246), tail
+                click()
+                assert focused() == ids[-1], "closing tail still accepts input"
+                ok(request(dark=True, animations=True))  # cancels previous tail/timer
+                time.sleep(.4)
+                assert all(abs(v - 40) < 3 for v in pixel_at("reopened.png"))
+                click()
+                until(lambda: focused() == ids[0])
+                ok(request(dark=False, animations=True))
+                ok(request("hide"))  # forced cancellation must not animate
+                assert pixel_at("cancelled.png") != (246, 246, 246)
+                focus(ids[-1])
+                ok(request(connection=owner, animations=True))
+                print("PASS opening, visual-only dismissal, rapid reopen and forced cancellation")
+                # Closing a minimized card must neither restore it nor focus another card.
+                ok(ipc.call("wfde/minimize", dict(id=ids[1])))
+                ok(request(ids=[ids[1], ids[2]]))
+                click(397, 511)
+                until(lambda: len(ipc.call("window-rules/list-views")) == 3)
+                assert focused() == ids[-1]
+                click(507, 511)  # remaining singleton recenters and can close too
+                until(lambda: len(ipc.call("window-rules/list-views")) == 2)
+                assert focused() == ids[-1]
+                ids[:] = [ids[0], ids[-1]]
+                ok(request(animations=True))
+                print("PASS minimized close, singleton recentering and empty-group teardown")
                 # Lock without surfaces exercises timeout black fallback and cancellation.
                 protocol = "/usr/share/wayland-protocols/staging/ext-session-lock/ext-session-lock-v1.xml"
                 subprocess.run(["wayland-scanner", "client-header", protocol, str(tmp / "lock.h")], check=True)
@@ -218,6 +285,11 @@ def main():
                 (tmp / "lock.c").write_text(LOCK_CLIENT)
                 subprocess.run(["cc", str(tmp / "lock.c"), str(tmp / "lock-protocol.c"),
                                 "-lwayland-client", "-o", str(tmp / "lock")], check=True)
+                ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                ok(request(animations=True))
+                time.sleep(.3)
+                ok(request("leave"))
+                time.sleep(.21)  # lock during the closing tail, not just a settled popup
                 locker = subprocess.Popen([str(tmp / "lock")], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
                 children.append(locker)
                 assert select.select([locker.stdout], [], [], 5)[0], "lock timeout"
@@ -243,7 +315,7 @@ def main():
                 locker.wait(timeout=5)
                 bad(request(connection=owner))
                 assert compositor.poll() is None
-                print("PASS settled lock cancellation, locked input, abandoned lock rejection")
+                print("PASS closing-tail lock cancellation, locked input, abandoned lock rejection")
                 ipc.close(); owner.close(); other.close()
             except BaseException:
                 print((tmp / "wayfire.log").read_text()[-6000:])

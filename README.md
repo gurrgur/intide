@@ -37,7 +37,11 @@ corner for Start and the bottom-right corner for Show desktop.
   with an older/unavailable plugin or groups above the limit.
   Previews require the updated `wfde` compositor plugin and a **new session**
   after installation; restarting only the shell does not load the new endpoint.
-  Cards use a neutral dark palette and bounded, scale-aware textures.
+  Cards follow the shell's light/dark flyout palette, rounded borders and shadow,
+  with matching 250 ms opening / 120 ms dismissal motion (disabled with GTK animations).
+  Each card has a separate close button; closing requests only that window and updates
+  remaining cards/pages in place. Forced cancellation, lock, disconnect and output
+  teardown remain immediate. Textures stay bounded and scale-aware.
 - Option: never combine (one button per window, with titles), centered icons,
   buttons only on the monitor/desktop where the window is.
 - System tray (StatusNotifierItem) with the ^ overflow, app menus included.

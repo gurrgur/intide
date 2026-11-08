@@ -226,9 +226,27 @@ class wfde_plugin_t : public wf::plugin_interface_t
         .capabilities = wf::CAPABILITY_MANAGE_DESKTOP,
         .cancel = [this] () { close_preview(); },
     };
-    void close_preview()
+    wf::wl_timer<false> preview_animation;
+    void animate_preview()
+    {
+        if (!preview) return;
+        if (preview->output->is_inhibited()) { close_preview(); return; }
+        if (preview->animate())
+            preview_animation.set_timeout(16, [this] () { animate_preview(); });
+        else if (preview->closing) close_preview();
+    }
+    void close_preview(bool animated = false)
     {
         preview_timer.disconnect();
+        if (animated && preview && preview->closing) return;
+        if (animated && preview && preview->animations)
+        {
+            preview_hovered = false;
+            preview->begin_close();
+            animate_preview();
+            return;
+        }
+        preview_animation.disconnect();
         preview_client = nullptr;
         preview_hovered = false;
         if (!preview) return;
@@ -240,7 +258,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
     }
     void leave_preview()
     {
-        preview_timer.set_timeout(200, [this] () { if (!preview_hovered) close_preview(); });
+        preview_timer.set_timeout(200, [this] () { if (!preview_hovered) close_preview(true); });
     }
     wf::signal::connection_t<wf::output_pre_remove_signal> preview_output_removed = [this] (auto *ev)
     { if (preview && preview->output == ev->output) close_preview(); };
@@ -248,13 +266,16 @@ class wfde_plugin_t : public wf::plugin_interface_t
         [this] (auto*) { close_preview(); };
     wf::signal::connection_t<wf::view_unmapped_signal> preview_view_unmapped = [this] (auto *ev)
     {
-        if (preview && std::find(preview->views.begin(), preview->views.end(), ev->view) != preview->views.end())
-            close_preview();
+        if (!preview) return;
+        auto it = std::find(preview->views.begin(), preview->views.end(), ev->view);
+        if (it == preview->views.end()) return;
+        if (preview->closing || preview->views.size() == 1) close_preview();
+        else preview->remove_view(it - preview->views.begin());
     };
     wf::signal::connection_t<wf::input_event_signal<wlr_keyboard_key_event>> preview_key =
-        [this] (auto*) { close_preview(); };
+        [this] (auto*) { close_preview(true); };
     wf::signal::connection_t<wf::input_event_signal<wlr_pointer_button_event>> preview_click =
-        [this] (auto*) { if (!preview_hovered) close_preview(); };
+        [this] (auto*) { if (!preview_hovered) close_preview(true); };
     wf::ipc::method_callback_full task_preview = [this] (const wf::json_t& data,
         wf::ipc::client_interface_t *client)
     {
@@ -307,24 +328,34 @@ class wfde_plugin_t : public wf::plugin_interface_t
                     !view->get_output() || !view->get_wset()) throw std::runtime_error("Window unavailable");
                 views.push_back(view);
             }
+            for (auto field : {"dark", "animations"})
+                if (data.has_member(field) && !data[field].is_bool())
+                    throw std::runtime_error("Invalid preview appearance");
+            bool dark = data.has_member("dark") ? data["dark"].as_bool() : true;
+            bool animations = data.has_member("animations") ? data["animations"].as_bool() : false;
             close_preview();
             if (!output->activate_plugin(&preview_activation)) throw std::runtime_error("Preview inhibited");
             preview_client = client;
-            preview = std::make_shared<wfde::preview_node>(output, anchor, std::move(views));
+            preview = std::make_shared<wfde::preview_node>(output, anchor, std::move(views), dark, animations);
             preview->hover = [this] (bool inside)
             {
                 preview_hovered = inside;
                 if (inside) preview_timer.disconnect(); else leave_preview();
             };
-            preview->action = [this] (int index)
+            preview->action = [this] (int index, bool close)
             {
-                if (!preview || preview->output->is_inhibited()) { close_preview(); return; }
-                auto view = preview->views.at(index);
-                close_preview();
-                if (view->is_mapped() && view->role == wf::VIEW_ROLE_TOPLEVEL && !view->parent &&
-                    view->get_output() && view->get_wset() && !view->get_output()->is_inhibited()) do_activate(view);
+                if (!preview || preview->closing || preview->output->is_inhibited()) { close_preview(); return; }
+                if (index < 0 || size_t(index) >= preview->views.size()) return;
+                auto view = preview->views[index];
+                // Re-resolve identity: never act on a stale/unmapped card or a newly inhibited output.
+                if (wf::ipc::find_view_by_id(view->get_id()) != view || !view->is_mapped() ||
+                    view->role != wf::VIEW_ROLE_TOPLEVEL || view->parent || !view->get_output() ||
+                    !view->get_wset() || view->get_output()->is_inhibited()) return;
+                if (close) view->close(); // Same request as window-rules/close-view; no force-kill or activation.
+                else { close_preview(true); do_activate(view); }
             };
             wf::scene::add_front(wf::get_core().scene()->layers[int(wf::scene::layer::OVERLAY)], preview);
+            animate_preview();
             return wf::ipc::json_ok();
         } catch (const std::exception& error)
         {
