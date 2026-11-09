@@ -307,6 +307,22 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
             auto sb = sn->get_bounding_box();
             fb_span((sb.x - target.geometry.x) * target.scale, sb.width * target.scale, info.sx, info.sw);
             fb_span((sb.y - target.geometry.y) * target.scale, sb.height * target.scale, info.sy, info.sh);
+            if (outline)
+            {
+                /* A client-side decorated client draws its frame inset from its surface edge by
+                 * its window geometry. At fractional scales that inset is not a whole number of
+                 * pixels and the client rounds it its own way. Anchor the box to the surface's
+                 * pixels and round the insets inward: the outline then covers a partial pixel
+                 * row of the client instead of leaving a gap above or beside it. */
+                const double left   = (co.x - sb.x) * target.scale;
+                const double top    = (co.y - sb.y) * target.scale;
+                const double right  = (sb.x + sb.width - co.x - cs.width) * target.scale;
+                const double bottom = (sb.y + sb.height - co.y - cs.height) * target.scale;
+                info.cx = info.sx + ceil_fb(left);
+                info.cy = info.sy + ceil_fb(top);
+                cw = std::max(1, info.sx + info.sw - ceil_fb(right) - info.cx);
+                ch = std::max(1, info.sy + info.sh - ceil_fb(bottom) - info.cy);
+            }
         }
 
         /* The caption fills the space up to the top of the view geometry. */
