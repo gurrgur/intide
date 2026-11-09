@@ -1,3 +1,9 @@
+wfde (0.1.0-6) resolute; urgency=medium
+
+  * Settings: manage outline-only apps, with a window picker.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 21:20:42 +0100
+
 wfde (0.1.0-5) resolute; urgency=medium
 
   * Use a working variant when a monitor advertises the same display mode
