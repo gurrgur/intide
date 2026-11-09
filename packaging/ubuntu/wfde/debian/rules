@@ -1,0 +1,14 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export PYBUILD_NAME = wfde
+
+%:
+	dh $@ --with python3
+
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-Dpolkit_agent=/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1
+
+# The tests drive a nested Wayfire session; they are not run at build time.
+override_dh_auto_test:

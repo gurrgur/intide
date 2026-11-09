@@ -1,0 +1,44 @@
+Source: wf-config
+Section: libdevel
+Priority: optional
+Maintainer: gurrgur <marcus.gursch@gmail.com>
+Build-Depends:
+ cmake,
+ debhelper-compat (= 13),
+ doctest-dev <!nocheck>,
+ libevdev-dev,
+ libglm-dev,
+ libxml2-dev,
+ meson,
+ pkgconf,
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/WayfireWM/wf-config
+
+Package: libwf-config-dev
+Architecture: any
+Multi-Arch: same
+Depends:
+ libevdev-dev,
+ libglm-dev,
+ libwf-config1 (= ${binary:Version}),
+ libxml2-dev,
+ ${misc:Depends},
+Description: Wayfire-specific library for managing config files (dev)
+ Wf-config is a library for managing configuration files, written for
+ wayfire 3D wayland compositor.
+ .
+ This package provides development files.
+
+Package: libwf-config1
+Section: libs
+Architecture: any
+Multi-Arch: same
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Description: Wayfire-specific library for managing config files
+ Wf-config is a library for managing configuration files, written for
+ wayfire 3D wayland compositor.
+ .
+ This package provides shared library files.

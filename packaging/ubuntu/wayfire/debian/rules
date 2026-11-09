@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@
+
+# The upstream release tarball bundles wf-utils, wf-touch, wf-json, wf-config
+# and wlroots as subprojects; use the packaged wf-config and wlroots 0.20.
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-Duse_system_wlroots=enabled \
+		-Duse_system_wfconfig=enabled \
+		-Dtests=disabled \
+		$(NULL)

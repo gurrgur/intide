@@ -211,6 +211,15 @@ Arch Linux:
 cd packaging/arch && makepkg -si
 ```
 
+Ubuntu 26.04 (builds the Wayfire 0.11 stack too, see
+[packaging/ubuntu](packaging/ubuntu/README.md)):
+
+```sh
+cd packaging/ubuntu && ./build.sh
+sudo apt install ./out/wfde_*.deb ./out/wayfire_*.deb ./out/libwf-config1_*.deb \
+    ./out/libwf-utils0t64_*.deb ./out/libwlroots-0.20_*.deb
+```
+
 Anywhere else:
 
 ```sh

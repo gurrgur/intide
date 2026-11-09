@@ -2,3 +2,4 @@ option('plugin', type: 'boolean', value: true, description: 'Build WFDE and its 
 option('wayfire_plugindir', type: 'string', value: '', description: 'Wayfire plugin directory (default: from wayfire.pc)')
 option('wayfire_metadatadir', type: 'string', value: '', description: 'Wayfire metadata directory (default: from wayfire.pc)')
 option('systemd_user_unit_dir', type: 'string', value: '', description: 'systemd user unit directory (default: <prefix>/lib/systemd/user)')
+option('polkit_agent', type: 'string', value: '/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1', description: 'Polkit authentication agent started by wfde-polkit-agent.service')

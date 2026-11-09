@@ -1,0 +1,8 @@
+wayfire (0.11.0-0wfde1) resolute; urgency=medium
+
+  * Backport Wayfire 0.11.0 to Ubuntu 26.04 for wfde.
+  * Packaging based on Debian's wayfire 0.10.0-1. Builds from the upstream
+    release tarball, which already ships the wf-utils, wf-touch and wf-json
+    subprojects. Uses wlroots 0.20 and wf-config 0.11.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 12:00:00 +0100

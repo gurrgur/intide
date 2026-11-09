@@ -21,6 +21,7 @@ conf.set('bindir', bindir)
 conf.set('datadir', pkgdatadir)
 conf.set('pkgdatadir', pkgdatadir)
 conf.set('libexecdir', libexecdir)
+conf.set('polkit_agent', get_option('polkit_agent'))
 if get_option('plugin')
     conf.set('wayfire_plugindir', plugindir)
     conf.set('wayfire_metadatadir', metadatadir)
@@ -59,7 +60,8 @@ unitdir = get_option('systemd_user_unit_dir')
 if unitdir == ''
     unitdir = prefix / 'lib' / 'systemd' / 'user'
 endif
-install_data('session/systemd/wfde-session.target', 'session/systemd/wfde-polkit-agent.service',
-             install_dir: unitdir)
-configure_file(input: 'session/systemd/wfde-shell.service', output: 'wfde-shell.service',
-               configuration: conf, install: true, install_dir: unitdir)
+install_data('session/systemd/wfde-session.target', install_dir: unitdir)
+foreach unit : ['wfde-shell.service', 'wfde-polkit-agent.service']
+    configure_file(input: 'session/systemd' / unit, output: unit,
+                   configuration: conf, install: true, install_dir: unitdir)
+endforeach
