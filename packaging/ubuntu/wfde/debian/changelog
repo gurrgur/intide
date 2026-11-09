@@ -1,3 +1,9 @@
+wfde (0.1.0-4) resolute; urgency=medium
+
+  * Let VS Code and other Electron apps store secrets in gnome-keyring.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 20:24:29 +0100
+
 wfde (0.1.0-3) resolute; urgency=medium
 
   * Depend on libgtk4-layer-shell0; Ubuntu's typelib package does not pull
