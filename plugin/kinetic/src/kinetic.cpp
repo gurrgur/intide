@@ -809,12 +809,6 @@ class wayfire_kinetic : public wf::plugin_interface_t, public wf::per_output_tra
     {
         const auto& cur  = toplevel->current();
         const auto& next = toplevel->committed();
-        // Interactive restore needs stable frame/shadow bounds under the grabbed titlebar.
-        if (view->has_property("wfde-snapping-restore") && !next.tiled_edges && !next.fullscreen)
-        {
-            if (states.count(view.get())) states[view.get()]->stop_geometry();
-            return;
-        }
         const bool fullscreen = cur.fullscreen != next.fullscreen;
         if (((cur.tiled_edges == next.tiled_edges) && !fullscreen) || (cur.geometry == next.geometry) ||
             !view->is_mapped() || view->minimized || !view->get_output())

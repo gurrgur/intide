@@ -208,7 +208,10 @@ struct dragged_view_t
  * shadows. A client may change those margins while being dragged, e.g. Firefox adds
  * its shadows a frame after it is restored from maximized: the same relative grab
  * then points elsewhere on the frame and the window slides away from the pointer.
- * Keep the grab at the same offset from the frame instead. */
+ * Keep the grab on the frame instead: at the same fraction of its width and the same
+ * distance below its top edge (the title bar stays under the pointer). Effects that
+ * transform the view below this transformer, like kinetic's restore animation, are
+ * followed: the shrinking window keeps its title bar under the pointer, as on Windows. */
 static void keep_frame_under_grab(dragged_view_t& v)
 {
     if (std::abs(v.transformer->scale_factor - 1.0) > 1e-6)
@@ -216,17 +219,37 @@ static void keep_frame_under_grab(dragged_view_t& v)
         return;
     }
 
-    // The view's own bounds, without this drag transformer (which follows the pointer).
-    auto frame = v.view->get_geometry();
+    auto frame  = v.view->get_geometry();
     auto bounds = v.transformer->get_children_bounding_box();
-    if ((bounds.width <= 0) || (bounds.height <= 0))
+    if ((bounds.width <= 0) || (bounds.height <= 0) || (frame.width <= 0))
     {
         return;
     }
 
+    // The frame as displayed: through the transformers between this one and the view.
+    std::vector<wf::scene::transformer_base_node_t*> effects;
+    auto node = v.transformer->get_children().empty() ? nullptr : v.transformer->get_children().front().get();
+    while (auto effect = dynamic_cast<wf::scene::transformer_base_node_t*>(node))
+    {
+        effects.push_back(effect);
+        node = effect->get_children().empty() ? nullptr : effect->get_children().front().get();
+    }
+
+    wf::pointf_t top_left{frame.x, frame.y}, top_right{frame.x + frame.width, frame.y};
+    for (auto it = effects.rbegin(); it != effects.rend(); ++it)
+    {
+        top_left  = (*it)->to_global(top_left);
+        top_right = (*it)->to_global(top_right);
+    }
+
+    const double fraction = v.frame_grab.x / frame.width;
+    wf::pointf_t grabbed = {
+        top_left.x + fraction * (top_right.x - top_left.x),
+        top_left.y + v.frame_grab.y,
+    };
     wf::pointf_t relative = {
-        (v.frame_grab.x + frame.x - bounds.x) / bounds.width,
-        (v.frame_grab.y + frame.y - bounds.y) / bounds.height,
+        (grabbed.x - bounds.x) / bounds.width,
+        (grabbed.y - bounds.y) / bounds.height,
     };
     if ((std::abs(relative.x - v.transformer->relative_grab.x) > 1e-9) ||
         (std::abs(relative.y - v.transformer->relative_grab.y) > 1e-9))
@@ -580,14 +603,30 @@ void core_drag_t::handle_input_released()
     priv->render_node->views.clear();
     priv->render_node = nullptr;
 
-    for (auto& v : priv->all_views)
+    for (size_t i = 0; i < priv->all_views.size(); i++)
     {
+        auto& v = priv->all_views[i];
         auto grab_position = v.transformer->grab_position;
         auto rel_pos = v.transformer->relative_grab;
+        const bool unscaled = std::abs(v.transformer->scale_factor - 1.0) < 1e-6;
 
         // Restore view to where it was before
         wf::scene::set_node_enabled(v.view->get_transformed_node(), true);
         v.view->get_transformed_node()->rem_transformer<scale_around_grab_t>();
+
+        /* adjust_view_on_output places the view from the relative grab and its bounds as
+         * measured now, which still include running effects (e.g. kinetic's restore
+         * animation). Express the grab against exactly those bounds, so that the frame
+         * lands with the grabbed point where it was shown. */
+        auto frame = v.view->get_geometry();
+        auto bounds = wf::view_bounding_box_up_to(v.view, "wobbly");
+        if (unscaled && (bounds.width > 0) && (bounds.height > 0))
+        {
+            data.all_views[i].relative_grab = {
+                (v.frame_grab.x + frame.x - bounds.x) / bounds.width,
+                (v.frame_grab.y + frame.y - bounds.y) / bounds.height,
+            };
+        }
 
         // Reset wobbly and leave it in output-LOCAL coordinates
         end_wobbly(v.view);

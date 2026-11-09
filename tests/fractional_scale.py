@@ -531,11 +531,14 @@ def main():
         assert not moved, f"windows moved when released at {scale}: {moved}"
         print(f"released windows stay exactly where they were dragged at {scale:g}x")
     SCALE = 1.25
-    off = session(True, restore_drag, plugins="ipc ipc-rules stipc snapping grid",
-                  client_env={"CHECKER_MARGIN": "20,30,20,40", "CHECKER_LATE_MARGIN": "1",
-                                                 "CHECKER_MAXIMIZED": "1"})
-    assert not off, f"window slid away from the pointer after being pulled off maximized: {off}"
-    print("a window pulled off maximized stays under the pointer when it adds shadows late (like Firefox)")
+    for plugins in ("ipc ipc-rules stipc snapping grid", "ipc ipc-rules stipc snapping grid kinetic"):
+        off = session(True, restore_drag, plugins=plugins,
+                      client_env={"CHECKER_MARGIN": "20,30,20,40", "CHECKER_LATE_MARGIN": "1",
+                                  "CHECKER_MAXIMIZED": "1"})
+        assert not off, f"window slid away from the pointer after being pulled off maximized ({plugins}): {off}"
+        animated = " with the restore animation" if "kinetic" in plugins else ""
+        print(f"a window pulled off maximized stays under the pointer when it adds shadows late "
+              f"(like Firefox){animated}")
     for margins, exact, placements in (("13", False, PLACEMENTS), ("13", True, PLACEMENTS),
                                        ("16,10,16,32", True, CHROME_PLACEMENTS)):
         env = {"CHECKER_MARGIN": margins, **({"CHECKER_EXACT": "1"} if exact else {})}
