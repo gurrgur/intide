@@ -59,27 +59,41 @@ static void global_remove(void *d, struct wl_registry *r, uint32_t name) {}
 static const struct wl_registry_listener registry_listener = {global, global_remove};
 
 /* CHECKER_MARGIN: a transparent client-side shadow margin (logical px) around the
- * content, like Chrome's, with the window geometry set to the content. */
-static int margin;
+ * content, like Chrome's, with the window geometry set to the content. One value
+ * for all sides, or "left,top,right,bottom". */
+static int margin, ml, mt, mr, mb, exact;
 
 static void draw(void) {
-    int sw = width + 2 * margin, sh = height + 2 * margin;
+    int sw = width + ml + mr, sh = height + mt + mb;
     int bw = (int)lround(sw * scale), bh = (int)lround(sh * scale), stride = bw * 4;
-    int m = (int)lround(margin * scale);
+    int m = (int)lround(ml * scale), mtop = (int)lround(mt * scale);
     int cw = (int)lround(width * scale), ch = (int)lround(height * scale);
     int fd = memfd_create("checker", 0);
     ftruncate(fd, stride * bh);
     uint32_t *px = mmap(NULL, stride * bh, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    /* CHECKER_EXACT: like Chrome, put the content edges at their exact fractional
+     * positions and anti-alias them (edge pixels get partial coverage). */
+    double ex0 = ml * scale, ey0 = mt * scale;
+    double ex1 = ex0 + width * scale, ey1 = ey0 + height * scale;
     for (int y = 0; y < bh; y++)
-        for (int x = 0; x < bw; x++)
-            px[y * bw + x] = (x < m || y < m || x >= m + cw || y >= m + ch) ? 0 :
-                ((x + y) & 1) ? 0xffffffff : 0xff000000;
+        for (int x = 0; x < bw; x++) {
+            if (exact) {
+                double cx = fmax(0, fmin(x + 1, ex1) - fmax(x, ex0));
+                double cy = fmax(0, fmin(y + 1, ey1) - fmax(y, ey0));
+                double a = cx * cy;
+                if (a >= 1) px[y * bw + x] = ((x + y) & 1) ? 0xffffffff : 0xff000000;
+                else { uint32_t v = (uint32_t)lround(a * 255); px[y * bw + x] = v << 24 | v << 16 | v << 8 | v; }
+            } else {
+                px[y * bw + x] = (x < m || y < mtop || x >= m + cw || y >= mtop + ch) ? 0 :
+                    ((x + y) & 1) ? 0xffffffff : 0xff000000;
+            }
+        }
     munmap(px, stride * bh);
     struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, stride * bh);
     struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, bw, bh, stride, WL_SHM_FORMAT_ARGB8888);
     wl_shm_pool_destroy(pool);
     close(fd);
-    if (margin) xdg_surface_set_window_geometry(xsurface, margin, margin, width, height);
+    if (margin) xdg_surface_set_window_geometry(xsurface, ml, mt, width, height);
     wp_viewport_set_destination(viewport, sw, sh);
     wl_surface_attach(surface, buffer, 0, 0);
     wl_surface_damage_buffer(surface, 0, 0, bw, bh);
@@ -113,7 +127,12 @@ static const struct xdg_surface_listener surface_listener = {surface_configure};
 int main(void) {
     struct wl_display *display = wl_display_connect(NULL);
     if (!display) return 2;
-    if (getenv("CHECKER_MARGIN")) margin = atoi(getenv("CHECKER_MARGIN"));
+    if (getenv("CHECKER_MARGIN")) {
+        const char *m = getenv("CHECKER_MARGIN");
+        if (sscanf(m, "%d,%d,%d,%d", &ml, &mt, &mr, &mb) != 4) ml = mt = mr = mb = atoi(m);
+        margin = ml || mt || mr || mb;
+    }
+    exact = getenv("CHECKER_EXACT") != NULL;
     struct wl_registry *registry = wl_display_get_registry(display);
     wl_registry_add_listener(registry, &registry_listener, NULL);
     wl_display_roundtrip(display);
@@ -221,7 +240,7 @@ def session(native, scenario, extra_config="", plugins="ipc ipc-rules stipc snap
 
 
 # Sizes/positions whose projection at 125% is not a whole number of pixels.
-PLACEMENTS = [(13, 17, 401, 301), (50, 40, 403, 299), (101, 77, 398, 302)]
+PLACEMENTS = [(13, 17, 401, 301), (50, 40, 403, 299), (101, 77, 398, 302), (101, 77, 402, 300)]
 
 
 def still(ipc, place, shot):
@@ -258,12 +277,19 @@ def dragged(ipc, place, shot):
 
 
 RED = (255, 0, 0)
+OUTLINE = (0, 255, 0)
+OUTLINE_CONFIG = ('[windeco]\noutline_views = app_id is "crisp"\nshadows = false\nstyle = win11\n'
+                  'active_border_color = \\#00FF00FF\ninactive_border_color = \\#00FF00FF\n')
 
 
-def outline_gaps(ipc, place, shot):
+# Chrome's shadow insets with consecutive widths: every fractional phase at 125%.
+CHROME_PLACEMENTS = [(101, 77, w, 560) for w in range(800, 804)] + [(102, 78, w, 561) for w in range(800, 804)]
+
+
+def outline_gaps(ipc, place, shot, placements=PLACEMENTS):
     """Background pixels between windeco's outline and a CSD client's content."""
     gaps = []
-    for i, p in enumerate(PLACEMENTS):
+    for i, p in enumerate(placements):
         v = place(*p)
         img = Image.open(shot(f"outline{i}.png")).convert("RGB")
         g = v["geometry"]
@@ -279,8 +305,10 @@ def outline_gaps(ipc, place, shot):
             k = 0
             while k < len(line) and line[k] in ((0, 0, 0), (255, 255, 255)):
                 k += 1
-            if k < len(line) and line[k] == RED:
-                gaps.append((p, side))
+            # The opaque test outline must come right after the checkerboard: anything else is
+            # background (a gap) or a partially covered client edge pixel left visible.
+            if k < len(line) and line[k] != OUTLINE:
+                gaps.append((p, side, line[k]))
     return gaps
 
 
@@ -294,12 +322,14 @@ def main():
     bad = session(True, dragged)
     assert not bad, f"dragged windows blurred: {bad}"
     print("dragged windows are sharp")
-    gaps = session(True, outline_gaps, plugins="ipc ipc-rules stipc windeco",
-                   extra_config='[windeco]\noutline_views = app_id is "crisp"\nshadows = false\n'
-                                'style = win11\n',
-                   client_env={"CHECKER_MARGIN": "13"})
-    assert not gaps, f"gaps between outline and window: {gaps}"
-    print("outline of a client-side decorated window touches its content on every side")
+    for margins, exact, placements in (("13", False, PLACEMENTS), ("13", True, PLACEMENTS),
+                                       ("16,10,16,32", True, CHROME_PLACEMENTS)):
+        env = {"CHECKER_MARGIN": margins, **({"CHECKER_EXACT": "1"} if exact else {})}
+        gaps = session(True, lambda *a: outline_gaps(*a, placements=placements),
+                       plugins="ipc ipc-rules stipc windeco", extra_config=OUTLINE_CONFIG, client_env=env)
+        kind = f"margins {margins}, " + ("anti-aliased exact edges (like Chrome)" if exact else "pixel-snapped edges")
+        assert not gaps, f"gaps between outline and window with {kind}: {gaps}"
+        print(f"outline touches a client-side decorated window on every side: {kind}")
 
 
 if __name__ == "__main__":

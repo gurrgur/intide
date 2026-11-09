@@ -304,24 +304,35 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         fb_span((co.y - target.geometry.y) * target.scale, cs.height * target.scale, info.cy, ch);
         if (auto sn = main_surface_node())
         {
+            /* Where the surface is actually drawn. With workarounds/use_native_buffer_size this
+             * comes from the buffer and differs from the logical bounding box at fractional
+             * scales (e.g. 833 logical px -> 1041 px drawn, not 1041.25). */
             auto sb = sn->get_bounding_box();
+            wf::dimensionsf_t drawn{0, 0};
+            if (sn->to_texture(&drawn) && (drawn.width > 0) && (drawn.height > 0))
+            {
+                sb.width  = drawn.width;
+                sb.height = drawn.height;
+            }
+
             fb_span((sb.x - target.geometry.x) * target.scale, sb.width * target.scale, info.sx, info.sw);
             fb_span((sb.y - target.geometry.y) * target.scale, sb.height * target.scale, info.sy, info.sh);
             if (outline)
             {
                 /* A client-side decorated client draws its frame inset from its surface edge by
-                 * its window geometry. At fractional scales that inset is not a whole number of
-                 * pixels and the client rounds it its own way. Anchor the box to the surface's
-                 * pixels and round the insets inward: the outline then covers a partial pixel
-                 * row of the client instead of leaving a gap above or beside it. */
+                 * its window geometry. At fractional scales the frame's edges fall inside pixels;
+                 * clients like Chrome draw them there exactly, anti-aliased. Measure the edges from
+                 * where the surface is actually drawn (its origin pixel) and keep only fully covered
+                 * pixels in the client box, so the outline lies on the partially covered pixel of
+                 * each edge rather than next to it, at every width. */
                 const double left   = (co.x - sb.x) * target.scale;
                 const double top    = (co.y - sb.y) * target.scale;
-                const double right  = (sb.x + sb.width - co.x - cs.width) * target.scale;
-                const double bottom = (sb.y + sb.height - co.y - cs.height) * target.scale;
+                const double right  = left + cs.width * target.scale;
+                const double bottom = top + cs.height * target.scale;
                 info.cx = info.sx + ceil_fb(left);
                 info.cy = info.sy + ceil_fb(top);
-                cw = std::max(1, info.sx + info.sw - ceil_fb(right) - info.cx);
-                ch = std::max(1, info.sy + info.sh - ceil_fb(bottom) - info.cy);
+                cw = std::max(1, info.sx + floor_fb(right) - info.cx);
+                ch = std::max(1, info.sy + floor_fb(bottom) - info.cy);
             }
         }
 
