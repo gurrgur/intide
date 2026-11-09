@@ -2,7 +2,7 @@
 # Needs the patched Wayfire first:        cd packaging/arch-wayfire && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=6
+pkgrel=7
 pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
 arch=('x86_64')
 license=('MIT')
@@ -18,7 +18,9 @@ optdepends=('power-profiles-daemon: power mode in quick settings'
             'adw-gtk-theme: GTK 3 apps that follow light/dark mode'
             'mousepad: opt-in GTK 3 appearance preview (wfde-mousepad)'
             'network-manager-applet: advanced network settings (nm-connection-editor)'
-            'gnome-keyring: secrets portal')
+            'gnome-keyring: secrets portal'
+            'qt6-wayland: Qt 6 apps as native Wayland clients (sharp at fractional scales)'
+            'qt5-wayland: Qt 5 apps as native Wayland clients')
 makedepends=('meson' 'ninja' 'glm' 'wayland')
 
 build() {

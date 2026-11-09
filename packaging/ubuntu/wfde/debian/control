@@ -68,6 +68,8 @@ Recommends:
  network-manager-gnome,
  playerctl,
  power-profiles-daemon,
+ qt6-wayland,
+ qtwayland5,
 Suggests:
  mousepad,
 Description: Windows 10/11 style desktop environment on the Wayfire compositor

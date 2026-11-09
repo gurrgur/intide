@@ -185,7 +185,10 @@ static const struct wl_callback_listener late_frame_listener = {late_frame_done}
 static void toplevel_close(void *d, struct xdg_toplevel *t) { exit(0); }
 static const struct xdg_toplevel_listener toplevel_listener = {toplevel_configure, toplevel_close};
 
+static int delay_ms;  /* CHECKER_DELAY_MS: a slow client, drawing late after each configure */
+
 static void surface_configure(void *d, struct xdg_surface *s, uint32_t serial) {
+    if (delay_ms) usleep(delay_ms * 1000);
     xdg_surface_ack_configure(s, serial);
     if (pending_w > 0) width = pending_w;
     if (pending_h > 0) height = pending_h;
@@ -222,6 +225,7 @@ int main(void) {
     exact = getenv("CHECKER_EXACT") != NULL;
     firefox = getenv("CHECKER_FIREFOX") != NULL;
     late_margin = getenv("CHECKER_LATE_MARGIN") != NULL;
+    if (getenv("CHECKER_DELAY_MS")) delay_ms = atoi(getenv("CHECKER_DELAY_MS"));
     if (late_margin) {
         full_ml = ml; full_mt = mt; full_mr = mr; full_mb = mb;
         ml = mt = mr = mb = 0;
