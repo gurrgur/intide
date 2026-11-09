@@ -1,3 +1,10 @@
+wfde (0.1.0-8) resolute; urgency=medium
+
+  * Sharp windows at fractional scales: native buffer sizes, pixel-aligned
+    dragging, no gap between outline and client-side decorated windows.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 22:46:27 +0100
+
 wfde (0.1.0-7) resolute; urgency=medium
 
   * Turn the built-in display back on when every display would be off.
