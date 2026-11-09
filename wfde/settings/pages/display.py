@@ -13,7 +13,15 @@ from wfde.common.ini import WayfireIni
 from wfde.common.ipc import IPCError, Wayfire
 from wfde.settings import widgets as W
 
-SCALES = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
+# 133% and 167% are exact in the fractional-scale protocol (1/120 steps) and
+# divide common resolutions evenly (e.g. 3840x2160 -> 2880x1620 and 2304x1296).
+SCALES = [1.0, 1.25, 4 / 3, 1.5, 5 / 3, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]
+
+
+def scale_text(scale):
+    """INI value for a scale. Round down: wlroots truncates the logical size, so
+    5/3 written as 1.666667 would make a 3840 px wide display 2303 px wide."""
+    return f"{math.floor(scale * 1e6 + 1e-9) / 1e6:.6f}"
 TRANSFORMS = [("normal", "Landscape"), ("90", "Portrait"), ("180", "Landscape (flipped)"),
               ("270", "Portrait (flipped)")]
 
@@ -99,7 +107,7 @@ def write_outputs(outputs, ini=None):
         rate = f"@{int(round(o.refresh * 1000))}" if o.refresh > 0 else ""
         ini.set(sec, "mode", f"{o.width}x{o.height}{rate}")
         ini.set(sec, "position", f"{int(o.x)},{int(o.y)}")
-        ini.set(sec, "scale", f"{o.scale:.6f}")
+        ini.set(sec, "scale", scale_text(o.scale))
         ini.set(sec, "transform", o.transform)
         ini.set(sec, "vrr", "true" if o.vrr else "false")
     ini.save()
