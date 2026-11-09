@@ -183,8 +183,8 @@ WFDE package: `windeco` (Windows 10/11 frames), `kinetic` (animations), `alttab`
 `overview` (Task View), `edge-clamp`, `menu-focus`, and WFDE's `snapping` move
 controller. The imported plugins retain their existing IDs and configuration
 sections; no sibling checkout or separate install is needed. `snapping` replaces
-stock `move`, while stock `grid` remains responsible for keyboard tiling. Do not
-enable `move decoration animate switcher expo` alongside their WFDE replacements.
+stock `move`, while stock `grid` remains responsible for keyboard tiling. WFDE
+manages this plugin set; custom plugin selection is not supported.
 
 Settings → Personalization → Themes & fonts exposes frame style, colors and
 shadows. Settings → System → Multitasking includes Alt+Tab presentation, Task
@@ -192,9 +192,10 @@ View gestures and behavior. `edge-clamp` and `menu-focus`
 are interaction fixes with no configurable options.
 
 See [bundled plugins and migration](docs/bundled-plugins.md) before removing an
-older user-local plugin installation. Existing profiles also need the
-[snapping migration](docs/snapping.md#existing-configurations-manual-migration)
-while the session is stopped.
+older user-local plugin installation. Existing profiles are backed up and
+migrated automatically at the next WFDE session start; no INI edits are needed.
+The [managed configuration backend](docs/managed-config.md) keeps the packaged
+plugin set fixed while Settings continues to apply user preferences live.
 
 ## Build and install
 

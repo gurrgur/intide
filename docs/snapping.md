@@ -45,21 +45,21 @@ and output removal disconnect pending callbacks and release protected WM/input
 state. Fullscreen windows stay fullscreen while moved, matching Wayfire's
 contract; they are not edge-snapped or automatically unfullscreened.
 
-## Existing configurations: manual migration
+## Existing configurations: automatic migration
 
-No existing user configuration is rewritten by this change. New default and
-nested fixtures use `snapping`; existing sessions keep stock behavior until
-manually migrated offline. `wfde-migrate-plugins` only quarantines six old
-user-local libraries/XML files; it deliberately does not rewrite configuration
-or migrate `[move]` to `[snapping]`.
+WFDE manages its Wayfire plugin set. At session startup it backs up and migrates
+existing preferences, including supported `[move]` options to `[snapping]`.
+Existing `[snapping]` values take precedence; display/input preferences and grid
+shortcuts are preserved. No manual INI editing or plugin selection is required.
 
-1. With the session stopped, back up and edit each existing profile offline.
-   In `[core] plugins`, replace the token `move` with `snapping`; retain `grid`.
-2. Rename `[move]` to `[snapping]` for the supported options below.
-3. Keep `[grid]` keyboard shortcuts. Set `type = none`: kinetic owns state
-   animation, not grid's independent geometry transformer.
-4. Restart the session after installing the new module and metadata. Never
-   load both controllers to try the replacement.
+The managed backend enforces the packaged plugin set on startup and reload;
+stock `move` cannot be enabled alongside `snapping` through WFDE configuration.
+Kinetic owns state animation, not grid's independent geometry transformer.
+Install the updated package and start a new WFDE session to use the new backend.
+See [managed configuration](managed-config.md).
+
+`wfde-migrate-plugins` remains a separate recovery-backed cleanup tool for obsolete
+user-local libraries/XML files, not a prerequisite for selecting WFDE's plugins.
 
 Supported options and actual metadata defaults:
 

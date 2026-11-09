@@ -1,7 +1,7 @@
 # Builds wfde from this source checkout:  cd packaging/arch && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=4
+pkgrel=5
 pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
 arch=('x86_64')
 license=('MIT')

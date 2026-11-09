@@ -1,6 +1,31 @@
 #!/bin/sh
 # Start a wfde session. The display manager runs this (wfde.desktop).
 
+# Only non-configuration Wayfire switches are supported in a managed session.
+for arg do
+    case "$arg" in
+        -d|--debug|-D|--damage-debug|-R|--damage-rerender|-l|--legacy-wl-drm|-h|--help|-v|--version) ;;
+        *) printf '%s\n' "wfde-session: unsupported argument: $arg (configuration and plugins are managed by WFDE)" >&2; exit 2 ;;
+    esac
+done
+# Informational flags must not migrate profiles or stop an existing session.
+for arg do
+    case "$arg" in
+        -h|--help) printf '%s\n' 'Usage: wfde-session [--debug] [--damage-debug] [--damage-rerender] [--legacy-wl-drm]' 'Configuration and plugin selection are managed by WFDE.'; exit 0 ;;
+        -v|--version) exec wayfire --version ;;
+    esac
+done
+
+backend="@wfde_config_backend@"
+case "$backend" in
+    /*) ;;
+    *) printf '%s\n' 'wfde-session: managed configuration backend is not configured' >&2; exit 1 ;;
+esac
+if [ ! -f "$backend" ] || [ ! -r "$backend" ]; then
+    printf '%s\n' "wfde-session: managed configuration backend is unavailable: $backend" >&2
+    exit 1
+fi
+
 export XDG_CURRENT_DESKTOP=wfde
 export XDG_SESSION_DESKTOP=wfde
 export DESKTOP_SESSION=wfde
@@ -17,19 +42,20 @@ export _JAVA_AWT_WM_NONREPARENTING=1
 # A new login must not inherit another desktop's session manager.
 unset SESSION_MANAGER
 
-datadir="${WFDE_DATA_DIR:-@datadir@}"
-config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/wfde"
-mkdir -p "$config_dir"
-if [ ! -f "$config_dir/wayfire.ini" ]; then
-    cp "$datadir/wayfire.ini" "$config_dir/wayfire.ini"
-fi
+case "${XDG_CONFIG_HOME:-}" in
+    /*) config_dir="$XDG_CONFIG_HOME/wfde" ;;
+    *) config_dir="$HOME/.config/wfde" ;;
+esac
 export WFDE_WAYFIRE_CONFIG="$config_dir/wayfire.ini"
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     exec dbus-run-session -- "$0" "$@"
 fi
 
-wayfire -c "$WFDE_WAYFIRE_CONFIG" "$@"
+# Neither environment overrides nor user-local metadata select session policy.
+unset WAYFIRE_DEFAULT_CONFIG_BACKEND WAYFIRE_CONFIG_FILE WAYFIRE_PLUGIN_PATH WAYFIRE_PLUGIN_XML_PATH
+python3 -m wfde.common.managed_config "$WFDE_WAYFIRE_CONFIG" "@datadir@/wayfire.ini" || exit $?
+wayfire -B "$backend" -c "$WFDE_WAYFIRE_CONFIG" "$@"
 status=$?
 
 # Wayfire is gone: stop the session services and forget its environment.

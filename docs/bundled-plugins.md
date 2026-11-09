@@ -21,14 +21,16 @@ not build dependencies and are not deleted by this migration.
 All modules are built into `build/plugin/`, including the existing `libwfde.so`.
 This keeps `dev/run-nested.sh` self-contained. Meson installs modules and metadata
 into Wayfire's configured directories; `wayfire_plugindir` and
-`wayfire_metadatadir` overrides apply to all eight modules. `-Dplugin=false`
-disables all compositor modules, not just the shell bridge.
+`wayfire_metadatadir` overrides apply to all eight compositor modules. The managed
+configuration backend installs alongside them. `-Dplugin=false` disables the
+compositor modules and backend, not just the shell bridge.
 
-Do not run `move`, `animate`, `decoration`, `switcher`/`fast-switcher` or `expo` alongside
-the corresponding WFDE replacement. The packaged session configuration already
-selects the bundled modules and wires `wfde:taskview` to overview. Existing
-configurations are not replaced on upgrades, so custom bindings, displays,
-keyboard layouts and input settings survive.
+WFDE owns plugin selection, including compatible stock modules. The managed
+backend prevents profile/reload/IPC changes from enabling conflicting or custom
+plugins. It uses the packaged libraries instead of user-local shadow copies.
+The session also wires `wfde:taskview` to overview. Existing profiles are backed
+up and migrated automatically at startup; custom bindings, displays, keyboard
+layouts and input settings survive. See [managed configuration](managed-config.md).
 
 ## Settings
 
@@ -39,11 +41,10 @@ keyboard layouts and input settings survive.
   Animation durations and easing are intentionally not exposed in Settings.
 - Edge-clamp and menu-focus have no metadata options; no artificial controls
   are added for these interaction fixes. Advanced plugin settings remain in
-  their existing sections of `~/.config/wfde/wayfire.ini`. `snapping` replaces the
-stock `move` controller; stock `grid` and its keyboard bindings remain in use.
-Existing profiles must replace `move` with `snapping` in `[core] plugins` and
-rename `[move]` to `[snapping]` while the session is stopped. Preserve option
-values; do not enable both controllers.
+  their existing sections of `~/.config/wfde/wayfire.ini`; plugin selection itself
+  is not user-configurable. Existing `[move]` preferences are migrated to
+  `[snapping]` automatically, preserving existing `[snapping]` values and grid
+  keyboard shortcuts.
 
 ## Replace an older local installation
 
@@ -55,7 +56,8 @@ makepkg -si
 ```
 
 The unified package must be installed **before** removing local libraries.
-After installation, review and apply the user-local cleanup:
+The managed backend ignores user-local shadow copies. For recovery-backed cleanup
+of an older standalone installation, review and apply:
 
 ```sh
 wfde-migrate-plugins

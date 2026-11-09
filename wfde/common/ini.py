@@ -7,7 +7,7 @@ applies it live. Comments, order and unknown sections are kept untouched.
 import os
 import re
 
-_SECTION = re.compile(r"^\s*\[(?P<name>[^\]]+)\]\s*$")
+_SECTION = re.compile(r"^\s*\[(?P<name>[^\]]+)\]\s*(?:#.*)?$")
 _KEY = re.compile(r"^\s*(?P<key>[^=#;\s][^=]*?)\s*=\s?(?P<value>.*)$")
 
 
@@ -68,6 +68,8 @@ class WayfireIni:
         return out
 
     def set(self, section, key, value):
+        if (section.strip(), key.strip()) in {("core", "plugins"), ("workarounds", "auto_reload_config")}:
+            raise ValueError(f"WFDE owns {section}/{key}; this is not a user preference")
         value = str(value)
         r = self._section_range(section)
         if not r:
@@ -86,6 +88,8 @@ class WayfireIni:
         self.lines.insert(last_key + 1, f"{key} = {value}")
 
     def remove(self, section, key):
+        if (section.strip(), key.strip()) in {("core", "plugins"), ("workarounds", "auto_reload_config")}:
+            raise ValueError(f"WFDE owns {section}/{key}; this is not a user preference")
         r = self._section_range(section)
         if not r:
             return

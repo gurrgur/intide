@@ -27,6 +27,38 @@ endif
 if metadatadir == ''
     metadatadir = wayfire.get_variable(pkgconfig: 'metadatadir')
 endif
+# Absolute paths are part of the managed backend/launcher contract.
+fs = import('fs')
+if not fs.is_absolute(plugindir)
+    plugindir = prefix / plugindir
+endif
+if not fs.is_absolute(metadatadir)
+    metadatadir = prefix / metadatadir
+endif
+
+# Backend is distinct from the ordinary libwfde.so plugin. Use its absolute path with -B.
+managed_policy = custom_target('managed-policy.hpp',
+    input: '../data/wayfire.ini',
+    output: 'managed-policy.hpp',
+    command: [python, files('config-backend/generate-policy.py'), '@INPUT@', '@OUTPUT@'])
+backend_args = plugin_args + [
+    '-DWFDE_PLUGIN_DIR="' + plugindir + '"',
+    '-DWFDE_METADATA_DIR="' + metadatadir + '"',
+    '-DWFDE_STOCK_METADATA_DIR="' + wayfire.get_variable(pkgconfig: 'metadatadir') + '"',
+    '-DWFDE_SYSTEM_DEFAULTS="' + wayfire.get_variable(pkgconfig: 'sysconfdir') / 'wayfire/defaults.ini' + '"']
+shared_module('wfde-config-backend', ['config-backend/backend.cpp', managed_policy],
+    cpp_args: backend_args,
+    dependencies: plugin_deps,
+    install: true,
+    install_dir: plugindir)
+
+managed_policy_test = executable('managed-config-policy-test',
+    ['config-backend/policy-test.cpp', managed_policy],
+    dependencies: wfconfig,
+    cpp_args: ['-UNDEBUG'])
+test('managed-config-policy', managed_policy_test)
+install_data('config-backend/LICENSE.wayfire',
+    install_dir: get_option('datadir') / 'licenses' / 'wfde', rename: 'Wayfire-config-backend')
 
 shared_module('wfde',
     ['src/wfde.cpp'],
