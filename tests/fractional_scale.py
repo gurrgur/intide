@@ -1,0 +1,306 @@
+"""Disposable headless Wayfire test: windows stay sharp at fractional scales.
+
+Run after `meson compile -C build`: python tests/fractional_scale.py [build-dir]
+Requires wayfire (with stipc), grim, Pillow, a C compiler, wayland-scanner and
+wayland-client/wayland-protocols development files.
+
+The test client draws a 1-pixel black/white checkerboard at its exact buffer
+resolution (fractional-scale-v1 + viewporter). Drawn 1:1 on the pixel grid it
+stays pure black and white; any resampling (blur) produces greys.
+"""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from view_picker import IPC, ROOT, until  # noqa: E402
+
+BUILD = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build"
+SCALE = 1.25
+CLIENT = r"""
+#define _GNU_SOURCE
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#include <wayland-client.h>
+#include "xdg-shell.h"
+#include "fractional-scale-v1.h"
+#include "viewporter.h"
+
+static struct wl_compositor *compositor;
+static struct wl_shm *shm;
+static struct xdg_wm_base *wm;
+static struct wp_viewporter *viewporter;
+static struct wp_fractional_scale_manager_v1 *fsm;
+static struct wl_surface *surface;
+static struct wp_viewport *viewport;
+static struct xdg_surface *xsurface;
+static int width = 400, height = 300, pending_w, pending_h;
+static double scale = 1.0;
+static int configured;
+
+static void global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t v) {
+    if (!strcmp(iface, "wl_compositor")) compositor = wl_registry_bind(r, name, &wl_compositor_interface, 4);
+    else if (!strcmp(iface, "wl_shm")) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
+    else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
+    else if (!strcmp(iface, "wp_viewporter")) viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
+    else if (!strcmp(iface, "wp_fractional_scale_manager_v1"))
+        fsm = wl_registry_bind(r, name, &wp_fractional_scale_manager_v1_interface, 1);
+}
+static void global_remove(void *d, struct wl_registry *r, uint32_t name) {}
+static const struct wl_registry_listener registry_listener = {global, global_remove};
+
+/* CHECKER_MARGIN: a transparent client-side shadow margin (logical px) around the
+ * content, like Chrome's, with the window geometry set to the content. */
+static int margin;
+
+static void draw(void) {
+    int sw = width + 2 * margin, sh = height + 2 * margin;
+    int bw = (int)lround(sw * scale), bh = (int)lround(sh * scale), stride = bw * 4;
+    int m = (int)lround(margin * scale);
+    int cw = (int)lround(width * scale), ch = (int)lround(height * scale);
+    int fd = memfd_create("checker", 0);
+    ftruncate(fd, stride * bh);
+    uint32_t *px = mmap(NULL, stride * bh, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    for (int y = 0; y < bh; y++)
+        for (int x = 0; x < bw; x++)
+            px[y * bw + x] = (x < m || y < m || x >= m + cw || y >= m + ch) ? 0 :
+                ((x + y) & 1) ? 0xffffffff : 0xff000000;
+    munmap(px, stride * bh);
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, stride * bh);
+    struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, bw, bh, stride, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    close(fd);
+    if (margin) xdg_surface_set_window_geometry(xsurface, margin, margin, width, height);
+    wp_viewport_set_destination(viewport, sw, sh);
+    wl_surface_attach(surface, buffer, 0, 0);
+    wl_surface_damage_buffer(surface, 0, 0, bw, bh);
+    wl_surface_commit(surface);
+}
+
+static void preferred_scale(void *d, struct wp_fractional_scale_v1 *f, uint32_t s) {
+    scale = s / 120.0;
+    if (configured) draw();
+}
+static const struct wp_fractional_scale_v1_listener scale_listener = {preferred_scale};
+
+static void ping(void *d, struct xdg_wm_base *b, uint32_t serial) { xdg_wm_base_pong(b, serial); }
+static const struct xdg_wm_base_listener wm_listener = {ping};
+
+static void toplevel_configure(void *d, struct xdg_toplevel *t, int32_t w, int32_t h, struct wl_array *states) {
+    pending_w = w; pending_h = h;
+}
+static void toplevel_close(void *d, struct xdg_toplevel *t) { exit(0); }
+static const struct xdg_toplevel_listener toplevel_listener = {toplevel_configure, toplevel_close};
+
+static void surface_configure(void *d, struct xdg_surface *s, uint32_t serial) {
+    xdg_surface_ack_configure(s, serial);
+    if (pending_w > 0) width = pending_w;
+    if (pending_h > 0) height = pending_h;
+    configured = 1;
+    draw();
+}
+static const struct xdg_surface_listener surface_listener = {surface_configure};
+
+int main(void) {
+    struct wl_display *display = wl_display_connect(NULL);
+    if (!display) return 2;
+    if (getenv("CHECKER_MARGIN")) margin = atoi(getenv("CHECKER_MARGIN"));
+    struct wl_registry *registry = wl_display_get_registry(display);
+    wl_registry_add_listener(registry, &registry_listener, NULL);
+    wl_display_roundtrip(display);
+    if (!compositor || !shm || !wm || !viewporter || !fsm) return 3;
+    xdg_wm_base_add_listener(wm, &wm_listener, NULL);
+    surface = wl_compositor_create_surface(compositor);
+    viewport = wp_viewporter_get_viewport(viewporter, surface);
+    struct wp_fractional_scale_v1 *fs = wp_fractional_scale_manager_v1_get_fractional_scale(fsm, surface);
+    wp_fractional_scale_v1_add_listener(fs, &scale_listener, NULL);
+    xsurface = xdg_wm_base_get_xdg_surface(wm, surface);
+    xdg_surface_add_listener(xsurface, &surface_listener, NULL);
+    struct xdg_toplevel *toplevel = xdg_surface_get_toplevel(xsurface);
+    xdg_toplevel_add_listener(toplevel, &toplevel_listener, NULL);
+    xdg_toplevel_set_app_id(toplevel, "crisp");
+    wl_surface_commit(surface);
+    while (wl_display_dispatch(display) >= 0) {}
+    return 0;
+}
+"""
+
+PROTOCOLS = {
+    "xdg-shell": "stable/xdg-shell/xdg-shell.xml",
+    "fractional-scale-v1": "staging/fractional-scale/fractional-scale-v1.xml",
+    "viewporter": "stable/viewporter/viewporter.xml",
+}
+
+
+def build_client(tmp):
+    datadir = subprocess.run(["pkg-config", "--variable=pkgdatadir", "wayland-protocols"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    sources = [tmp / "checker.c"]
+    (tmp / "checker.c").write_text(CLIENT)
+    for name, rel in PROTOCOLS.items():
+        xml = f"{datadir}/{rel}"
+        subprocess.run(["wayland-scanner", "client-header", xml, str(tmp / f"{name}.h")], check=True)
+        subprocess.run(["wayland-scanner", "private-code", xml, str(tmp / f"{name}.c")], check=True)
+        sources.append(tmp / f"{name}.c")
+    subprocess.run(["cc", "-O1", "-I", str(tmp), *map(str, sources), "-o", str(tmp / "checker"),
+                    "-lwayland-client", "-lm"], check=True)
+    return tmp / "checker"
+
+
+def grey_pixels(png, view):
+    """Pixels inside the window that are neither black nor white (resampled)."""
+    img = Image.open(png).convert("L")
+    g = view["geometry"]
+    x0, y0 = int(g["x"] * SCALE) + 2, int(g["y"] * SCALE) + 2
+    x1, y1 = int((g["x"] + g["width"]) * SCALE) - 2, int((g["y"] + g["height"]) * SCALE) - 2
+    crop = img.crop((x0, y0, x1, y1))
+    hist = crop.histogram()
+    return sum(hist[1:255])
+
+
+def session(native, scenario, extra_config="", plugins="ipc ipc-rules stipc snapping", client_env=None):
+    with tempfile.TemporaryDirectory(prefix="wfde-fractional-") as directory:
+        tmp = Path(directory)
+        runtime = tmp / "runtime"
+        runtime.mkdir(mode=0o700)
+        config = tmp / "wayfire.ini"
+        config.write_text(
+            f"[core]\nplugins = {plugins}\nxwayland = false\n"
+            f"background_color = {'\\#FF0000FF' if 'windeco' in plugins else '\\#000000FF'}\n"
+            "preferred_decoration_mode = client\n"
+            f"[workarounds]\nuse_native_buffer_size = {'true' if native else 'false'}\n"
+            f"[output:HEADLESS-1]\nmode = 1600x1000@60000\nscale = {SCALE}\n" + extra_config)
+        env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime),
+               "WAYFIRE_PLUGIN_PATH": str(BUILD / "plugin"),
+               "WAYFIRE_PLUGIN_XML_PATH": str(ROOT / "plugin/metadata"),
+               "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
+               "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1"}
+        for key in ("WAYLAND_DISPLAY", "WAYFIRE_SOCKET", "DISPLAY"):
+            env.pop(key, None)
+        log_path = tmp / "wayfire.log"
+        with log_path.open("w") as log:
+            compositor = subprocess.Popen(["wayfire", "-c", str(config)], env=env, stdout=log, stderr=log)
+            client = None
+            try:
+                ipc = IPC(until(lambda: next(iter(runtime.glob("wayfire-*.socket")), None)))
+                env["WAYLAND_DISPLAY"] = next(p.name for p in runtime.glob("wayland-*") if p.suffix != ".lock")
+                client = subprocess.Popen([str(build_client(tmp))], env={**env, **(client_env or {})},
+                                          stdout=log, stderr=log)
+                view = until(lambda: next((v for v in ipc.call("window-rules/list-views")
+                                           if v.get("app-id") == "crisp" and v.get("mapped")), None))
+
+                def shot(name):
+                    path = tmp / name
+                    subprocess.run(["grim", str(path)], env=env, check=True)
+                    return path
+
+                def place(x, y, w, h):
+                    ipc.call("window-rules/configure-view",
+                             {"id": view["id"], "geometry": {"x": x, "y": y, "width": w, "height": h}})
+                    time.sleep(.4)
+                    return next(v for v in ipc.call("window-rules/list-views") if v["id"] == view["id"])
+
+                return scenario(ipc, place, shot)
+            except Exception:
+                print(log_path.read_text()[-3000:])
+                raise
+            finally:
+                if client:
+                    client.kill()
+                compositor.terminate()
+                compositor.wait(timeout=5)
+
+
+# Sizes/positions whose projection at 125% is not a whole number of pixels.
+PLACEMENTS = [(13, 17, 401, 301), (50, 40, 403, 299), (101, 77, 398, 302)]
+
+
+def still(ipc, place, shot):
+    bad = []
+    for i, p in enumerate(PLACEMENTS):
+        v = place(*p)
+        grey = grey_pixels(shot(f"still{i}.png"), v)
+        if grey:
+            bad.append((p, grey))
+    return bad
+
+
+def dragged(ipc, place, shot):
+    bad = []
+    for i, p in enumerate(PLACEMENTS):
+        v = place(*p)
+        g = v["geometry"]
+        cx, cy = g["x"] + g["width"] // 2, g["y"] + g["height"] // 2
+        ipc.call("stipc/move_cursor", dict(x=cx, y=cy))
+        ipc.call("stipc/feed_key", {"key": "KEY_LEFTMETA", "state": True})
+        ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
+        for step in range(1, 8):  # past the drag threshold, odd logical offsets
+            ipc.call("stipc/move_cursor", dict(x=cx + 3 * step, y=cy + step))
+            time.sleep(.05)
+        time.sleep(.4)
+        moved = dict(v, geometry=dict(g, x=g["x"] + 21, y=g["y"] + 7))
+        grey = grey_pixels(shot(f"drag{i}.png"), moved)
+        ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+        ipc.call("stipc/feed_key", {"key": "KEY_LEFTMETA", "state": False})
+        if grey:
+            bad.append((p, grey))
+        time.sleep(.3)
+    return bad
+
+
+RED = (255, 0, 0)
+
+
+def outline_gaps(ipc, place, shot):
+    """Background pixels between windeco's outline and a CSD client's content."""
+    gaps = []
+    for i, p in enumerate(PLACEMENTS):
+        v = place(*p)
+        img = Image.open(shot(f"outline{i}.png")).convert("RGB")
+        g = v["geometry"]
+        cx, cy = int((g["x"] + g["width"] / 2) * SCALE), int((g["y"] + g["height"] / 2) * SCALE)
+        lines = {
+            "top": [img.getpixel((cx, y)) for y in range(cy, -1, -1)],
+            "bottom": [img.getpixel((cx, y)) for y in range(cy, img.height)],
+            "left": [img.getpixel((x, cy)) for x in range(cx, -1, -1)],
+            "right": [img.getpixel((x, cy)) for x in range(cx, img.width)],
+        }
+        for side, line in lines.items():
+            # From the centre outwards: checkerboard, then the outline, then background.
+            k = 0
+            while k < len(line) and line[k] in ((0, 0, 0), (255, 255, 255)):
+                k += 1
+            if k < len(line) and line[k] == RED:
+                gaps.append((p, side))
+    return gaps
+
+
+def main():
+    baseline = session(False, still)
+    assert baseline, "test should detect blur with logical surface sizes (Wayfire default)"
+    print(f"Wayfire default (logical sizes): blurred at {len(baseline)}/{len(PLACEMENTS)} placements")
+    bad = session(True, still)
+    assert not bad, f"still windows blurred: {bad}"
+    print("native buffer sizes: still windows are sharp at every placement")
+    bad = session(True, dragged)
+    assert not bad, f"dragged windows blurred: {bad}"
+    print("dragged windows are sharp")
+    gaps = session(True, outline_gaps, plugins="ipc ipc-rules stipc windeco",
+                   extra_config='[windeco]\noutline_views = app_id is "crisp"\nshadows = false\n'
+                                'style = win11\n',
+                   client_env={"CHECKER_MARGIN": "13"})
+    assert not gaps, f"gaps between outline and window: {gaps}"
+    print("outline of a client-side decorated window touches its content on every side")
+
+
+if __name__ == "__main__":
+    main()

@@ -245,6 +245,7 @@ python3 tests/snapping.py
 python3 tests/snapping.py --scale 1.25 --negative-origin
 python3 tests/view_picker.py
 python3 tests/display_fallback.py
+python3 tests/fractional_scale.py
 ```
 
 Native task-preview integration checks launch their own disposable headless
