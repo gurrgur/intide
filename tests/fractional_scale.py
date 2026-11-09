@@ -36,6 +36,9 @@ CLIENT = r"""
 #include "viewporter.h"
 
 static struct wl_compositor *compositor;
+static struct wl_subcompositor *subcomp;
+static struct wl_surface *content;
+static struct wl_subsurface *sub;
 static struct wl_shm *shm;
 static struct xdg_wm_base *wm;
 static struct wp_viewporter *viewporter;
@@ -49,6 +52,7 @@ static int configured;
 
 static void global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t v) {
     if (!strcmp(iface, "wl_compositor")) compositor = wl_registry_bind(r, name, &wl_compositor_interface, 4);
+    else if (!strcmp(iface, "wl_subcompositor")) subcomp = wl_registry_bind(r, name, &wl_subcompositor_interface, 1);
     else if (!strcmp(iface, "wl_shm")) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
     else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
     else if (!strcmp(iface, "wp_viewporter")) viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
@@ -61,9 +65,57 @@ static const struct wl_registry_listener registry_listener = {global, global_rem
 /* CHECKER_MARGIN: a transparent client-side shadow margin (logical px) around the
  * content, like Chrome's, with the window geometry set to the content. One value
  * for all sides, or "left,top,right,bottom". */
-static int margin, ml, mt, mr, mb, exact;
+static int margin, ml, mt, mr, mb, exact, firefox;
+
+/* CHECKER_FIREFOX: like Firefox with GTK3 decorations. The main surface uses buffer scale 2
+ * and draws an opaque green one-logical-pixel ring around the content; the content is a
+ * checkerboard in a subsurface at (margin, margin) with fractional-scale buffers. */
+static struct wl_buffer *shm_buffer(int bw, int bh, uint32_t **out) {
+    int stride = bw * 4, fd = memfd_create("b", 0);
+    ftruncate(fd, stride * bh);
+    *out = mmap(NULL, stride * bh, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, stride * bh);
+    struct wl_buffer *b = wl_shm_pool_create_buffer(pool, 0, bw, bh, stride, WL_SHM_FORMAT_ARGB8888);
+    wl_shm_pool_destroy(pool);
+    close(fd);
+    return b;
+}
+
+static void draw_firefox(void) {
+    int m = ml, sw = width + 2 * m, sh = height + 2 * m, bw = sw * 2, bh = sh * 2;
+    uint32_t *px;
+    struct wl_buffer *mainbuf = shm_buffer(bw, bh, &px);
+    for (int y = 0; y < bh; y++)
+        for (int x = 0; x < bw; x++) {
+            int lx = x / 2, ly = y / 2;
+            int outer = lx >= m - 1 && ly >= m - 1 && lx < m + width + 1 && ly < m + height + 1;
+            int inner = lx >= m && ly >= m && lx < m + width && ly < m + height;
+            px[y * bw + x] = (outer && !inner) ? 0xff00ff00 : 0;
+        }
+    munmap(px, bw * bh * 4);
+    int cbw = (int)lround(width * scale), cbh = (int)lround(height * scale);
+    struct wl_buffer *cbuf = shm_buffer(cbw, cbh, &px);
+    for (int y = 0; y < cbh; y++)
+        for (int x = 0; x < cbw; x++)
+            px[y * cbw + x] = ((x + y) & 1) ? 0xffffffff : 0xff000000;
+    munmap(px, cbw * cbh * 4);
+    wp_viewport_set_destination(viewport, width, height);
+    wl_surface_attach(content, cbuf, 0, 0);
+    wl_surface_damage_buffer(content, 0, 0, cbw, cbh);
+    wl_surface_commit(content);
+    wl_subsurface_set_position(sub, m, m);
+    xdg_surface_set_window_geometry(xsurface, m, m, width, height);
+    wl_surface_set_buffer_scale(surface, 2);
+    wl_surface_attach(surface, mainbuf, 0, 0);
+    wl_surface_damage_buffer(surface, 0, 0, bw, bh);
+    wl_surface_commit(surface);
+}
 
 static void draw(void) {
+    if (firefox) {
+        draw_firefox();
+        return;
+    }
     int sw = width + ml + mr, sh = height + mt + mb;
     int bw = (int)lround(sw * scale), bh = (int)lround(sh * scale), stride = bw * 4;
     int m = (int)lround(ml * scale), mtop = (int)lround(mt * scale);
@@ -133,14 +185,23 @@ int main(void) {
         margin = ml || mt || mr || mb;
     }
     exact = getenv("CHECKER_EXACT") != NULL;
+    firefox = getenv("CHECKER_FIREFOX") != NULL;
+    if (firefox && !margin) ml = mt = mr = mb = 20;
     struct wl_registry *registry = wl_display_get_registry(display);
     wl_registry_add_listener(registry, &registry_listener, NULL);
     wl_display_roundtrip(display);
-    if (!compositor || !shm || !wm || !viewporter || !fsm) return 3;
+    if (!compositor || !subcomp || !shm || !wm || !viewporter || !fsm) return 3;
     xdg_wm_base_add_listener(wm, &wm_listener, NULL);
     surface = wl_compositor_create_surface(compositor);
-    viewport = wp_viewporter_get_viewport(viewporter, surface);
-    struct wp_fractional_scale_v1 *fs = wp_fractional_scale_manager_v1_get_fractional_scale(fsm, surface);
+    struct wl_surface *scaled = surface;
+    if (firefox) {
+        content = wl_compositor_create_surface(compositor);
+        sub = wl_subcompositor_get_subsurface(subcomp, content, surface);
+        wl_subsurface_set_desync(sub);
+        scaled = content;
+    }
+    viewport = wp_viewporter_get_viewport(viewporter, scaled);
+    struct wp_fractional_scale_v1 *fs = wp_fractional_scale_manager_v1_get_fractional_scale(fsm, scaled);
     wp_fractional_scale_v1_add_listener(fs, &scale_listener, NULL);
     xsurface = xdg_wm_base_get_xdg_surface(wm, surface);
     xdg_surface_add_listener(xsurface, &surface_listener, NULL);
@@ -312,6 +373,31 @@ def outline_gaps(ipc, place, shot, placements=PLACEMENTS):
     return gaps
 
 
+RING_PLACEMENTS = [(x, y, w, 300) for (x, y) in ((100, 80), (101, 81), (102, 82), (103, 83))
+                   for w in (400, 401, 402, 403)]
+
+
+def ring_gaps(ipc, place, shot):
+    """Background between a Firefox-like subsurface and the ring drawn by its main surface."""
+    bad = []
+    for i, p in enumerate(RING_PLACEMENTS):
+        v = place(*p)
+        img = Image.open(shot(f"ring{i}.png")).convert("RGB")
+        g = v["geometry"]
+        cx, cy = int((g["x"] + g["width"] / 2) * SCALE), int((g["y"] + g["height"] / 2) * SCALE)
+        lines = {"top": [img.getpixel((cx, y)) for y in range(cy, -1, -1)],
+                 "bottom": [img.getpixel((cx, y)) for y in range(cy, img.height)],
+                 "left": [img.getpixel((x, cy)) for x in range(cx, -1, -1)],
+                 "right": [img.getpixel((x, cy)) for x in range(cx, img.width)]}
+        for side, line in lines.items():
+            k = 0  # skip the checkerboard (black, white and greys)
+            while k < len(line) and max(line[k]) - min(line[k]) < 8:
+                k += 1
+            if k < len(line) and line[k][0] > line[k][1] + 40:  # red background, not the green ring
+                bad.append((p[:3], side))
+    return bad
+
+
 def main():
     baseline = session(False, still)
     assert baseline, "test should detect blur with logical surface sizes (Wayfire default)"
@@ -330,6 +416,10 @@ def main():
         kind = f"margins {margins}, " + ("anti-aliased exact edges (like Chrome)" if exact else "pixel-snapped edges")
         assert not gaps, f"gaps between outline and window with {kind}: {gaps}"
         print(f"outline touches a client-side decorated window on every side: {kind}")
+    gaps = session(True, ring_gaps, plugins="ipc ipc-rules stipc windeco", client_env={"CHECKER_FIREFOX": "1"})
+    assert not gaps, (f"gaps between a Firefox-like subsurface and its frame: {gaps}. "
+                      "Wayfire needs packaging/patches/wayfire (subsurfaces follow their root's sizing).")
+    print("Firefox-like window (integer-scale frame, fractional content subsurface) has no gaps")
 
 
 if __name__ == "__main__":
