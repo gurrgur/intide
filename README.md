@@ -28,7 +28,7 @@ corner for Start and the bottom-right corner for Show desktop.
   Middle click or Shift+click opens a
   new window. Right click: jump list with the app's actions, pin/unpin, close.
   Drag pinned buttons to reorder. Minimize/restore animate into the button
-  (with the `kinetic` plugin).
+  (with the `kinetic` plugin), except while Task View is active.
 - Hover any running app button for 300 ms to see live, compositor-rendered window
   cards; click a card to restore/focus that window. A 200 ms grace period bridges
   the button-to-preview gap. Moving between running-app buttons reuses the open

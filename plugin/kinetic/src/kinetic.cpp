@@ -109,6 +109,11 @@ visual_t mix(const visual_t& a, const visual_t& b, double motion, double fade)
 
 enum class kind_t { OPEN, CLOSE, MINIMIZE, RESTORE, POPUP_IN, POPUP_OUT };
 
+bool is_minimize_restore(kind_t kind)
+{
+    return (kind == kind_t::MINIMIZE) || (kind == kind_t::RESTORE);
+}
+
 /* The view is gone for good once this animation ends. */
 bool is_closing(kind_t kind)
 {
@@ -501,9 +506,19 @@ class wayfire_kinetic : public wf::plugin_interface_t, public wf::per_output_tra
             if (!o)
             {
                 finished.push_back(key);
-            } else if ((o == output) && !st->step(now, skip))
+            } else if (o == output)
             {
-                finished.push_back(key);
+                /* Also retire animations started before overview entered. */
+                if (output->is_plugin_active("overview") && st->window &&
+                    is_minimize_restore(st->window->kind))
+                {
+                    st->stop_window();
+                }
+
+                if (!st->step(now, skip))
+                {
+                    finished.push_back(key);
+                }
             }
         }
 
@@ -574,6 +589,20 @@ class wayfire_kinetic : public wf::plugin_interface_t, public wf::per_output_tra
      * from what's on screen instead of jumping to the usual start. */
     void animate_window(wayfire_view view, kind_t kind)
     {
+        /* Overview owns the visual until its closing transition finishes. */
+        if (is_minimize_restore(kind) && view->get_output()->is_plugin_active("overview"))
+        {
+            auto it = states.find(view.get());
+            if ((it != states.end()) && it->second->window &&
+                is_minimize_restore(it->second->window->kind))
+            {
+                it->second->stop_window();
+                redraw(view);
+            }
+
+            return;
+        }
+
         window_anim_t anim;
         anim.kind = kind;
         auto toplevel = wf::toplevel_cast(view);
