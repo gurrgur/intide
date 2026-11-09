@@ -68,7 +68,6 @@ class PinnedTile(Gtk.Button):
         box.append(Gtk.Image(gicon=icon_for(app), pixel_size=32))
         lbl = Gtk.Label(label=app.get_display_name(), ellipsize=Pango.EllipsizeMode.END, max_width_chars=10,
                         justify=Gtk.Justification.CENTER)
-        lbl.add_css_class("caption")
         box.append(lbl)
         self.set_child(box)
         self.set_tooltip_text(app.get_description() or app.get_display_name())
