@@ -151,6 +151,17 @@ class Wayfire(GObject.Object):
                                            GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                                            self._on_readable)
 
+    def unwatch(self):
+        """Stop receiving events and close the event connection."""
+        if self._ev is None:
+            return
+        if self._ev_watch:
+            GLib.source_remove(self._ev_watch)
+            self._ev_watch = 0
+        self._ev.close()
+        self._ev = None
+        self._ev_buf = b""
+
     def _on_readable(self, fd, cond):
         try:
             data = self._ev.recv(1 << 16)

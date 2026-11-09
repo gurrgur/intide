@@ -29,6 +29,9 @@ CATEGORIES = [
 
 PAGE_INFO = {pid: (title, icon) for pid, title, icon, _ in PAGES}
 
+# Pages reached from another page rather than from a category.
+PARENT_PAGES = {"outline-apps": "themes"}
+
 SUBTITLES = {
     "display": "Monitors, resolution, scale, night light",
     "sound": "Volume levels, output, input, sound devices",
@@ -57,7 +60,7 @@ SUBTITLES = {
 
 
 def build_page(pid):
-    from wfde.settings.pages import (accessibility, apps, devices, display, network, personalization,
+    from wfde.settings.pages import (accessibility, apps, devices, display, network, outline, personalization,
                                      system, timelang)
     builders = {
         "display": display.build, "sound": system.sound, "notifications": system.notifications,
@@ -65,7 +68,8 @@ def build_page(pid):
         "bluetooth": devices.bluetooth, "mouse": devices.mouse, "touchpad": devices.touchpad,
         "keyboard": devices.keyboard, "wifi": network.wifi, "network": network.overview,
         "background": personalization.background, "colors": personalization.colors,
-        "themes": personalization.themes, "taskbar": personalization.taskbar, "start": personalization.start,
+        "themes": personalization.themes, "outline-apps": outline.build,
+        "taskbar": personalization.taskbar, "start": personalization.start,
         "default-apps": apps.default_apps, "startup": apps.startup, "accounts": accessibility.accounts,
         "datetime": timelang.datetime, "region": timelang.region, "accessibility": accessibility.accessibility,
     }
@@ -264,6 +268,10 @@ class SettingsWindow(Adw.ApplicationWindow):
         self.split.set_show_content(True)
 
     def open_page(self, pid):
+        if pid in PARENT_PAGES:
+            self.open_page(PARENT_PAGES[pid])
+            self.push(pid, animate=False)
+            return
         for i, (cid, _, _, subs) in enumerate(CATEGORIES):
             if pid in subs or pid == cid:
                 self._current_cat = cid

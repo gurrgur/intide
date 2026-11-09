@@ -96,7 +96,7 @@ stylesheet that follow the wallpaper, accent color and clock format.
 | System | Display (drag to arrange monitors, resolution, refresh rate, scale, orientation, VRR, "Keep these display settings?" countdown, night light), Sound (devices, volumes, app mixer), Notifications, Power & battery, Multitasking, About |
 | Bluetooth & devices | Bluetooth (pair, connect, remove), Mouse, Touchpad (tap, scroll speed, natural scrolling, ...), Keyboard (layouts, repeat, Caps Lock, compose) |
 | Network & internet | Wi-Fi (networks, known networks), status, Ethernet, airplane mode, VPN |
-| Personalization | Background, Colors (light/dark, accent color, transparency), Themes & fonts, Taskbar, Start |
+| Personalization | Background, Colors (light/dark, accent color, transparency), Themes & fonts (with outline-only apps: pick a window to give apps with their own title bar just the outline, rounded corners and shadow), Taskbar, Start |
 | Apps | Default apps, Startup apps |
 | Accounts, Time & language, Accessibility | name and picture, time zone, clock format, language, text size, pointer size |
 
@@ -243,6 +243,7 @@ meson test -C build --print-errorlogs
 python3 tests/bundled_plugins.py
 python3 tests/snapping.py
 python3 tests/snapping.py --scale 1.25 --negative-origin
+python3 tests/view_picker.py
 ```
 
 Native task-preview integration checks launch their own disposable headless
