@@ -1,3 +1,10 @@
+wfde (0.1.0-5) resolute; urgency=medium
+
+  * Use a working variant when a monitor advertises the same display mode
+    more than once (fixes 4K 120 Hz on some monitors).
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 20:44:44 +0100
+
 wfde (0.1.0-4) resolute; urgency=medium
 
   * Let VS Code and other Electron apps store secrets in gnome-keyring.
