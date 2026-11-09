@@ -1,3 +1,10 @@
+wfde (0.1.0-10) resolute; urgency=medium
+
+  * Window outline stays on Chrome's edge at fractional scales.
+  * Display: 133% and 167% scaling.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 23:28:59 +0100
+
 wfde (0.1.0-9) resolute; urgency=medium
 
   * Start: pinned app names use the regular interface font size.
