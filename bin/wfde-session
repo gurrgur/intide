@@ -4,6 +4,11 @@
 export XDG_CURRENT_DESKTOP=wfde
 export XDG_SESSION_DESKTOP=wfde
 export DESKTOP_SESSION=wfde
+# Chromium/Electron (VS Code, Chrome, ...) pick their password store from the
+# desktop name and fall back to plain-text storage for unknown desktops. This
+# legacy variable is their last-resort GNOME check: it selects the Secret
+# Service (gnome-keyring) without claiming to be GNOME in XDG_CURRENT_DESKTOP.
+export GNOME_DESKTOP_SESSION_ID=this-is-deprecated
 export XDG_SESSION_TYPE=wayland
 export MOZ_ENABLE_WAYLAND=1
 export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
@@ -31,6 +36,6 @@ status=$?
 if command -v systemctl >/dev/null; then
     systemctl --user stop wfde-session.target wfde-shell.service wfde-polkit-agent.service 2>/dev/null
     systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG \
-        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP 2>/dev/null
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID 2>/dev/null
 fi
 exit $status
