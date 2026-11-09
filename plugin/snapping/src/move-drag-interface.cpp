@@ -121,7 +121,45 @@ class scale_around_grab_t : public wf::scene::transformer_base_node_t
         {
             auto bbox = self->get_bounding_box();
             auto tex  = this->get_texture(data.target.scale);
+            if (tex && (std::abs(self->scale_factor - 1.0) < 1e-6))
+            {
+                bbox = pixel_aligned(bbox, *tex, data.target);
+            }
+
             data.pass->add_texture(tex, data.target, bbox, data.damage, self->alpha_factor);
+        }
+
+        /* The dragged window follows the pointer, so its position is fractional in
+         * framebuffer pixels, and at fractional output scales its logical size does
+         * not project to a whole number of pixels either. Both make the renderer
+         * resample the window, which blurs it while it moves. When it is not being
+         * zoomed, put it on the pixel grid at its texture's exact size instead. */
+        static wf::geometry_t pixel_aligned(wf::geometry_t box, const wf::texture_t& tex,
+            const wf::render_target_t& target)
+        {
+            if ((target.wl_transform != WL_OUTPUT_TRANSFORM_NORMAL) || target.subbuffer ||
+                (tex.get_transform() != WL_OUTPUT_TRANSFORM_NORMAL))
+            {
+                return box;
+            }
+
+            double w = tex.get_width(), h = tex.get_height();
+            if (auto src = tex.get_source_box())
+            {
+                w = src->width;
+                h = src->height;
+            }
+
+            if ((w <= 0) || (h <= 0) || (std::abs(w / target.scale - box.width) > 1.0) ||
+                (std::abs(h / target.scale - box.height) > 1.0))
+            {
+                return box; // not a 1:1 copy of the window (e.g. client buffer scale 2)
+            }
+
+            const double x = std::round((box.x - target.geometry.x) * target.scale);
+            const double y = std::round((box.y - target.geometry.y) * target.scale);
+            return {x / target.scale + target.geometry.x, y / target.scale + target.geometry.y,
+                w / target.scale, h / target.scale};
         }
     };
 
