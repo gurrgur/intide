@@ -42,6 +42,7 @@
 
 #include "output-config.hpp"
 #include "task-preview.hpp"
+#include "view-picker.hpp"
 #include <wayfire/util.hpp>
 #include <wayfire/debug.hpp>
 
@@ -107,6 +108,49 @@ class wfde_plugin_t : public wf::plugin_interface_t
         if (preview_client == ev->client) close_preview();
         preview_generations.erase(ev->client);
         if (display_client == ev->client) revert_display();
+        if (picker_client == ev->client) picker.cancel();
+    };
+
+    /* wfde/pick-view {action: start|cancel, token}: the result arrives as a
+     * "wfde-pick#" event with the same token. The pick ends with its connection. */
+    wfde::view_picker picker;
+    wf::ipc::client_interface_t *picker_client = nullptr;
+    wf::ipc::method_callback_full pick_view = [this] (const wf::json_t& data,
+        wf::ipc::client_interface_t *client)
+    {
+        if (!client || !data.is_object() || !data.has_member("action") || !data["action"].is_string())
+            return wf::ipc::json_error("Missing pick action");
+        const auto action = data["action"].as_string();
+        if (action == "cancel")
+        {
+            if (picker_client == client) picker.cancel();
+            return wf::ipc::json_ok();
+        }
+        if (action != "start" || !data.has_member("token") || !data["token"].is_int())
+            return wf::ipc::json_error("Invalid pick request");
+        const int token = data["token"].as_int();
+        try
+        {
+            picker.start([this, token] (const wfde::picked_view& picked)
+            {
+                picker_client = nullptr;
+                wf::json_t ev;
+                ev["token"] = token;
+                ev["cancelled"] = picked.cancelled;
+                if (!picked.cancelled)
+                {
+                    ev["id"] = (int)picked.id;
+                    ev["app-id"] = picked.app_id;
+                    ev["title"] = picked.title;
+                }
+                send_ipc_event(ev, "wfde-pick#");
+            });
+        } catch (const std::exception& error)
+        {
+            return wf::ipc::json_error(error.what());
+        }
+        picker_client = client;
+        return wf::ipc::json_ok();
     };
     wf::ipc::method_callback_full inhibit_idle = [this] (const wf::json_t& data,
         wf::ipc::client_interface_t *client)
@@ -517,6 +561,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         { return wf::get_core().output_layout->apply_configuration(config); };
         display_transaction.test_mode = wfde::hardware_accepts_mode;
         repo->register_method("wfde/configure-outputs", configure_outputs);
+        repo->register_method("wfde/pick-view", pick_view);
         wf::get_core().output_layout->connect(&retry_modes_on_output_added);
         idle_retry_modes.run_once([this] { retry_saved_modes(); });
         repo->register_method("wfde/task-preview", task_preview);
@@ -553,6 +598,8 @@ class wfde_plugin_t : public wf::plugin_interface_t
         repo->unregister_method("wfde/exit");
         repo->unregister_method("wfde/inhibit-idle");
         repo->unregister_method("wfde/configure-outputs");
+        repo->unregister_method("wfde/pick-view");
+        picker.cancel();
         revert_display();
         on_client_disconnected.disconnect();
         for (auto& [client, inhibitor] : idle_inhibitors)
