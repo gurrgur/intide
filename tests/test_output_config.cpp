@@ -2,6 +2,7 @@
 #include "../plugin/src/output-config.hpp"
 #include <cassert>
 #include <iostream>
+#include <vector>
 
 using namespace wfde;
 
@@ -182,5 +183,38 @@ int main()
     // Timeout/disconnect failures must still be reported to a later client request.
     try { transaction.revert(); assert(false); }
     catch (const std::runtime_error&) {}
-    std::cout << "output config validation, apply, VRR, mismatch and rollback passed\n";
+
+    // Duplicate advertised modes: the first variant the hardware accepts is used.
+    {
+        wlr_output dell{};
+        dell.name = const_cast<char*>("DP-2");
+        wl_list_init(&dell.modes);
+        wlr_output_mode slow{}, fast_a{}, fast_b{}, fast_c{};
+        slow.width = fast_a.width = fast_b.width = fast_c.width = 3840;
+        slow.height = fast_a.height = fast_b.height = fast_c.height = 2160;
+        slow.refresh = 60000;
+        fast_a.refresh = fast_b.refresh = fast_c.refresh = 120000;
+        for (auto *m : {&fast_c, &fast_b, &fast_a, &slow}) wl_list_insert(&dell.modes, &m->link); // slow, a, b, c
+        auto first_120 = [&] {
+            wlr_output_mode *m;
+            wl_list_for_each(m, &dell.modes, link) if (m->refresh == 120000) return m;
+            return (wlr_output_mode*)nullptr;
+        };
+        int tests = 0;
+        auto only_b = [&] (wlr_output*, wlr_output_mode *m) { ++tests; return m == &fast_b; };
+        assert(prefer_working_mode(&dell, 3840, 2160, 120000, only_b));
+        assert(first_120() == &fast_b && tests == 2);
+        // Order: slow, b, a, c; the rest of the list keeps its order.
+        wlr_output_mode *m; std::vector<wlr_output_mode*> order;
+        wl_list_for_each(m, &dell.modes, link) order.push_back(m);
+        assert((order == std::vector<wlr_output_mode*>{&slow, &fast_b, &fast_a, &fast_c}));
+        tests = 0;
+        assert(!prefer_working_mode(&dell, 3840, 2160, 120000, only_b) && tests == 1); // already first
+        assert(!prefer_working_mode(&dell, 3840, 2160, 120000, [] (auto, auto) { return false; }));
+        assert(first_120() == &fast_b);
+        tests = 0;
+        assert(!prefer_working_mode(&dell, 3840, 2160, 60000, only_b) && tests == 0); // single mode: no test
+        assert(!prefer_working_mode(&dell, 3840, 2160, 120000, {}));
+    }
+    std::cout << "output config validation, apply, VRR, mismatch, rollback and mode variants passed\n";
 }

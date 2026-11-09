@@ -1,12 +1,14 @@
 #pragma once
 
 #include <wayfire/output-layout.hpp>
+#include <wayfire/nonstd/wlroots-full.hpp>
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <vector>
 
 namespace wfde
 {
@@ -64,7 +66,46 @@ struct output_request
     double scale;
 };
 
-inline configuration requested_configuration(const configuration& current, const std::vector<output_request>& requests)
+// Some monitors advertise the same size and refresh rate more than once, with
+// different timings (one variant may need more link bandwidth than the cable or
+// port provides). Wayfire always uses the first match, so move the first variant
+// the hardware accepts to the front. Returns whether the order changed.
+using mode_tester = std::function<bool(wlr_output*, wlr_output_mode*)>;
+
+inline bool prefer_working_mode(wlr_output *output, int width, int height, int refresh, const mode_tester& works)
+{
+    std::vector<wlr_output_mode*> matches;
+    wlr_output_mode *mode;
+    wl_list_for_each(mode, &output->modes, link)
+    {
+        if (mode->width == width && mode->height == height && mode->refresh == refresh) matches.push_back(mode);
+    }
+    if (matches.size() < 2 || !works) return false;
+    for (auto candidate : matches)
+    {
+        if (!works(output, candidate)) continue;
+        if (candidate == matches.front()) return false;
+        wl_list_remove(&candidate->link);
+        wl_list_insert(matches.front()->link.prev, &candidate->link);
+        return true;
+    }
+    return false;
+}
+
+// Test-only atomic commit: nothing changes on screen.
+inline bool hardware_accepts_mode(wlr_output *output, wlr_output_mode *mode)
+{
+    wlr_output_state state;
+    wlr_output_state_init(&state);
+    wlr_output_state_set_enabled(&state, true);
+    wlr_output_state_set_mode(&state, mode);
+    const bool ok = wlr_output_test_state(output, &state);
+    wlr_output_state_finish(&state);
+    return ok;
+}
+
+inline configuration requested_configuration(const configuration& current, const std::vector<output_request>& requests,
+    const mode_tester& works = {})
 {
     if (requests.empty()) throw std::runtime_error("outputs must be a nonempty array");
     auto result = current;
@@ -88,6 +129,7 @@ inline configuration requested_configuration(const configuration& current, const
         state.source = item.enabled ? wf::OUTPUT_IMAGE_SOURCE_SELF : wf::OUTPUT_IMAGE_SOURCE_NONE;
         if (state.source == wf::OUTPUT_IMAGE_SOURCE_NONE) continue;
         const int width = item.width, height = item.height, refresh = item.refresh;
+        prefer_working_mode(output, width, height, refresh, works);
         wlr_output_mode *mode;
         bool found = false;
         wl_list_for_each(mode, &output->modes, link)
@@ -128,6 +170,7 @@ class output_transaction
     std::map<wlr_output*, std::string> names;
     std::function<configuration()> current;
     std::function<bool(const configuration&)> apply;
+    mode_tester test_mode;
 
     void revert()
     {
@@ -168,7 +211,7 @@ class output_transaction
     {
         if (previous) throw std::runtime_error("A display confirmation is already pending");
         auto before = observed_configuration(current());
-        auto target = requested_configuration(before, data);
+        auto target = requested_configuration(before, data, test_mode);
         rollback_error.clear();
         accepted = false;
         names.clear();

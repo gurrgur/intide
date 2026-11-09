@@ -447,6 +447,37 @@ class wfde_plugin_t : public wf::plugin_interface_t
         }
     };
 
+    /* A saved mode whose first advertised variant the hardware rejects (see
+     * prefer_working_mode) failed at login or hotplug: retry with a working variant. */
+    void retry_saved_modes()
+    {
+        if (display_transaction.previous) return;
+        auto& layout = wf::get_core().output_layout;
+        auto desired = layout->get_current_configuration();
+        bool reordered = false;
+        for (const auto& [output, state] : desired)
+        {
+            if (state.source == wf::OUTPUT_IMAGE_SOURCE_SELF && !state.uses_custom_mode)
+            {
+                reordered |= wfde::prefer_working_mode(output, state.mode.width, state.mode.height,
+                    state.mode.refresh, wfde::hardware_accepts_mode);
+            }
+        }
+        if (!reordered || wfde::hardware_matches(desired)) return;
+        // Wayfire skips the modeset when its cached mode already equals the request.
+        layout->apply_configuration(wfde::observed_configuration(desired));
+        if (layout->apply_configuration(desired) && wfde::hardware_matches(desired))
+            LOGI("wfde: applied saved display mode using an alternative mode variant");
+        else
+            LOGE("wfde: saved display mode was rejected by the hardware");
+    }
+
+    wf::wl_idle_call idle_retry_modes;
+    wf::signal::connection_t<wf::output_added_signal> retry_modes_on_output_added = [this] (auto)
+    {
+        idle_retry_modes.run_once([this] { retry_saved_modes(); });
+    };
+
   public:
     void init() override
     {
@@ -484,7 +515,10 @@ class wfde_plugin_t : public wf::plugin_interface_t
         display_transaction.current = [] { return wf::get_core().output_layout->get_current_configuration(); };
         display_transaction.apply = [] (const wfde::configuration& config)
         { return wf::get_core().output_layout->apply_configuration(config); };
+        display_transaction.test_mode = wfde::hardware_accepts_mode;
         repo->register_method("wfde/configure-outputs", configure_outputs);
+        wf::get_core().output_layout->connect(&retry_modes_on_output_added);
+        idle_retry_modes.run_once([this] { retry_saved_modes(); });
         repo->register_method("wfde/task-preview", task_preview);
         wf::get_core().output_layout->connect(&preview_output_removed);
         wf::get_core().output_layout->connect(&preview_layout_changed);
@@ -495,6 +529,8 @@ class wfde_plugin_t : public wf::plugin_interface_t
 
     void fini() override
     {
+        idle_retry_modes.disconnect();
+        retry_modes_on_output_added.disconnect();
         close_preview();
         preview_output_removed.disconnect();
         preview_layout_changed.disconnect();
