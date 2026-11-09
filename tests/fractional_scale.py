@@ -337,6 +337,40 @@ def dragged(ipc, place, shot):
     return bad
 
 
+def window_origin(png):
+    """Top-left framebuffer pixel of the checkerboard window on a black background."""
+    img = Image.open(png).convert("L")
+    w, h = img.size
+    px = img.load()
+    cols = [x for x in range(w) if any(px[x, y] > 128 for y in range(0, h, 7))]
+    rows = [y for y in range(h) if any(px[x, y] > 128 for x in range(0, w, 7))]
+    return (cols[0], rows[0]) if cols and rows else None
+
+
+def drop_shift(ipc, place, shot):
+    """Pixel offset between a dragged window and where it lands when released."""
+    moved = []
+    for i, p in enumerate(PLACEMENTS):
+        v = place(*p)
+        g = v["geometry"]
+        cx, cy = g["x"] + g["width"] // 2, g["y"] + g["height"] // 2
+        ipc.call("stipc/move_cursor", dict(x=cx, y=cy))
+        ipc.call("stipc/feed_key", {"key": "KEY_LEFTMETA", "state": True})
+        ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
+        for step in range(1, 8):
+            ipc.call("stipc/move_cursor", dict(x=cx + 3 * step + i, y=cy + step + i))
+            time.sleep(.05)
+        time.sleep(.4)
+        during = window_origin(shot(f"hold{i}.png"))
+        ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+        ipc.call("stipc/feed_key", {"key": "KEY_LEFTMETA", "state": False})
+        time.sleep(.5)
+        after = window_origin(shot(f"drop{i}.png"))
+        if during != after:
+            moved.append((p, during, after))
+    return moved
+
+
 RED = (255, 0, 0)
 OUTLINE = (0, 255, 0)
 OUTLINE_CONFIG = ('[windeco]\noutline_views = app_id is "crisp"\nshadows = false\nstyle = win11\n'
@@ -408,6 +442,13 @@ def main():
     bad = session(True, dragged)
     assert not bad, f"dragged windows blurred: {bad}"
     print("dragged windows are sharp")
+    global SCALE
+    for scale in (1.25, 1.5):
+        SCALE = scale
+        moved = session(True, drop_shift)
+        assert not moved, f"windows moved when released at {scale}: {moved}"
+        print(f"released windows stay exactly where they were dragged at {scale:g}x")
+    SCALE = 1.25
     for margins, exact, placements in (("13", False, PLACEMENTS), ("13", True, PLACEMENTS),
                                        ("16,10,16,32", True, CHROME_PLACEMENTS)):
         env = {"CHECKER_MARGIN": margins, **({"CHECKER_EXACT": "1"} if exact else {})}

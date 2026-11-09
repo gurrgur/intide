@@ -121,9 +121,18 @@ class scale_around_grab_t : public wf::scene::transformer_base_node_t
         {
             auto bbox = self->get_bounding_box();
             auto tex  = this->get_texture(data.target.scale);
-            if (tex && (std::abs(self->scale_factor - 1.0) < 1e-6))
+            if (std::abs(self->scale_factor - 1.0) < 1e-6)
             {
-                bbox = pixel_aligned(bbox, *tex, data.target);
+                /* Show the window where dropping it would leave it: windows sit at whole
+                 * logical coordinates (see adjust_view_on_output), and at fractional scales
+                 * not every framebuffer pixel is such a position. Otherwise it would jump by
+                 * a pixel when released. */
+                bbox.x = std::round(bbox.x);
+                bbox.y = std::round(bbox.y);
+                if (tex)
+                {
+                    bbox = pixel_aligned(bbox, *tex, data.target);
+                }
             }
 
             data.pass->add_texture(tex, data.target, bbox, data.damage, self->alpha_factor);
@@ -156,8 +165,9 @@ class scale_around_grab_t : public wf::scene::transformer_base_node_t
                 return box; // not a 1:1 copy of the window (e.g. client buffer scale 2)
             }
 
-            const double x = std::round((box.x - target.geometry.x) * target.scale);
-            const double y = std::round((box.y - target.geometry.y) * target.scale);
+            // Same rounding as Wayfire uses for windows at rest (render.cpp).
+            const double x = std::floor((box.x - target.geometry.x) * target.scale + 1e-2);
+            const double y = std::floor((box.y - target.geometry.y) * target.scale + 1e-2);
             return {x / target.scale + target.geometry.x, y / target.scale + target.geometry.y,
                 w / target.scale, h / target.scale};
         }
@@ -670,8 +680,9 @@ void adjust_view_on_output(drag_done_signal *ev)
         bbox = wf::move_drag::find_geometry_around(
             wf::fdimensions(bbox), grab, v.relative_grab);
 
-        wf::pointf_t target = wf::origin(bbox) + wm_offset;
-        v.view->move(target.x, target.y);
+        // Round like the drag preview does (scale_around_grab_t::render), not truncate.
+        wf::pointf_t target = wf::pointf_t{std::round(bbox.x), std::round(bbox.y)} + wm_offset;
+        v.view->move(std::lround(target.x), std::lround(target.y));
         if (v.view->pending_fullscreen())
         {
             wf::get_core().default_wm->fullscreen_request(v.view, ev->focused_output, true, target_ws);
