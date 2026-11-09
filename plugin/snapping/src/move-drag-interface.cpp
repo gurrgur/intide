@@ -199,7 +199,43 @@ struct dragged_view_t
     // This is needed in case the view resizes or something like that, in which
     // case we don't have access to the previous bbox.
     wf::geometry_t last_bbox;
+
+    // The grab point relative to the view's frame (window geometry) at drag start.
+    wf::pointf_t frame_grab;
 };
+
+/* The grab is stored relative to the view's bounding box, which includes client-side
+ * shadows. A client may change those margins while being dragged, e.g. Firefox adds
+ * its shadows a frame after it is restored from maximized: the same relative grab
+ * then points elsewhere on the frame and the window slides away from the pointer.
+ * Keep the grab at the same offset from the frame instead. */
+static void keep_frame_under_grab(dragged_view_t& v)
+{
+    if (std::abs(v.transformer->scale_factor - 1.0) > 1e-6)
+    {
+        return;
+    }
+
+    // The view's own bounds, without this drag transformer (which follows the pointer).
+    auto frame = v.view->get_geometry();
+    auto bounds = v.transformer->get_children_bounding_box();
+    if ((bounds.width <= 0) || (bounds.height <= 0))
+    {
+        return;
+    }
+
+    wf::pointf_t relative = {
+        (v.frame_grab.x + frame.x - bounds.x) / bounds.width,
+        (v.frame_grab.y + frame.y - bounds.y) / bounds.height,
+    };
+    if ((std::abs(relative.x - v.transformer->relative_grab.x) > 1e-9) ||
+        (std::abs(relative.y - v.transformer->relative_grab.y) > 1e-9))
+    {
+        v.view->get_transformed_node()->begin_transform_update();
+        v.transformer->relative_grab = relative;
+        v.view->get_transformed_node()->end_transform_update();
+    }
+}
 
 // A node to render the dragged views in global coordinates.
 // The assumption is that all nodes have a view transformer which transforms them to global (not output-local)
@@ -321,6 +357,7 @@ struct core_drag_t::impl
     {
         for (auto& v : this->all_views)
         {
+            keep_frame_under_grab(v);
             const bool scale_running = v.transformer->scale_animation.running();
             const bool alpha_running = v.transformer->alpha_animation.running();
             if (scale_running || alpha_running)
@@ -411,6 +448,7 @@ void core_drag_t::start_drag(wayfire_toplevel_view grab_view, wf::pointf_t relat
 
         tr->relative_grab = find_relative_grab(
             wf::view_bounding_box_up_to(v, "wobbly"), rel_grab_pos);
+        dragged.frame_grab = rel_grab_pos - wf::origin(v->get_geometry());
         tr->grab_position = *tentative_grab_position;
         tr->scale_animation.animate(options.initial_scale, options.initial_scale);
         tr->alpha_animation.animate(1, 1);
@@ -517,6 +555,11 @@ void core_drag_t::handle_input_released()
         this->tentative_grab_position = {};
         // Input already released => don't do anything
         return;
+    }
+
+    for (auto& v : priv->all_views)
+    {
+        keep_frame_under_grab(v);
     }
 
     // Store data for the drag done signal

@@ -66,6 +66,11 @@ static const struct wl_registry_listener registry_listener = {global, global_rem
  * content, like Chrome's, with the window geometry set to the content. One value
  * for all sides, or "left,top,right,bottom". */
 static int margin, ml, mt, mr, mb, exact, firefox;
+/* CHECKER_LATE_MARGIN: like Firefox, no margin while maximized, and the margin only one frame
+ * after being restored. CHECKER_MAXIMIZED: ask to be maximized at start. */
+static int late_margin, maximized, full_ml, full_mt, full_mr, full_mb, maximize_after_map;
+static struct xdg_toplevel *the_toplevel;
+static void draw(void);
 
 /* CHECKER_FIREFOX: like Firefox with GTK3 decorations. The main surface uses buffer scale 2
  * and draws an opaque green one-logical-pixel ring around the content; the content is a
@@ -145,7 +150,7 @@ static void draw(void) {
     struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, bw, bh, stride, WL_SHM_FORMAT_ARGB8888);
     wl_shm_pool_destroy(pool);
     close(fd);
-    if (margin) xdg_surface_set_window_geometry(xsurface, ml, mt, width, height);
+    if (margin || late_margin) xdg_surface_set_window_geometry(xsurface, ml, mt, width, height);
     wp_viewport_set_destination(viewport, sw, sh);
     wl_surface_attach(surface, buffer, 0, 0);
     wl_surface_damage_buffer(surface, 0, 0, bw, bh);
@@ -163,7 +168,20 @@ static const struct xdg_wm_base_listener wm_listener = {ping};
 
 static void toplevel_configure(void *d, struct xdg_toplevel *t, int32_t w, int32_t h, struct wl_array *states) {
     pending_w = w; pending_h = h;
+    maximized = 0;
+    uint32_t *state;
+    wl_array_for_each(state, states)
+        if (*state == XDG_TOPLEVEL_STATE_MAXIMIZED) maximized = 1;
 }
+
+static void late_frame_done(void *d, struct wl_callback *cb, uint32_t t) {
+    wl_callback_destroy(cb);
+    if (maximized) return;
+    ml = full_ml; mt = full_mt; mr = full_mr; mb = full_mb;
+    margin = 1;
+    draw();
+}
+static const struct wl_callback_listener late_frame_listener = {late_frame_done};
 static void toplevel_close(void *d, struct xdg_toplevel *t) { exit(0); }
 static const struct xdg_toplevel_listener toplevel_listener = {toplevel_configure, toplevel_close};
 
@@ -172,7 +190,24 @@ static void surface_configure(void *d, struct xdg_surface *s, uint32_t serial) {
     if (pending_w > 0) width = pending_w;
     if (pending_h > 0) height = pending_h;
     configured = 1;
+    if (late_margin) {
+        int had_margin = margin;
+        ml = mt = mr = mb = 0;
+        margin = 0;
+        if (!maximized && !had_margin) {
+            /* Restored: commit without the margin first, add it one frame later. */
+            struct wl_callback *cb = wl_surface_frame(surface);
+            wl_callback_add_listener(cb, &late_frame_listener, NULL);
+        } else if (!maximized) {
+            ml = full_ml; mt = full_mt; mr = full_mr; mb = full_mb;
+            margin = 1;
+        }
+    }
     draw();
+    if (maximize_after_map) {  /* maximize after the first windowed frame, like a user would */
+        maximize_after_map = 0;
+        xdg_toplevel_set_maximized(the_toplevel);
+    }
 }
 static const struct xdg_surface_listener surface_listener = {surface_configure};
 
@@ -186,6 +221,12 @@ int main(void) {
     }
     exact = getenv("CHECKER_EXACT") != NULL;
     firefox = getenv("CHECKER_FIREFOX") != NULL;
+    late_margin = getenv("CHECKER_LATE_MARGIN") != NULL;
+    if (late_margin) {
+        full_ml = ml; full_mt = mt; full_mr = mr; full_mb = mb;
+        ml = mt = mr = mb = 0;
+        margin = 0;
+    }
     if (firefox && !margin) ml = mt = mr = mb = 20;
     struct wl_registry *registry = wl_display_get_registry(display);
     wl_registry_add_listener(registry, &registry_listener, NULL);
@@ -208,6 +249,8 @@ int main(void) {
     struct xdg_toplevel *toplevel = xdg_surface_get_toplevel(xsurface);
     xdg_toplevel_add_listener(toplevel, &toplevel_listener, NULL);
     xdg_toplevel_set_app_id(toplevel, "crisp");
+    maximize_after_map = getenv("CHECKER_MAXIMIZED") != NULL;
+    the_toplevel = toplevel;
     wl_surface_commit(surface);
     while (wl_display_dispatch(display) >= 0) {}
     return 0;
@@ -371,6 +414,45 @@ def drop_shift(ipc, place, shot):
     return moved
 
 
+def content_top(png, x):
+    """First framebuffer row of the checkerboard in column x (or x+1)."""
+    img = Image.open(png).convert("L")
+    px = img.load()
+    for y in range(img.height):
+        if px[x, y] > 128 or px[x + 1, y] > 128:
+            return y
+    return None
+
+
+def restore_drag(ipc, place, shot):
+    """Pull a maximized window off by its title area; its frame must stay under the pointer."""
+    v = until(lambda: next((v for v in ipc.call("window-rules/list-views")
+                            if v.get("app-id") == "crisp" and v["geometry"]["width"] > 1000), None))
+    time.sleep(.5)
+    g = v["geometry"]
+    px, py = g["x"] + 300, g["y"] + 12           # pointer: 12 logical px below the frame top
+    ipc.call("stipc/move_cursor", dict(x=px, y=py))
+    ipc.call("stipc/feed_key", {"key": "KEY_LEFTMETA", "state": True})
+    ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
+    off = []
+    for step in range(1, 25):
+        ipc.call("stipc/move_cursor", dict(x=px + 2 * step, y=py + 6 * step))
+        time.sleep(.04)
+    time.sleep(.6)
+    tx, ty = px + 48, py + 144
+    top = content_top(shot("restore-hold.png"), int(tx * SCALE))
+    expected = (ty - 12) * SCALE
+    if top is None or abs(top - expected) > 2:
+        off.append(("dragging", top, expected))
+    ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+    ipc.call("stipc/feed_key", {"key": "KEY_LEFTMETA", "state": False})
+    time.sleep(.6)
+    top = content_top(shot("restore-drop.png"), int(tx * SCALE))
+    if top is None or abs(top - expected) > 2:
+        off.append(("dropped", top, expected))
+    return off
+
+
 RED = (255, 0, 0)
 OUTLINE = (0, 255, 0)
 OUTLINE_CONFIG = ('[windeco]\noutline_views = app_id is "crisp"\nshadows = false\nstyle = win11\n'
@@ -449,6 +531,11 @@ def main():
         assert not moved, f"windows moved when released at {scale}: {moved}"
         print(f"released windows stay exactly where they were dragged at {scale:g}x")
     SCALE = 1.25
+    off = session(True, restore_drag, plugins="ipc ipc-rules stipc snapping grid",
+                  client_env={"CHECKER_MARGIN": "20,30,20,40", "CHECKER_LATE_MARGIN": "1",
+                                                 "CHECKER_MAXIMIZED": "1"})
+    assert not off, f"window slid away from the pointer after being pulled off maximized: {off}"
+    print("a window pulled off maximized stays under the pointer when it adds shadows late (like Firefox)")
     for margins, exact, placements in (("13", False, PLACEMENTS), ("13", True, PLACEMENTS),
                                        ("16,10,16,32", True, CHROME_PLACEMENTS)):
         env = {"CHECKER_MARGIN": margins, **({"CHECKER_EXACT": "1"} if exact else {})}
