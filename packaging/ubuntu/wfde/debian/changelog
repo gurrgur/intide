@@ -1,3 +1,13 @@
+wfde (0.1.0-12) resolute; urgency=medium
+
+  * Dragged windows no longer jump a pixel when released at fractional scales.
+  * Windows restored by dragging keep their title bar under the pointer and
+    animate like other restores.
+  * Recommend Qt Wayland platform plugins (sharp Qt apps).
+  * Taskbar: Windows 11 pills for labelled buttons.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 10 Nov 2026 00:44:18 +0100
+
 wfde (0.1.0-11) resolute; urgency=medium
 
   * Depend on Wayfire 0.11.0-0wfde2 (subsurface sizing fix for Firefox).
