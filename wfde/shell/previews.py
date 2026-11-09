@@ -94,15 +94,21 @@ class PreviewManager:
         if self.source:
             self.timer.source_remove(self.source)
             self.source = 0
-        if not 1 <= len(button.group.windows) <= 64:
+        if len(button.group.windows) > 64:
             self.cancel()
             return
         from wfde.shell.surface import FlyoutManager
         if FlyoutManager.current is not None or self.popovers:
             self.cancel()
             return
-        self.button = button
         self.hovered = button
+        if not button.group.windows:
+            if self.sent:
+                self._send("dismiss")  # Ordinary hover dismissal, not forced cancellation.
+            self.button = None
+            self.data = None
+            return
+        self.button = button
         if self.sent:
             self._show()
         else:
@@ -122,9 +128,9 @@ class PreviewManager:
 
     def _missed(self, generation):
         # Native dismissal is authoritative; restore first-hover delay only for latest request.
-        if generation == self.generation and self.button and self.sent:
+        if generation == self.generation and self.sent:
             self.sent = False
-            if self.hovered is self.button:
+            if self.button is not None and self.hovered is self.button:
                 self.source = self.timer.timeout_add(300, self._show)
         return False
 

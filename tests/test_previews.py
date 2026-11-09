@@ -53,6 +53,62 @@ class PreviewTests(unittest.TestCase):
         self.assertIsNone(self.manager.button)
         self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
 
+    def test_running_to_empty_dismisses_without_stale_reconciliation(self):
+        for count in (1, 2):
+            with self.subTest(windows=count):
+                self.button.group.windows = list(range(count))
+                self.manager.enter(self.button)
+                self.manager._show()
+                old_generation = self.manager.generation
+                empty = Mock()
+                empty.group.windows = []
+                self.manager.leave(self.button)
+                self.manager.enter(empty)
+                self.assertEqual(self.transport.send.call_args.args[0]["action"], "dismiss")
+                self.assertIs(self.manager.hovered, empty)
+                self.assertIsNone(self.manager.button)
+                self.assertIsNone(self.manager.data)
+                self.assertEqual(self.manager.source, 0)
+                self.transport.send.reset_mock()
+                self.manager.reconcile()
+                self.manager.leave(self.button)  # stale leave cannot clear actual hover
+                self.manager._missed(old_generation)
+                self.assertIs(self.manager.hovered, empty)
+                self.transport.send.assert_not_called()
+                self.manager.cancel()
+                self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+
+    def test_empty_hover_clears_first_hover_timer(self):
+        self.manager.enter(self.button)
+        empty = Mock()
+        empty.group.windows = []
+        self.manager.enter(empty)
+        self.timer.source_remove.assert_called_with(10)
+        self.assertEqual(self.manager.source, 0)
+        self.assertIsNone(self.manager.button)
+        self.transport.send.assert_not_called()
+
+    def test_return_from_empty_reuses_tail_or_restores_first_hover_delay(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        empty = Mock()
+        empty.group.windows = []
+        self.manager.enter(empty)
+        dismissed = self.manager.generation
+        self.manager.enter(self.button)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "retarget")
+        self.manager._missed(dismissed)  # late dismiss response cannot abandon retarget
+        self.assertTrue(self.manager.sent)
+        self.manager._missed(self.manager.generation)  # tail already finished
+        self.assertFalse(self.manager.sent)
+        self.timer.timeout_add.assert_called_with(300, self.manager._show)
+        self.manager.enter(empty)
+        self.assertEqual(self.manager.source, 0)
+        self.manager._missed(self.manager.generation)
+        self.assertIsNone(self.manager.button)
+        self.manager.enter(self.button)
+        self.timer.timeout_add.assert_called_with(300, self.manager._show)
+
     def test_single_window_hover(self):
         self.button.group.windows = [SimpleNamespace(id=1)]
         self.button.tasklist.preview_data.return_value["ids"] = [1]

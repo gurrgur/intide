@@ -222,6 +222,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
     wf::wl_timer<false> preview_timer;
     bool preview_hovered = false;
     wf::geometry_t preview_anchor{};
+    std::vector<wf::geometry_t> preview_tasks;
     wf::plugin_activation_data_t preview_activation{
         .name = "wfde-task-preview",
         .capabilities = wf::CAPABILITY_MANAGE_DESKTOP,
@@ -249,6 +250,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         }
         preview_animation.disconnect();
         preview_client = nullptr;
+        preview_tasks.clear();
         preview_hovered = false;
         if (!preview) return;
         auto output = preview->output;
@@ -281,7 +283,9 @@ class wfde_plugin_t : public wf::plugin_interface_t
         if (!preview || preview_hovered) return;
         auto p = wf::get_core().get_cursor_position();
         auto g = preview->output->get_layout_geometry();
-        // Let the owning taskbar button's release reach the authoritative toggle.
+        // Observe only: taskbutton input must still reach the shell, even for another group.
+        for (const auto& r : preview_tasks)
+            if (p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height) return;
         if (p.x >= g.x + preview_anchor.x && p.x < g.x + preview_anchor.x + preview_anchor.width &&
             p.y >= g.y + preview_anchor.y && p.y < g.y + preview_anchor.y + preview_anchor.height) return;
         close_preview(true);
@@ -299,12 +303,12 @@ class wfde_plugin_t : public wf::plugin_interface_t
             if (generation <= preview_generations[client]) return wf::ipc::json_error("Stale preview request");
             preview_generations[client] = generation;
             auto action = data["action"].as_string();
-            if (action == "hide" || action == "leave")
+            if (action == "hide" || action == "leave" || action == "dismiss")
             {
                 if (preview_client == client)
                 {
-                    if (action == "hide") close_preview();
-                    else leave_preview();
+                    if (action == "leave") leave_preview();
+                    else close_preview(action == "dismiss");
                 }
                 return wf::ipc::json_ok();
             }
@@ -326,6 +330,31 @@ class wfde_plugin_t : public wf::plugin_interface_t
             if (anchor.x < 0 || anchor.y < 80 || anchor.width < 1 || anchor.height < 1 ||
                 anchor.x + anchor.width > g.width || anchor.y + anchor.height > g.height || g.width < 100)
                 throw std::runtime_error("Anchor outside output");
+            std::vector<wf::geometry_t> tasks;
+            if (data.has_member("tasks"))
+            {
+                if (!data["tasks"].is_array() || data["tasks"].size() > 1024)
+                    throw std::runtime_error("Invalid task anchors");
+                for (size_t i = 0; i < data["tasks"].size(); ++i)
+                {
+                    auto item = data["tasks"][i];
+                    if (!item.is_object() || !item.has_member("output") || !item["output"].is_string())
+                        throw std::runtime_error("Invalid task output");
+                    wf::output_t *target = nullptr;
+                    for (auto candidate : wf::get_core().output_layout->get_outputs())
+                        if (candidate->handle->name == item["output"].as_string()) target = candidate;
+                    if (!target || target->is_inhibited()) throw std::runtime_error("Task output unavailable");
+                    for (auto key : {"x", "y", "width", "height"})
+                        if (!item.has_member(key) || !item[key].is_int()) throw std::runtime_error("Invalid task anchor");
+                    auto bounds = target->get_layout_geometry();
+                    double x = item["x"].as_int(), y = item["y"].as_int();
+                    double width = item["width"].as_int(), height = item["height"].as_int();
+                    if (x < 0 || y < 80 || width < 1 || height < 1 ||
+                        x + width > bounds.width || y + height > bounds.height)
+                        throw std::runtime_error("Task anchor outside output");
+                    tasks.push_back({bounds.x + x, bounds.y + y, width, height});
+                }
+            }
             std::vector<wayfire_toplevel_view> views;
             std::set<uint32_t> ids;
             for (size_t i = 0; i < data["ids"].size(); ++i)
@@ -362,6 +391,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
                 preview_timer.disconnect();
                 preview_animation.disconnect();
                 preview_anchor = anchor;
+                preview_tasks = std::move(tasks);
                 preview->retarget(anchor, std::move(views), dark, animations);
                 animate_preview();
                 auto p = wf::get_core().get_cursor_position();
@@ -379,6 +409,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
             close_preview();
             if (!output->activate_plugin(&preview_activation)) throw std::runtime_error("Preview inhibited");
             preview_client = client;
+            preview_tasks = std::move(tasks);
             preview_anchor = anchor;
             preview = std::make_shared<wfde::preview_node>(output, anchor, std::move(views), dark, animations);
             preview->hover = [this] (bool inside)

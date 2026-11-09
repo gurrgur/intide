@@ -111,7 +111,10 @@ def main():
                 env["WAYLAND_DISPLAY"] = next(p.name for p in runtime.glob("wayland-*") if p.suffix != ".lock")
                 for i in range(6):
                     children.append(subprocess.Popen(["foot", "--config=/dev/null", "--override=colors-dark.background=0077aa", f"--title=Preview test {i}",
-                        "sh", "-c", "printf 'Synthetic preview test\\n'; read line"], env=env,
+                        "sh", "-c", ("printf 'Synthetic preview test\\n\\033[?1000h\\033[?1006h'; "
+                                     "stty raw -echo; cat > \"$1\"" if i == 5
+                                     else "printf 'Synthetic preview test\\n'; read line"),
+                        "wfde-input", str(tmp / "pointer-input")], env=env,
                         stdout=log, stderr=log))
                 views = until(lambda: (v if len(v) == 6 and all(w["mapped"] for w in v) else None)
                               if (v := ipc.call("window-rules/list-views")) else None)
@@ -146,6 +149,9 @@ def main():
                 bad(request(output="not-an-output"))
                 bad(request(anchor=dict(x=-1, y=680, width=40, height=40)))
                 bad(request(anchor=dict(x=0, y=680, width=2147483647, height=40)))
+                bad(request(tasks="not-an-array"))
+                bad(request(tasks=[dict(output=output["name"], x=-1, y=680, width=40, height=40)]))
+                bad(request(tasks=[dict(output="missing", x=600, y=680, width=40, height=40)]))
                 focus(ids[-1])
                 ok(request())
                 time.sleep(.15)
@@ -165,6 +171,37 @@ def main():
                 click(420, 550)  # singleton is centered above its anchor
                 until(lambda: focused() == ids[0])
                 print("PASS single-window hover preview activation")
+                focus(ids[-1])
+                tasks = [dict(output=output["name"], x=x, y=680, width=40, height=40)
+                         for x in (400, 600)]
+                ok(request(tasks=tasks, animations=False))
+                click(620, 700)  # a different live running taskbutton, not the popup's anchor
+                reply = request("retarget", tasks=tasks, animations=False)
+                assert reply.get("reused"), "different running anchor dismissed preview"
+                click(420, 700)
+                assert request("retarget", tasks=tasks).get("reused"), "owning anchor dismissed preview"
+                click(900, 400)  # not an announced running button: still a real outside click
+                time.sleep(.25)
+                assert request("retarget", tasks=tasks).get("visible") is False, "real outside click preserved preview"
+                # Closed-state input must not create a native popup either.
+                click(620, 700)
+                assert request("retarget", tasks=tasks).get("visible") is False
+                print("PASS any running anchor preserves preview; real outside dismisses; closed input stays closed")
+                # Announce a rectangle over a real terminal client to prove events pass through.
+                recorded = tmp / "pointer-input"
+                target = next(v for v in ipc.call("window-rules/list-views")
+                              if v.get("title") == "Preview test 5")
+                focus(target["id"])
+                geom = target["geometry"]
+                x, y = int(geom["x"]) + 40, max(100, int(geom["y"]) + 40)
+                task = dict(output=output["name"], x=x - 10, y=y - 10, width=20, height=20)
+                ok(request(tasks=[task], animations=False))
+                before = recorded.stat().st_size
+                click(x, y)
+                until(lambda: recorded.stat().st_size > before)
+                assert request("retarget", tasks=[task]).get("reused"), "input recipient click dismissed preview"
+                ok(request("hide"))
+                print("PASS announced task anchor passes pointer input to underlying Wayland client")
                 focus(ids[-1])
                 ok(request("toggle"))
                 click(420, 700)  # owning anchor press must not pre-dismiss before release/IPC
@@ -255,6 +292,12 @@ def main():
                 second = next(o for o in outputs if o["name"] != output["name"])
                 ok(request(connection=owner, output=second["name"],
                            anchor=dict(x=100, y=int(second["geometry"]["height"]) - 40, width=40, height=40)))
+                cross_tasks = [dict(output=output["name"], x=600, y=680, width=40, height=40)]
+                cross_anchor = dict(x=100, y=int(second["geometry"]["height"]) - 40, width=40, height=40)
+                ok(request(output=second["name"], anchor=cross_anchor, tasks=cross_tasks, animations=False))
+                click(620, 700)
+                assert request("retarget", output=second["name"], anchor=cross_anchor,
+                               tasks=cross_tasks).get("reused"), "running anchor on another output dismissed preview"
                 ok(ipc.call("wayfire/destroy-headless-output", {"output": second["name"]}))
                 ok(request(connection=owner))
                 print("PASS cross-output hosting and output-removal cleanup")
@@ -280,6 +323,72 @@ def main():
                 def pixel_at(name, point=(16, 510)):
                     subprocess.run(["grim", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
                     return Image.open(tmp / name).convert("RGB").getpixel(point)
+                # Exercise the shell's running -> pinned-empty route, not just raw hide IPC.
+                import sys
+                from types import SimpleNamespace
+                from unittest.mock import Mock, patch
+                sys.path.insert(0, str(ROOT))
+                from wfde.shell.previews import PreviewManager
+                def send_hover(data):
+                    reply = request(**{k: v for k, v in data.items() if k != "generation"})
+                    ok(reply)
+                    if data["action"] == "retarget":
+                        assert reply.get("reused"), ("return abandoned closing popup", reply)
+                hover = PreviewManager(SimpleNamespace(send=send_hover), Mock())
+                empty = SimpleNamespace(group=SimpleNamespace(windows=[]))
+                with patch.dict(sys.modules, {"wfde.shell.surface": SimpleNamespace(
+                        FlyoutManager=SimpleNamespace(current=None))}):
+                    for count, animated, forced in ((1, True, False), (2, True, False),
+                                                     (1, False, False), (2, True, True)):
+                        focus(ids[-1])
+                        ok(request("hide"))
+                        point = (316 if count == 1 else 206, 530)
+                        backdrop = pixel_at("empty-backdrop.png", point)
+                        running = Mock()
+                        running.group.windows = ids[:count]
+                        running.tasklist.preview_data.return_value = dict(
+                            output=output["name"], ids=ids[:count], anchor=dict(
+                                x=400, y=680, width=40, height=40), dark=False, animations=animated)
+                        ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                        hover.enter(running)
+                        hover._show()
+                        time.sleep(.3)
+                        opened = pixel_at("empty-opened.png", point)
+                        assert all(abs(v - 246) < 3 for v in opened), opened
+                        ipc.call("stipc/move_cursor", dict(x=620, y=700))
+                        hover.leave(running)
+                        started = time.monotonic()
+                        if forced:
+                            hover.cancel()
+                        else:
+                            hover.enter(empty)
+                        if animated and not forced:
+                            time.sleep(.035)  # Let the first 16ms animation frame reach the renderer.
+                        early = pixel_at("empty-early.png", point)
+                        elapsed = time.monotonic() - started
+                        if animated and not forced:
+                            assert elapsed < .12, ("capture missed closing tail", elapsed)
+                            assert early != backdrop, ("hover forced immediate hide", count, early)
+                            assert early != opened, ("hover did not begin closing", count, early)
+                            if count == 2:
+                                ipc.call("stipc/move_cursor", dict(x=420, y=700))
+                                hover.enter(running)  # Reuse the closing node; keep input callbacks alive.
+                                time.sleep(.22)
+                                assert pixel_at("empty-return.png", point) == opened
+                                click(320, 550)
+                                until(lambda: focused() == ids[0])
+                                focus(ids[-1])
+                                ipc.call("stipc/move_cursor", dict(x=620, y=700))
+                                hover.leave(running)
+                                hover.enter(empty)
+                                elapsed = 0
+                            time.sleep(max(0, .17 - elapsed))
+                            assert pixel_at("empty-closed.png", point) == backdrop
+                            assert request("retarget", ids=ids[:count]).get("visible") is False
+                        else:
+                            assert early == backdrop, ("forced/reduced-motion close animated", early, backdrop)
+                        hover.cancel()
+                print("PASS running->empty shell hover: singleton/group 120ms pixel tail, no stranded popup, immediate forced/reduced-motion close")
                 ok(request(dark=False, animations=False))
                 assert all(abs(v - 246) < 3 for v in pixel_at("light.png"))
                 ok(request(dark=True, animations=False))

@@ -24,7 +24,7 @@ corner for Start and the bottom-right corner for Show desktop.
   Task View button (Wayfire overview)
 - Window buttons: pinned and running apps grouped per app, Windows 11 style
   running/active indicator. Single-window buttons toggle focus/restore and
-  minimize; clicking a multi-window group shows/hides its native previews.
+  minimize; clicking a multi-window group cycles through its open windows.
   Middle click or Shift+click opens a
   new window. Right click: jump list with the app's actions, pin/unpin, close.
   Drag pinned buttons to reorder. Minimize/restore animate into the button
@@ -33,11 +33,12 @@ corner for Start and the bottom-right corner for Show desktop.
   cards; click a card to restore/focus that window. A 200 ms grace period bridges
   the button-to-preview gap. Moving between running-app buttons reuses the open
   popup and animates its position/size without another initial hover delay.
+  Hovering an icon with no running windows animates the popup closed.
   Scroll or click **Next windows** to page through
   larger groups (up to four cards at once, 64 windows maximum). Minimized or
   unavailable frames show a generic window icon and title without restoring the
-  window. Single-window clicks keep their minimize/restore behavior; grouped
-  clicks toggle previews immediately instead of opening a separate window list.
+  window. Previews are hover-controlled: clicking a running-app button neither
+  opens nor dismisses them, for single windows and groups alike.
   Previews require the updated `wfde` compositor plugin and a **new session**
   after installation; restarting only the shell does not load the new endpoint.
   Cards follow the shell's light/dark flyout palette, rounded borders and shadow,

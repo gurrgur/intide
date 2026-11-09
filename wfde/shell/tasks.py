@@ -1,6 +1,7 @@
 """Taskbar window buttons: pinned apps and running windows, grouped by app."""
 
 import math
+import weakref
 import gi
 
 gi.require_version("Adw", "1")
@@ -70,7 +71,7 @@ class TaskButton(Gtk.Widget):
         motion = Gtk.EventControllerMotion()
         motion.connect("enter", self._preview_enter)
         motion.connect("leave", self._preview_leave)
-        self.connect("unmap", lambda *_: self._cancel_preview())
+        self.connect("unmap", lambda *_: GLib.idle_add(self._cancel_unmapped_preview))
         self.add_controller(motion)
         self.set_has_tooltip(True)
         self.connect("query-tooltip", self._on_tooltip)
@@ -94,6 +95,11 @@ class TaskButton(Gtk.Widget):
         self.remove_css_class("hover")
         if PreviewManager._instance:
             PreviewManager._instance.leave(self)
+
+    def _cancel_unmapped_preview(self):
+        if not self.get_mapped():
+            self._cancel_preview()
+        return False
 
     def _cancel_preview(self):
         if PreviewManager._instance:
@@ -150,11 +156,8 @@ class TaskButton(Gtk.Widget):
         button = gesture.get_current_button()
         state = gesture.get_current_event_state()
         g = self.group
-        if (button == 1 and len(g.windows) > 1
-                and not state & Gdk.ModifierType.SHIFT_MASK):
-            PreviewManager.get().toggle(self)
-            return
-        if PreviewManager._instance:
+        running_click = button == 1 and bool(g.windows) and not state & Gdk.ModifierType.SHIFT_MASK
+        if PreviewManager._instance and not running_click:
             PreviewManager._instance.cancel()
         tracker = WindowTracker.get()
         if button == 1:
@@ -162,6 +165,13 @@ class TaskButton(Gtk.Widget):
                 self._launch()
             elif len(g.windows) == 1:
                 tracker.toggle(g.windows[0])
+            else:
+                # Focus timestamps reorder MRU lists; window identity gives a stable ring.
+                wins = sorted(g.windows, key=lambda w: w.id)
+                active = next((w for w in wins if w.activated and not w.minimized), None)
+                chosen = (wins[(wins.index(active) + 1) % len(wins)] if active
+                          else max(wins, key=lambda w: w.focus_ts or 0))
+                tracker.activate(chosen)
         elif button == 2:
             self._launch()
         elif button == 3:
@@ -188,8 +198,11 @@ class TaskButton(Gtk.Widget):
 class TaskList(Gtk.Box):
     """The middle part of the taskbar."""
 
+    instances = weakref.WeakSet()
+
     def __init__(self, taskbar):
         super().__init__(spacing=0)
+        self.instances.add(self)
         self.add_css_class("tasklist")
         self.taskbar = taskbar
         self.cfg = Config.get()
@@ -273,7 +286,8 @@ class TaskList(Gtk.Box):
                 self.insert_child_after(b, prev)
             else:
                 b.group = g
-                self.reorder_child_after(b, prev)
+                if b.get_prev_sibling() is not prev:
+                    self.reorder_child_after(b, prev)
                 b.update()
             prev = b
         self._check_preview()
@@ -305,6 +319,8 @@ class TaskList(Gtk.Box):
                 hints.append({"id": w.id, "x": math.floor(r.origin.x), "y": math.floor(oy + r.origin.y),
                               "width": math.ceil(r.size.width), "height": math.ceil(r.size.height)})
         self.tracker.set_hints(hints)
+        if PreviewManager._instance:
+            PreviewManager._instance.reconcile()
         return False
 
     def preview_data(self, button):
@@ -318,15 +334,34 @@ class TaskList(Gtk.Box):
         return {"output": self.taskbar.connector,
                 "dark": Adw.StyleManager.get_default().get_dark(),
                 "animations": self.get_settings().get_property("gtk-enable-animations"),
-                "ids": [w.id for w in button.group.windows],
+                "ids": sorted(w.id for w in button.group.windows),
+                "tasks": self._running_anchors(),
                 "anchor": {"x": math.floor(r.origin.x),
                            "y": math.floor(mon.get_geometry().height - win.get_height() + r.origin.y),
                            "width": math.ceil(r.size.width), "height": math.ceil(r.size.height)}}
 
+    @classmethod
+    def _running_anchors(cls):
+        anchors = []
+        for tasklist in cls.instances:
+            win, mon = tasklist.get_root(), tasklist.taskbar.monitor
+            if win is None or mon is None or not tasklist.get_mapped():
+                continue
+            for button in tasklist.buttons.values():
+                if not button.group.windows or not button.get_mapped():
+                    continue
+                ok, r = button.compute_bounds(win)
+                if ok:
+                    anchors.append({"output": tasklist.taskbar.connector,
+                                    "x": math.floor(r.origin.x),
+                                    "y": math.floor(mon.get_geometry().height - win.get_height() + r.origin.y),
+                                    "width": math.ceil(r.size.width), "height": math.ceil(r.size.height)})
+        return sorted(anchors, key=lambda a: (a["output"], a["x"], a["y"]))
+
     def _check_preview(self):
         previews = PreviewManager._instance
-        if previews and previews.button and previews.button.tasklist is self:
-            if previews.button not in self.buttons.values():
+        if previews and previews.button:
+            if previews.button.tasklist is self and previews.button not in self.buttons.values():
                 previews.cancel()
             else:
                 previews.reconcile()

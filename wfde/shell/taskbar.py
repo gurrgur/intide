@@ -226,7 +226,7 @@ class Taskbar(Gtk.Window):
     def _on_bar_press(self, gesture, n, x, y):
         from wfde.shell.previews import PreviewManager
         button = gesture.get_current_button()
-        grouped_click = False
+        running_click = False
         triggers = {self.start_btn: self.shell.start,
                     self.status: self.shell.quick, self.clock: self.shell.calendar} if button == 1 else {}
         if button == 3:
@@ -239,10 +239,10 @@ class Taskbar(Gtk.Window):
             if w in triggers:
                 target = triggers[w]
             if isinstance(w, TaskButton):
-                grouped_click = (button == 1 and len(w.group.windows) > 1
+                running_click = (button == 1 and bool(w.group.windows)
                                  and not gesture.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
             w = w.get_parent()
-        if PreviewManager._instance and not grouped_click:
+        if PreviewManager._instance and not running_click:
             PreviewManager._instance.cancel()
         # Own-trigger toggles run on release; closing here would reopen them.
         if FlyoutManager.current is not target:
