@@ -11,3 +11,6 @@ packaging/arch/*
 packaging/ubuntu/out/
 packaging/ubuntu/cache/
 packaging/ubuntu/*.zip
+packaging/arch-wayfire/*
+!packaging/arch-wayfire/PKGBUILD
+!packaging/arch-wayfire/*.patch

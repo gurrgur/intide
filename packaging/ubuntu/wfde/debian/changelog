@@ -1,3 +1,9 @@
+wfde (0.1.0-11) resolute; urgency=medium
+
+  * Depend on Wayfire 0.11.0-0wfde2 (subsurface sizing fix for Firefox).
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 23:57:54 +0100
+
 wfde (0.1.0-10) resolute; urgency=medium
 
   * Window outline stays on Chrome's edge at fractional scales.

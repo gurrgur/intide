@@ -1,3 +1,11 @@
+wayfire (0.11.0-0wfde2) resolute; urgency=medium
+
+  * Subsurfaces follow their root surface's native buffer size
+    (packaging/patches/wayfire). Fixes gaps between Firefox's content and
+    its GTK frame at fractional scales.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 23:57:54 +0100
+
 wayfire (0.11.0-0wfde1) resolute; urgency=medium
 
   * Backport Wayfire 0.11.0 to Ubuntu 26.04 for wfde.

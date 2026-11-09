@@ -1,0 +1,73 @@
+# Wayfire with the patches wfde needs (packaging/patches/wayfire). Provides and
+# replaces the wayfire package:  cd packaging/arch-wayfire && makepkg -si
+# Based on Arch's wayfire package by Balló György and Adrian Perez de Castro.
+_pkgname=wayfire
+pkgname=wayfire-wfde
+pkgver=0.11.0
+pkgrel=1
+pkgdesc='3D Wayland compositor, inspired by Compiz and based on wlroots (with wfde patches)'
+arch=(x86_64)
+url='https://wayfire.org/'
+license=(MIT)
+depends=(
+  cairo
+  glib2
+  glibc
+  libevdev
+  libgcc
+  libglvnd
+  libgomp
+  libinput
+  libjpeg-turbo
+  libpng
+  libstdc++
+  libxcb
+  libxkbcommon
+  pango
+  pixman
+  python
+  systemd-libs
+  wayland
+  "wf-config>=${pkgver%.*}.0"
+  wlroots0.20
+  yyjson
+)
+makedepends=(
+  doctest
+  glm
+  meson
+  vulkan-headers
+  wayland-protocols
+)
+provides=("wayfire=$pkgver")
+conflicts=(wayfire)
+source=(
+  "https://github.com/WayfireWM/wayfire/releases/download/v$pkgver/$_pkgname-$pkgver.tar.xz"
+  0001-wlr-surface-node-subsurfaces-follow-their-root-s-native-size.patch
+)
+b2sums=(
+  '2f8a1a56c75cf39498d12f5cc2284e0c370b1def8745d8e356ac0a4032fd86ce0370b08af6d9f0f48836d740608359c60ab04e52c4f03c1e1c33c5991fbc23dd'
+  '3387a70022fef492efde68ba218a69bfff857430f3d012a7392cc1eb2154c8089644611cab66c8a58b40635083b8b8a3d37bebac9a1bc293cf79fa4da13367df'
+)
+
+prepare() {
+  cd $_pkgname-$pkgver
+  for patch in "$srcdir"/*.patch; do
+    patch -Np1 -i "$patch"
+  done
+  sed -i 's|/usr/libexec/xdg-desktop-portal|/usr/lib/xdg-desktop-portal|' wayfire.ini
+}
+
+build() {
+  arch-meson $_pkgname-$pkgver build \
+    -Duse_system_wlroots=enabled \
+    -Duse_system_wfconfig=enabled \
+    -Dtests=disabled
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  install -Dm644 -t "$pkgdir/usr/share/doc/$_pkgname" $_pkgname-$pkgver/wayfire.ini
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" $_pkgname-$pkgver/LICENSE
+}

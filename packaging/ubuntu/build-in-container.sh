@@ -107,6 +107,14 @@ backport() {  # backport NAME BINARY UPSTREAM_VERSION SHA256 URL
     rm -rf "$build/$name-$upver"
     tar -C "$build" -xf "$build/${name}_$upver.orig.tar.xz"
     cp -r "$pkgdir/$name/debian" "$build/$name-$upver/"
+    # Patches shared with the Arch packages (packaging/patches/NAME), applied with quilt.
+    if compgen -G "/src/packaging/patches/$name/*.patch" >/dev/null; then
+        mkdir -p "$build/$name-$upver/debian/patches"
+        for patch in /src/packaging/patches/"$name"/*.patch; do
+            cp "$patch" "$build/$name-$upver/debian/patches/"
+            basename "$patch" >> "$build/$name-$upver/debian/patches/series"
+        done
+    fi
     build_tree "$build/$name-$upver"
 }
 backport wf-config libwf-config1 0.11.0 b7721326ade8d42b25ecd2d572e5deb853b1327672608472854c6473bc8d2514 \

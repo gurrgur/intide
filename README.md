@@ -210,8 +210,11 @@ Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme.
 Arch Linux:
 
 ```sh
-cd packaging/arch && makepkg -si
+cd packaging/arch-wayfire && makepkg -si   # Wayfire with wfde's patches (replaces wayfire)
+cd ../arch && makepkg -si
 ```
+
+The Wayfire patches live in `packaging/patches/wayfire`; the Ubuntu build applies them too.
 
 Ubuntu 26.04 (builds the Wayfire 0.11 stack too, see
 [packaging/ubuntu](packaging/ubuntu/README.md)):

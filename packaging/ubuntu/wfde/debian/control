@@ -49,7 +49,7 @@ Depends:
  slurp,
  swayidle,
  upower,
- wayfire (>= 0.11.0),
+ wayfire (>= 0.11.0-0wfde2),
  wayfire (<< 0.12),
  wireplumber,
  wl-clipboard,
