@@ -1,3 +1,9 @@
+wfde (0.1.0-2) resolute; urgency=medium
+
+  * Ship the managed Wayfire config backend (libwfde-config-backend.so).
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 10:15:04 +0100
+
 wfde (0.1.0-1) resolute; urgency=medium
 
   * Initial Ubuntu 26.04 package.

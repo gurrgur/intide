@@ -10,3 +10,4 @@ packaging/arch/*
 !packaging/arch/PKGBUILD
 packaging/ubuntu/out/
 packaging/ubuntu/cache/
+packaging/ubuntu/*.zip

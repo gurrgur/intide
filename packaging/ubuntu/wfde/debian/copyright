@@ -6,7 +6,7 @@ Files: *
 Copyright: 2026 gurrgur
 License: Expat
 
-Files: plugin/snapping/* plugin/overview/*
+Files: plugin/snapping/* plugin/overview/* plugin/config-backend/*
 Copyright: 2018 Iliya Bozhinov
 License: Expat
 Comment: Derived from Wayfire.
