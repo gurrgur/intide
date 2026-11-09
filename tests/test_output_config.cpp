@@ -216,5 +216,27 @@ int main()
         assert(!prefer_working_mode(&dell, 3840, 2160, 60000, only_b) && tests == 0); // single mode: no test
         assert(!prefer_working_mode(&dell, 3840, 2160, 120000, {}));
     }
-    std::cout << "output config validation, apply, VRR, mismatch, rollback and mode variants passed\n";
+
+    // All displays off: turn one back on, the built-in panel first.
+    {
+        wlr_output panel{}, dp{}, hdmi{}, vr{};
+        panel.name = const_cast<char*>("eDP-1");
+        dp.name = const_cast<char*>("DP-1");
+        hdmi.name = const_cast<char*>("HDMI-A-1");
+        vr.name = const_cast<char*>("DP-0");
+        vr.non_desktop = true;
+        for (auto *o : {&panel, &dp, &hdmi, &vr}) wl_list_init(&o->modes);
+        wf::output_state_t off, on;
+        off.source = wf::OUTPUT_IMAGE_SOURCE_NONE;
+        on.source = wf::OUTPUT_IMAGE_SOURCE_SELF;
+        assert(fallback_output({{&panel, off}, {&dp, off}, {&hdmi, off}}) == &panel);
+        assert(fallback_output({{&dp, off}, {&hdmi, off}, {&vr, off}}) == &dp);  // by name; never non-desktop
+        assert(fallback_output({{&panel, off}, {&dp, on}}) == nullptr);
+        assert(fallback_output({{&vr, off}}) == nullptr);
+        assert(fallback_output({}) == nullptr);
+        auto mirrored = off;
+        mirrored.source = wf::OUTPUT_IMAGE_SOURCE_MIRROR;
+        assert(fallback_output({{&panel, off}, {&dp, mirrored}}) == &panel);
+    }
+    std::cout << "output config validation, apply, VRR, mismatch, rollback, mode variants and fallback passed\n";
 }

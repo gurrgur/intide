@@ -8,6 +8,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace wfde
@@ -65,6 +66,33 @@ struct output_request
     int width, height, refresh, x, y, transform;
     double scale;
 };
+
+inline bool is_internal_output(const wlr_output *output)
+{
+    const std::string name = output->name ? output->name : "";
+    for (auto prefix : {"eDP", "LVDS", "DSI"})
+        if (name.rfind(prefix, 0) == 0) return true;
+    return false;
+}
+
+// A profile can leave every connected display off, e.g. the laptop panel is
+// disabled for a docked setup and the external monitor is gone at login.
+// Returns the display to turn back on (the built-in panel first), or nullptr
+// if one is already on or nothing usable is connected.
+inline wlr_output *fallback_output(const configuration& config)
+{
+    wlr_output *pick = nullptr;
+    for (const auto& [output, state] : config)
+    {
+        if (state.source == wf::OUTPUT_IMAGE_SOURCE_SELF) return nullptr;
+        if (output->non_desktop) continue;
+        if (!pick || (is_internal_output(output) && !is_internal_output(pick)) ||
+            (is_internal_output(output) == is_internal_output(pick) &&
+             std::string(output->name) < std::string(pick->name)))
+            pick = output;
+    }
+    return pick;
+}
 
 // Some monitors advertise the same size and refresh rate more than once, with
 // different timings (one variant may need more link bandwidth than the cable or

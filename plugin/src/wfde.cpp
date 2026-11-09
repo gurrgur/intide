@@ -516,11 +516,59 @@ class wfde_plugin_t : public wf::plugin_interface_t
             LOGE("wfde: saved display mode was rejected by the hardware");
     }
 
-    wf::wl_idle_call idle_retry_modes;
-    wf::signal::connection_t<wf::output_added_signal> retry_modes_on_output_added = [this] (auto)
+    /* Never leave the session without a display: see wfde::fallback_output. The
+     * saved profile is not changed, so it applies again when its displays return. */
+    void ensure_display_enabled()
     {
-        idle_retry_modes.run_once([this] { retry_saved_modes(); });
-    };
+        if (display_transaction.previous) return;
+        auto& layout = wf::get_core().output_layout;
+        auto config = layout->get_current_configuration();
+        auto output = wfde::fallback_output(config);
+        if (!output) return;
+        auto& state = config[output];
+        state.source = wf::OUTPUT_IMAGE_SOURCE_SELF;
+        if (auto mode = wlr_output_preferred_mode(output))
+        {
+            state.mode = *mode;
+            state.uses_custom_mode = false;
+        } else if (!wl_list_empty(&output->modes))
+        {
+            wlr_output_mode *first = wl_container_of(output->modes.next, first, link);
+            state.mode = *first;
+            state.uses_custom_mode = false;
+        } else // headless/nested outputs have no mode list
+        {
+            state.mode.width = output->width > 0 ? output->width : 1280;
+            state.mode.height = output->height > 0 ? output->height : 720;
+            state.mode.refresh = output->refresh > 0 ? output->refresh : 60000;
+            state.uses_custom_mode = true;
+        }
+        state.position = wf::output_config::position_t{};
+        if (state.scale <= 0) state.scale = 1;
+        if (layout->apply_configuration(config) && output->enabled)
+            LOGI("wfde: all displays were off; turned on ", output->name);
+        else
+            LOGE("wfde: all displays are off and ", output->name, " could not be turned on");
+    }
+
+    void check_outputs()
+    {
+        retry_saved_modes();
+        ensure_display_enabled();
+    }
+
+    wf::wl_idle_call idle_check_outputs;
+    void schedule_output_check()
+    {
+        idle_check_outputs.run_once([this] { check_outputs(); });
+    }
+
+    wf::signal::connection_t<wf::output_added_signal> check_on_output_added = [this] (auto)
+    { schedule_output_check(); };
+    wf::signal::connection_t<wf::output_removed_signal> check_on_output_removed = [this] (auto)
+    { schedule_output_check(); };
+    wf::signal::connection_t<wf::output_layout_configuration_changed_signal> check_on_layout_changed = [this] (auto)
+    { schedule_output_check(); };
 
   public:
     void init() override
@@ -562,8 +610,10 @@ class wfde_plugin_t : public wf::plugin_interface_t
         display_transaction.test_mode = wfde::hardware_accepts_mode;
         repo->register_method("wfde/configure-outputs", configure_outputs);
         repo->register_method("wfde/pick-view", pick_view);
-        wf::get_core().output_layout->connect(&retry_modes_on_output_added);
-        idle_retry_modes.run_once([this] { retry_saved_modes(); });
+        wf::get_core().output_layout->connect(&check_on_output_added);
+        wf::get_core().output_layout->connect(&check_on_output_removed);
+        wf::get_core().output_layout->connect(&check_on_layout_changed);
+        schedule_output_check();
         repo->register_method("wfde/task-preview", task_preview);
         wf::get_core().output_layout->connect(&preview_output_removed);
         wf::get_core().output_layout->connect(&preview_layout_changed);
@@ -574,8 +624,10 @@ class wfde_plugin_t : public wf::plugin_interface_t
 
     void fini() override
     {
-        idle_retry_modes.disconnect();
-        retry_modes_on_output_added.disconnect();
+        idle_check_outputs.disconnect();
+        check_on_output_added.disconnect();
+        check_on_output_removed.disconnect();
+        check_on_layout_changed.disconnect();
         close_preview();
         preview_output_removed.disconnect();
         preview_layout_changed.disconnect();
