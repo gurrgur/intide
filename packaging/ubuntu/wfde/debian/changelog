@@ -1,3 +1,9 @@
+wfde (0.1.0-15) resolute; urgency=medium
+
+  * Session environment variables from ~/.config/wfde/environment.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 10 Nov 2026 10:14:55 +0100
+
 wfde (0.1.0-14) resolute; urgency=medium
 
   * Explain ignored edits to the WFDE-owned plugin list in the log.
