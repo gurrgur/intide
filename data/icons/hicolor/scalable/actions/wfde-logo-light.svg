@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="2 6.9 60 60" role="img" aria-label="WFDE Electric Mist matte mark for light taskbars">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="2 4.4 60 60" role="img" aria-label="WFDE Electric Mist matte mark for light taskbars">
   <title>WFDE — Electric Mist</title>
   <desc>Opaque tucked Wayfire triangles with a transparent outer background.</desc>
   <defs><linearGradient id="leftFill" x1="8%" y1="6%" x2="89%" y2="97%"><stop offset="0%" stop-color="#4CBBD1"/><stop offset="52%" stop-color="#2587B7"/><stop offset="100%" stop-color="#235491"/></linearGradient><linearGradient id="rightFill" x1="8%" y1="6%" x2="89%" y2="97%"><stop offset="0%" stop-color="#AB88E1"/><stop offset="52%" stop-color="#7B5DC2"/><stop offset="100%" stop-color="#5348A0"/></linearGradient><linearGradient id="centerFill" x1="8%" y1="6%" x2="89%" y2="97%"><stop offset="0%" stop-color="#74D7E5"/><stop offset="52%" stop-color="#6195E4"/><stop offset="100%" stop-color="#8579D3"/></linearGradient></defs>

@@ -12,9 +12,8 @@ R = "M31.34 25.2 H56.65 C60.02 25.2 61.96 29.71 60.04 33.12 L48.62 52.79 C46.73 
 C = "M28.18 8.58 C29.89 5.48 34.11 5.48 35.82 8.58 L48.76 31.92 C50.84 35.66 48.39 39.45 44.47 39.45 H19.52 C15.60 39.45 13.14 35.66 15.23 31.92 Z"
 T = "translate(0 5) translate(32 25) scale(0.88) translate(-32 -25)"
 # The marks span x 2.9-61.1, y 13.2-55.6 of the 64-unit drawing. Crop to a 60-unit
-# square that the mark fills edge to edge, and set it like a letter: its centre
-# sits 2.5 units (1px at 24px) above the middle instead of 2.4 units below it.
-VIEWBOX = "2 6.9 60 60"
+# square that the mark fills edge to edge, centred (it sat 2.4 units low before).
+VIEWBOX = "2 4.4 60 60"
 
 GLACIER = {
     "l": ["#A4F3FD", "#5CCAEF", "#328AF0"],
