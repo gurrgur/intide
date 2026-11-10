@@ -1,3 +1,10 @@
+wfde (0.1.0-13) resolute; urgency=medium
+
+  * Fix a crash (the session ended) when Alt+Tab showed thumbnails of large
+    windows.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 10 Nov 2026 09:16:01 +0100
+
 wfde (0.1.0-12) resolute; urgency=medium
 
   * Dragged windows no longer jump a pixel when released at fractional scales.
