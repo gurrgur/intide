@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <deque>
 #include <vector>
 
 #include <wayfire/output.hpp>
@@ -51,7 +52,9 @@ class thumbnail_t
     bool dirty = true;
 
     wf::auxilliary_buffer_t full;
-    std::vector<wf::auxilliary_buffer_t> levels;
+    // A deque: appending a level must not move the previous one, which is the source of
+    // the next blit (a vector reallocation left it dangling and crashed Wayfire).
+    std::deque<wf::auxilliary_buffer_t> levels;
     wf::auxilliary_buffer_t final;
     bool have_final = false;
 
