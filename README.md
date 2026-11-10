@@ -45,14 +45,16 @@ corner for Start and the bottom-right corner for Show desktop.
   Drag pinned buttons to reorder. Minimize/restore animate into the button
   (with the `kinetic` plugin), except while Task View is active.
 - Hover any running app button for 300 ms to see live, compositor-rendered window
-  cards; click a card to restore/focus that window. A 200 ms grace period bridges
-  the button-to-preview gap. Moving between running-app buttons reuses the open
-  popup and animates its position/size without another initial hover delay.
-  Hovering an icon with no running windows animates the popup closed.
-  Scroll or click **Next windows** to page through
-  larger groups (up to four cards at once, 64 windows maximum). Minimized or
-  unavailable frames show a generic window icon and title without restoring the
-  window. Previews are hover-controlled: clicking a running-app button neither
+  cards; click a card to restore/focus that window. A 400 ms grace period bridges
+  the button-to-preview gap. With a preview open, resting on another running-app
+  button for 200 ms switches to it (reusing the open popup and animating its
+  position/size); merely crossing a button on the way to the cards does not.
+  Resting on an icon with no running windows animates the popup closed.
+  Cards that do not fit the screen width scroll horizontally (mouse wheel or
+  touchpad; 64 windows maximum), with a scrollbar below them. Minimized windows
+  show their last contents at reduced opacity, as in Task View, and stay
+  minimized until their card is clicked; windows without contents show a generic
+  window icon. Previews are hover-controlled: clicking a running-app button neither
   opens nor dismisses them, for single windows and groups alike.
   Previews require the updated `wfde` compositor plugin and a **new session**
   after installation; restarting only the shell does not load the new endpoint.

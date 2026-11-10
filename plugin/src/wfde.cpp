@@ -303,9 +303,13 @@ class wfde_plugin_t : public wf::plugin_interface_t
         preview.reset();
         output->deactivate_plugin(&preview_activation);
     }
+    /* Grace period after the pointer leaves the taskbar button and the popup: long enough to
+     * reach the cards on a diagonal, and longer than the shell's switch delay
+     * (PreviewManager.SWITCH_DELAY), so crossing a neighbouring button does not close it. */
+    static constexpr int PREVIEW_LEAVE_GRACE_MS = 400;
     void leave_preview()
     {
-        preview_timer.set_timeout(200, [this] () { if (!preview_hovered) close_preview(true); });
+        preview_timer.set_timeout(PREVIEW_LEAVE_GRACE_MS, [this] () { if (!preview_hovered) close_preview(true); });
     }
     wf::signal::connection_t<wf::output_pre_remove_signal> preview_output_removed = [this] (auto *ev)
     { if (preview && preview->output == ev->output) close_preview(); };
@@ -347,6 +351,21 @@ class wfde_plugin_t : public wf::plugin_interface_t
             if (generation <= preview_generations[client]) return wf::ipc::json_error("Stale preview request");
             preview_generations[client] = generation;
             auto action = data["action"].as_string();
+            if (action == "scroll")
+            {
+                // Scroll the cards of the owner's open preview by delta logical pixels.
+                if (!data.has_member("delta") || !(data["delta"].is_double() || data["delta"].is_int()))
+                    throw std::runtime_error("Invalid preview scroll");
+                auto reply = wf::ipc::json_ok();
+                reply["visible"] = bool(preview && preview_client == client && !preview->closing);
+                if (preview && preview_client == client)
+                {
+                    preview->scroll_by(data["delta"].is_int() ? data["delta"].as_int() : data["delta"].as_double());
+                    reply["scroll"] = preview->scroll;
+                    reply["max-scroll"] = preview->max_scroll();
+                }
+                return reply;
+            }
             if (action == "hide" || action == "leave" || action == "dismiss")
             {
                 if (preview_client == client)

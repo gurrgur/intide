@@ -47,7 +47,8 @@ class PreviewTests(unittest.TestCase):
         other.tasklist.preview_data.return_value = dict(self.manager.data, ids=[3],
             anchor=dict(x=60, y=680, width=40, height=40))
         self.manager.enter(other)
-        self.manager.leave(self.button)
+        self.manager.leave(self.button)  # GTK may deliver the old leave after the new enter
+        self.manager._switch()
         self.assertIs(self.manager.button, other)
         self.manager.cancel(other)
         self.assertIsNone(self.manager.button)
@@ -64,6 +65,8 @@ class PreviewTests(unittest.TestCase):
                 empty.group.windows = []
                 self.manager.leave(self.button)
                 self.manager.enter(empty)
+                self.assertEqual(self.transport.send.call_args.args[0]["action"], "leave")
+                self.manager._switch()
                 self.assertEqual(self.transport.send.call_args.args[0]["action"], "dismiss")
                 self.assertIs(self.manager.hovered, empty)
                 self.assertIsNone(self.manager.button)
@@ -94,8 +97,10 @@ class PreviewTests(unittest.TestCase):
         empty = Mock()
         empty.group.windows = []
         self.manager.enter(empty)
+        self.manager._switch()
         dismissed = self.manager.generation
         self.manager.enter(self.button)
+        self.manager._switch()
         self.assertEqual(self.transport.send.call_args.args[0]["action"], "retarget")
         self.manager._missed(dismissed)  # late dismiss response cannot abandon retarget
         self.assertTrue(self.manager.sent)
@@ -245,8 +250,10 @@ class PreviewTests(unittest.TestCase):
             self.manager.leave(previous)
             self.manager.enter(button)
             self.manager.leave(previous)  # stale GTK leave must not dismiss new owner
+            self.manager._switch()
             self.manager.reconcile()
-        self.timer.timeout_add.assert_called_once_with(300, self.manager._show)
+        self.assertEqual([c.args for c in self.timer.timeout_add.call_args_list],
+                         [(300, self.manager._show), (200, self.manager._switch), (200, self.manager._switch)])
         self.assertEqual([c.args[0]["action"] for c in self.transport.send.call_args_list],
                          ["show", "leave", "retarget", "leave", "retarget"])
         self.assertEqual(self.manager.data["ids"], [4])
@@ -254,6 +261,42 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(self.transport.send.call_args.args[0]["action"], "toggle")
         self.manager.cancel()
         self.assertEqual(self.transport.send.call_args.args[0]["action"], "hide")
+
+    def test_passing_over_a_button_keeps_the_open_preview(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        neighbour = Mock()
+        neighbour.group.windows = [3]
+        neighbour.tasklist.preview_data.return_value = dict(self.manager.data, ids=[3])
+        self.manager.leave(self.button)
+        self.manager.enter(neighbour)       # on the way up to the cards
+        self.timer.timeout_add.assert_called_with(PreviewManager.SWITCH_DELAY, self.manager._switch)
+        self.manager.leave(neighbour)       # ... and off it again before the delay
+        self.timer.source_remove.assert_called_with(10)
+        self.assertIs(self.manager.button, self.button)
+        self.assertEqual([c.args[0]["action"] for c in self.transport.send.call_args_list], ["show", "leave"])
+        self.assertEqual(self.manager.data["ids"], [1, 2])
+
+    def test_staying_on_another_button_switches_after_the_delay(self):
+        self.manager.enter(self.button)
+        self.manager._show()
+        other = Mock()
+        other.group.windows = [3]
+        other.tasklist.preview_data.return_value = dict(self.manager.data, ids=[3])
+        self.manager.leave(self.button)
+        self.manager.enter(other)
+        self.assertIs(self.manager.button, self.button)   # not yet
+        self.manager._switch()
+        self.assertIs(self.manager.button, other)
+        self.assertEqual(self.transport.send.call_args.args[0]["action"], "retarget")
+        self.assertEqual(self.manager.data["ids"], [3])
+        # Cancelling the pending button cancels the switch.
+        third = Mock()
+        third.group.windows = [4]
+        self.manager.enter(third)
+        self.manager.cancel(third)
+        self.assertEqual(self.manager.source, 0)
+        self.assertIsNone(self.manager.pending)
 
     def test_native_miss_restores_delay_only_for_latest_hover(self):
         self.manager.enter(self.button)

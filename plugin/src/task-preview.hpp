@@ -22,14 +22,16 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     std::vector<wayfire_toplevel_view> views;
     std::function<void(int, bool)> action;
     std::function<void(bool)> hover;
-    size_t page = 0, per_page;
+    /* Cards keep their width; when they don't fit, the strip scrolls horizontally. */
+    static constexpr double CARD = 220;
+    /* Thumbnails of minimized windows: their last contents, dimmed (also in Task View). */
+    static constexpr float MINIMIZED_ALPHA = .5f;
+    double scroll = 0;
     int selected = -1;
     bool close_selected = false, pressed_close = false;
     uint32_t pressed_id = 0;
-    bool pressed_page = false;
     std::vector<wf::owned_texture_t> titles;
     std::string font;
-    wf::owned_texture_t page_label;
     std::shared_ptr<wf::texture_t> chrome;
     float opacity = 1, close_opacity = 1, content_opacity = 1;
     double offset = 0, close_offset = 0, input_bottom = 0;
@@ -57,12 +59,19 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         auto desc = pango_font_description_from_string(font.c_str());
         pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
         pango_layout_set_font_description(layout, desc);
+        // Centre the font's line (not this text's: fallback scripts make it taller) on whole
+        // pixels, so that every title shares one baseline, lined up with the icon next to it.
+        auto metrics = pango_context_get_metrics(pango_layout_get_context(layout), desc, nullptr);
+        double line = double(pango_font_metrics_get_ascent(metrics) + pango_font_metrics_get_descent(metrics)) /
+            PANGO_SCALE;
+        pango_font_metrics_unref(metrics);
         pango_font_description_free(desc);
         pango_layout_set_text(layout, text.c_str(), text.size());
         pango_layout_set_width(layout, width * PANGO_SCALE);
         pango_layout_set_alignment(layout, alignment);
         pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
         pango_layout_set_single_paragraph_mode(layout, true);
+        cairo_move_to(cr, 0, std::max(0.0, std::round((height - line) / 2.0 * scale) / scale));
         auto color = foreground();
         cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
         pango_cairo_show_layout(cr, layout);
@@ -79,8 +88,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         titles.clear();
         auto g = output->get_layout_geometry();
         input_bottom = g.y + anchor.y;
-        per_page = std::min<size_t>(4, std::max(1, int(g.width - 24) / 220));
-        double width = std::min(g.width - 24, double(std::min(per_page, views.size()) * 220));
+        double width = std::min(g.width - 24, double(views.size()) * CARD);
         double height = std::min(180.0, anchor.y - 20);
         box = {g.x + std::clamp(anchor.x + anchor.width / 2 - width / 2, 12.0, g.width - width - 12),
             g.y + anchor.y - height - 12, width, height};
@@ -91,7 +99,8 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             auto text = render_text(title.empty() ? "Application" : title, card_width() - 76, 24);
             titles.push_back(std::move(text));
         }
-        update_page_label();
+        scroll = std::clamp(scroll, 0.0, max_scroll());
+        chrome.reset();
     }
 
     void retarget(wf::geometry_t anchor, std::vector<wayfire_toplevel_view> windows,
@@ -105,9 +114,9 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         dark = new_dark;
         animations = new_animations;
         font = new_font;
-        page = 0;
+        scroll = 0;
         selected = -1;
-        close_selected = pressed_close = pressed_page = false;
+        close_selected = pressed_close = false;
         pressed_id = 0;
         configure(anchor);
         target_box = box;
@@ -178,41 +187,34 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         // Input is disabled during the visual tail; callbacks survive a hover retarget.
         wf::scene::update(shared_from_this(), wf::scene::update_flag::INPUT_STATE);
     }
-    void update_page_label()
+    double content_width() const { return views.size() * card_width(); }
+    double max_scroll() const { return std::max(0.0, content_width() - box.width); }
+    bool overflows() const { return max_scroll() > 0.5; }
+    void scroll_by(double delta)
     {
+        if (closed || closing || !overflows()) return;
+        double next = std::clamp(scroll + delta, 0.0, max_scroll());
+        if (next == scroll) return;
+        scroll = next;
         chrome.reset();
-        if (views.size() <= per_page) return;
-        page_label = render_text("Next windows  ·  " + std::to_string(page + 1) + "–" +
-            std::to_string(page + count()) + " / " + std::to_string(views.size()),
-            std::min(300, int(box.width - 16)), 22, PANGO_ALIGN_CENTER);
-    }
-    void turn_page(bool forward)
-    {
-        if (closed || closing || views.size() <= per_page) return;
-        page = forward ? (page + per_page < views.size() ? page + per_page : 0) :
-            (page >= per_page ? page - per_page : ((views.size() - 1) / per_page) * per_page);
-        selected = -1;
-        close_selected = false;
-        update_page_label();
-        wf::scene::update(shared_from_this(), wf::scene::update_flag::CHILDREN_LIST);
+        handle_pointer_motion(wf::get_core().get_cursor_position(), 0);
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
     }
     void remove_view(size_t index)
     {
         views.erase(views.begin() + index);
         titles.erase(titles.begin() + index);
-        page = views.empty() ? 0 : std::min(page, ((views.size() - 1) / per_page) * per_page);
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
         auto g = output->get_layout_geometry();
-        double width = std::min(g.width - 24, double(std::min(per_page, views.size()) * 220));
+        double width = std::min(g.width - 24, double(views.size()) * CARD);
         box.x = std::clamp(box.x + (box.width - width) / 2, g.x + 12.0, g.x + g.width - width - 12);
         box.width = width;
         from_box = target_box = box;
+        scroll = std::clamp(scroll, 0.0, max_scroll());
         selected = -1;
         pressed_id = 0;
-        pressed_page = false;
         close_selected = false;
-        update_page_label();
+        chrome.reset();
         wf::scene::update(shared_from_this(), wf::scene::update_flag::CHILDREN_LIST);
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
     }
@@ -223,17 +225,28 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         emit(&signal);
         titles.clear();
         chrome.reset();
-        page_label = wf::owned_texture_t{};
         hover = [] (bool) {};
         action = [] (int, bool) {};
     }
-    size_t count() const { return std::min(per_page, views.size() - page); }
-    double card_width() const { return box.width / std::max<size_t>(1, std::min(per_page, views.size())); }
+    size_t count() const { return views.size(); }
+    // Fixed width; narrower only when a single card does not fit the output.
+    double card_width() const
+    {
+        return views.size() * CARD > box.width + 0.5 && views.size() > 1 ? CARD :
+            box.width / std::max<size_t>(1, views.size());
+    }
+    // Room for the scrollbar below the cards when they overflow.
+    double strip_height() const { return box.height - 16 - (overflows() ? 8 : 0); }
     wf::geometry_t card(size_t i) const
     {
         double width = card_width();
-        return {box.x + i * width + 8, box.y + 8, width - 16,
-            box.height - 16 - (views.size() > per_page ? 24 : 0)};
+        return {box.x + i * width - scroll + 8, box.y + 8, width - 16, strip_height()};
+    }
+    // Cards (partly) inside the popup.
+    bool card_visible(size_t i) const
+    {
+        auto c = card(i);
+        return c.x + c.width > box.x && c.x < box.x + box.width;
     }
     wf::geometry_t close_box(size_t i) const
     {
@@ -247,8 +260,8 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         auto p = at;
         p.y -= offset;
         // The opening slide must never intercept clicks on its owning taskbar icon.
-        if (!closed && !closing && at.y < input_bottom && p.x >= box.x && p.y >= box.y && p.x < box.x + box.width && p.y < box.y + box.height &&
-            (p.x < box.x + count() * card_width() || (views.size() > per_page && p.y >= box.y + box.height - 24)))
+        if (!closed && !closing && at.y < input_bottom && p.x >= box.x && p.y >= box.y &&
+            p.x < box.x + box.width && p.y < box.y + box.height && p.x < box.x + content_width() - scroll)
             return wf::scene::input_node_t{this, at};
         return {};
     }
@@ -269,8 +282,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         bool inside = bool(find_node_at(p));
         p.y -= offset;
         selected = !inside ? -1 :
-            (views.size() > per_page && p.y >= box.y + box.height - 24 ? -2 :
-             std::clamp(int((p.x - box.x) / card_width()), 0, int(count()) - 1));
+            std::clamp(int((p.x - box.x + scroll) / card_width()), 0, int(count()) - 1);
         close_selected = false;
         if (selected >= 0)
         {
@@ -288,27 +300,25 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         auto keep_alive = shared_from_this();
         if (closed || closing || ev.button != BTN_LEFT) return;
         handle_pointer_motion(wf::get_core().get_cursor_position(), 0);
-        uint32_t id = selected >= 0 && size_t(selected) < count() ? views[page + selected]->get_id() : 0;
+        uint32_t id = selected >= 0 && size_t(selected) < count() ? views[selected]->get_id() : 0;
         if (ev.state == WL_POINTER_BUTTON_STATE_PRESSED)
         {
             pressed_id = id;
             pressed_close = close_selected;
-            pressed_page = selected == -2;
         } else
         {
-            if (selected == -2 && pressed_page) turn_page(true);
-            else if (id && id == pressed_id && close_selected == pressed_close)
+            if (id && id == pressed_id && close_selected == pressed_close)
             {
                 auto invoke = action;
-                invoke(page + selected, close_selected);
+                invoke(selected, close_selected);
             }
             pressed_id = 0;
-            pressed_page = false;
         }
     }
     void handle_pointer_axis(const wlr_pointer_axis_event& ev) override
     {
-        if (ev.delta) turn_page(ev.delta > 0);
+        // Both wheel directions and horizontal touchpad scrolling move the strip.
+        if (ev.delta) scroll_by(ev.delta * (ev.source == WL_POINTER_AXIS_SOURCE_WHEEL ? 6 : 1.5));
     }
 
     void make_chrome()
@@ -337,8 +347,12 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         double fg = dark ? 1 : 0, bg = (dark ? 40.0 : 246.0) / 255;
         rounded({box.x-1, box.y-1, box.width+2, box.height+2}, 9, fg, fg, fg, .1);
         rounded(box, 8, bg, bg, bg, 1);
+        cairo_save(cr);
+        cairo_rectangle(cr, box.x + 1, box.y, box.width - 2, box.height);
+        cairo_clip(cr);
         for (size_t i = 0; i < count(); ++i)
         {
+            if (!card_visible(i)) continue;
             auto c = card(i);
             rounded(c, 6, fg, fg, fg, dark ? .07 : .06);
             rounded({c.x+1, c.y+1, c.width-2, c.height-2}, 5, bg, bg, bg, 1);
@@ -357,6 +371,15 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             cairo_rectangle(cr, c.x+6, c.y+9, 14, 12);
             cairo_move_to(cr, c.x+6, c.y+13); cairo_line_to(cr, c.x+20, c.y+13);
             cairo_stroke(cr);
+        }
+        cairo_restore(cr);
+        if (overflows())
+        {
+            // Scrollbar: track and thumb below the cards.
+            double track = box.width - 32, thumb = std::max(24.0, track * box.width / content_width());
+            double x = box.x + 16 + (track - thumb) * scroll / max_scroll();
+            rounded({box.x + 16, box.y + box.height - 9, track, 3}, 1.5, fg, fg, fg, dark ? .08 : .08);
+            rounded({x, box.y + box.height - 9, thumb, 3}, 1.5, fg, fg, fg, dark ? .4 : .35);
         }
         cairo_destroy(cr);
         cairo_surface_flush(surface);
@@ -389,8 +412,9 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             for (size_t i = 0; i < self->count(); ++i)
             {
                 auto s = std::make_unique<source>();
-                auto view = s->view = self->views[self->page + i];
-                if (view->is_mapped() && !view->minimized)
+                auto view = s->view = self->views[i];
+                // Minimized windows keep their last contents; render them directly (dimmed).
+                if (view->is_mapped())
                     view->get_surface_root_node()->gen_render_instances(s->instances,
                         [this] (const wf::regionf_t&) { damage(self->get_bounding_box()); }, self->output);
                 sources.push_back(std::move(s));
@@ -407,7 +431,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 auto& s = *sources[i];
                 auto view = s.view;
                 s.texture.reset();
-                if (!view->is_mapped() || view->minimized || s.instances.empty()) continue;
+                if (!view->is_mapped() || s.instances.empty() || !self->card_visible(i)) continue;
                 auto src = view->get_surface_root_node()->get_bounding_box();
                 if (src.width <= 0 || src.height <= 0) continue;
                 auto c = self->card(i);
@@ -448,35 +472,37 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             if (!self->chrome) self->make_chrome();
             texture(self->chrome, {self->box.x-12, self->box.y-12, self->box.width+24, self->box.height+32});
             alpha *= self->content_fade();
+            // Cards scrolled partly out of the popup are cut at its edges.
+            auto clip = data.damage & wf::geometry_t{self->box.x + 1, self->box.y + self->offset,
+                self->box.width - 2, self->box.height};
+            auto clipped = [&] (std::shared_ptr<wf::texture_t> tex, wf::geometry_t rect, float a)
+            {
+                rect.y += self->offset;
+                if (tex) data.pass->add_texture(tex, data.target, rect, clip, a);
+            };
             for (size_t i = 0; i < sources.size() && i < self->count(); ++i)
             {
+                if (!self->card_visible(i)) continue;
                 auto c = self->card(i);
                 auto& s = *sources[i];
-                auto& title = self->titles[self->page + i];
+                auto& title = self->titles[i];
                 auto size = title.get_size();
                 float scale = std::min(2.0f, self->output->handle->scale);
-                texture(title.get_texture(), {c.x + 26, c.y + 4, size.width / scale, size.height / scale});
-                if (s.texture) texture(s.texture, s.destination);
+                clipped(title.get_texture(), {c.x + 26, c.y + 3, size.width / scale, size.height / scale}, alpha);
+                if (s.texture) clipped(s.texture, s.destination, alpha * (s.view->minimized ? MINIMIZED_ALPHA : 1));
                 else if (c.height >= 72)
                 {
                     // Title and generic glyph remain visible without unminimizing for a frame.
                     auto fg = self->foreground(); fg.a = .5 * alpha;
                     wf::geometry_t icon{c.x + c.width/2 - 20, c.y + c.height/2 + self->offset, 40, 2};
-                    data.pass->add_rect(fg, data.target, icon, data.damage);
+                    data.pass->add_rect(fg, data.target, icon, clip);
                     icon.height = 28; icon.width = 2;
-                    data.pass->add_rect(fg, data.target, icon, data.damage);
+                    data.pass->add_rect(fg, data.target, icon, clip);
                     icon.x += 38;
-                    data.pass->add_rect(fg, data.target, icon, data.damage);
+                    data.pass->add_rect(fg, data.target, icon, clip);
                     icon.x -= 38; icon.y += 26; icon.width = 40; icon.height = 2;
-                    data.pass->add_rect(fg, data.target, icon, data.damage);
+                    data.pass->add_rect(fg, data.target, icon, clip);
                 }
-            }
-            if (self->views.size() > self->per_page)
-            {
-                double width = std::min(300, int(self->box.width - 16));
-                texture(self->page_label.get_texture(),
-                    {self->box.x + (self->box.width - width) / 2,
-                     self->box.y + self->box.height - 23, width, 22});
             }
         }
         void compute_visibility(wf::output_t *output, wf::regionf_t& visible) override

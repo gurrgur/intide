@@ -63,6 +63,12 @@ class PreviewTransport:
 class PreviewManager:
     _instance = None
     popovers = weakref.WeakSet()
+    SHOW_DELAY = 300    # ms of hover before the first preview opens
+    # With a preview open, hovering another taskbar button switches to it (or, for a button
+    # without windows, dismisses) only after this delay. Crossing a neighbouring button on
+    # the way up to the cards must not replace the preview. Shorter than the compositor's
+    # leave grace (wfde.cpp, PREVIEW_LEAVE_GRACE_MS).
+    SWITCH_DELAY = 200
 
     @classmethod
     def get(cls):
@@ -76,6 +82,8 @@ class PreviewManager:
         self.button = None
         self.hovered = None
         self.source = 0
+        self.pending = None   # button waiting for SWITCH_DELAY
+        self.left = False     # "leave" already sent for the current button
         self.generation = 0
         self.sent = False
         self.data = None
@@ -90,10 +98,14 @@ class PreviewManager:
         self.generation += 1
         self.transport.send(dict(action=action, generation=self.generation, **data))
 
-    def enter(self, button):
+    def _stop_timer(self):
         if self.source:
             self.timer.source_remove(self.source)
             self.source = 0
+        self.pending = None
+
+    def enter(self, button):
+        self._stop_timer()
         if len(button.group.windows) > 64:
             self.cancel()
             return
@@ -102,6 +114,21 @@ class PreviewManager:
             self.cancel()
             return
         self.hovered = button
+        if self.sent and button is not self.button:
+            # Another app's button while a preview is open: switch only if the pointer stays.
+            self.pending = button
+            self.source = self.timer.timeout_add(self.SWITCH_DELAY, self._switch)
+            return
+        self._enter_now(button)
+
+    def _switch(self):
+        self.source = 0
+        button, self.pending = self.pending, None
+        if button is not None and self.hovered is button:
+            self._enter_now(button)
+        return False
+
+    def _enter_now(self, button):
         if not button.group.windows:
             if self.sent:
                 self._send("dismiss")  # Ordinary hover dismissal, not forced cancellation.
@@ -112,13 +139,11 @@ class PreviewManager:
         if self.sent:
             self._show()
         else:
-            self.source = self.timer.timeout_add(300, self._show)
+            self.source = self.timer.timeout_add(self.SHOW_DELAY, self._show)
 
     def toggle(self, button):
         # Only the compositor knows whether an earlier popup was auto-dismissed.
-        if self.source:
-            self.timer.source_remove(self.source)
-            self.source = 0
+        self._stop_timer()
         from wfde.shell.surface import FlyoutManager
         if FlyoutManager.current is not None or self.popovers:
             self.cancel()
@@ -131,7 +156,8 @@ class PreviewManager:
         if generation == self.generation and self.sent:
             self.sent = False
             if self.button is not None and self.hovered is self.button:
-                self.source = self.timer.timeout_add(300, self._show)
+                self._stop_timer()
+                self.source = self.timer.timeout_add(self.SHOW_DELAY, self._show)
         return False
 
     def _show(self, action=None):
@@ -146,6 +172,7 @@ class PreviewManager:
             self.cancel()
             return False
         self._send(action, **data)
+        self.left = False
         self.data = data
         self.sent = True  # A request exists, not proof the native popup is still visible.
         return False
@@ -171,22 +198,25 @@ class PreviewManager:
     def leave(self, button):
         if self.hovered is button:
             self.hovered = None
+        if self.pending is button:
+            # Only passed over this button: the open preview stays (its grace period runs).
+            self._stop_timer()
+            return
         if self.button is not button:
             return
-        if self.source:
-            self.timer.source_remove(self.source)
-            self.source = 0
+        if self.pending is None:  # a switch to the next button keeps its timer
+            self._stop_timer()
         if self.sent:
-            self._send("leave")  # compositor bridges the gap and owns card hover
+            if not self.left:
+                self._send("leave")  # compositor bridges the gap and owns card hover
+                self.left = True
         else:
             self.button = None
 
     def cancel(self, button=None):
-        if button is not None and self.button is not button:
+        if button is not None and self.button is not button and self.pending is not button:
             return
-        if self.source:
-            self.timer.source_remove(self.source)
-            self.source = 0
+        self._stop_timer()
         if self.sent:
             self._send("hide")
         self.button = None

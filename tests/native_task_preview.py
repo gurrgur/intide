@@ -166,19 +166,19 @@ def main():
                 pixel = Image.open(tmp / "synthetic.png").convert("RGB").getpixel((118, 590))
                 assert all(abs(a - b) < 12 for a, b in zip(pixel, (0, 119, 170))), pixel
                 print("PASS bounded native thumbnail rendering (synthetic pixels only)")
-                # Configured size must survive both title and pagination rendering/retargeting.
+                # Configured size must survive title rendering and retargeting.
                 heights = []
                 for font in ("Monospace 8", "Monospace 16"):
                     ok(request(font=font, animations=False))
                     time.sleep(.15)
                     subprocess.run(["grim", str(tmp / "font.png")], env=env, check=True, stderr=log, timeout=5)
                     image = Image.open(tmp / "font.png").convert("RGB")
-                    regions = (image.crop((46, 500, 190, 524)), image.crop((302, 645, 602, 667)))
+                    regions = (image.crop((46, 500, 190, 524)),)
                     heights.append([region.convert("L").point(lambda p: 255 if p > 200 else 0).getbbox()
                                     for region in regions])
                 for small, large in zip(*heights):
                     assert small and large and large[3] - large[1] > small[3] - small[1], heights
-                print("PASS configured font size in native titles and pagination")
+                print("PASS configured font size in native titles")
                 # Same glyphs must retain size when a title is short, long/ellipsized or mixed-script.
                 title_ids = [next(v["id"] for v in views if v["title"] == title) for title in test_titles]
                 for font, prefix_width in (("Monospace 10", 16), ("Monospace 16", 26)):
@@ -194,15 +194,8 @@ def main():
                     # Fallback fonts may move the baseline, but must not resize the Latin prefix.
                     sizes = [(b[2] - b[0], b[3] - b[1]) for b in bounds]
                     assert all(size == sizes[0] for size in sizes), (font, bounds)
-                    label = image.crop((302, 645, 602, 667)).point(lambda p: 255 if p > 200 else 0).getbbox()
-                    click(420, 650)
-                    time.sleep(.15)
-                    subprocess.run(["grim", str(tmp / "page.png")], env=env, check=True, stderr=log, timeout=5)
-                    last = Image.open(tmp / "page.png").convert("L").crop((302, 645, 602, 667))
-                    last = last.point(lambda p: 255 if p > 200 else 0).getbbox()
-                    assert label and last and label[3] - label[1] == last[3] - last[1], (font, label, last)
                 ok(request(font="Monospace 10", animations=False))
-                print("PASS text-length-independent title size and pagination size across pages")
+                print("PASS text-length-independent title size")
                 bad(owner.call("wfde/task-preview", dict(action="hide", generation=generation)))
                 ok(request("hide", connection=other))  # cannot hide another client's popup
                 click()
@@ -276,7 +269,7 @@ def main():
                     else:
                         ipc.call("stipc/move_cursor", dict(x=420, y=700))
                         ok(request("leave"))
-                        time.sleep(.22)
+                        time.sleep(.45)  # 400ms leave grace
                     focus(ids[-1])
                     # Includes visual-only closing tail: it is not a live popup.
                     ok(request("toggle", animations=False))
@@ -291,20 +284,36 @@ def main():
                 click()
                 assert focused() == ids[-1], "toggle during opening reopened popup"
                 print("PASS immediate grouped toggle, anchor click, hover toggle and stale native dismissal")
-                ok(request())
-                click(440, 662)  # pagination footer, then first card on second page
-                time.sleep(.08)
-                click()
-                until(lambda: focused() == ids[4])
-                print("PASS bounded pagination activation")
+                # Six 220px cards do not fit the 1280px output: they scroll instead of paging.
+                ok(request(animations=False))
+                first = request("scroll", delta=0)
+                assert first.get("visible") and first["scroll"] == 0 and first["max-scroll"] > 0, first
+                bad(request("scroll", connection=other))  # (an owner's invalid request closes its preview)
+                assert "scroll" not in request("scroll", delta=10, connection=other), "foreign client scrolled"
+                end = request("scroll", delta=100000)
+                assert end["scroll"] == end["max-scroll"], end
+                assert request("scroll", delta=-30)["scroll"] == end["max-scroll"] - 30
+                request("scroll", delta=100000)
+                click(1150, 550)  # the last card, scrolled into view
+                until(lambda: focused() == ids[5])
+                focus(ids[-1])
+                ok(request(animations=False))
+                assert request("scroll", delta=0)["scroll"] == 0, "a new preview starts unscrolled"
+                print("PASS horizontal scrolling instead of pages, scrolled card activation")
                 # A minimized view must stay minimized until its card is clicked.
                 ok(ipc.call("wfde/minimize", dict(id=ids[0])))
-                ok(request())
-                time.sleep(.12)
+                ok(request(animations=False))
+                time.sleep(.15)
                 assert next(v for v in ipc.call("window-rules/list-views") if v["id"] == ids[0])["minimized"]
+                # Its last contents are shown, at reduced opacity: between card and window colour.
+                subprocess.run(["grim", str(tmp / "minimized.png")], env=env, check=True, stderr=log, timeout=5)
+                shown = Image.open(tmp / "minimized.png").convert("RGB")
+                dimmed, normal = shown.getpixel((118, 590)), shown.getpixel((338, 590))
+                assert all(abs(a - b) < 12 for a, b in zip(normal, (0, 119, 170))), normal
+                assert 20 < dimmed[2] < 150 and dimmed[1] < 110, ("minimized thumbnail not dimmed", dimmed)
                 click()
                 until(lambda: focused() == ids[0])
-                print("PASS minimized title fallback and click restore")
+                print("PASS minimized window shows its dimmed contents and restores on click")
                 focus(ids[-1])
                 ok(request())
                 ok(request("leave"))
@@ -312,12 +321,12 @@ def main():
                 time.sleep(.3)
                 click()
                 until(lambda: focused() == ids[0])
-                print("PASS 200ms pointer bridge")
+                print("PASS 400ms pointer bridge")
                 focus(ids[-1])
                 ipc.call("stipc/move_cursor", dict(x=420, y=700))
                 ok(request())
                 ok(request("leave"))
-                time.sleep(.3)
+                time.sleep(.55)
                 click()
                 assert focused() == ids[-1], "preview survived leave grace"
                 print("PASS delayed leave teardown")
@@ -351,17 +360,18 @@ def main():
                 print("PASS target-unmap updates remaining cards")
                 focus(ids[-2])
                 ok(request(connection=owner))
-                click(440, 650)  # last page now contains just one card
-                time.sleep(.08)
                 closing_id = ids[-1]
-                click(209, 511)  # distinct close target, not card activation
+                time.sleep(.3)  # opening slide
+                ipc.call("stipc/move_cursor", dict(x=1089, y=511))
+                time.sleep(.15)  # hover the close button first, as a user does
+                click(1089, 511)  # the last card's close button, not card activation
                 until(lambda: len(ipc.call("window-rules/list-views")) == 4)
                 assert focused() == ids[-2], "close button activated its target"
                 assert closing_id not in [v["id"] for v in ipc.call("window-rules/list-views")]
                 ids.pop()
-                click()  # removal clamps back to first page
+                click(200, 550)  # the popup shrank around its centre: the first card moved right
                 until(lambda: focused() == ids[0])
-                print("PASS close-only target and last-page removal/clamping")
+                print("PASS close-only target and card removal")
                 def pixel_at(name, point=(16, 510)):
                     subprocess.run(["grim", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
                     return Image.open(tmp / name).convert("RGB").getpixel(point)
@@ -404,6 +414,7 @@ def main():
                             hover.cancel()
                         else:
                             hover.enter(empty)
+                            hover._switch()  # the switch delay elapsed
                         if animated and not forced:
                             time.sleep(.035)  # Let the first 16ms animation frame reach the renderer.
                         early = pixel_at("empty-early.png", point)
@@ -415,6 +426,7 @@ def main():
                             if count == 2:
                                 ipc.call("stipc/move_cursor", dict(x=420, y=700))
                                 hover.enter(running)  # Reuse the closing node; keep input callbacks alive.
+                                hover._switch()
                                 time.sleep(.22)
                                 assert pixel_at("empty-return.png", point) == opened
                                 click(320, 550)
@@ -423,6 +435,7 @@ def main():
                                 ipc.call("stipc/move_cursor", dict(x=620, y=700))
                                 hover.leave(running)
                                 hover.enter(empty)
+                                hover._switch()
                                 elapsed = 0
                             time.sleep(max(0, .17 - elapsed))
                             assert pixel_at("empty-closed.png", point) == backdrop
@@ -455,7 +468,7 @@ def main():
                 opened = pixel_at("opened.png")
                 assert all(abs(v - 246) < 3 for v in opened), opened
                 ok(request("leave"))
-                time.sleep(.23)  # inside 120ms visual tail, after 200ms pointer grace
+                time.sleep(.45)  # inside 120ms visual tail, after 400ms pointer grace
                 tail = pixel_at("tail.png")
                 assert tail != (246, 246, 246), tail
                 click()
@@ -531,7 +544,7 @@ def main():
                 time.sleep(.25)
                 bounds("scrub-opening-retarget.png")
                 ok(request("leave"))
-                time.sleep(.23)
+                time.sleep(.45)  # into the 120ms closing tail after the 400ms grace
                 ipc.call("stipc/move_cursor", dict(x=520, y=700))
                 reused = request("retarget", ids=ids[2:3], anchor=anchor(500), dark=False, animations=True)
                 assert reused.get("reused") is True, reused
@@ -563,7 +576,7 @@ def main():
                 ok(request(ids=ids[:1], anchor=anchor(100), animations=False))
                 ok(request("leave"))
                 ok(request("retarget", ids=ids[:2], anchor=anchor(700), animations=False))
-                time.sleep(.25)
+                time.sleep(.5)
                 missed = request("retarget", ids=ids[:1], anchor=anchor(100))
                 assert missed.get("visible") is False, "reconciliation cancelled grace dismissal"
                 print("PASS outside-pointer reconciliation retains grace dismissal")

@@ -148,6 +148,7 @@ class wayfire_overview : public wf::per_output_plugin_instance_t,
     wf::option_wrapper_t<int> outer_margin{"overview/outer_margin"};
     wf::option_wrapper_t<double> max_scale{"overview/max_scale"};
     wf::option_wrapper_t<bool> include_minimized{"overview/include_minimized"};
+    static constexpr double MINIMIZED_ALPHA = 0.5;
     wf::option_wrapper_t<double> dim{"overview/dim"};
     wf::option_wrapper_t<wf::color_t> background_color{"overview/background_color"};
     wf::option_wrapper_t<double> wallpaper_opacity{"overview/wallpaper_opacity"};
@@ -1333,7 +1334,8 @@ class wayfire_overview : public wf::per_output_plugin_instance_t,
             auto tc  = center_of(target);
             wf::pointf_t cp{gc.x + (tc.x - gc.x) * p, gc.y + (tc.y - gc.y) * p};
             wf::pointf_t t{cp.x - gc.x, cp.y - gc.y};
-            double alpha = (e.was_minimized && root->minimized) ? pc : 1.0;
+            // Minimized windows are shown with their last contents, dimmed (as in taskbar previews).
+            double alpha = (e.was_minimized && root->minimized) ? pc * MINIMIZED_ALPHA : 1.0;
             e.current = {cp.x - gw * s / 2.0 - o.x, cp.y - gh * s / 2.0 - o.y, gw * s, gh * s};
 
             if ((root == drag.view) && drag_shown())
