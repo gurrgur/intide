@@ -1,6 +1,8 @@
 #include "policy.hpp"
 #include <cassert>
 #include <iostream>
+#include <sstream>
+#include <vector>
 
 using namespace wf::config;
 
@@ -82,5 +84,20 @@ int main()
     bool failed_closed = false;
     try { wfde::verify_policy(config); } catch (const std::runtime_error&) { failed_closed = true; }
     assert(failed_closed);
+
+    // Explain edits wf-config only reports as "invalid option value!".
+    {
+        std::istringstream profile(std::string("# comment\n[core]\nplugins = ") + wfde::managed_plugins +
+            "\nvwidth = 3\n[workarounds]\nauto_reload_config = true\n");
+        assert(wfde::ignored_policy_edits(profile).empty());
+        std::string fewer = wfde::managed_plugins;
+        fewer = fewer.substr(0, fewer.rfind(' '));
+        std::istringstream edited("[core] # x\n  plugins   =   " + fewer + "\n[workarounds]\nauto_reload_config = FALSE\n"
+            "[other]\nplugins = cube\n");
+        auto edits = wfde::ignored_policy_edits(edited);
+        assert((edits == std::vector<std::string>{"2: core/plugins", "4: workarounds/auto_reload_config"}));
+        std::istringstream spaced(std::string("[core]\nplugins =   ") + wfde::managed_plugins + "  \n");
+        assert(wfde::ignored_policy_edits(spaced).empty());
+    }
     std::cout << "Managed policy rejects mutations before callbacks; normal reload stays live\n";
 }

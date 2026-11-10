@@ -10,6 +10,7 @@
 #include <wayfire/util.hpp>
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <sys/inotify.h>
 #include <unistd.h>
 #include <climits>
@@ -175,6 +176,16 @@ class managed_ini_t : public wf::config_backend_t
     bool reload_config(wf::config::config_manager_t& config) override
     {
         verify_policy(config);
+        if (std::ifstream profile{config_file})
+        {
+            for (auto& edit : ignored_policy_edits(profile))
+            {
+                LOGW("WFDE manages ", edit.substr(edit.find(' ') + 1), " (", config_file, ":",
+                    edit.substr(0, edit.find(':')), "); this edit is ignored. To turn off what a plugin "
+                    "does, use its own options instead, e.g. [kinetic] enabled_for = none.");
+            }
+        }
+
         if (!wf::config::load_configuration_options_from_file(config, config_file))
         {
             LOGE("Cannot reload WFDE config profile: ", config_file);

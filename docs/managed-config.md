@@ -94,3 +94,19 @@ sh -n bin/wfde-session
 The managed suite also reruns the existing display safe-commit/rollback checks on
 an automatically migrated legacy profile. Native backend enforcement has separate
 compiled checks; Python migration alone is not the live plugin-policy boundary.
+
+## Turning off what a plugin does
+
+The plugin list itself cannot be edited: changes to `[core] plugins` are ignored
+and logged (`WFDE manages core/plugins …`). For troubleshooting, each bundled
+plugin's effect can be switched off with its own options in
+`~/.config/wfde/wayfire.ini`; they apply as soon as the file is saved.
+
+| Plugin | Options | Effect |
+|---|---|---|
+| kinetic | `[kinetic] maximize_duration = 0`, `fullscreen_duration = 0` | no maximize/tile/fullscreen animations |
+| kinetic | `[kinetic] enabled_for = none` | no window animations at all |
+| windeco | `[windeco] ignore_views = all` | no window frames or outlines |
+| snapping | `[snapping] enable_snap = false`, `enable_snap_off = false` | no edge snapping, no drag-to-restore |
+
+Delete the lines again to return to the defaults.

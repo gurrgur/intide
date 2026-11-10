@@ -3,7 +3,13 @@
 #include <wayfire/config/config-manager.hpp>
 #include <wayfire/config/file.hpp>
 #include "managed-policy.hpp"
+#include <algorithm>
+#include <cctype>
+#include <istream>
+#include <sstream>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace wfde
 {
@@ -62,6 +68,56 @@ inline void install_policy(wf::config::config_manager_t& config)
     install_fixed(config, "core", "plugins", std::string(managed_plugins));
     // Settings and DisplayPreview require the profile watcher throughout the session.
     install_fixed(config, "workarounds", "auto_reload_config", true);
+}
+
+/* Lines of a profile that try to change a WFDE-owned option. wf-config rejects them with
+ * only "invalid option value!"; these explain why (shown as "line: section/key"). */
+inline std::vector<std::string> ignored_policy_edits(std::istream& ini)
+{
+    auto trim = [] (std::string s)
+    {
+        s.erase(0, s.find_first_not_of(" \t\r"));
+        s.erase(s.find_last_not_of(" \t\r") + 1);
+        return s;
+    };
+    auto words = [] (const std::string& s)
+    {
+        std::istringstream in(s);
+        std::string out, word;
+        while (in >> word) out += (out.empty() ? "" : " ") + word;
+        return out;
+    };
+
+    std::vector<std::string> edits;
+    std::string section, line;
+    for (int number = 1; std::getline(ini, line); number++)
+    {
+        auto text = trim(line);
+        if (text.empty() || (text[0] == '#') || (text[0] == ';')) continue;
+        if (text[0] == '[')
+        {
+            auto end = text.find(']');
+            section = trim(text.substr(1, end == std::string::npos ? std::string::npos : end - 1));
+            continue;
+        }
+
+        auto eq = text.find('=');
+        if (eq == std::string::npos) continue;
+        auto key = trim(text.substr(0, eq)), value = trim(text.substr(eq + 1));
+        bool changed = false;
+        if ((section == "core") && (key == "plugins"))
+        {
+            changed = words(value) != words(managed_plugins);
+        } else if ((section == "workarounds") && (key == "auto_reload_config"))
+        {
+            std::transform(value.begin(), value.end(), value.begin(), ::tolower);
+            changed = (value != "true") && (value != "1");
+        }
+
+        if (changed) edits.push_back(std::to_string(number) + ": " + section + "/" + key);
+    }
+
+    return edits;
 }
 
 inline void verify_policy(const wf::config::config_manager_t& config)
