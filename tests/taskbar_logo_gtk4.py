@@ -71,10 +71,11 @@ class TaskbarLogoTest(unittest.TestCase):
             taskbar.Taskbar._on_config(bar, bar.cfg, "appearance.start_logo")
             logo.assert_called_once_with("distro", False)
         self.assertEqual(bar.start_icon.get_icon_name(), "test-logo-symbolic")
+        self.assertEqual(bar.start_icon.get_pixel_size(), 22)
         bar.cfg["appearance.start_logo"] = "wfde"
         taskbar.Taskbar._on_config(bar, bar.cfg, "appearance.start_logo")
         self.assertEqual(bar.start_icon.get_icon_name(), "wfde-logo-light")
-        self.assertEqual(bar.start_icon.get_pixel_size(), 22)
+        self.assertEqual(bar.start_icon.get_pixel_size(), 24)
         bar._apply_config.assert_not_called()
 
 

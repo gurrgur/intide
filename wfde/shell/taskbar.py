@@ -204,6 +204,8 @@ class Taskbar(Gtk.Window):
 
     def _update_start_icon(self):
         kind, value = start_logo(self.cfg["appearance.start_logo"], self.cfg["appearance.dark_shell"])
+        # The wfde mark is wide and flat, so it gets more room than a square distribution logo.
+        self.start_icon.set_pixel_size(24 if value in ("wfde-logo-dark", "wfde-logo-light") else 22)
         if kind == "icon":
             self.start_icon.set_from_icon_name(value)
         else:

@@ -18,7 +18,7 @@ class StartLogoAssetsTest(unittest.TestCase):
                 path = icons.DEST / f"wfde-logo-{mode}.svg"
                 self.assertEqual(path.read_text(), icons.make(mode))
                 root = ET.fromstring(path.read_text())
-                self.assertEqual(root.get("viewBox"), "0 0 64 64")
+                self.assertEqual(root.get("viewBox"), icons.VIEWBOX)
                 self.assertEqual(len(root.findall(".//svg:linearGradient", NS)), 3)
                 self.assertEqual(len(root.findall(".//svg:stop", NS)), 9)
                 parts = root.findall("svg:g", NS)
