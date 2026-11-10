@@ -1,3 +1,9 @@
+wfde (0.1.0-14) resolute; urgency=medium
+
+  * Explain ignored edits to the WFDE-owned plugin list in the log.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 10 Nov 2026 10:01:18 +0100
+
 wfde (0.1.0-13) resolute; urgency=medium
 
   * Fix a crash (the session ended) when Alt+Tab showed thumbnails of large
