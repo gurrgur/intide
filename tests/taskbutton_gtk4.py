@@ -84,8 +84,11 @@ class TaskButtonTest(unittest.TestCase):
         self.tasklist.get_root.return_value.get_height.return_value = 48
         self.tasklist.taskbar.connector = "HEADLESS-1"
         self.tasklist.taskbar.monitor.get_geometry.return_value.height = 720
-        self.tasklist.get_settings.return_value.get_property.return_value = False
+        settings = self.tasklist.get_settings.return_value
+        settings.get_property.side_effect = lambda name: {
+            "gtk-enable-animations": False, "gtk-font-name": "Monospace 17"}[name]
         self.tasklist._running_anchors.return_value = []
+        self.tasklist.tracker.windows = {}
         bounds = SimpleNamespace(origin=SimpleNamespace(x=100, y=0),
                                  size=SimpleNamespace(width=40, height=48))
         transport = Mock()
@@ -95,10 +98,18 @@ class TaskButtonTest(unittest.TestCase):
         self.tasklist.preview_data.side_effect = lambda b: tasks.TaskList.preview_data(self.tasklist, b)
         with patch.object(self.button, "compute_bounds", return_value=(True, bounds)):
             manager.data = self.tasklist.preview_data(self.button)
+            self.assertEqual(manager.data["font"], "Monospace 17")
             self.group.windows.reverse()
             self.group.windows[0].activated = True
             manager.reconcile()
         transport.send.assert_not_called()
+        settings.get_property.side_effect = lambda name: {
+            "gtk-enable-animations": False, "gtk-font-name": "Serif 12"}[name]
+        with patch.object(self.button, "compute_bounds", return_value=(True, bounds)), \
+                patch.object(self.button, "get_mapped", return_value=True):
+            manager.reconcile()
+        self.assertEqual(transport.send.call_args.args[0]["font"], "Serif 12")
+        self.assertEqual(transport.send.call_args.args[0]["action"], "retarget")
 
     def test_transient_unmap_does_not_cancel_preview(self):
         with patch.object(self.button, "get_mapped", return_value=True):

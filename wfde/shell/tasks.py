@@ -334,6 +334,7 @@ class TaskList(Gtk.Box):
         return {"output": self.taskbar.connector,
                 "dark": Adw.StyleManager.get_default().get_dark(),
                 "animations": self.get_settings().get_property("gtk-enable-animations"),
+                "font": self.get_settings().get_property("gtk-font-name"),
                 "ids": sorted(w.id for w in button.group.windows),
                 "tasks": self._running_anchors(),
                 "anchor": {"x": math.floor(r.origin.x),

@@ -27,9 +27,9 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     bool close_selected = false, pressed_close = false;
     uint32_t pressed_id = 0;
     bool pressed_page = false;
-    std::vector<std::shared_ptr<wf::texture_t>> titles;
-    std::vector<wf::dimensions_t> title_sizes;
-    wf::cairo_text_t page_label;
+    std::vector<wf::owned_texture_t> titles;
+    std::string font;
+    wf::owned_texture_t page_label;
     std::shared_ptr<wf::texture_t> chrome;
     float opacity = 1, close_opacity = 1, content_opacity = 1;
     double offset = 0, close_offset = 0, input_bottom = 0;
@@ -37,18 +37,46 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
 
     preview_node(wf::output_t *out, wf::geometry_t anchor,
-        std::vector<wayfire_toplevel_view> windows, bool dark, bool animations) :
-        node_t(false), animations(animations), dark(dark), output(out), views(std::move(windows))
+        std::vector<wayfire_toplevel_view> windows, bool dark, bool animations, const std::string& font) :
+        node_t(false), animations(animations), dark(dark), output(out), views(std::move(windows)), font(font)
     {
         configure(anchor);
         from_box = target_box = box;
         if (animations) { opacity = 0; offset = 40; }
     }
 
+    wf::owned_texture_t render_text(const std::string& text, int width, int height,
+        PangoAlignment alignment = PANGO_ALIGN_LEFT)
+    {
+        float scale = std::min(2.0f, output->handle->scale);
+        auto surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32,
+            std::ceil(width * scale), std::ceil(height * scale));
+        auto cr = cairo_create(surface);
+        cairo_scale(cr, scale, scale);
+        auto layout = pango_cairo_create_layout(cr);
+        auto desc = pango_font_description_from_string(font.c_str());
+        pango_cairo_context_set_resolution(pango_layout_get_context(layout), 96);
+        pango_layout_set_font_description(layout, desc);
+        pango_font_description_free(desc);
+        pango_layout_set_text(layout, text.c_str(), text.size());
+        pango_layout_set_width(layout, width * PANGO_SCALE);
+        pango_layout_set_alignment(layout, alignment);
+        pango_layout_set_ellipsize(layout, PANGO_ELLIPSIZE_END);
+        pango_layout_set_single_paragraph_mode(layout, true);
+        auto color = foreground();
+        cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
+        pango_cairo_show_layout(cr, layout);
+        g_object_unref(layout);
+        cairo_destroy(cr);
+        cairo_surface_flush(surface);
+        wf::owned_texture_t texture{surface};
+        cairo_surface_destroy(surface);
+        return texture;
+    }
+
     void configure(wf::geometry_t anchor)
     {
         titles.clear();
-        title_sizes.clear();
         auto g = output->get_layout_geometry();
         input_bottom = g.y + anchor.y;
         per_page = std::min<size_t>(4, std::max(1, int(g.width - 24) / 220));
@@ -58,28 +86,25 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             g.y + anchor.y - height - 12, width, height};
         for (auto view : views)
         {
-            wf::cairo_text_t text;
-            wf::cairo_text_t::params params(12, {0, 0, 0, 0}, foreground(),
-                std::min(2.0f, output->handle->scale), {156, 24}, false, true);
             auto title = (view->get_title().empty() ? view->get_app_id() : view->get_title()).substr(0, 512);
             while (!title.empty() && !g_utf8_validate(title.c_str(), title.size(), nullptr)) title.pop_back();
-            text.render_text(title.empty() ? "Application" : title, params);
-            titles.push_back(text.get_texture());
-            title_sizes.push_back(text.get_size());
+            auto text = render_text(title.empty() ? "Application" : title, card_width() - 76, 24);
+            titles.push_back(std::move(text));
         }
         update_page_label();
     }
 
     void retarget(wf::geometry_t anchor, std::vector<wayfire_toplevel_view> windows,
-        bool new_dark, bool new_animations)
+        bool new_dark, bool new_animations, const std::string& new_font)
     {
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
         auto drawn = box;
         float fade = content_fade();
-        bool changed = views != windows || dark != new_dark;
+        bool changed = views != windows || dark != new_dark || font != new_font;
         views = std::move(windows);
         dark = new_dark;
         animations = new_animations;
+        font = new_font;
         page = 0;
         selected = -1;
         close_selected = pressed_close = pressed_page = false;
@@ -157,10 +182,9 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     {
         chrome.reset();
         if (views.size() <= per_page) return;
-        page_label.render_text("Next windows  ·  " + std::to_string(page + 1) + "–" +
+        page_label = render_text("Next windows  ·  " + std::to_string(page + 1) + "–" +
             std::to_string(page + count()) + " / " + std::to_string(views.size()),
-            wf::cairo_text_t::params(11, {0, 0, 0, 0}, foreground(), 1,
-                {std::min(300, int(box.width - 16)), 22}, false, true));
+            std::min(300, int(box.width - 16)), 22, PANGO_ALIGN_CENTER);
     }
     void turn_page(bool forward)
     {
@@ -177,7 +201,6 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     {
         views.erase(views.begin() + index);
         titles.erase(titles.begin() + index);
-        title_sizes.erase(title_sizes.begin() + index);
         page = views.empty() ? 0 : std::min(page, ((views.size() - 1) / per_page) * per_page);
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
         auto g = output->get_layout_geometry();
@@ -199,9 +222,8 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         closed_signal signal;
         emit(&signal);
         titles.clear();
-        title_sizes.clear();
         chrome.reset();
-        page_label = wf::cairo_text_t{};
+        page_label = wf::owned_texture_t{};
         hover = [] (bool) {};
         action = [] (int, bool) {};
     }
@@ -430,11 +452,10 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             {
                 auto c = self->card(i);
                 auto& s = *sources[i];
-                auto title = self->titles[self->page + i];
-                auto size = self->title_sizes[self->page + i];
-                double ratio = std::min((c.width - 60) / size.width, 22.0 / size.height);
-                if (title && ratio > 0) texture(title,
-                    {c.x + 26, c.y + 4, size.width * ratio, size.height * ratio});
+                auto& title = self->titles[self->page + i];
+                auto size = title.get_size();
+                float scale = std::min(2.0f, self->output->handle->scale);
+                texture(title.get_texture(), {c.x + 26, c.y + 4, size.width / scale, size.height / scale});
                 if (s.texture) texture(s.texture, s.destination);
                 else if (c.height >= 72)
                 {
@@ -452,10 +473,10 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             }
             if (self->views.size() > self->per_page)
             {
-                auto size = self->page_label.get_size();
+                double width = std::min(300, int(self->box.width - 16));
                 texture(self->page_label.get_texture(),
-                    {self->box.x + (self->box.width - size.width) / 2,
-                     self->box.y + self->box.height - 23, double(size.width), double(size.height)});
+                    {self->box.x + (self->box.width - width) / 2,
+                     self->box.y + self->box.height - 23, width, 22});
             }
         }
         void compute_visibility(wf::output_t *output, wf::regionf_t& visible) override

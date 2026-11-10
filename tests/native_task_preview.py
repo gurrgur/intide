@@ -142,6 +142,9 @@ def main():
                     ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
                 bad(request(dark="dark"))
                 bad(request(animations=1))
+                for font in (12, "", "x" * 513):
+                    reply = request(font=font)
+                    assert "error" in reply, (font, reply)
                 bad(request(ids=[]))
                 bad(request(ids=ids * 12))
                 bad(request(ids=[ids[0], ids[0]]))
@@ -161,6 +164,19 @@ def main():
                 pixel = Image.open(tmp / "synthetic.png").convert("RGB").getpixel((118, 590))
                 assert all(abs(a - b) < 12 for a, b in zip(pixel, (0, 119, 170))), pixel
                 print("PASS bounded native thumbnail rendering (synthetic pixels only)")
+                # Configured size must survive both title and pagination rendering/retargeting.
+                heights = []
+                for font in ("Monospace 8", "Monospace 16"):
+                    ok(request(font=font, animations=False))
+                    time.sleep(.15)
+                    subprocess.run(["grim", str(tmp / "font.png")], env=env, check=True, stderr=log, timeout=5)
+                    image = Image.open(tmp / "font.png").convert("RGB")
+                    regions = (image.crop((46, 500, 190, 524)), image.crop((302, 645, 602, 667)))
+                    heights.append([region.convert("L").point(lambda p: 255 if p > 200 else 0).getbbox()
+                                    for region in regions])
+                for small, large in zip(*heights):
+                    assert small and large and large[3] - large[1] > small[3] - small[1], heights
+                print("PASS configured font size in native titles and pagination")
                 bad(owner.call("wfde/task-preview", dict(action="hide", generation=generation)))
                 ok(request("hide", connection=other))  # cannot hide another client's popup
                 click()

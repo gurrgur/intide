@@ -416,6 +416,15 @@ class wfde_plugin_t : public wf::plugin_interface_t
                     throw std::runtime_error("Invalid preview appearance");
             bool dark = data.has_member("dark") ? data["dark"].as_bool() : true;
             bool animations = data.has_member("animations") ? data["animations"].as_bool() : false;
+            std::string font = "Sans 10";
+            if (data.has_member("font"))
+            {
+                if (!data["font"].is_string()) throw std::runtime_error("Invalid preview font");
+                font = data["font"].as_string();
+                if (font.empty() || font.size() > 512 || font.find('\0') != std::string::npos ||
+                    !g_utf8_validate(font.c_str(), font.size(), nullptr))
+                    throw std::runtime_error("Invalid preview font");
+            }
             if (action == "retarget" && (!preview || preview_client != client))
             {
                 auto reply = wf::ipc::json_ok();
@@ -436,7 +445,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
                 preview_animation.disconnect();
                 preview_anchor = anchor;
                 preview_tasks = std::move(tasks);
-                preview->retarget(anchor, std::move(views), dark, animations);
+                preview->retarget(anchor, std::move(views), dark, animations, font);
                 animate_preview();
                 auto p = wf::get_core().get_cursor_position();
                 auto g = output->get_layout_geometry();
@@ -455,7 +464,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
             preview_client = client;
             preview_tasks = std::move(tasks);
             preview_anchor = anchor;
-            preview = std::make_shared<wfde::preview_node>(output, anchor, std::move(views), dark, animations);
+            preview = std::make_shared<wfde::preview_node>(output, anchor, std::move(views), dark, animations, font);
             preview->hover = [this] (bool inside)
             {
                 preview_hovered = inside;
