@@ -52,6 +52,11 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     exec dbus-run-session -- "$0" "$@"
 fi
 
+# The user's session variables (~/.config/wfde/environment), e.g. WLR_RENDERER=vulkan.
+# Loaded once, after the D-Bus re-exec, so that values like PATH=$HOME/bin:$PATH
+# are expanded a single time. The file is parsed, not executed.
+user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval "$user_env"
+
 # Neither environment overrides nor user-local metadata select session policy.
 unset WAYFIRE_DEFAULT_CONFIG_BACKEND WAYFIRE_CONFIG_FILE WAYFIRE_PLUGIN_PATH WAYFIRE_PLUGIN_XML_PATH
 python3 -m wfde.common.managed_config "$WFDE_WAYFIRE_CONFIG" "@datadir@/wayfire.ini" || exit $?
@@ -61,7 +66,9 @@ status=$?
 # Wayfire is gone: stop the session services and forget its environment.
 if command -v systemctl >/dev/null; then
     systemctl --user stop wfde-session.target wfde-shell.service wfde-polkit-agent.service 2>/dev/null
+    # shellcheck disable=SC2086
     systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG \
-        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID 2>/dev/null
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID WFDE_SESSION_VARS \
+        ${WFDE_SESSION_VARS:-} 2>/dev/null
 fi
 exit $status

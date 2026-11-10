@@ -17,6 +17,21 @@ user units (`wfde-session.target`): the shell, a polkit agent and the XDG
 autostart apps. Portals: GTK for dialogs and settings, wlr for screenshots and
 screen sharing (`wfde-portals.conf`). Logging out stops it all.
 
+Session environment variables go in `~/.config/wfde/environment`, one
+`NAME=VALUE` per line (`#` comments, optional quotes, `$VAR`/`${VAR}` expanded,
+single quotes literal). They apply to Wayfire and to everything started in the
+session, from the next login on, without touching other desktops:
+
+```sh
+# ~/.config/wfde/environment
+WLR_RENDERER=vulkan
+PATH=$HOME/.local/bin:$PATH
+```
+
+The file is parsed, never executed. Variables the session owns
+(`WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, `WAYFIRE_*`, …) are refused
+with a warning in the journal.
+
 **Taskbar** (one per monitor). Every item reaches the screen edges (Fitts'
 law): push the pointer into the bottom edge and click, or into the bottom-left
 corner for Start and the bottom-right corner for Show desktop.
