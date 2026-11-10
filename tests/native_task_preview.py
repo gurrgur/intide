@@ -109,8 +109,10 @@ def main():
                 owner = IPC(path)
                 other = IPC(path)
                 env["WAYLAND_DISPLAY"] = next(p.name for p in runtime.glob("wayland-*") if p.suffix != ".lock")
+                test_titles = ["HH", "HH " * 100 + "END", "HH medium title", "HH 漢字 العربية",
+                               "Preview test 4", "Preview test 5"]
                 for i in range(6):
-                    children.append(subprocess.Popen(["foot", "--config=/dev/null", "--override=colors-dark.background=0077aa", f"--title=Preview test {i}",
+                    children.append(subprocess.Popen(["foot", "--config=/dev/null", "--override=colors-dark.background=0077aa", f"--title={test_titles[i]}",
                         "sh", "-c", ("printf 'Synthetic preview test\\n\\033[?1000h\\033[?1006h'; "
                                      "stty raw -echo; cat > \"$1\"" if i == 5
                                      else "printf 'Synthetic preview test\\n'; read line"),
@@ -177,6 +179,30 @@ def main():
                 for small, large in zip(*heights):
                     assert small and large and large[3] - large[1] > small[3] - small[1], heights
                 print("PASS configured font size in native titles and pagination")
+                # Same glyphs must retain size when a title is short, long/ellipsized or mixed-script.
+                title_ids = [next(v["id"] for v in views if v["title"] == title) for title in test_titles]
+                for font, prefix_width in (("Monospace 10", 16), ("Monospace 16", 26)):
+                    ok(request(ids=title_ids, font=font, animations=False))
+                    time.sleep(.15)
+                    subprocess.run(["grim", str(tmp / "length.png")], env=env, check=True, stderr=log, timeout=5)
+                    image = Image.open(tmp / "length.png").convert("L")
+                    # At 16pt, mixed-script fallback shifts below the existing 24px clip.
+                    bounds = [image.crop((46 + 220 * i, 500, 46 + 220 * i + prefix_width, 524))
+                              .point(lambda p: 255 if p > 200 else 0).getbbox()
+                              for i in range(4 if font == "Monospace 10" else 3)]
+                    assert all(bounds), (font, bounds)
+                    # Fallback fonts may move the baseline, but must not resize the Latin prefix.
+                    sizes = [(b[2] - b[0], b[3] - b[1]) for b in bounds]
+                    assert all(size == sizes[0] for size in sizes), (font, bounds)
+                    label = image.crop((302, 645, 602, 667)).point(lambda p: 255 if p > 200 else 0).getbbox()
+                    click(420, 650)
+                    time.sleep(.15)
+                    subprocess.run(["grim", str(tmp / "page.png")], env=env, check=True, stderr=log, timeout=5)
+                    last = Image.open(tmp / "page.png").convert("L").crop((302, 645, 602, 667))
+                    last = last.point(lambda p: 255 if p > 200 else 0).getbbox()
+                    assert label and last and label[3] - label[1] == last[3] - last[1], (font, label, last)
+                ok(request(font="Monospace 10", animations=False))
+                print("PASS text-length-independent title size and pagination size across pages")
                 bad(owner.call("wfde/task-preview", dict(action="hide", generation=generation)))
                 ok(request("hide", connection=other))  # cannot hide another client's popup
                 click()
