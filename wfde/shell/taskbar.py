@@ -65,7 +65,8 @@ class StatusButton(Gtk.Button):
         super().__init__()
         self.add_css_class("taskbar-button")
         self.add_css_class("status-button")
-        box = Gtk.Box(spacing=8)
+        # Same 30px icon pitch as the tray icons beside it (see .tray-icon in shell.css).
+        box = Gtk.Box(spacing=14)
         self.net_icon = Gtk.Image(pixel_size=16)
         self.vol_icon = Gtk.Image(pixel_size=16)
         self.bat_icon = Gtk.Image(pixel_size=16)

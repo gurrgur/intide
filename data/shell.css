@@ -181,7 +181,12 @@ window.flyout-surface {
   padding: 0 4px;
 }
 
-.status-button > *:not(popover), .clock > *:not(popover) {
+.status-button > *:not(popover) {
+  min-width: 16px;
+  padding: 0 6px;
+}
+
+.clock > *:not(popover) {
   padding: 0 10px;
 }
 

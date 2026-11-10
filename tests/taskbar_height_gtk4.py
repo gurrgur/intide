@@ -48,7 +48,7 @@ class TaskbarHeightTest(unittest.TestCase):
         tray_item = Mock(title="Tray", status="Active", props={"Id": "test"})
         tray_item.paintable.return_value = None
         model = Mock()
-        model.visible_items.return_value = [tray_item]
+        model.visible_items.return_value = [tray_item, copy.copy(tray_item)]
         provider = Gtk.CssProvider()
         provider.load_from_path(str(Path(__file__).resolve().parents[1] / "data/shell.css"))
         display = Gdk.Display.get_default()
@@ -81,6 +81,10 @@ class TaskbarHeightTest(unittest.TestCase):
             task.add_css_class("running")
             task.add_css_class("active")
             bar.tasklist.append(task)
+            for image in (bar.status.net_icon, bar.status.vol_icon, bar.status.bat_icon):
+                image.set_from_icon_name("image-missing")
+            for icon in self.children(bar.tray.inline):
+                icon.image.set_from_icon_name("image-missing")
             bar.present()
             self.assertEqual(surface.TASKBAR_HEIGHT, 40)
             loop = GLib.MainLoop()
@@ -98,7 +102,28 @@ class TaskbarHeightTest(unittest.TestCase):
                     self.assertEqual(bounds.size.height, 40, widget.get_css_classes())
             for label in (bar.clock.time, bar.clock.date):
                 self.assertGreaterEqual(label.get_height(), label.measure(Gtk.Orientation.VERTICAL, -1)[0])
+            self.check_icon_pitch(bar)
             bar.destroy()
+
+    @staticmethod
+    def children(box):
+        child = box.get_first_child()
+        while child:
+            yield child
+            child = child.get_next_sibling()
+
+    def check_icon_pitch(self, bar):
+        """Quick settings icons continue the tray's icon spacing."""
+        def centre(image):
+            ok, b = image.compute_bounds(bar.bar)
+            self.assertTrue(ok)
+            return b.origin.x + b.size.width / 2
+        icons = [i.image for i in self.children(bar.tray.inline)]
+        icons += [bar.status.net_icon, bar.status.vol_icon, bar.status.bat_icon]
+        if len(icons) < 5:  # tray icons moved to the overflow
+            icons = icons[-3:]
+        xs = [centre(i) for i in icons]
+        self.assertEqual({round(b - a, 1) for a, b in zip(xs, xs[1:])}, {30.0}, xs)
 
 
 if __name__ == "__main__":
