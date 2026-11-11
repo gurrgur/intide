@@ -1,3 +1,11 @@
+wfde (0.1.0-21) resolute; urgency=medium
+
+  * Window animations no longer affect hover and clicks: input uses the
+    window's real position, so title bar buttons don't keep a stuck hover
+    after unmaximize.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 11 Nov 2026 23:13:32 +0100
+
 wfde (0.1.0-20) resolute; urgency=medium
 
   * Taskbar previews animate at the monitor's refresh rate (was ~60 fps).
