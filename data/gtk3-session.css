@@ -1,0 +1,20 @@
+/* GTK 3 tweaks for WFDE sessions: Windows 11's 8px window corners.
+ *
+ * Firefox and Thunderbird take their window corner radius from a GTK 3
+ * headerbar (window.csd > .titlebar > headerbar.titlebar) and draw the rest of
+ * their frame with GTK's decoration, so these rules give them 8px corners too;
+ * with widget.gtk.rounded-bottom-corners.enabled they round the bottom with
+ * the same radius. Only top corners are set here: Firefox adds the bottom
+ * radius for its own windows, and other GTK 3 apps don't clip their content
+ * to a rounded bottom. Maximized, tiled and fullscreen windows stay square. */
+
+window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) > decoration,
+window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar.titlebar,
+window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) > .titlebar {
+  border-top-left-radius: 8px;
+  border-top-right-radius: 8px;
+}
+
+window.csd.unified:not(.solid-csd):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right):not(.maximized) > decoration-overlay {
+  border-radius: 8px;
+}

@@ -1,0 +1,68 @@
+/* Windows 11 caption buttons for Firefox and Thunderbird (WFDE sessions only).
+ *
+ * Imported from each profile's chrome/userChrome.css through a file in
+ * $XDG_RUNTIME_DIR that only wfde-session writes; elsewhere the import finds
+ * nothing and Gecko skips it. userChrome.css is a user sheet, so it needs
+ * !important to win over the browser's own (author) styles.
+ *
+ * Geometry follows Firefox on Windows (browser/themes/windows/browser.css):
+ * 46px-wide buttons with no gaps, stretched over the tab strip height, 10px
+ * glyphs. Glyphs are masks filled with the text colour; colours match WFDE's
+ * window decorations (windeco, Chromium). */
+
+.titlebar-buttonbox-container,
+.titlebar-buttonbox {
+  align-items: stretch !important;
+  --titlebar-button-spacing: 0px !important;
+  --titlebar-button-end-spacing: 0px !important;
+}
+
+.titlebar-button {
+  appearance: none !important;
+  -moz-default-appearance: none !important;
+  box-sizing: border-box !important;
+  width: 46px !important;
+  min-width: 46px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  justify-content: center !important;
+  align-items: center !important;
+  background-color: transparent !important;
+  color: inherit !important;
+
+  > .toolbarbutton-icon {
+    width: 10px !important;
+    height: 10px !important;
+    min-width: 10px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    transition: none !important;
+    background: currentColor !important;
+    mask-repeat: no-repeat !important;
+    mask-position: center !important;
+    mask-size: 10px 10px !important;
+  }
+
+  &:hover { background-color: color-mix(in srgb, currentColor 10.2%, transparent) !important; }
+  &:hover:active { background-color: color-mix(in srgb, currentColor 20%, transparent) !important; }
+
+  &.titlebar-close:hover {
+    background-color: #c42b1c !important;
+    color: #ffffff !important;
+  }
+  &.titlebar-close:hover:active {
+    background-color: rgba(196, 43, 28, 0.902) !important;
+    color: rgba(255, 255, 255, 0.702) !important;
+  }
+
+  &:not(:hover):-moz-window-inactive > .toolbarbutton-icon { opacity: 0.4 !important; }
+}
+
+.titlebar-min > .toolbarbutton-icon { mask-image: url("caption-icons/minimize-symbolic.svg") !important; }
+.titlebar-max > .toolbarbutton-icon { mask-image: url("caption-icons/maximize-symbolic.svg") !important; }
+.titlebar-restore > .toolbarbutton-icon { mask-image: url("caption-icons/restore-symbolic.svg") !important; }
+.titlebar-close > .toolbarbutton-icon { mask-image: url("caption-icons/close-symbolic.svg") !important; }
+.titlebar-close:hover > .toolbarbutton-icon { mask-image: url("caption-icons/close-hover-symbolic.svg") !important; }

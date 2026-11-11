@@ -147,13 +147,30 @@ its own frame is made square with no border or shadow, and windeco's outline mod
 (`outline_views`) rounds all four corners and draws the outline and shadow.
 Chromium 156 paints its frame from GTK 4 style contexts; the rules in
 `gtk4-chromium.css` only match nodes with Chromium's `.chromium` class, which real
-GTK 4 widgets never carry. They apply only inside a WFDE session: `wfde-session`
-writes `$XDG_RUNTIME_DIR/wfde/gtk-4.0.css` (importing the stylesheet) and adds one
-marked `@import` of it to the top of `~/.config/gtk-4.0/gtk.css`, then removes
-both when the session ends. Other lines in `gtk.css` are kept; a symlinked file is
-left alone. After a crash the import points at a runtime file that no longer
-exists, so other desktops (GNOME, ...) get only a GTK warning, not the styling,
-until the next WFDE login cleans it up. Restart Chromium to pick up changes.
+GTK 4 widgets never carry.
+
+Firefox and Thunderbird keep their own frame (no windeco) and get the same
+caption buttons, following Firefox on Windows: 46px wide, no gaps, as tall as
+the tab strip (`mozilla-chrome.css`, via each profile's `userChrome.css`).
+Their window corners come from the GTK 3 theme, so `gtk3-session.css` gives GTK 3
+CSD windows 8px top corners, and `widget.gtk.rounded-bottom-corners.enabled` makes
+Gecko round its bottom corners with the same radius.
+
+All of this applies only inside a WFDE session (`wfde.common.session_styles`).
+`wfde-session` writes `gtk-4.0.css`, `gtk-3.0.css` and `mozilla.css` into
+`$XDG_RUNTIME_DIR/wfde/`, each importing an installed stylesheet, and removes them
+when the session ends. Apps reach them through one marked `@import` at the top of:
+
+- `~/.config/gtk-{3,4}.0/gtk.css`: added at login, removed at logout. After a
+  crash the import points at a runtime file that no longer exists, so other
+  desktops get only a GTK warning until the next WFDE login cleans it up.
+- `chrome/userChrome.css` of every profile listed in Firefox's and Thunderbird's
+  `profiles.ini`: kept, since Gecko silently skips the missing file elsewhere.
+  Their `user.js` gets two marked prefs: `userChrome.css` support and rounded
+  bottom corners. The latter also applies in other desktops, with their radius.
+
+Other lines are kept; symlinked files are left alone. Restart apps to pick up
+changes. Snap and Flatpak builds of Firefox can't read the runtime directory.
 
 Preview Settings from this checkout (close any already running Settings instance first):
 
