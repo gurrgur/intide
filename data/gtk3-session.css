@@ -4,25 +4,27 @@
  * headerbar (window.csd > .titlebar > headerbar.titlebar) and draw the rest of
  * their frame with GTK's decoration, so these rules give them 8px corners too;
  * with widget.gtk.rounded-bottom-corners.enabled they round the bottom with
- * the same radius. Only top corners are set here: Firefox adds the bottom
+ * the same radius. Rules start with :not(popover):not(tooltip) instead of
+ * window so dialogs (node name dialog, e.g. preferences windows) get them too.
+ * Only top corners are set here: Firefox adds the bottom
  * radius for its own windows, and other GTK 3 apps don't clip their content
  * to a rounded bottom. Maximized, tiled and fullscreen windows stay square. */
 
 /* adw-gtk3 rounds these with 15px; the same shapes get 8px here. The window
  * node's own radius shapes the area behind the headerbar's corner. */
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left),
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) > decoration,
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) .titlebar,
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) stack headerbar:first-child,
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) stack headerbar:last-child {
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left),
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) > decoration,
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) .titlebar,
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) stack headerbar:first-child,
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) stack headerbar:last-child {
   border-top-left-radius: 8px;
   border-top-right-radius: 8px;
 }
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar:first-child,
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) separator:first-child + headerbar { border-top-left-radius: 8px; }
-window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar:last-child { border-top-right-radius: 8px; }
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar:first-child,
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) separator:first-child + headerbar { border-top-left-radius: 8px; }
+:not(popover):not(tooltip).csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar:last-child { border-top-right-radius: 8px; }
 
-window.csd.unified:not(.solid-csd):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right):not(.maximized) > decoration-overlay {
+:not(popover):not(tooltip).csd.unified:not(.solid-csd):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right):not(.maximized) > decoration-overlay {
   border-radius: 8px;
 }
 
@@ -33,15 +35,15 @@ window.csd.unified:not(.solid-csd):not(.fullscreen):not(.tiled):not(.tiled-top):
  * maximized). GtkHeaderBar centres its window buttons vertically in code, so
  * they can't stretch: in real headerbars they take Adwaita's and adw-gtk3's
  * 46px headerbar height instead (taller headerbars centre them). */
-window.background headerbar { padding-right: 0; }
-window.background headerbar.default-decoration {
+:not(popover):not(tooltip).background headerbar { padding-right: 0; }
+:not(popover):not(tooltip).background headerbar.default-decoration {
   min-height: 30px;
   padding: 0;
 }
-window.background.maximized headerbar.default-decoration { min-height: 23px; }
+:not(popover):not(tooltip).background.maximized headerbar.default-decoration { min-height: 23px; }
 
 /* Specificity also overrides adw-gtk3's backdrop/hover background shorthands. */
-window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) {
+:not(popover):not(tooltip).background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) {
   min-width: 46px;
   min-height: 30px;
   padding: 0;
@@ -55,32 +57,60 @@ window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu
   background-position: center;
   background-repeat: no-repeat;
 }
-window.background headerbar:not(.default-decoration):not(.selection-mode) button.titlebutton:not(.appmenu) { min-height: 46px; }
-window.background.maximized headerbar.default-decoration:not(.selection-mode) button.titlebutton:not(.appmenu) {
+:not(popover):not(tooltip).background headerbar:not(.default-decoration):not(.selection-mode) button.titlebutton:not(.appmenu) { min-height: 46px; }
+:not(popover):not(tooltip).background.maximized headerbar.default-decoration:not(.selection-mode) button.titlebutton:not(.appmenu) {
   min-height: 23px;
   background-position: 18px 6px;
 }
 /* GTK 3 puts the headerbar's 6px spacing between its caption buttons. */
-window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) + button.titlebutton:not(.appmenu) { margin-left: -6px; }
-window.background:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar box.right button.titlebutton.close:last-child { border-top-right-radius: 8px; }
-window.background:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar box.left button.titlebutton.close:first-child { border-top-left-radius: 8px; }
-window.background headerbar:not(.selection-mode) button.titlebutton:hover:not(.appmenu) { background-color: alpha(currentColor, 0.1019607843); }
-window.background headerbar:not(.selection-mode) button.titlebutton:active:not(.appmenu) { background-color: alpha(currentColor, 0.2); }
-window.background headerbar:not(.selection-mode) button.titlebutton.close:hover:not(.appmenu) {
+:not(popover):not(tooltip).background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) + button.titlebutton:not(.appmenu) { margin-left: -6px; }
+:not(popover):not(tooltip).background:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar box.right button.titlebutton.close:last-child { border-top-right-radius: 8px; }
+:not(popover):not(tooltip).background:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar box.left button.titlebutton.close:first-child { border-top-left-radius: 8px; }
+:not(popover):not(tooltip).background headerbar:not(.selection-mode) button.titlebutton:hover:not(.appmenu) { background-color: alpha(currentColor, 0.1019607843); }
+:not(popover):not(tooltip).background headerbar:not(.selection-mode) button.titlebutton:active:not(.appmenu) { background-color: alpha(currentColor, 0.2); }
+:not(popover):not(tooltip).background headerbar:not(.selection-mode) button.titlebutton.close:hover:not(.appmenu) {
   background-color: #c42b1c;
   color: #ffffff;
 }
-window.background headerbar:not(.selection-mode) button.titlebutton.close:active:not(.appmenu) {
+:not(popover):not(tooltip).background headerbar:not(.selection-mode) button.titlebutton.close:active:not(.appmenu) {
   background-color: rgba(196, 43, 28, 0.902);
   color: rgba(255, 255, 255, 0.702);
 }
 
 /* GtkImage's named icon ignores -gtk-icon-source in GTK 3; hide its glyph and
  * paint WFDE's as the button background instead. */
-window.background headerbar button.titlebutton:not(.appmenu) image { -gtk-icon-transform: scale(0); }
-window.background headerbar button.titlebutton.minimize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
-window.background headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
-window.background.maximized headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
-window.background headerbar button.titlebutton.close:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
-window.background headerbar button.titlebutton.close:hover:not(.appmenu),
-window.background headerbar button.titlebutton.close:active:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
+:not(popover):not(tooltip).background headerbar button.titlebutton:not(.appmenu) image { -gtk-icon-transform: scale(0); }
+:not(popover):not(tooltip).background headerbar button.titlebutton.minimize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
+:not(popover):not(tooltip).background headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
+:not(popover):not(tooltip).background.maximized headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
+:not(popover):not(tooltip).background headerbar button.titlebutton.close:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
+:not(popover):not(tooltip).background headerbar button.titlebutton.close:hover:not(.appmenu),
+:not(popover):not(tooltip).background headerbar button.titlebutton.close:active:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
+
+/* Title-only headerbars (title and caption buttons, no app controls) look like
+ * windeco's title bar: 30px (23px maximized) with 9pt regular-weight titles.
+ * Headerbars have no parent selector, so their minimum drops to 30px and
+ * app controls keep adw-gtk3's 46px bar through 6px vertical margins (34px
+ * buttons). A title-only bar's children are the title box (box.vertical),
+ * then box.right with the caption buttons, optionally after box.left. GTK
+ * centres the title in code; it can't be moved to the left from CSS. */
+:not(popover):not(tooltip).background headerbar:not(.default-decoration) { min-height: 30px; }
+:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration) { min-height: 23px; }
+:not(popover):not(tooltip).background headerbar:not(.default-decoration) > :not(.left):not(.right):not(.vertical) {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+:not(popover):not(tooltip).background headerbar:not(.default-decoration) > box.vertical:first-child + box.right:last-child button.titlebutton:not(.appmenu),
+:not(popover):not(tooltip).background headerbar:not(.default-decoration) > box.left:first-child + box.vertical + box.right:last-child button.titlebutton:not(.appmenu) { min-height: 30px; }
+:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration) > box.vertical:first-child + box.right:last-child button.titlebutton:not(.appmenu),
+:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration) > box.left:first-child + box.vertical + box.right:last-child button.titlebutton:not(.appmenu) {
+  min-height: 23px;
+  background-position: 18px 6px;
+}
+:not(popover):not(tooltip).background headerbar.default-decoration .title,
+:not(popover):not(tooltip).background headerbar > box.vertical:first-child:nth-last-child(2) .title,
+:not(popover):not(tooltip).background headerbar > box.vertical:only-child .title,
+:not(popover):not(tooltip).background headerbar > box.left:first-child + box.vertical:nth-last-child(2) .title {
+  font-size: 9pt;
+  font-weight: normal;
+}
