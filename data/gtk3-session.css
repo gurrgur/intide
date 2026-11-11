@@ -93,24 +93,26 @@
  * app controls keep adw-gtk3's 46px bar through 6px vertical margins (34px
  * buttons). A title-only bar's children are the title box (box.vertical),
  * then box.right with the caption buttons, optionally after box.left. GTK
- * centres the title in code; it can't be moved to the left from CSS. */
-:not(popover):not(tooltip).background headerbar:not(.default-decoration) { min-height: 30px; }
-:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration) { min-height: 23px; }
-:not(popover):not(tooltip).background headerbar:not(.default-decoration) > :not(.left):not(.right):not(.vertical) {
+ * centres the title in code; it can't be moved to the left from CSS.
+ * libhandy's headerbar (.windowhandle) stretches its children, so margins
+ * would grow it; it keeps native metrics. */
+:not(popover):not(tooltip).background headerbar:not(.default-decoration):not(.windowhandle) { min-height: 30px; }
+:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration):not(.windowhandle) { min-height: 23px; }
+:not(popover):not(tooltip).background headerbar:not(.default-decoration):not(.windowhandle) > :not(.left):not(.right):not(.vertical) {
   margin-top: 6px;
   margin-bottom: 6px;
 }
-:not(popover):not(tooltip).background headerbar:not(.default-decoration) > box.vertical:first-child + box.right:last-child button.titlebutton:not(.appmenu),
-:not(popover):not(tooltip).background headerbar:not(.default-decoration) > box.left:first-child + box.vertical + box.right:last-child button.titlebutton:not(.appmenu) { min-height: 30px; }
-:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration) > box.vertical:first-child + box.right:last-child button.titlebutton:not(.appmenu),
-:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration) > box.left:first-child + box.vertical + box.right:last-child button.titlebutton:not(.appmenu) {
+:not(popover):not(tooltip).background headerbar:not(.default-decoration):not(.windowhandle) > box.vertical:first-child + box.right:last-child button.titlebutton:not(.appmenu),
+:not(popover):not(tooltip).background headerbar:not(.default-decoration):not(.windowhandle) > box.left:first-child + box.vertical + box.right:last-child button.titlebutton:not(.appmenu) { min-height: 30px; }
+:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration):not(.windowhandle) > box.vertical:first-child + box.right:last-child button.titlebutton:not(.appmenu),
+:not(popover):not(tooltip).background.maximized headerbar:not(.default-decoration):not(.windowhandle) > box.left:first-child + box.vertical + box.right:last-child button.titlebutton:not(.appmenu) {
   min-height: 23px;
   background-position: 18px 6px;
 }
 :not(popover):not(tooltip).background headerbar.default-decoration .title,
-:not(popover):not(tooltip).background headerbar > box.vertical:first-child:nth-last-child(2) .title,
-:not(popover):not(tooltip).background headerbar > box.vertical:only-child .title,
-:not(popover):not(tooltip).background headerbar > box.left:first-child + box.vertical:nth-last-child(2) .title {
+:not(popover):not(tooltip).background headerbar:not(.windowhandle) > box.vertical:first-child:nth-last-child(2) .title,
+:not(popover):not(tooltip).background headerbar:not(.windowhandle) > box.vertical:only-child .title,
+:not(popover):not(tooltip).background headerbar:not(.windowhandle) > box.left:first-child + box.vertical:nth-last-child(2) .title {
   font-size: 9pt;
   font-weight: normal;
 }

@@ -160,6 +160,8 @@ class StylesheetTest(unittest.TestCase):
                 if not re.search(r"radius:\s*[1-9]", decls):
                     continue
                 for selector in filter(str.strip, head.split(",")):
+                    if " dialog " in selector:
+                        continue  # libadwaita dialogs' round close glyph, not a window corner
                     for state in ("maximized", "tiled", "tiled-top", "tiled-left"):
                         self.assertIn(f":not(.{state})", selector, f"{name}: {selector}")
 

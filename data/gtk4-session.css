@@ -10,6 +10,11 @@
  *   press as 10%/20% of it, Close hover red. Libadwaita already fades backdrop
  *   headerbars, which stands in for Windows' faded inactive glyphs.
  *
+ * - Only window controls in a headerbar are restyled. Apps that place them
+ *   elsewhere (GNOME Camera puts them over the viewfinder) keep their own
+ *   look, and so do libadwaita dialogs (About, preferences sheets), which
+ *   float inside the window with round close buttons.
+ *
  * Chromium styles its frame from synthetic contexts (window.csd.chromium);
  * gtk4-chromium.css handles those, so every rule here skips .chromium. */
 
@@ -34,6 +39,19 @@ window:not(.chromium) headerbar box.end > :not(windowcontrols) {
 }
 window:not(.chromium) headerbar box.start > :not(windowcontrols):first-child { margin-left: 7px; }
 window:not(.chromium) headerbar box.end > :not(windowcontrols):last-child { margin-right: 7px; }
+/* Stacked top bars (.collapse-spacing) pad their content by 3px, not 6px, plus
+ * 3px top padding on the top bar, which moves to the content below. */
+window:not(.chromium) toolbarview > .top-bar .collapse-spacing headerbar > windowhandle > box > widget:not(:first-child):not(:last-child),
+window:not(.chromium) toolbarview > .top-bar .collapse-spacing headerbar > windowhandle > box > label,
+window:not(.chromium) toolbarview > .top-bar .collapse-spacing headerbar > windowhandle > box > windowtitle {
+  padding-top: 6px;
+  padding-bottom: 3px;
+}
+window:not(.chromium) toolbarview > .top-bar .collapse-spacing headerbar box.start > :not(windowcontrols),
+window:not(.chromium) toolbarview > .top-bar .collapse-spacing headerbar box.end > :not(windowcontrols) {
+  margin-top: 6px;
+  margin-bottom: 3px;
+}
 
 /* Stacked top bars (headerbar plus tab bar, as in Nautilus and Text Editor)
  * get 3px of top padding, which would push the caption buttons off the
@@ -60,7 +78,7 @@ window:not(.chromium) headerbar.default-decoration {
   padding: 0;
 }
 
-window:not(.chromium) windowcontrols > button {
+window:not(.chromium) headerbar windowcontrols > button {
   min-width: 46px;
   min-height: 30px;
   margin: 0;
@@ -72,17 +90,17 @@ window:not(.chromium) windowcontrols > button {
   background: none;
   color: inherit;
 }
-window.maximized:not(.chromium) windowcontrols > button { min-height: 23px; }
-window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) windowcontrols.end > button.close:last-child {
+window.maximized:not(.chromium) headerbar windowcontrols > button { min-height: 23px; }
+window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols.end > button.close:last-child {
   border-top-right-radius: 8px;
 }
-window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) windowcontrols.start > button.close:first-child {
+window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar windowcontrols.start > button.close:first-child {
   border-top-left-radius: 8px;
 }
 
 /* The stock icon is filtered out; its centred 10x10 node paints WFDE's glyph,
  * so layout keeps the glyph on whole pixels at any button height. */
-window:not(.chromium) windowcontrols > button > image {
+window:not(.chromium) headerbar windowcontrols > button > image {
   -gtk-icon-size: 10px;
   -gtk-icon-filter: opacity(0);
   min-width: 10px;
@@ -98,20 +116,55 @@ window:not(.chromium) windowcontrols > button > image {
   background-position: 0 0;
 }
 
-window:not(.chromium) windowcontrols > button:hover { background-color: alpha(currentColor, 0.1019607843); }
-window:not(.chromium) windowcontrols > button:active { background-color: alpha(currentColor, 0.2); }
-window:not(.chromium) windowcontrols > button.close:hover {
+window:not(.chromium) headerbar windowcontrols > button:hover { background-color: alpha(currentColor, 0.1019607843); }
+window:not(.chromium) headerbar windowcontrols > button:active { background-color: alpha(currentColor, 0.2); }
+window:not(.chromium) headerbar windowcontrols > button.close:hover {
   background-color: #c42b1c;
   color: #ffffff;
 }
-window:not(.chromium) windowcontrols > button.close:active {
+window:not(.chromium) headerbar windowcontrols > button.close:active {
   background-color: rgba(196, 43, 28, 0.902);
   color: rgba(255, 255, 255, 0.702);
 }
 
-window:not(.chromium) windowcontrols > button.minimize > image { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
-window:not(.chromium) windowcontrols > button.maximize > image { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
-window.maximized:not(.chromium) windowcontrols > button.maximize > image { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
-window:not(.chromium) windowcontrols > button.close > image { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
-window:not(.chromium) windowcontrols > button.close:hover > image,
-window:not(.chromium) windowcontrols > button.close:active > image { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
+window:not(.chromium) headerbar windowcontrols > button.minimize > image { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
+window:not(.chromium) headerbar windowcontrols > button.maximize > image { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
+window.maximized:not(.chromium) headerbar windowcontrols > button.maximize > image { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
+window:not(.chromium) headerbar windowcontrols > button.close > image { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
+window:not(.chromium) headerbar windowcontrols > button.close:hover > image,
+window:not(.chromium) headerbar windowcontrols > button.close:active > image { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
+
+/* libadwaita dialogs (AdwDialog, node dialog) float inside the window: their
+ * close button keeps libadwaita's round look. GTK CSS can't skip an
+ * ancestor, so these rules put libadwaita's own values back. */
+window:not(.chromium) dialog headerbar windowcontrols { border-spacing: 3px; }
+window:not(.chromium) dialog headerbar windowcontrols > button,
+window:not(.chromium) dialog headerbar windowcontrols > button:hover,
+window:not(.chromium) dialog headerbar windowcontrols > button:active,
+window:not(.chromium) dialog headerbar windowcontrols > button.close:hover,
+window:not(.chromium) dialog headerbar windowcontrols > button.close:active {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 5px;
+  background: none;
+  color: inherit;
+}
+window:not(.chromium) dialog headerbar windowcontrols > button > image,
+window:not(.chromium) dialog headerbar windowcontrols > button.minimize > image,
+window:not(.chromium) dialog headerbar windowcontrols > button.maximize > image,
+window:not(.chromium) dialog headerbar windowcontrols > button.close > image,
+window:not(.chromium) dialog headerbar windowcontrols > button.close:hover > image,
+window:not(.chromium) dialog headerbar windowcontrols > button.close:active > image {
+  -gtk-icon-size: 16px;
+  -gtk-icon-filter: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 4px;
+  border-radius: 100%;
+  background-image: none;
+  background-color: alpha(currentColor, 0.1);
+}
+window:not(.chromium) dialog headerbar windowcontrols > button:hover > image,
+window:not(.chromium) dialog headerbar windowcontrols > button.close:hover > image { background-color: alpha(currentColor, 0.15); }
+window:not(.chromium) dialog headerbar windowcontrols > button:active > image,
+window:not(.chromium) dialog headerbar windowcontrols > button.close:active > image { background-color: alpha(currentColor, 0.3); }
