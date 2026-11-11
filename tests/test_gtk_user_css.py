@@ -52,15 +52,15 @@ class GtkUserCssTest(unittest.TestCase):
 
 class ChromiumStylesheetTest(unittest.TestCase):
     def test_only_targets_chromium_style_contexts(self):
-        # Real GTK 4 headerbars have windowhandle/box between headerbar and
-        # windowcontrols and no .header-bar class, so every rule must use one
-        # of those Chromium-only shapes.
+        # Chromium adds the .chromium class to every GTK node it styles; real
+        # GTK 4 widgets never carry it, so every compound selector needs it.
         body = re.sub(r"/\*.*?\*/", "", CSS.read_text(), flags=re.S)
         for rule in body.split("}"):
             selectors = rule.split("{")[0]
             for selector in filter(str.strip, selectors.split(",")):
-                self.assertTrue("headerbar.titlebar > windowcontrols" in selector
-                                or "headerbar.header-bar" in selector, selector)
+                for compound in selector.replace(">", " ").split():
+                    if compound != "image":
+                        self.assertIn(".chromium", compound, selector)
 
     def test_icons_exist(self):
         for url in re.findall(r'url\("([^"]+)"\)', CSS.read_text()):

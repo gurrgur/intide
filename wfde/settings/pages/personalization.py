@@ -225,7 +225,7 @@ def themes():
     W.combo_row(frames, "Frame colors", IniKey("windeco/theme", str, "auto"),
                 [("auto", "Follow system"), ("light", "Light"), ("dark", "Dark")])
     W.switch_row(frames, "Window shadows", IniKey("windeco/shadows", bool, True))
-    W.nav_row(frames, "Outline-only apps", "Apps that draw their own title bar, like VS Code",
+    W.nav_row(frames, "Outline-only apps", "Apps that draw their own title bar, like Chrome or VS Code",
               None, lambda: p.get_root().push("outline-apps"))
 
     f = W.group(p, "Fonts")
