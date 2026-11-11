@@ -1,11 +1,53 @@
 """Automatic, backed-up migration of the WFDE-owned Wayfire profile."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import tempfile
 
 from wfde.common.ini import WayfireIni, _KEY, _SECTION
+from wfde.common.view_rules import add_app, app_id_of, split_terms
+
+OUTLINE = ("windeco", "outline_views")
+# Apps of the template's outline list already merged into this profile, kept as a
+# comment in [windeco] so an app is added once and stays removed if the user drops it.
+OFFERED = "# wfde: default outline apps offered: "
+# The template's outline apps before profiles recorded what they were offered.
+FIRST_OFFERED = ("chromium", "google-chrome", "code", "com.microsoft.VSCode", "obsidian",
+                 "md.obsidian.Obsidian")
+
+
+def _merge_outline_defaults(ini, defaults):
+    """Add apps that joined the template's outline list since the profile last saw it."""
+    template = [app for app in map(app_id_of, split_terms(defaults.get(*OUTLINE))) if app]
+    location = ini._section_range(OUTLINE[0])
+    marker, offered = None, None
+    if location:
+        for index in range(location[0] + 1, location[1]):
+            if ini.lines[index].startswith(OFFERED):
+                marker = index
+                try:
+                    offered = [str(app) for app in json.loads(ini.lines[index][len(OFFERED):])]
+                except (ValueError, TypeError):
+                    offered = None
+                break
+    current = ini.get(*OUTLINE)
+    if offered is None:
+        # A profile copied from this template has seen it all; older ones the first list.
+        offered = template if current == defaults.get(*OUTLINE) else list(FIRST_OFFERED)
+    new = [app for app in template if app not in offered]
+    if new:
+        value = current or "none"
+        for app in new:
+            value = add_app(value, app)
+        ini.set(*OUTLINE, value)
+    line = OFFERED + json.dumps(offered + new)
+    if marker is not None:
+        ini.lines[marker] = line
+    else:
+        location = ini._section_range(OUTLINE[0])
+        ini.lines.insert(location[0] + 1, line)
 
 
 def managed_lines(profile, template):
@@ -70,6 +112,8 @@ def managed_lines(profile, template):
             if (section, key) not in existing:
                 ini.set(section, key, value)
                 existing[(section, key)] = value
+    if defaults.get(*OUTLINE):
+        _merge_outline_defaults(ini, defaults)
     return "\n".join(ini.lines) + "\n"
 
 

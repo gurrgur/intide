@@ -119,6 +119,26 @@ class ManagedConfigTest(unittest.TestCase):
         self.assertEqual(ini.get("workarounds", "auto_reload_config"), "true")
         self.assertIsNone(migrate(self.profile, TEMPLATE))
 
+    def test_new_default_outline_apps_join_existing_lists_once(self):
+        template = WayfireIni(TEMPLATE).get("windeco", "outline_views")
+        self.assertIn('app_id is "Zotero"', template)
+        # A profile from before Zotero joined the defaults, with an app of the user's.
+        old = 'app_id is "chromium" | app_id is "code" | app_id is "kitty"'
+        self.profile.write_text(f"[windeco]\noutline_views = {old}\n")
+        migrate(self.profile, TEMPLATE)
+        self.assertEqual(WayfireIni(self.profile).get("windeco", "outline_views"), old + ' | app_id is "Zotero"')
+        self.assertIsNone(migrate(self.profile, TEMPLATE))
+        # Removed by the user (e.g. in Settings): stays removed.
+        set_options({"windeco/outline_views": old}, self.profile)
+        self.assertIsNone(migrate(self.profile, TEMPLATE))
+        self.assertEqual(WayfireIni(self.profile).get("windeco", "outline_views"), old)
+
+    def test_new_profile_records_offered_outline_apps(self):
+        migrate(self.profile, TEMPLATE)
+        template = WayfireIni(TEMPLATE).get("windeco", "outline_views")
+        self.assertEqual(WayfireIni(self.profile).get("windeco", "outline_views"), template)
+        self.assertIsNone(migrate(self.profile, TEMPLATE))
+
     def test_nonlegacy_grid_preference_is_not_a_permanent_policy(self):
         self.profile.write_text("[grid]\ntype = crossfade\nslot_l = <alt> KEY_LEFT\n")
         migrate(self.profile, TEMPLATE)
