@@ -141,7 +141,7 @@ light/dark mode and accent colors are retained; high contrast uses libadwaita's
 original styling. No global GTK CSS is installed for other apps.
 
 Chromium (Appearance → Mode: **GTK**, "Use system title bar" off) gets Windows 11
-caption buttons: 45×29px, 1px apart, flush with the top-right corner, 10px
+caption buttons: 45px wide, 1px apart, flush right, as tall as the tab strip, 10px
 glyphs, red Close hover. Chromium 156 paints them from GTK 4 style contexts, so
 `wfde-session` adds one marked `@import` of `gtk4-chromium.css` to the top of
 `~/.config/gtk-4.0/gtk.css` at every login (other lines are kept; a symlinked
