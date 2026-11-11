@@ -35,6 +35,22 @@ window:not(.chromium) headerbar box.end > :not(windowcontrols) {
 window:not(.chromium) headerbar box.start > :not(windowcontrols):first-child { margin-left: 7px; }
 window:not(.chromium) headerbar box.end > :not(windowcontrols):last-child { margin-right: 7px; }
 
+/* Stacked top bars (headerbar plus tab bar, as in Nautilus and Text Editor)
+ * get 3px of top padding, which would push the caption buttons off the
+ * window's top edge. */
+window:not(.chromium) toolbarview > .top-bar .collapse-spacing { padding-top: 0; }
+
+/* With the window against the screen's top edge, the pointer sits at y = 0.
+ * An empty toolbar view top bar (Bazaar's outer toolbar view) is a 0px strip
+ * at y = 0, and GTK's hit test counts its edge as inside, so it takes that row
+ * from the caption buttons. Lifting top bars by 1px moves such strips off the
+ * screen; real top bars just lose their top pixel row, which is off-screen too. */
+window.maximized:not(.chromium) toolbarview > .top-bar,
+window.tiled-top:not(.chromium) toolbarview > .top-bar {
+  margin-top: -1px;
+  margin-bottom: 1px;
+}
+
 window:not(.chromium) headerbar windowcontrols {
   border-spacing: 0;
   margin: 0;
@@ -64,10 +80,11 @@ window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tile
   border-top-left-radius: 8px;
 }
 
-/* The stock icon shrinks away; its centred 10x10 node paints WFDE's glyph, so
- * layout keeps the glyph on whole pixels at any button height. */
+/* The stock icon is filtered out; its centred 10x10 node paints WFDE's glyph,
+ * so layout keeps the glyph on whole pixels at any button height. */
 window:not(.chromium) windowcontrols > button > image {
-  -gtk-icon-size: 0;
+  -gtk-icon-size: 10px;
+  -gtk-icon-filter: opacity(0);
   min-width: 10px;
   min-height: 10px;
   margin: 0;
