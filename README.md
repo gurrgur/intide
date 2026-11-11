@@ -140,6 +140,15 @@ floating; maximized corners are square. Native headerbar metrics, system
 light/dark mode and accent colors are retained; high contrast uses libadwaita's
 original styling. No global GTK CSS is installed for other apps.
 
+GTK 3 and GTK 4 / libadwaita apps that draw their own title bar get Windows 11
+caption buttons and corners (`gtk3-session.css`, `gtk4-session.css`): 46×30px
+buttons (46×23px maximized), no gaps, flush with the top-right corner, 10px
+glyphs in the headerbar's text colour, 10%/20% hover/press, red Close hover, and
+8px window corners (square when maximized, tiled or fullscreen; GTK 3 rounds only
+the top, since its apps don't clip their content to a rounded bottom). Headerbars
+keep their height: GTK 4 buttons stretch over it but paint only their top 30px;
+GTK's caption-only titlebar shrinks to 30px.
+
 Chromium (Appearance → Mode: **GTK**, "Use system title bar" off) gets Windows 11
 caption buttons: 45px wide, 1px apart, flush right, as tall as the tab strip, 10px
 glyphs, red Close hover. Chromium can't round its bottom corners (hard-coded), so

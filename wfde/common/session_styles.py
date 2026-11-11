@@ -4,8 +4,10 @@ wfde-session writes the session's stylesheets into $XDG_RUNTIME_DIR/wfde/ when
 it starts (`enable`) and removes them when it ends (`disable`). Each one only
 imports a stylesheet installed with WFDE:
 
-    gtk-4.0.css   gtk4-chromium.css   Chromium's frame and caption buttons
-    gtk-3.0.css   gtk3-session.css    8px window corners (Firefox, Thunderbird...)
+    gtk-4.0.css   gtk4-session.css    GTK 4 corners and caption buttons
+                  gtk4-chromium.css   Chromium's frame and caption buttons
+    gtk-3.0.css   gtk3-session.css    GTK 3 corners and caption buttons (and
+                                      Firefox/Thunderbird corners)
     mozilla.css   mozilla-chrome.css  Firefox/Thunderbird caption buttons
 
 Apps find them through one marked @import in files they always read:
@@ -44,11 +46,11 @@ PREFS = {
     "widget.gtk.rounded-bottom-corners.enabled": "true",
 }
 
-# Session file name -> installed stylesheet.
+# Session file name -> installed stylesheets it imports, in cascade order.
 SESSION_FILES = {
-    "gtk-4.0.css": "gtk4-chromium.css",
-    "gtk-3.0.css": "gtk3-session.css",
-    "mozilla.css": "mozilla-chrome.css",
+    "gtk-4.0.css": ("gtk4-session.css", "gtk4-chromium.css"),
+    "gtk-3.0.css": ("gtk3-session.css",),
+    "mozilla.css": ("mozilla-chrome.css",),
 }
 # GTK user stylesheet directory -> session file it imports.
 GTK_USER_CSS = {"gtk-4.0": "gtk-4.0.css", "gtk-3.0": "gtk-3.0.css"}
@@ -175,8 +177,9 @@ def enable(datadir, session=None, config_home=None, home=None):
     session = Path(session or session_dir())
     config_home = Path(config_home or _config_home())
     errors = []
-    for name, stylesheet in SESSION_FILES.items():
-        _write(session / name, _import(Path(datadir) / stylesheet) + "\n", 0o644)
+    for name, stylesheets in SESSION_FILES.items():
+        text = "".join(_import(Path(datadir) / sheet) + "\n" for sheet in stylesheets)
+        _write(session / name, text, 0o644)
     targets = [(config_home / d / "gtk.css", session / f) for d, f in GTK_USER_CSS.items()]
     for profile in mozilla_profiles(home, config_home):
         targets.append((profile / "chrome" / "userChrome.css", session / "mozilla.css"))

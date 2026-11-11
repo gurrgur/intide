@@ -1,4 +1,4 @@
-/* GTK 3 tweaks for WFDE sessions: Windows 11's 8px window corners.
+/* GTK 3 apps in WFDE sessions: Windows 11 window corners and caption buttons.
  *
  * Firefox and Thunderbird take their window corner radius from a GTK 3
  * headerbar (window.csd > .titlebar > headerbar.titlebar) and draw the rest of
@@ -8,13 +8,78 @@
  * radius for its own windows, and other GTK 3 apps don't clip their content
  * to a rounded bottom. Maximized, tiled and fullscreen windows stay square. */
 
-window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) > decoration,
-window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar.titlebar,
-window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) > .titlebar {
+/* adw-gtk3 rounds these with 15px; the same shapes get 8px here. The window
+ * node's own radius shapes the area behind the headerbar's corner. */
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left),
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) > decoration,
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) .titlebar,
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) stack headerbar:first-child,
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) stack headerbar:last-child {
   border-top-left-radius: 8px;
   border-top-right-radius: 8px;
 }
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar:first-child,
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) separator:first-child + headerbar { border-top-left-radius: 8px; }
+window.csd:not(.solid-csd):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar:last-child { border-top-right-radius: 8px; }
 
 window.csd.unified:not(.solid-csd):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-bottom):not(.tiled-left):not(.tiled-right):not(.maximized) > decoration-overlay {
   border-radius: 8px;
 }
+
+/* Caption buttons: 46x30px (46x23px maximized), no gaps, flush with the
+ * top-right corner, 10px glyphs; the same geometry as wfde-mousepad, but in the
+ * app's own headerbar colours. GTK's caption-only titlebar
+ * (headerbar.default-decoration) shrinks to the buttons; real headerbars keep
+ * their height with a bottom margin below the buttons. */
+window.background headerbar { padding-right: 0; }
+window.background headerbar.default-decoration {
+  min-height: 30px;
+  padding: 0;
+}
+window.background.maximized headerbar.default-decoration { min-height: 23px; }
+
+/* Specificity also overrides adw-gtk3's backdrop/hover background shorthands. */
+window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) {
+  min-width: 46px;
+  min-height: 30px;
+  padding: 0;
+  margin: 0 0 16px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  -gtk-icon-shadow: none;
+  background-size: 10px 10px;
+  background-position: 18px 10px;
+  background-repeat: no-repeat;
+}
+window.background.maximized headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) {
+  min-height: 23px;
+  margin-bottom: 23px;
+  background-position: 18px 6px;
+}
+window.background headerbar.default-decoration:not(.selection-mode) button.titlebutton:not(.appmenu) { margin-bottom: 0; }
+/* GTK 3 puts the headerbar's 6px spacing between its caption buttons. */
+window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) + button.titlebutton:not(.appmenu) { margin-left: -6px; }
+window.background:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar box.right button.titlebutton.close:last-child { border-top-right-radius: 8px; }
+window.background:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar box.left button.titlebutton.close:first-child { border-top-left-radius: 8px; }
+window.background headerbar:not(.selection-mode) button.titlebutton:hover:not(.appmenu) { background-color: alpha(currentColor, 0.1019607843); }
+window.background headerbar:not(.selection-mode) button.titlebutton:active:not(.appmenu) { background-color: alpha(currentColor, 0.2); }
+window.background headerbar:not(.selection-mode) button.titlebutton.close:hover:not(.appmenu) {
+  background-color: #c42b1c;
+  color: #ffffff;
+}
+window.background headerbar:not(.selection-mode) button.titlebutton.close:active:not(.appmenu) {
+  background-color: rgba(196, 43, 28, 0.902);
+  color: rgba(255, 255, 255, 0.702);
+}
+
+/* GtkImage's named icon ignores -gtk-icon-source in GTK 3; hide its glyph and
+ * paint WFDE's as the button background instead. */
+window.background headerbar button.titlebutton:not(.appmenu) image { -gtk-icon-transform: scale(0); }
+window.background headerbar button.titlebutton.minimize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
+window.background headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
+window.background.maximized headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
+window.background headerbar button.titlebutton.close:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
+window.background headerbar button.titlebutton.close:hover:not(.appmenu),
+window.background headerbar button.titlebutton.close:active:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }

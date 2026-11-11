@@ -40,10 +40,11 @@ class SessionStylesTest(unittest.TestCase):
 
     def test_session_files_import_installed_stylesheets(self):
         self.assertEqual(self.enable(), [])
-        for name, stylesheet in S.SESSION_FILES.items():
-            self.assertEqual((self.session / name).read_text(),
-                             f'@import url("{(DATA / stylesheet).resolve().as_uri()}");\n')
-            self.assertTrue((DATA / stylesheet).is_file())
+        for name, stylesheets in S.SESSION_FILES.items():
+            self.assertEqual((self.session / name).read_text(), "".join(
+                f'@import url("{(DATA / sheet).resolve().as_uri()}");\n' for sheet in stylesheets))
+            for sheet in stylesheets:
+                self.assertTrue((DATA / sheet).is_file())
 
     def test_gtk_imports_added_and_removed(self):
         self.enable()
@@ -144,13 +145,26 @@ class StylesheetTest(unittest.TestCase):
                 if compound != "image":
                     self.assertIn(".chromium", compound, selector)
 
-    def test_gtk3_rules_leave_maximized_and_tiled_windows_square(self):
-        for selector in selectors(DATA / "gtk3-session.css"):
-            for state in ("maximized", "fullscreen", "tiled", "tiled-top", "tiled-left"):
-                self.assertIn(f":not(.{state})", selector)
+    def test_gtk4_rules_skip_chromium(self):
+        # Chromium's synthetic frame contexts (window.csd.chromium) belong to
+        # gtk4-chromium.css alone.
+        for selector in selectors(DATA / "gtk4-session.css"):
+            self.assertTrue(selector.startswith("window"), selector)
+            self.assertIn(":not(.chromium)", selector.split()[0], selector)
+
+    def test_rounded_corners_skip_maximized_and_tiled_windows(self):
+        for name in ("gtk3-session.css", "gtk4-session.css"):
+            body = re.sub(r"/\*.*?\*/", "", (DATA / name).read_text(), flags=re.S)
+            for rule in body.split("}"):
+                head, _, decls = rule.partition("{")
+                if not re.search(r"radius:\s*[1-9]", decls):
+                    continue
+                for selector in filter(str.strip, head.split(",")):
+                    for state in ("maximized", "tiled", "tiled-top", "tiled-left"):
+                        self.assertIn(f":not(.{state})", selector, f"{name}: {selector}")
 
     def test_icons_exist(self):
-        for name in ("gtk4-chromium.css", "mozilla-chrome.css"):
+        for name in ("gtk4-session.css", "gtk4-chromium.css", "gtk3-session.css", "mozilla-chrome.css"):
             for url in re.findall(r'url\("([^"]+)"\)', (DATA / name).read_text()):
                 self.assertTrue((DATA / url).is_file(), url)
 

@@ -1,0 +1,106 @@
+/* GTK 4 / libadwaita apps in WFDE sessions: Windows 11 window corners and
+ * caption buttons, matching windeco and WFDE Settings.
+ *
+ * - Corners: 8px; maximized, tiled and fullscreen windows are square.
+ * - Caption buttons: 46x30px (46x23px maximized), no gaps, flush with the
+ *   top-right corner, 10px glyphs. Headerbars keep their height and the
+ *   buttons stretch over it (CSS can't cap a widget's height), so only their
+ *   top 30px (23px) are painted: the hover is an inset shadow of that height
+ *   and the glyph sits inside it. GTK's caption-only titlebar
+ *   (headerbar.default-decoration) shrinks to the buttons.
+ * - Colours follow the app's headerbar: glyphs in its text colour, hover and
+ *   press as 10%/20% of it, Close hover red. Libadwaita already fades backdrop
+ *   headerbars, which stands in for Windows' faded inactive glyphs.
+ *
+ * Chromium styles its frame from synthetic contexts (window.csd.chromium);
+ * gtk4-chromium.css handles those, so every rule here skips .chromium. */
+
+window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) {
+  --window-radius: 8px;
+  border-radius: 8px;
+}
+
+/* Headerbar padding moves from the edges to the content, so the controls can
+ * reach the corner while titles, buttons and entries keep their place. */
+window:not(.chromium) headerbar > windowhandle > box { padding: 0; }
+window:not(.chromium) headerbar > windowhandle > box > widget:not(:first-child):not(:last-child),
+window:not(.chromium) headerbar > windowhandle > box > label,
+window:not(.chromium) headerbar > windowhandle > box > windowtitle {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+window:not(.chromium) headerbar box.start > :not(windowcontrols),
+window:not(.chromium) headerbar box.end > :not(windowcontrols) {
+  margin-top: 6px;
+  margin-bottom: 6px;
+}
+window:not(.chromium) headerbar box.start > :not(windowcontrols):first-child { margin-left: 7px; }
+window:not(.chromium) headerbar box.end > :not(windowcontrols):last-child { margin-right: 7px; }
+
+window:not(.chromium) headerbar windowcontrols {
+  border-spacing: 0;
+  margin: 0;
+}
+window:not(.chromium) headerbar.default-decoration {
+  min-height: 0;
+  padding: 0;
+}
+
+/* Each button paints two layers: its glyph, and a band of --wfde-band colour
+ * over its top --wfde-band-height (the hover/press background). */
+window:not(.chromium) windowcontrols > button {
+  --wfde-band: transparent;
+  --wfde-band-height: 30px;
+  min-width: 46px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background-color: transparent;
+  background-image: var(--wfde-glyph), linear-gradient(var(--wfde-band), var(--wfde-band));
+  background-repeat: no-repeat;
+  background-size: 10px 10px, 100% var(--wfde-band-height);
+  background-position: 18px 10px, 0 0;
+  color: inherit;
+}
+window.maximized:not(.chromium) windowcontrols > button {
+  --wfde-band-height: 23px;
+  min-height: 23px;
+  background-position: 18px 6px, 0 0;
+}
+window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) windowcontrols.end > button.close:last-child {
+  border-top-right-radius: 8px;
+}
+window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) windowcontrols.start > button.close:first-child {
+  border-top-left-radius: 8px;
+}
+
+/* The stock icon makes way for WFDE's glyph. */
+window:not(.chromium) windowcontrols > button > image {
+  opacity: 0;
+  -gtk-icon-size: 10px;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+window:not(.chromium) windowcontrols > button:hover { --wfde-band: alpha(currentColor, 0.1019607843); }
+window:not(.chromium) windowcontrols > button:active { --wfde-band: alpha(currentColor, 0.2); }
+window:not(.chromium) windowcontrols > button.close:hover {
+  --wfde-band: #c42b1c;
+  color: #ffffff;
+}
+window:not(.chromium) windowcontrols > button.close:active {
+  --wfde-band: rgba(196, 43, 28, 0.902);
+  color: rgba(255, 255, 255, 0.702);
+}
+
+window:not(.chromium) windowcontrols > button.minimize { --wfde-glyph: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
+window:not(.chromium) windowcontrols > button.maximize { --wfde-glyph: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
+window.maximized:not(.chromium) windowcontrols > button.maximize { --wfde-glyph: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
+window:not(.chromium) windowcontrols > button.close { --wfde-glyph: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
+window:not(.chromium) windowcontrols > button.close:hover,
+window:not(.chromium) windowcontrols > button.close:active { --wfde-glyph: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
