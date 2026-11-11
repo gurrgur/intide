@@ -1,3 +1,10 @@
+wfde (0.1.0-22) resolute; urgency=medium
+
+  * GTK 3 apps: title-only headerbars match windeco's title bar size and
+    title font; dialogs get the Windows-style caption buttons too.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 11 Nov 2026 23:32:58 +0100
+
 wfde (0.1.0-21) resolute; urgency=medium
 
   * Window animations no longer affect hover and clicks: input uses the
