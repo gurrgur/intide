@@ -60,6 +60,8 @@ user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval
 # Neither environment overrides nor user-local metadata select session policy.
 unset WAYFIRE_DEFAULT_CONFIG_BACKEND WAYFIRE_CONFIG_FILE WAYFIRE_PLUGIN_PATH WAYFIRE_PLUGIN_XML_PATH
 python3 -m wfde.common.managed_config "$WFDE_WAYFIRE_CONFIG" "@datadir@/wayfire.ini" || exit $?
+# Windows 11 caption buttons for Chromium (GTK appearance); never blocks the login.
+python3 -m wfde.common.gtk_user_css "@datadir@/gtk4-chromium.css" || true
 wayfire -B "$backend" -c "$WFDE_WAYFIRE_CONFIG" "$@"
 status=$?
 

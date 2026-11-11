@@ -138,7 +138,16 @@ style: 46px-wide controls, 30px tall (23px maximized), with bottom margin inside
 taller headerbars. Window and Close-button corners use an 8px radius when
 floating; maximized corners are square. Native headerbar metrics, system
 light/dark mode and accent colors are retained; high contrast uses libadwaita's
-original styling. No global GTK CSS is installed.
+original styling. No global GTK CSS is installed for other apps.
+
+Chromium (Appearance → Mode: **GTK**, "Use system title bar" off) gets Windows 11
+caption buttons: 45×29px, 1px apart, flush with the top-right corner, 10px
+glyphs, red Close hover. Chromium 156 paints them from GTK 4 style contexts, so
+`wfde-session` adds one marked `@import` of `gtk4-chromium.css` to the top of
+`~/.config/gtk-4.0/gtk.css` at every login (other lines are kept; a symlinked
+file is left alone). Its rules only match Chromium's synthetic
+`headerbar > windowcontrols` nodes, which real GTK 4 headerbars never produce.
+Restart Chromium to pick up changes.
 
 Preview Settings from this checkout (close any already running Settings instance first):
 

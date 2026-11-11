@@ -47,7 +47,7 @@ install_data('session/wfde-session-start', install_dir: libexecdir, install_mode
 
 # Data
 install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'data/settings.css',
-             'data/gtk3-mousepad.css',
+             'data/gtk3-mousepad.css', 'data/gtk4-chromium.css',
              install_dir: pkgdatadir)
 install_subdir('data/icons', install_dir: pkgdatadir)
 install_subdir('data/caption-icons', install_dir: pkgdatadir)

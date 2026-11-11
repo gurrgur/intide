@@ -1,0 +1,70 @@
+/* Windows 11 caption buttons for Chromium's GTK frame ("GTK" appearance).
+ *
+ * Chromium paints its caption buttons from synthetic GTK4 style contexts:
+ *   window.background.csd[.maximized] > headerbar.header-bar.titlebar
+ *     > windowcontrols > button.titlebutton.{minimize,maximize,close} > image
+ * Real GTK4 headerbars put windowhandle and box between headerbar and
+ * windowcontrols, and never carry .header-bar, so these selectors only reach
+ * Chromium (and Chromium-based browsers) even from the user-wide gtk.css.
+ *
+ * Geometry follows Chrome on Windows: 45x29 buttons, 1px apart, flush with the
+ * window's top-right corner, 10px glyphs. Chromium centres the buttons in a 40px
+ * top area and inserts a fixed 6px between them, so a bottom margin lifts them
+ * to the top and negative margins close the gaps down to 1px. Taller margins
+ * would make Chromium shrink the whole button. */
+
+headerbar.header-bar.titlebar { padding: 0; }
+
+headerbar.titlebar > windowcontrols > button.titlebutton {
+  min-width: 45px;
+  min-height: 29px;
+  margin: 0 0 11px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  /* Whole pixels, rounded down like Chrome's ClampToCenteredSize. */
+  background-position: 17px 9px;
+  background-size: 10px 10px;
+  color: inherit;
+}
+/* Trailing buttons sit close, maximize, minimize from the edge; each one's
+ * right margin plus the next one's left margin plus Chromium's 6px = 1px. */
+headerbar.titlebar > windowcontrols > button.titlebutton.close,
+headerbar.titlebar > windowcontrols > button.titlebutton.maximize { margin-right: -5px; }
+
+/* Chromium's stock symbolic icon takes the image node's colour. */
+headerbar.titlebar > windowcontrols > button.titlebutton > image {
+  color: transparent;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+headerbar.titlebar > windowcontrols > button.titlebutton:backdrop { color: alpha(currentColor, 0.4); }
+headerbar.titlebar > windowcontrols > button.titlebutton:hover { background-color: alpha(currentColor, 0.1019607843); }
+headerbar.titlebar > windowcontrols > button.titlebutton:active { background-color: alpha(currentColor, 0.2); }
+headerbar.titlebar > windowcontrols > button.titlebutton:backdrop:hover,
+headerbar.titlebar > windowcontrols > button.titlebutton:backdrop:active { color: inherit; }
+headerbar.titlebar > windowcontrols > button.titlebutton.close:hover {
+  background-color: #c42b1c;
+  color: #ffffff;
+}
+headerbar.titlebar > windowcontrols > button.titlebutton.close:active {
+  background-color: rgba(196, 43, 28, 0.902);
+  color: rgba(255, 255, 255, 0.702);
+}
+
+window.csd:not(.maximized) > headerbar.titlebar > windowcontrols > button.titlebutton.close { border-top-right-radius: 8px; }
+
+headerbar.titlebar > windowcontrols > button.titlebutton.minimize { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
+headerbar.titlebar > windowcontrols > button.titlebutton.maximize { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
+window.maximized > headerbar.titlebar > windowcontrols > button.titlebutton.maximize { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
+headerbar.titlebar > windowcontrols > button.titlebutton.close { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
+headerbar.titlebar > windowcontrols > button.titlebutton.close:hover,
+headerbar.titlebar > windowcontrols > button.titlebutton.close:active { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
