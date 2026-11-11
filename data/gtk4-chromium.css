@@ -61,7 +61,7 @@ headerbar.titlebar > windowcontrols > button.titlebutton.close:active {
   color: rgba(255, 255, 255, 0.702);
 }
 
-window.csd:not(.maximized) > headerbar.titlebar > windowcontrols > button.titlebutton.close { border-top-right-radius: 8px; }
+window.csd:not(.maximized) > headerbar.titlebar > windowcontrols > button.titlebutton.close { border-top-right-radius: 12px; }
 window.maximized > headerbar.titlebar > windowcontrols > button.titlebutton {
   min-height: 40px;
   margin-top: 0;
