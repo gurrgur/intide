@@ -166,6 +166,10 @@ Their window corners come from the GTK 3 theme, so `gtk3-session.css` gives GTK 
 CSD windows 8px top corners, and `widget.gtk.rounded-bottom-corners.enabled` makes
 Gecko round its bottom corners with the same radius.
 
+Zotero is Gecko too, but ignores both `userChrome.css` and `user.js` (tested with
+Zotero 10), so its own round caption buttons stay. It is in `outline_views`:
+windeco draws its outline and rounds its bottom corners.
+
 All of this applies only inside a WFDE session (`wfde.common.session_styles`).
 `wfde-session` writes `gtk-4.0.css`, `gtk-3.0.css` and `mozilla.css` into
 `$XDG_RUNTIME_DIR/wfde/`, each importing an installed stylesheet, and removes them
