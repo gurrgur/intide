@@ -13,6 +13,8 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 #include <linux/input-event-codes.h>
@@ -28,6 +30,7 @@
 #include <wayfire/seat.hpp>
 #include <wayfire/signal-definitions.hpp>
 #include <wayfire/toplevel-view.hpp>
+#include <wayfire/util.hpp>
 #include <wayfire/util/duration.hpp>
 #include <wayfire/view-helpers.hpp>
 #include <wayfire/view.hpp>
@@ -172,16 +175,68 @@ class wayfire_alttab : public wf::per_output_plugin_instance_t,
         output->add_activator(prev_app_binding, &on_prev_app);
 
         icon_theme.set_callback([] () { alttab::clear_icon_cache(); });
+        output->connect(&on_view_mapped);
+        for (auto& view : output->wset()->get_views())
+        {
+            warm_icon(view->get_app_id());
+        }
     }
 
     void fini() override
     {
+        on_view_mapped.disconnect();
+        icon_warmup.disconnect();
         finish(nullptr);
         output->rem_binding(&on_next);
         output->rem_binding(&on_prev);
         output->rem_binding(&on_next_app);
         output->rem_binding(&on_prev_app);
     }
+
+    /* ---------------------------------------------------------------- */
+    /* Icon warm-up                                                      */
+    /* ---------------------------------------------------------------- */
+
+    /* The first icon lookup of an app scans desktop entries and icon themes and parses
+     * SVGs, which stalled the first Alt+Tab (and the pointer with it) for ~50ms. Look
+     * icons up when windows map instead, one app per idle pass; Alt+Tab then finds them
+     * in the cache. */
+    std::set<std::string> icons_pending;
+    wf::wl_idle_call icon_warmup;
+
+    void warm_icon(const std::string& app_id)
+    {
+        if (app_id.empty() || !icons_pending.insert(app_id).second)
+        {
+            return;
+        }
+
+        icon_warmup.run_once([=] () { warm_next_icon(); });
+    }
+
+    void warm_next_icon()
+    {
+        if (icons_pending.empty())
+        {
+            return;
+        }
+
+        auto app_id = *icons_pending.begin();
+        icons_pending.erase(icons_pending.begin());
+        alttab::lookup_app_icon(app_id, icon_theme);
+        if (!icons_pending.empty())
+        {
+            icon_warmup.run_once([=] () { warm_next_icon(); });
+        }
+    }
+
+    wf::signal::connection_t<wf::view_mapped_signal> on_view_mapped = [=] (wf::view_mapped_signal *ev)
+    {
+        if (ev->view)
+        {
+            warm_icon(ev->view->get_app_id());
+        }
+    };
 
     /* ---------------------------------------------------------------- */
     /* Bindings                                                          */

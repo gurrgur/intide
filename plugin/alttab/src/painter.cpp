@@ -1,8 +1,8 @@
 #include "painter.hpp"
+#include "shadow.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <vector>
 
 #include <cairo.h>
@@ -43,67 +43,10 @@ struct canvas_t
     }
 };
 
-void rounded_rect(cairo_t *cr, double x, double y, double w, double h, double r)
-{
-    r = std::clamp(r, 0.0, std::min(w, h) / 2);
-    cairo_new_sub_path(cr);
-    cairo_arc(cr, x + w - r, y + r, r, -M_PI / 2, 0);
-    cairo_arc(cr, x + w - r, y + h - r, r, 0, M_PI / 2);
-    cairo_arc(cr, x + r, y + h - r, r, M_PI / 2, M_PI);
-    cairo_arc(cr, x + r, y + r, r, M_PI, 3 * M_PI / 2);
-    cairo_close_path(cr);
-}
 
 void set_color(cairo_t *cr, const wf::color_t& c)
 {
     cairo_set_source_rgba(cr, c.r, c.g, c.b, c.a);
-}
-
-/** Horizontal + vertical box blur of an A8 surface, @passes times (approximates a gaussian). */
-void blur_alpha(cairo_surface_t *s, int radius, int passes)
-{
-    if (radius <= 0)
-    {
-        return;
-    }
-
-    cairo_surface_flush(s);
-    const int w = cairo_image_surface_get_width(s), h = cairo_image_surface_get_height(s);
-    const int stride = cairo_image_surface_get_stride(s);
-    unsigned char *data = cairo_image_surface_get_data(s);
-    std::vector<int> line(std::max(w, h));
-    const int div = 2 * radius + 1;
-
-    const auto run = [&] (int count, int len, std::function<unsigned char&(int, int)> at)
-    {
-        for (int c = 0; c < count; c++)
-        {
-            for (int i = 0; i < len; i++)
-            {
-                line[i] = at(c, i);
-            }
-
-            int sum = 0;
-            for (int i = -radius; i <= radius; i++)
-            {
-                sum += line[std::clamp(i, 0, len - 1)];
-            }
-
-            for (int i = 0; i < len; i++)
-            {
-                at(c, i) = sum / div;
-                sum += line[std::min(i + radius + 1, len - 1)] - line[std::max(i - radius, 0)];
-            }
-        }
-    };
-
-    for (int p = 0; p < passes; p++)
-    {
-        run(h, w, [&] (int y, int x) -> unsigned char& { return data[y * stride + x]; });
-        run(w, h, [&] (int x, int y) -> unsigned char& { return data[y * stride + x]; });
-    }
-
-    cairo_surface_mark_dirty(s);
 }
 
 PangoLayout *make_layout(cairo_t *cr, const std::string& font, const std::string& text, double width,
@@ -170,7 +113,26 @@ void draw_icon(cairo_t *cr, double x, double y, double size, float scale,
 }
 }
 
+painted_t paint_panel_uncached(double w, double h, float scale, const theme_t& t);
+
 painted_t paint_panel(double w, double h, float scale, const theme_t& t)
+{
+    // Alt+Tab usually opens with the same panel as last time: reuse its texture.
+    static std::vector<double> last_key;
+    static painted_t last;
+    std::vector<double> key{w, h, scale, t.panel_radius, t.shadow, t.panel.r, t.panel.g, t.panel.b,
+        t.panel.a, t.border.r, t.border.g, t.border.b, t.border.a};
+    if ((key == last_key) && last.tex)
+    {
+        return last;
+    }
+
+    last = paint_panel_uncached(w, h, scale, t);
+    last_key = std::move(key);
+    return last;
+}
+
+painted_t paint_panel_uncached(double w, double h, float scale, const theme_t& t)
 {
     const double s = std::max(0.0, t.shadow);
     canvas_t c{w + 2 * s, h + 2 * s, scale};
@@ -179,14 +141,7 @@ painted_t paint_panel(double w, double h, float scale, const theme_t& t)
     {
         // Shadow: blurred alpha of the panel shape, a bit lower than the panel.
         int pw = cairo_image_surface_get_width(c.surface), ph = cairo_image_surface_get_height(c.surface);
-        auto mask = cairo_image_surface_create(CAIRO_FORMAT_A8, pw, ph);
-        auto mcr  = cairo_create(mask);
-        cairo_scale(mcr, scale, scale);
-        rounded_rect(mcr, s, s + s * 0.25, w, h, t.panel_radius);
-        cairo_set_source_rgba(mcr, 0, 0, 0, 1);
-        cairo_fill(mcr);
-        cairo_destroy(mcr);
-        blur_alpha(mask, std::max(1, (int)std::round(s * scale / 3)), 3);
+        auto mask = shadow_mask(pw, ph, scale, s, w, h, t.panel_radius);
 
         cairo_set_source_rgba(c.cr, 0, 0, 0, 0.45);
         cairo_save(c.cr);

@@ -96,7 +96,7 @@ shared_module('overview', ['overview/src/overview.cpp', 'overview/src/stage.cpp'
 shared_module('alttab',
     ['alttab/src/alttab.cpp', 'alttab/src/layout.cpp', 'alttab/src/panel-node.cpp',
      'alttab/src/thumbnail.cpp', 'alttab/src/painter.cpp', 'alttab/src/icons.cpp',
-     'alttab/src/rounded.cpp'],
+     'alttab/src/rounded.cpp', 'alttab/src/shadow.cpp'],
     cpp_args: plugin_args,
     dependencies: plugin_deps + text_deps + [rsvg, glib],
     install: true,
@@ -137,6 +137,11 @@ layout_test = executable('layout-test', ['alttab/tests/layout-test.cpp', 'alttab
     dependencies: [wayfire.partial_dependency(compile_args: true, includes: true),
                    wlroots.partial_dependency(compile_args: true, includes: true)])
 test('layout', layout_test)
+
+shadow_test = executable('shadow-test', ['alttab/tests/shadow-test.cpp', 'alttab/src/shadow.cpp'],
+    include_directories: include_directories('alttab/src'),
+    dependencies: [cairo])
+test('alttab-shadow', shadow_test)
 
 output_config_test = executable('test-output-config', '../tests/test_output_config.cpp',
     cpp_args: plugin_args,
