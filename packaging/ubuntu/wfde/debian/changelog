@@ -1,3 +1,9 @@
+wfde (0.1.0-20) resolute; urgency=medium
+
+  * Taskbar previews animate at the monitor's refresh rate (was ~60 fps).
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 11 Nov 2026 09:39:49 +0100
+
 wfde (0.1.0-19) resolute; urgency=medium
 
   * Taskbar: Start mark centred vertically.
