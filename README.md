@@ -145,11 +145,15 @@ caption buttons: 45px wide, 1px apart, flush right, as tall as the tab strip, 10
 glyphs, red Close hover. Chromium can't round its bottom corners (hard-coded), so
 its own frame is made square with no border or shadow, and windeco's outline mode
 (`outline_views`) rounds all four corners and draws the outline and shadow.
-Chromium 156 paints its frame from GTK 4 style contexts, so `wfde-session` adds
-one marked `@import` of `gtk4-chromium.css` to the top of
-`~/.config/gtk-4.0/gtk.css` at every login (other lines are kept; a symlinked
-file is left alone). Its rules only match nodes with Chromium's `.chromium`
-class, which real GTK 4 widgets never carry. Restart Chromium to pick up changes.
+Chromium 156 paints its frame from GTK 4 style contexts; the rules in
+`gtk4-chromium.css` only match nodes with Chromium's `.chromium` class, which real
+GTK 4 widgets never carry. They apply only inside a WFDE session: `wfde-session`
+writes `$XDG_RUNTIME_DIR/wfde/gtk-4.0.css` (importing the stylesheet) and adds one
+marked `@import` of it to the top of `~/.config/gtk-4.0/gtk.css`, then removes
+both when the session ends. Other lines in `gtk.css` are kept; a symlinked file is
+left alone. After a crash the import points at a runtime file that no longer
+exists, so other desktops (GNOME, ...) get only a GTK warning, not the styling,
+until the next WFDE login cleans it up. Restart Chromium to pick up changes.
 
 Preview Settings from this checkout (close any already running Settings instance first):
 
