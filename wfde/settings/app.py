@@ -84,8 +84,8 @@ def _update_caption_controls(widget, *_):
 
     def visit(child):
         if isinstance(child, Gtk.WindowControls):
-            # Keep fixed captions above the native headerbar's unused lower area.
-            child.set_valign(Gtk.Align.START if integrated else Gtk.Align.FILL)
+            # Captions fill the headerbar's height, like Windows 11's tall title bars.
+            child.set_valign(Gtk.Align.FILL)
             button = child.get_first_child()
             while button:
                 image = button.get_child() if isinstance(button, Gtk.Button) else None

@@ -26,11 +26,13 @@ window.csd.unified:not(.solid-csd):not(.fullscreen):not(.tiled):not(.tiled-top):
   border-radius: 8px;
 }
 
-/* Caption buttons: 46x30px (46x23px maximized), no gaps, flush with the
- * top-right corner, 10px glyphs; the same geometry as wfde-mousepad, but in the
- * app's own headerbar colours. GTK's caption-only titlebar
- * (headerbar.default-decoration) shrinks to the buttons; real headerbars keep
- * their height with a bottom margin below the buttons. */
+/* Caption buttons: 46px wide, no gaps, flush with the top-right corner, as
+ * tall as the headerbar (like Windows 11's tall title bars, Chrome and
+ * Firefox), 10px glyphs centred, in the app's own headerbar colours. GTK's
+ * caption-only titlebar (headerbar.default-decoration) shrinks to 30px (23px
+ * maximized). GtkHeaderBar centres its window buttons vertically in code, so
+ * they can't stretch: in real headerbars they take Adwaita's and adw-gtk3's
+ * 46px headerbar height instead (taller headerbars centre them). */
 window.background headerbar { padding-right: 0; }
 window.background headerbar.default-decoration {
   min-height: 30px;
@@ -43,22 +45,21 @@ window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu
   min-width: 46px;
   min-height: 30px;
   padding: 0;
-  margin: 0 0 16px;
+  margin: 0;
   border: 0;
   border-radius: 0;
   background-color: transparent;
   box-shadow: none;
   -gtk-icon-shadow: none;
   background-size: 10px 10px;
-  background-position: 18px 10px;
+  background-position: center;
   background-repeat: no-repeat;
 }
-window.background.maximized headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) {
+window.background headerbar:not(.default-decoration):not(.selection-mode) button.titlebutton:not(.appmenu) { min-height: 46px; }
+window.background.maximized headerbar.default-decoration:not(.selection-mode) button.titlebutton:not(.appmenu) {
   min-height: 23px;
-  margin-bottom: 23px;
   background-position: 18px 6px;
 }
-window.background headerbar.default-decoration:not(.selection-mode) button.titlebutton:not(.appmenu) { margin-bottom: 0; }
 /* GTK 3 puts the headerbar's 6px spacing between its caption buttons. */
 window.background headerbar:not(.selection-mode) button.titlebutton:not(.appmenu) + button.titlebutton:not(.appmenu) { margin-left: -6px; }
 window.background:not(.maximized):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) headerbar box.right button.titlebutton.close:last-child { border-top-right-radius: 8px; }

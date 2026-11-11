@@ -177,20 +177,22 @@ class ChromeTest(unittest.TestCase):
                     self.assertEqual(bounds.origin.y, 0)
                     self.assertEqual(bounds.origin.x + bounds.size.width, win.get_width())
                     self.assertEqual(bounds.size.width, 46)
-                    self.assertEqual(bounds.size.height, 23)
+                    self.assertGreaterEqual(bounds.size.height, 23)
+                    self.assertEqual(bounds.size.height, close.get_parent().get_height())
                     self.assertIn("--window-radius: 0px;", win.get_style_context().to_string(
                         Gtk.StyleContextPrintFlags.SHOW_STYLE))
                     self.assert_caption_corner(close, rounded=False)
                     self.assertEqual(bar.get_height(), original)
                     controls = close.get_parent()
-                    self.assertEqual(controls.get_valign(), Gtk.Align.START)
-                    self.assertEqual(controls.get_style_context().get_margin().bottom, 23)
+                    # Captions fill the headerbar, like Windows 11's tall title bars.
+                    self.assertEqual(controls.get_valign(), Gtk.Align.FILL)
+                    self.assertEqual(controls.get_style_context().get_margin().bottom, 0)
                     for button in descendants(bar):
                         if isinstance(button, Gtk.Button) and isinstance(button.get_parent(), Gtk.WindowControls):
                             name = next(name for name in ("minimize", "maximize", "close")
                                         if button.has_css_class(name))
                             self.assertEqual(button.get_width(), 46)
-                            self.assertEqual(button.get_height(), 23)
+                            self.assertEqual(button.get_height(), controls.get_height())
                             self.assert_caption_corner(button, rounded=False)
                             rendered = self.assert_caption_icon(button, "restore" if name == "maximize" else name)
                             if name == "maximize":
@@ -202,7 +204,8 @@ class ChromeTest(unittest.TestCase):
                     close = next(w for w in descendants(bar)
                                  if isinstance(w, Gtk.Button) and w.has_css_class("close"))
                     controls = close.get_parent()
-                    self.assertEqual(close.get_height(), 30)
+                    self.assertGreaterEqual(close.get_height(), 30)
+                    self.assertEqual(close.get_height(), controls.get_height())
                     self.assertIn("--window-radius: 8px;", win.get_style_context().to_string(
                         Gtk.StyleContextPrintFlags.SHOW_STYLE))
                     self.assert_caption_corner(close, rounded=True)
@@ -212,13 +215,13 @@ class ChromeTest(unittest.TestCase):
                         self.assert_caption_corner(close, rounded=False)
                         win.remove_css_class(name)
                     settle()
-                    self.assertEqual(controls.get_style_context().get_margin().bottom, 16)
+                    self.assertEqual(controls.get_style_context().get_margin().bottom, 0)
                     self.assertEqual(bar.get_height(), original)
                     for button in descendants(controls):
                         if isinstance(button, Gtk.Button):
                             name = next(name for name in ("minimize", "maximize", "close")
                                         if button.has_css_class(name))
-                            self.assertEqual((button.get_width(), button.get_height()), (46, 30))
+                            self.assertEqual((button.get_width(), button.get_height()), (46, controls.get_height()))
                             rendered = self.assert_caption_icon(button, name)
                             if name == "maximize":
                                 self.assertNotEqual(rendered, restore_rendered, "maximize must visibly switch to restore")
@@ -262,7 +265,8 @@ class ChromeTest(unittest.TestCase):
                         and button.get_mapped()):
                     name = next(name for name in ("minimize", "maximize", "close")
                                 if button.has_css_class(name))
-                    self.assertEqual((button.get_width(), button.get_height()), (46, 30))
+                    self.assertEqual((button.get_width(), button.get_height()), (46, button.get_parent().get_height()))
+                    self.assertGreaterEqual(button.get_height(), 30)
                     self.assert_caption_icon(button, name)
         win.maximize()
         settle()
@@ -274,7 +278,8 @@ class ChromeTest(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(bounds.origin.y, 0)
         self.assertEqual(bounds.origin.x + bounds.size.width, win.get_width())
-        self.assertEqual((bounds.size.width, bounds.size.height), (46, 23))
+        self.assertEqual((bounds.size.width, bounds.size.height), (46, close.get_parent().get_height()))
+        self.assertGreaterEqual(bounds.size.height, 23)
         self.assert_caption_icon(close, "close")
         picked = win.pick(win.get_width() - 0.5, 0.5, Gtk.PickFlags.DEFAULT)
         self.assertTrue(picked == close or picked.is_ancestor(close))

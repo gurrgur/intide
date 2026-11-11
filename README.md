@@ -134,20 +134,21 @@ the Wayfire window decorations follow them.
 ### Application appearance
 
 Settings uses an app-local palette and caption glyphs matching windeco's Win11
-style: 46px-wide controls, 30px tall (23px maximized), with bottom margin inside
-taller headerbars. Window and Close-button corners use an 8px radius when
+style: 46px-wide controls as tall as the headerbar, like Windows 11's tall title
+bars. Window and Close-button corners use an 8px radius when
 floating; maximized corners are square. Native headerbar metrics, system
 light/dark mode and accent colors are retained; high contrast uses libadwaita's
 original styling. No global GTK CSS is installed for other apps.
 
 GTK 3 and GTK 4 / libadwaita apps that draw their own title bar get Windows 11
-caption buttons and corners (`gtk3-session.css`, `gtk4-session.css`): 46×30px
-buttons (46×23px maximized), no gaps, flush with the top-right corner, 10px
-glyphs in the headerbar's text colour, 10%/20% hover/press, red Close hover, and
-8px window corners (square when maximized, tiled or fullscreen; GTK 3 rounds only
-the top, since its apps don't clip their content to a rounded bottom). Headerbars
-keep their height: GTK 4 buttons stretch over it but paint only their top 30px;
-GTK's caption-only titlebar shrinks to 30px.
+caption buttons and corners (`gtk3-session.css`, `gtk4-session.css`): 46px wide
+and as tall as the headerbar (like Windows 11's tall title bars, Chrome and
+Firefox), no gaps, flush with the top-right corner, 10px glyphs centred in the
+headerbar's text colour, 10%/20% hover/press, red Close hover, and 8px window
+corners (square when maximized, tiled or fullscreen; GTK 3 rounds only the top,
+since its apps don't clip their content to a rounded bottom). GTK's caption-only
+titlebar shrinks to 30px (23px maximized). GTK 3 centres its window buttons in
+code, so there they take the standard 46px headerbar height.
 
 Chromium (Appearance → Mode: **GTK**, "Use system title bar" off) gets Windows 11
 caption buttons: 45px wide, 1px apart, flush right, as tall as the tab strip, 10px

@@ -2,12 +2,10 @@
  * caption buttons, matching windeco and WFDE Settings.
  *
  * - Corners: 8px; maximized, tiled and fullscreen windows are square.
- * - Caption buttons: 46x30px (46x23px maximized), no gaps, flush with the
- *   top-right corner, 10px glyphs. Headerbars keep their height and the
- *   buttons stretch over it (CSS can't cap a widget's height), so only their
- *   top 30px (23px) are painted: the hover is an inset shadow of that height
- *   and the glyph sits inside it. GTK's caption-only titlebar
- *   (headerbar.default-decoration) shrinks to the buttons.
+ * - Caption buttons: 46px wide, no gaps, flush with the top-right corner, as
+ *   tall as the headerbar (like Windows 11's tall title bars, Chrome and
+ *   Firefox), 10px glyphs centred. GTK's caption-only titlebar
+ *   (headerbar.default-decoration) shrinks to 30px (23px maximized).
  * - Colours follow the app's headerbar: glyphs in its text colour, hover and
  *   press as 10%/20% of it, Close hover red. Libadwaita already fades backdrop
  *   headerbars, which stands in for Windows' faded inactive glyphs.
@@ -46,11 +44,7 @@ window:not(.chromium) headerbar.default-decoration {
   padding: 0;
 }
 
-/* Each button paints two layers: its glyph, and a band of --wfde-band colour
- * over its top --wfde-band-height (the hover/press background). */
 window:not(.chromium) windowcontrols > button {
-  --wfde-band: transparent;
-  --wfde-band-height: 30px;
   min-width: 46px;
   min-height: 30px;
   margin: 0;
@@ -59,18 +53,10 @@ window:not(.chromium) windowcontrols > button {
   border-radius: 0;
   outline: none;
   box-shadow: none;
-  background-color: transparent;
-  background-image: var(--wfde-glyph), linear-gradient(var(--wfde-band), var(--wfde-band));
-  background-repeat: no-repeat;
-  background-size: 10px 10px, 100% var(--wfde-band-height);
-  background-position: 18px 10px, 0 0;
+  background: none;
   color: inherit;
 }
-window.maximized:not(.chromium) windowcontrols > button {
-  --wfde-band-height: 23px;
-  min-height: 23px;
-  background-position: 18px 6px, 0 0;
-}
+window.maximized:not(.chromium) windowcontrols > button { min-height: 23px; }
 window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) windowcontrols.end > button.close:last-child {
   border-top-right-radius: 8px;
 }
@@ -78,29 +64,37 @@ window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tile
   border-top-left-radius: 8px;
 }
 
-/* The stock icon makes way for WFDE's glyph. */
+/* The stock icon shrinks away; its centred 10x10 node paints WFDE's glyph, so
+ * layout keeps the glyph on whole pixels at any button height. */
 window:not(.chromium) windowcontrols > button > image {
-  opacity: 0;
-  -gtk-icon-size: 10px;
-  background: none;
-  box-shadow: none;
+  -gtk-icon-size: 0;
+  min-width: 10px;
+  min-height: 10px;
+  margin: 0;
   padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-size: 10px 10px;
+  background-position: 0 0;
 }
 
-window:not(.chromium) windowcontrols > button:hover { --wfde-band: alpha(currentColor, 0.1019607843); }
-window:not(.chromium) windowcontrols > button:active { --wfde-band: alpha(currentColor, 0.2); }
+window:not(.chromium) windowcontrols > button:hover { background-color: alpha(currentColor, 0.1019607843); }
+window:not(.chromium) windowcontrols > button:active { background-color: alpha(currentColor, 0.2); }
 window:not(.chromium) windowcontrols > button.close:hover {
-  --wfde-band: #c42b1c;
+  background-color: #c42b1c;
   color: #ffffff;
 }
 window:not(.chromium) windowcontrols > button.close:active {
-  --wfde-band: rgba(196, 43, 28, 0.902);
+  background-color: rgba(196, 43, 28, 0.902);
   color: rgba(255, 255, 255, 0.702);
 }
 
-window:not(.chromium) windowcontrols > button.minimize { --wfde-glyph: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
-window:not(.chromium) windowcontrols > button.maximize { --wfde-glyph: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
-window.maximized:not(.chromium) windowcontrols > button.maximize { --wfde-glyph: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
-window:not(.chromium) windowcontrols > button.close { --wfde-glyph: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
-window:not(.chromium) windowcontrols > button.close:hover,
-window:not(.chromium) windowcontrols > button.close:active { --wfde-glyph: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }
+window:not(.chromium) windowcontrols > button.minimize > image { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
+window:not(.chromium) windowcontrols > button.maximize > image { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }
+window.maximized:not(.chromium) windowcontrols > button.maximize > image { background-image: -gtk-recolor(url("caption-icons/restore-symbolic.svg")); }
+window:not(.chromium) windowcontrols > button.close > image { background-image: -gtk-recolor(url("caption-icons/close-symbolic.svg")); }
+window:not(.chromium) windowcontrols > button.close:hover > image,
+window:not(.chromium) windowcontrols > button.close:active > image { background-image: -gtk-recolor(url("caption-icons/close-hover-symbolic.svg")); }

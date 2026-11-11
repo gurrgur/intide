@@ -108,11 +108,6 @@ window.wfde-integrated headerbar box.start > :not(windowcontrols):first-child {
 
 window.wfde-integrated headerbar windowcontrols {
   border-spacing: 0;
-  margin-bottom: 16px;
-}
-
-window.wfde-integrated.maximized headerbar windowcontrols {
-  margin-bottom: 23px;
 }
 
 window.wfde-integrated headerbar windowcontrols > button {
