@@ -1,3 +1,9 @@
+wfde (0.1.0-25) resolute; urgency=medium
+
+  * Existing profiles get new default outline apps (Zotero) at session start.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Thu, 12 Nov 2026 00:30:50 +0100
+
 wfde (0.1.0-24) resolute; urgency=medium
 
   * Zotero gets windeco's outline and rounded bottom corners by default.
