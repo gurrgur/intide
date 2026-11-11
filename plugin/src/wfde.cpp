@@ -28,6 +28,7 @@
 #include <wayfire/core.hpp>
 #include <wayfire/output.hpp>
 #include <wayfire/output-layout.hpp>
+#include <wayfire/render-manager.hpp>
 #include <wayfire/seat.hpp>
 #include <wayfire/toplevel-view.hpp>
 #include <wayfire/view-helpers.hpp>
@@ -272,14 +273,33 @@ class wfde_plugin_t : public wf::plugin_interface_t
         .capabilities = wf::CAPABILITY_MANAGE_DESKTOP,
         .cancel = [this] () { close_preview(); },
     };
-    wf::wl_timer<false> preview_animation;
+    /* The popup animates from its output's frame hook, so it steps once per frame at that
+     * output's refresh rate (a fixed timer capped it at ~60 fps on 120 Hz monitors). */
+    wf::effect_hook_t preview_frame = [this] () { animate_preview(); };
+    wf::output_t *preview_frame_output = nullptr;
+    void stop_preview_frames()
+    {
+        if (preview_frame_output) preview_frame_output->render->rem_effect(&preview_frame);
+        preview_frame_output = nullptr;
+    }
     void animate_preview()
     {
-        if (!preview) return;
+        if (!preview) { stop_preview_frames(); return; }
         if (preview->output->is_inhibited()) { close_preview(); return; }
         if (preview->animate())
-            preview_animation.set_timeout(16, [this] () { animate_preview(); });
-        else if (preview->closing) close_preview();
+        {
+            if (preview_frame_output != preview->output)
+            {
+                stop_preview_frames();
+                preview_frame_output = preview->output;
+                preview_frame_output->render->add_effect(&preview_frame, wf::OUTPUT_EFFECT_PRE);
+            }
+            preview->output->render->schedule_redraw();
+        } else
+        {
+            stop_preview_frames();
+            if (preview->closing) close_preview();
+        }
     }
     void close_preview(bool animated = false)
     {
@@ -292,7 +312,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
             animate_preview();
             return;
         }
-        preview_animation.disconnect();
+        stop_preview_frames();
         preview_client = nullptr;
         preview_tasks.clear();
         preview_hovered = false;
@@ -461,7 +481,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
             if (preview && preview_client == client && preview->output == output)
             {
                 preview_timer.disconnect();
-                preview_animation.disconnect();
+                stop_preview_frames();
                 preview_anchor = anchor;
                 preview_tasks = std::move(tasks);
                 preview->retarget(anchor, std::move(views), dark, animations, font);
