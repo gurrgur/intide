@@ -1,3 +1,9 @@
+wfde (0.1.0-24) resolute; urgency=medium
+
+  * Zotero gets windeco's outline and rounded bottom corners by default.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Thu, 12 Nov 2026 00:10:26 +0100
+
 wfde (0.1.0-23) resolute; urgency=medium
 
   * GTK apps: native headerbar heights in Text Editor and Eye of GNOME,
