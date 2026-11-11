@@ -1,3 +1,11 @@
+wfde (0.1.0-23) resolute; urgency=medium
+
+  * GTK apps: native headerbar heights in Text Editor and Eye of GNOME,
+    round close buttons in libadwaita dialogs, GNOME Camera keeps its own
+    window buttons.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 11 Nov 2026 23:57:00 +0100
+
 wfde (0.1.0-22) resolute; urgency=medium
 
   * GTK 3 apps: title-only headerbars match windeco's title bar size and
