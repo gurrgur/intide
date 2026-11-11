@@ -27,16 +27,21 @@
   margin: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
+  /* Thunderbird's buttons also hold a (blank) label next to the icon, which
+   * pushed the glyph to the left; only the icon stays, centred. */
   justify-content: center !important;
   align-items: center !important;
   background-color: transparent !important;
   color: inherit !important;
 
+  > :not(.toolbarbutton-icon) { display: none !important; }
+
   > .toolbarbutton-icon {
+    margin-inline: auto !important;
     width: 10px !important;
     height: 10px !important;
     min-width: 10px !important;
-    margin: 0 !important;
+    margin-block: 0 !important;
     padding: 0 !important;
     border-radius: 0 !important;
     transition: none !important;
