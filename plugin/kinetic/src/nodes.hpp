@@ -42,6 +42,43 @@ class snapshot_node_t : public wf::scene::node_t
 };
 
 /**
+ * Animations are visual only: hit testing and the pointer coordinates sent to
+ * clients use the view's real geometry, not where the animation shows it. So a
+ * window that resizes away from a resting pointer (e.g. unmaximize) gets its
+ * leave right away instead of after the animation, and nothing hovers or
+ * clicks a picture of the window. to_global() is untouched: bounding box,
+ * damage and drawing follow the animation.
+ */
+class visual_transformer_t : public wf::scene::view_2d_transformer_t
+{
+  public:
+    using view_2d_transformer_t::view_2d_transformer_t;
+
+    /* Off while the view animates out (minimize, close): it is already gone. */
+    bool accepts_input = true;
+
+    wf::pointf_t to_local(const wf::pointf_t& point) override
+    {
+        return point;
+    }
+
+    std::optional<wf::scene::input_node_t> find_node_at(const wf::pointf_t& at) override
+    {
+        if (!accepts_input)
+        {
+            return {};
+        }
+
+        return view_2d_transformer_t::find_node_at(at);
+    }
+
+    std::string stringify() const override
+    {
+        return "kinetic-window";
+    }
+};
+
+/**
  * Transformer for geometry changes (maximize, tile, fullscreen and back).
  *
  * The live view is scaled and moved so that its window geometry fills
@@ -53,6 +90,12 @@ class crossfade_node_t : public wf::scene::view_2d_transformer_t
 {
   public:
     explicit crossfade_node_t(wayfire_toplevel_view view);
+
+    /* Visual only, see visual_transformer_t. */
+    wf::pointf_t to_local(const wf::pointf_t& point) override
+    {
+        return point;
+    }
 
     /* Take a new "before" snapshot of the view as it looks right now. */
     void capture();

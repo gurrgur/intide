@@ -160,7 +160,7 @@ struct view_state_t
 
     std::optional<window_anim_t> window;
     visual_t shown; /* last visual put on screen */
-    std::shared_ptr<wf::scene::view_2d_transformer_t> window_tr;
+    std::shared_ptr<kinetic::visual_transformer_t> window_tr;
     std::shared_ptr<kinetic::snapshot_node_t> snapshot;
     bool holds_enabled = false;
 
@@ -186,11 +186,18 @@ struct view_state_t
 
     void start_window(window_anim_t anim)
     {
+        /* Set before the transformer is added, so input never reaches a view animating out. */
+        const bool accepts_input = !is_closing(anim.kind) && (anim.kind != kind_t::MINIMIZE);
         if (!window_tr)
         {
-            window_tr = std::make_shared<wf::scene::view_2d_transformer_t>(view);
+            window_tr = std::make_shared<kinetic::visual_transformer_t>(view);
+            window_tr->accepts_input = accepts_input;
             view->get_transformed_node()->add_transformer(window_tr, wf::TRANSFORMER_HIGHLEVEL,
                 WINDOW_TRANSFORMER);
+        } else if (window_tr->accepts_input != accepts_input)
+        {
+            window_tr->accepts_input = accepts_input;
+            wf::scene::update(view->get_transformed_node(), wf::scene::update_flag::INPUT_STATE);
         }
 
         if (!holds_enabled)
@@ -215,16 +222,18 @@ struct view_state_t
             wf::scene::set_node_enabled(view->get_root_node(), false);
         }
 
-        if (window_tr)
-        {
-            view->get_transformed_node()->rem_transformer(window_tr);
-            window_tr.reset();
-        }
-
+        /* Disable first: a view that animated out must not take input for a moment
+         * between losing its transformer and being disabled. */
         if (holds_enabled)
         {
             wf::scene::set_node_enabled(view->get_root_node(), false);
             holds_enabled = false;
+        }
+
+        if (window_tr)
+        {
+            view->get_transformed_node()->rem_transformer(window_tr);
+            window_tr.reset();
         }
 
         shown = {};
