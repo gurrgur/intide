@@ -1,3 +1,10 @@
+wfde (0.1.0-27) resolute; urgency=medium
+
+  * Less main-thread work: window decorations, Alt+Tab and taskbar
+    previews no longer stall input for tens of milliseconds.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Thu, 12 Nov 2026 02:01:04 +0100
+
 wfde (0.1.0-26) resolute; urgency=medium
 
   * Alt+Tab opens without freezing the pointer (faster panel shadow,
