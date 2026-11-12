@@ -1,3 +1,11 @@
+wfde (0.1.0-28) resolute; urgency=medium
+
+  * Google Chrome gets the Windows 11 caption buttons and square frame
+    with windeco's outline, like Chromium; Chromium-based browsers on
+    GTK 3 (X11/XWayland) are covered too.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Thu, 12 Nov 2026 09:40:00 +0100
+
 wfde (0.1.0-27) resolute; urgency=medium
 
   * Less main-thread work: window decorations, Alt+Tab and taskbar
