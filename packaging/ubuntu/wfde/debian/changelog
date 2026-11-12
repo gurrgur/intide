@@ -1,3 +1,10 @@
+wfde (0.1.0-30) resolute; urgency=medium
+
+  * Chrome/Edge/Brave web apps: centred caption glyphs, outline and
+    rounded corners.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Thu, 12 Nov 2026 12:10:00 +0100
+
 wfde (0.1.0-29) resolute; urgency=medium
 
   * Chrome maximized by a top-edge snap no longer stays at its old size
