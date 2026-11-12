@@ -60,8 +60,15 @@ test('managed-config-policy', managed_policy_test)
 install_data('config-backend/LICENSE.wayfire',
     install_dir: get_option('datadir') / 'licenses' / 'wfde', rename: 'Wayfire-config-backend')
 
+# wlroots' xdg-shell header (restore-size.hpp) needs the generated server protocol header.
+wayland_scanner = find_program(dependency('wayland-scanner', native: true).get_variable(pkgconfig: 'wayland_scanner'))
+xdg_shell_header = custom_target('xdg-shell-protocol.h',
+    input: dependency('wayland-protocols').get_variable(pkgconfig: 'pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
+    output: 'xdg-shell-protocol.h',
+    command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'])
+
 shared_module('wfde',
-    ['src/wfde.cpp'],
+    ['src/wfde.cpp', xdg_shell_header],
     cpp_args: plugin_args,
     dependencies: plugin_deps + [pangocairo],
     install: true,
@@ -103,7 +110,6 @@ shared_module('alttab',
     install_dir: plugindir)
 
 # wlroots' layer-shell header needs this generated server protocol header.
-wayland_scanner = find_program(dependency('wayland-scanner', native: true).get_variable(pkgconfig: 'wayland_scanner'))
 layer_shell_header = custom_target('wlr-layer-shell-unstable-v1-protocol.h',
     input: 'menu-focus/protocol/wlr-layer-shell-unstable-v1.xml',
     output: 'wlr-layer-shell-unstable-v1-protocol.h',

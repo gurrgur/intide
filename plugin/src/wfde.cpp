@@ -42,6 +42,7 @@
 #include <wayfire/plugins/ipc/ipc-helpers.hpp>
 
 #include "output-config.hpp"
+#include "restore-size.hpp"
 #include "task-preview.hpp"
 #include "view-picker.hpp"
 #include "../common/text-warmup.hpp"
@@ -619,11 +620,14 @@ class wfde_plugin_t : public wf::plugin_interface_t
     wf::signal::connection_t<wf::output_layout_configuration_changed_signal> check_on_layout_changed = [this] (auto)
     { schedule_output_check(); };
 
+    std::unique_ptr<wfde::restore_size_t> restore_size;
+
   public:
     void init() override
     {
         wf::get_core().connect(&on_parse_extension);
         wfde::warm_up_text("Sans 10"); // taskbar preview titles
+        restore_size = std::make_unique<wfde::restore_size_t>();
 
         for (auto& name : SHELL_ACTIONS)
         {
@@ -674,6 +678,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
 
     void fini() override
     {
+        restore_size.reset();
         idle_check_outputs.disconnect();
         check_on_output_added.disconnect();
         check_on_output_removed.disconnect();

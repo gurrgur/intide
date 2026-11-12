@@ -181,6 +181,3 @@ class WindowTracker(GObject.Object):
     def set_hints(self, hints):
         if hints:
             self.ipc.try_call("wfde/set-minimize-hints", {"hints": hints})
-
-    def maximize(self, w, on=True):
-        self.ipc.try_call("window-rules/configure-view", {"id": w.id, "tiled-edges": 15 if on else 0})

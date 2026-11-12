@@ -1,3 +1,11 @@
+wayfire (0.11.0-0wfde3) resolute; urgency=medium
+
+  * A client's late commits after a timed-out transaction are no longer
+    taken as a resize (packaging/patches/wayfire). Fixes Chrome staying
+    at its restored size in the bottom-right corner after maximizing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Thu, 12 Nov 2026 10:45:00 +0100
+
 wayfire (0.11.0-0wfde2) resolute; urgency=medium
 
   * Subsurfaces follow their root surface's native buffer size

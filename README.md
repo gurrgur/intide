@@ -315,6 +315,7 @@ python3 tests/view_picker.py
 python3 tests/display_fallback.py
 python3 tests/fractional_scale.py
 python3 tests/alttab_large_windows.py
+python3 tests/restore_geometry.py   # needs the patched Wayfire; Chromium part if installed
 ```
 
 Native task-preview integration checks launch their own disposable headless

@@ -1,0 +1,48 @@
+From dc954dfc16aeea670849ba7db4915caf5e8de412 Mon Sep 17 00:00:00 2001
+From: gurrgur <marcus.gursch@gmail.com>
+Date: Thu, 12 Nov 2026 10:13:03 +0100
+Subject: [PATCH] xdg-toplevel: late commits after a timed-out transaction are
+ not resizes
+
+When a client does not ack a configure within core/transaction_timeout,
+the transaction is applied without it. Commits the client makes before
+it catches up are late frames for the old state, but they were taken as
+a client-initiated resize: the view went back to the old size, placed
+by the gravity of an earlier interactive resize, and Wayfire configured
+the client to that old size, undoing the new state for good.
+
+Chrome with a heavy page did this when maximized: the view stayed
+maximized (all edges tiled) at its restored size in the bottom-right
+corner of the workarea.
+
+Until the client has acked the latest configure, show its commits as
+they are and keep the applied state.
+---
+ src/view/xdg-shell/xdg-toplevel.cpp | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/src/view/xdg-shell/xdg-toplevel.cpp b/src/view/xdg-shell/xdg-toplevel.cpp
+index fff930a..6151530 100644
+--- a/src/view/xdg-shell/xdg-toplevel.cpp
++++ b/src/view/xdg-shell/xdg-toplevel.cpp
+@@ -191,6 +191,17 @@ void wf::xdg_toplevel_t::handle_surface_commit()
+         return;
+     }
+ 
++    // TODO: handle overflow?
++    if (toplevel->base->current.configure_serial < this->target_configure)
++    {
++        // The transaction timed out before the client acked its configure. Until the client catches up,
++        // its commits are late frames for an older state, not a client-initiated resize: taking their size
++        // would undo the applied state (e.g. a maximized view shrinks back, anchored by the gravity of an
++        // earlier resize) and even configure the client back to the old size. Show them as they are.
++        apply_pending_state();
++        return;
++    }
++
+     auto toplevel_size =
+         expand_dimensions_by_margins(wf::dimensionsf_t{get_current_wlr_toplevel_size()}, _current.margins);
+     if ((toplevel_size == wf::fdimensions(current().geometry)) || !current().mapped)
+-- 
+2.56.1
+
