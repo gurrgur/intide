@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from wfde.common.ini import WayfireIni, set_options
-from wfde.common.managed_config import migrate
+from wfde.common.managed_config import FIRST_OFFERED, OFFERED, migrate
 
 ROOT = Path(__file__).resolve().parent.parent
 TEMPLATE = ROOT / "data/wayfire.ini"
@@ -126,12 +126,25 @@ class ManagedConfigTest(unittest.TestCase):
         old = 'app_id is "chromium" | app_id is "code" | app_id is "kitty"'
         self.profile.write_text(f"[windeco]\noutline_views = {old}\n")
         migrate(self.profile, TEMPLATE)
-        self.assertEqual(WayfireIni(self.profile).get("windeco", "outline_views"), old + ' | app_id is "Zotero"')
+        chrome = ('app_id is "google-chrome-beta" | app_id is "google-chrome-unstable" | '
+                  'app_id is "Chromium" | app_id is "Google-chrome"')
+        self.assertEqual(WayfireIni(self.profile).get("windeco", "outline_views"),
+                         f'{old} | {chrome} | app_id is "Zotero"')
         self.assertIsNone(migrate(self.profile, TEMPLATE))
         # Removed by the user (e.g. in Settings): stays removed.
         set_options({"windeco/outline_views": old}, self.profile)
         self.assertIsNone(migrate(self.profile, TEMPLATE))
         self.assertEqual(WayfireIni(self.profile).get("windeco", "outline_views"), old)
+
+    def test_profiles_that_saw_zotero_get_the_chrome_variants(self):
+        offered = list(FIRST_OFFERED) + ["Zotero"]
+        old = 'app_id is "chromium" | app_id is "google-chrome"'
+        self.profile.write_text(f"[windeco]\n{OFFERED}{json.dumps(offered)}\noutline_views = {old}\n")
+        migrate(self.profile, TEMPLATE)
+        value = WayfireIni(self.profile).get("windeco", "outline_views")
+        for app in ("google-chrome-beta", "google-chrome-unstable", "Chromium", "Google-chrome"):
+            self.assertIn(f'app_id is "{app}"', value)
+        self.assertNotIn("Zotero", value)
 
     def test_new_profile_records_offered_outline_apps(self):
         migrate(self.profile, TEMPLATE)

@@ -1,11 +1,19 @@
 /* Chromium's GTK frame ("GTK" appearance): a bare square frame for windeco's
- * outline mode, and Windows 11 caption buttons.
+ * outline mode, and Windows 11 caption buttons. Google Chrome, Brave, Edge and
+ * other Chromium-based browsers share this code, so the rules cover them too.
  *
- * Chromium paints its frame and caption buttons from synthetic GTK4 style
+ * Chromium paints its frame and caption buttons from synthetic GTK style
  * contexts and adds the .chromium class to every node, so these rules reach
  * only Chromium (and Chromium-based browsers) even from the user-wide gtk.css:
+ *   window.background.csd[.maximized] [> decoration]
  *   window.background.csd[.maximized] > headerbar.header-bar.titlebar
  *     > windowcontrols > button.titlebutton.{minimize,maximize,close} > image
+ *
+ * The file is imported for GTK 4 and GTK 3 alike: Chromium uses GTK 4 on
+ * Wayland when it believes it runs on GNOME (wfde-session sets
+ * GNOME_DESKTOP_SESSION_ID) and GTK 3 otherwise, e.g. on X11/XWayland or with
+ * --gtk-version=3. GTK 3 draws the frame from a decoration node and rounds the
+ * headerbar itself; GTK 4 has neither, so those rules are inert there.
  *
  * Frame: Chromium can't round its bottom corners (hard-coded), so it draws no
  * corners, border or shadow at all; windeco's outline mode (outline_views)
@@ -18,7 +26,10 @@
  * them; negative margins close the gaps down to 1px. Taller buttons would make
  * Chromium shrink the whole button. */
 
-window.csd.chromium {
+window.csd.chromium,
+window.solid-csd.chromium,
+window.csd.chromium > decoration.chromium,
+window.solid-csd.chromium > decoration.chromium {
   border-radius: 0;
   border: 0;
   box-shadow: none;
@@ -26,7 +37,10 @@ window.csd.chromium {
   margin: 0;
 }
 
-headerbar.header-bar.chromium { padding: 0; }
+headerbar.header-bar.chromium {
+  padding: 0;
+  border-radius: 0;
+}
 
 button.titlebutton.chromium {
   min-width: 45px;

@@ -16,7 +16,7 @@
  *   float inside the window with round close buttons.
  *
  * Chromium styles its frame from synthetic contexts (window.csd.chromium);
- * gtk4-chromium.css handles those, so every rule here skips .chromium. */
+ * chromium.css handles those, so every rule here skips .chromium. */
 
 window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) {
   --window-radius: 8px;

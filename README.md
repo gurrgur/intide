@@ -150,14 +150,16 @@ since its apps don't clip their content to a rounded bottom). GTK's caption-only
 titlebar shrinks to 30px (23px maximized). GTK 3 centres its window buttons in
 code, so there they take the standard 46px headerbar height.
 
-Chromium (Appearance → Mode: **GTK**, "Use system title bar" off) gets Windows 11
-caption buttons: 45px wide, 1px apart, flush right, as tall as the tab strip, 10px
-glyphs, red Close hover. Chromium can't round its bottom corners (hard-coded), so
-its own frame is made square with no border or shadow, and windeco's outline mode
-(`outline_views`) rounds all four corners and draws the outline and shadow.
-Chromium 156 paints its frame from GTK 4 style contexts; the rules in
-`gtk4-chromium.css` only match nodes with Chromium's `.chromium` class, which real
-GTK 4 widgets never carry.
+Chromium and Google Chrome (Appearance → Mode: **GTK**, "Use system title bar"
+off) get Windows 11 caption buttons: 45px wide, 1px apart, flush right, as tall as
+the tab strip, 10px glyphs, red Close hover. Chromium can't round its bottom
+corners (hard-coded), so its own frame is made square with no border or shadow,
+and windeco's outline mode (`outline_views`, which lists Chromium and Chrome's
+stable, beta and dev app IDs on Wayland and XWayland) rounds all four corners and
+draws the outline and shadow. Chromium-based browsers paint their frame from GTK
+style contexts, GTK 4 on Wayland and GTK 3 on X11/XWayland (or with
+`--gtk-version=3`); `chromium.css` is imported for both, and its rules only match
+nodes with Chromium's `.chromium` class, which real GTK widgets never carry.
 
 Firefox and Thunderbird keep their own frame (no windeco) and get the same
 caption buttons, following Firefox on Windows: 46px wide, no gaps, as tall as

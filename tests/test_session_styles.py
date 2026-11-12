@@ -139,18 +139,28 @@ def selectors(path):
 class StylesheetTest(unittest.TestCase):
     def test_chromium_rules_only_target_chromium(self):
         # Chromium adds the .chromium class to every GTK node it styles; real
-        # GTK 4 widgets never carry it, so every compound selector needs it.
-        for selector in selectors(DATA / "gtk4-chromium.css"):
+        # GTK widgets never carry it, so every compound selector needs it.
+        for selector in selectors(DATA / "chromium.css"):
             for compound in selector.replace(">", " ").split():
                 if compound != "image":
                     self.assertIn(".chromium", compound, selector)
 
     def test_gtk4_rules_skip_chromium(self):
         # Chromium's synthetic frame contexts (window.csd.chromium) belong to
-        # gtk4-chromium.css alone.
+        # chromium.css alone.
         for selector in selectors(DATA / "gtk4-session.css"):
             self.assertTrue(selector.startswith("window"), selector)
             self.assertIn(":not(.chromium)", selector.split()[0], selector)
+
+    def test_gtk3_rules_skip_chromium(self):
+        # On GTK 3 (X11, XWayland) Chromium's frame contexts are styled from
+        # gtk-3.0.css; its window node must not pick up the GTK 3 app rules.
+        for selector in selectors(DATA / "gtk3-session.css"):
+            self.assertIn(":not(.chromium)", selector.split()[0], selector)
+
+    def test_chromium_rules_reach_both_gtk_versions(self):
+        self.assertIn("chromium.css", S.SESSION_FILES["gtk-4.0.css"])
+        self.assertIn("chromium.css", S.SESSION_FILES["gtk-3.0.css"])
 
     def test_rounded_corners_skip_maximized_and_tiled_windows(self):
         for name in ("gtk3-session.css", "gtk4-session.css"):
@@ -166,7 +176,7 @@ class StylesheetTest(unittest.TestCase):
                         self.assertIn(f":not(.{state})", selector, f"{name}: {selector}")
 
     def test_icons_exist(self):
-        for name in ("gtk4-session.css", "gtk4-chromium.css", "gtk3-session.css", "mozilla-chrome.css"):
+        for name in ("gtk4-session.css", "chromium.css", "gtk3-session.css", "mozilla-chrome.css"):
             for url in re.findall(r'url\("([^"]+)"\)', (DATA / name).read_text()):
                 self.assertTrue((DATA / url).is_file(), url)
 

@@ -5,9 +5,12 @@ it starts (`enable`) and removes them when it ends (`disable`). Each one only
 imports a stylesheet installed with WFDE:
 
     gtk-4.0.css   gtk4-session.css    GTK 4 corners and caption buttons
-                  gtk4-chromium.css   Chromium's frame and caption buttons
+                  chromium.css        Chromium's and Chrome's frame and caption
+                                      buttons (GTK 4 on Wayland)
     gtk-3.0.css   gtk3-session.css    GTK 3 corners and caption buttons (and
                                       Firefox/Thunderbird corners)
+                  chromium.css        the same, for Chromium on GTK 3 (X11/XWayland
+                                      or --gtk-version=3)
     mozilla.css   mozilla-chrome.css  Firefox/Thunderbird caption buttons
 
 Apps find them through one marked @import in files they always read:
@@ -48,8 +51,8 @@ PREFS = {
 
 # Session file name -> installed stylesheets it imports, in cascade order.
 SESSION_FILES = {
-    "gtk-4.0.css": ("gtk4-session.css", "gtk4-chromium.css"),
-    "gtk-3.0.css": ("gtk3-session.css",),
+    "gtk-4.0.css": ("gtk4-session.css", "chromium.css"),
+    "gtk-3.0.css": ("gtk3-session.css", "chromium.css"),
     "mozilla.css": ("mozilla-chrome.css",),
 }
 # GTK user stylesheet directory -> session file it imports.
