@@ -25,6 +25,15 @@ def _app_label(app_id):
     return name, icon_for(info, app_id) if info else Gio.ThemedIcon.new_with_default_fallbacks(app_id.lower())
 
 
+# Names for the rules in WFDE's default list (installed web apps get app IDs like
+# chrome-<id>-Default, so they are matched by prefix).
+RULE_LABELS = {
+    "chrome-": "Chrome and Chromium web apps",
+    "msedge-": "Microsoft Edge web apps",
+    "brave-": "Brave web apps",
+}
+
+
 def _own_view_id():
     for v in Wayfire.get().list_views():
         if v.get("pid") == os.getpid() and v.get("role") == "toplevel":
@@ -63,7 +72,7 @@ def build():
         app_id = app_id.strip()
         if not app_id:
             return
-        if any(R.app_id_of(t) == app_id for t in R.split_terms(criteria())):
+        if R.matches(criteria(), app_id):
             W.toast(p, f"{_app_label(app_id)[0]} is already in the list")
             return
         save(R.add_app(criteria(), app_id))
@@ -82,6 +91,9 @@ def build():
                 name, icon = _app_label(app_id)
                 r = W.row(Adw.ActionRow, name, subtitle=app_id)
                 r.add_prefix(Gtk.Image(gicon=icon, pixel_size=32))
+            elif R.app_id_part_of(term) in RULE_LABELS:
+                r = W.row(Adw.ActionRow, RULE_LABELS[R.app_id_part_of(term)], subtitle=term)
+                r.add_prefix(Gtk.Image(icon_name="applications-internet-symbolic", pixel_size=32))
             else:
                 r = W.row(Adw.ActionRow, "Custom rule", subtitle=term)
                 r.add_prefix(Gtk.Image(icon_name="text-x-generic-symbolic", pixel_size=32))
@@ -165,7 +177,7 @@ def build():
             open_exp.remove(r)
         open_rows.clear()
         for app_id, title in sorted(_open_apps().items(), key=lambda kv: _app_label(kv[0])[0].lower()):
-            if app_id in listed:
+            if app_id in listed or R.matches(criteria(), app_id):
                 continue
             name, icon = _app_label(app_id)
             r = W.row(Adw.ActionRow, name, subtitle=f"{app_id} · {title}" if title else app_id)

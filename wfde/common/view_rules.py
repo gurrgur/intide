@@ -9,6 +9,7 @@ verbatim, so hand-written rules survive edits made in Settings.
 import re
 
 _APP_ID = re.compile(r'^app_id\s+is\s+"((?:[^"\\]|\\.)*)"$')
+_APP_ID_PART = re.compile(r'^app_id\s+contains\s+"((?:[^"\\]|\\.)*)"$')
 
 
 def split_terms(criteria):
@@ -50,6 +51,25 @@ def app_id_of(term):
     if not m:
         return None
     return re.sub(r"\\(.)", r"\1", m.group(1))
+
+
+def app_id_part_of(term):
+    """The text of a plain `app_id contains "..."` term, else None."""
+    m = _APP_ID_PART.match(term.strip())
+    if not m:
+        return None
+    return re.sub(r"\\(.)", r"\1", m.group(1))
+
+
+def matches(criteria, app_id):
+    """Whether one of the plain app ID terms covers this app ID."""
+    for term in split_terms(criteria):
+        if app_id_of(term) == app_id:
+            return True
+        part = app_id_part_of(term)
+        if part and part in app_id:
+            return True
+    return False
 
 
 def app_term(app_id):

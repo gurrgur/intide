@@ -53,8 +53,11 @@ button.titlebutton.chromium {
   box-shadow: none;
   background-color: transparent;
   background-repeat: no-repeat;
-  /* Whole pixels, rounded down like Chrome's ClampToCenteredSize. */
-  background-position: 17px 14px;
+  /* Centred, rounded down to whole pixels like Chrome's ClampToCenteredSize
+   * (17px 14px). Relative, because windows without a tab strip (web apps,
+   * popups) have a lower title bar and Chromium scales the whole button down
+   * to fit it. */
+  background-position: calc(50% - 0.5px) calc(50% - 0.5px);
   background-size: 10px 10px;
   color: inherit;
 }
@@ -90,7 +93,7 @@ button.titlebutton.close.chromium:active {
 window.maximized.chromium button.titlebutton.chromium {
   min-height: 40px;
   margin-top: 0;
-  background-position: 17px 15px;
+  background-position: calc(50% - 0.5px) 50%;
 }
 
 button.titlebutton.minimize.chromium { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }

@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 
 from wfde.common.ini import WayfireIni, _KEY, _SECTION
-from wfde.common.view_rules import add_app, app_id_of, split_terms
+from wfde.common.view_rules import add_app, app_id_of, join_terms, split_terms
 
 OUTLINE = ("windeco", "outline_views")
 # Apps of the template's outline list already merged into this profile, kept as a
@@ -18,9 +18,15 @@ FIRST_OFFERED = ("chromium", "google-chrome", "code", "com.microsoft.VSCode", "o
                  "md.obsidian.Obsidian")
 
 
+def _outline_key(term):
+    """How a template outline term is recorded as offered: its app ID, or the term itself."""
+    app = app_id_of(term)
+    return app if app is not None else term.strip()
+
+
 def _merge_outline_defaults(ini, defaults):
-    """Add apps that joined the template's outline list since the profile last saw it."""
-    template = [app for app in map(app_id_of, split_terms(defaults.get(*OUTLINE))) if app]
+    """Add apps (and app rules) that joined the template's outline list since the profile saw it."""
+    template = {_outline_key(term): term for term in split_terms(defaults.get(*OUTLINE))}
     location = ini._section_range(OUTLINE[0])
     marker, offered = None, None
     if location:
@@ -35,12 +41,16 @@ def _merge_outline_defaults(ini, defaults):
     current = ini.get(*OUTLINE)
     if offered is None:
         # A profile copied from this template has seen it all; older ones the first list.
-        offered = template if current == defaults.get(*OUTLINE) else list(FIRST_OFFERED)
-    new = [app for app in template if app not in offered]
+        offered = list(template) if current == defaults.get(*OUTLINE) else list(FIRST_OFFERED)
+    new = [key for key in template if key not in offered]
     if new:
         value = current or "none"
-        for app in new:
-            value = add_app(value, app)
+        for key in new:
+            term = template[key]
+            if app_id_of(term) is not None:
+                value = add_app(value, key)
+            elif key not in (t.strip() for t in split_terms(value)):
+                value = join_terms(split_terms(value) + [key])
         ini.set(*OUTLINE, value)
     line = OFFERED + json.dumps(offered + new)
     if marker is not None:

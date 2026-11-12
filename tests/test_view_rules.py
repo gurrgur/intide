@@ -38,5 +38,15 @@ class ViewRulesTest(unittest.TestCase):
         self.assertEqual(R.split_terms(R.add_app('app_id is "a"', 'x|y')), ['app_id is "a"', 'app_id is "x|y"'])
 
 
+
+class ContainsTermsTest(unittest.TestCase):
+    def test_contains_terms_match_app_id_parts(self):
+        criteria = 'app_id is "code" | app_id contains "chrome-" | title contains "x"'
+        self.assertEqual(R.app_id_part_of('app_id contains "chrome-"'), "chrome-")
+        self.assertIsNone(R.app_id_part_of('app_id is "chrome-"'))
+        self.assertTrue(R.matches(criteria, "chrome-abcdefghijklmnopabcdefghijklmnop-Default"))
+        self.assertTrue(R.matches(criteria, "code"))
+        self.assertFalse(R.matches(criteria, "kitty"))
+
 if __name__ == "__main__":
     unittest.main()

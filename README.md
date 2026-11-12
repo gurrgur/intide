@@ -161,6 +161,14 @@ style contexts, GTK 4 on Wayland and GTK 3 on X11/XWayland (or with
 `--gtk-version=3`); `chromium.css` is imported for both, and its rules only match
 nodes with Chromium's `.chromium` class, which real GTK widgets never carry.
 
+Installed web apps (app IDs like `chrome-<id>-Default`, `msedge-…`, `brave-…`)
+are outlined by prefix rules in `outline_views`. Their title bar is lower than
+the tab strip, so Chromium scales the caption buttons down to fit; the glyphs
+stay centred. Web apps that use Window Controls Overlay (Teams, Outlook) are
+drawn without GTK by Chromium, so their own caption buttons stay. With vertical
+tabs the buttons sit in the taller toolbar row, centred with a few pixels above
+and below: Chromium styles both layouts from the same GTK nodes.
+
 Firefox and Thunderbird keep their own frame (no windeco) and get the same
 caption buttons, following Firefox on Windows: 46px wide, no gaps, as tall as
 the tab strip (`mozilla-chrome.css`, via each profile's `userChrome.css`).
