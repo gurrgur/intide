@@ -23,6 +23,24 @@ wf::geometry_t thumbnail_t::source_box() const
     return ((box.width >= 1) && (box.height >= 1)) ? box : bbox;
 }
 
+bool thumbnail_t::needs_update(wf::dimensions_t size, double radius) const
+{
+    return dirty || !have_final || (size != last_size) || (std::abs(radius - last_radius) > 0.01) ||
+           (output->handle->scale != last_scale);
+}
+
+std::shared_ptr<wf::texture_t> thumbnail_t::current() const
+{
+    if (!have_final)
+    {
+        return nullptr;
+    }
+
+    auto tex = wf::texture_t::from_aux(const_cast<wf::auxilliary_buffer_t&>(final));
+    tex->set_filter_mode(WLR_SCALE_FILTER_BILINEAR);
+    return tex;
+}
+
 std::shared_ptr<wf::texture_t> thumbnail_t::update(std::vector<wf::scene::render_instance_uptr>& instances,
     wf::dimensions_t size, double radius)
 {

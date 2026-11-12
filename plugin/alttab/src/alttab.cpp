@@ -42,6 +42,7 @@
 #include <wayfire/plugins/common/util.hpp>
 
 #include "icons.hpp"
+#include "../../common/background-jobs.hpp"
 #include "layout.hpp"
 #include "painter.hpp"
 #include "panel-node.hpp"
@@ -174,7 +175,11 @@ class wayfire_alttab : public wf::per_output_plugin_instance_t,
         output->add_activator(next_app_binding, &on_next_app);
         output->add_activator(prev_app_binding, &on_prev_app);
 
-        icon_theme.set_callback([] () { alttab::clear_icon_cache(); });
+        icon_theme.set_callback([=] ()
+        {
+            alttab::clear_icon_cache();
+            icons_requested.clear();
+        });
         output->connect(&on_view_mapped);
         for (auto& view : output->wset()->get_views())
         {
@@ -185,7 +190,7 @@ class wayfire_alttab : public wf::per_output_plugin_instance_t,
     void fini() override
     {
         on_view_mapped.disconnect();
-        icon_warmup.disconnect();
+        icon_jobs.reset();
         finish(nullptr);
         output->rem_binding(&on_next);
         output->rem_binding(&on_prev);
@@ -198,36 +203,26 @@ class wayfire_alttab : public wf::per_output_plugin_instance_t,
     /* ---------------------------------------------------------------- */
 
     /* The first icon lookup of an app scans desktop entries and icon themes and parses
-     * SVGs, which stalled the first Alt+Tab (and the pointer with it) for ~50ms. Look
-     * icons up when windows map instead, one app per idle pass; Alt+Tab then finds them
-     * in the cache. */
-    std::set<std::string> icons_pending;
-    wf::wl_idle_call icon_warmup;
+     * SVGs (~50ms). That happens on a background thread when windows map; Alt+Tab then
+     * finds the icons in the cache, and repaints its tiles if one arrives while open. */
+    std::set<std::string> icons_requested;
+    std::unique_ptr<wfde::background_jobs_t> icon_jobs = std::make_unique<wfde::background_jobs_t>();
 
     void warm_icon(const std::string& app_id)
     {
-        if (app_id.empty() || !icons_pending.insert(app_id).second)
+        if (app_id.empty() || !icons_requested.insert(app_id).second)
         {
             return;
         }
 
-        icon_warmup.run_once([=] () { warm_next_icon(); });
-    }
-
-    void warm_next_icon()
-    {
-        if (icons_pending.empty())
+        icon_jobs->post([app_id, theme = (std::string)icon_theme] { alttab::lookup_app_icon(app_id, theme); },
+            [this] ()
         {
-            return;
-        }
-
-        auto app_id = *icons_pending.begin();
-        icons_pending.erase(icons_pending.begin());
-        alttab::lookup_app_icon(app_id, icon_theme);
-        if (!icons_pending.empty())
-        {
-            icon_warmup.run_once([=] () { warm_next_icon(); });
-        }
+            if (node && active)
+            {
+                rebuild();
+            }
+        });
     }
 
     wf::signal::connection_t<wf::view_mapped_signal> on_view_mapped = [=] (wf::view_mapped_signal *ev)
@@ -615,7 +610,12 @@ class wayfire_alttab : public wf::per_output_plugin_instance_t,
     {
         const float scale = output->handle->scale;
         auto v    = t.view;
-        auto icon = alttab::lookup_app_icon(v->get_app_id(), theme.icon_theme);
+        bool known;
+        auto icon = alttab::cached_app_icon(v->get_app_id(), theme.icon_theme, known);
+        if (!known)
+        {
+            warm_icon(v->get_app_id());
+        }
         if (thumbnails())
         {
             t.header_tex = alttab::paint_header(t.header.width, t.header.height, scale, theme, icon,

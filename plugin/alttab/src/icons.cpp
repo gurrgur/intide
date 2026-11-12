@@ -13,6 +13,7 @@
 #include <cstdint>
 
 #include <librsvg/rsvg.h>
+#include <mutex>
 
 namespace fs = std::filesystem;
 
@@ -555,6 +556,12 @@ icon_cache_t& cache()
     return c;
 }
 
+/* Lookups run on a background thread. index_mutex covers the desktop and theme indices
+ * (held for a whole lookup); map_mutex only the finished results, so the main thread
+ * never waits for a lookup in progress. */
+std::mutex index_mutex;
+std::mutex map_mutex;
+
 std::string gtk_icon_theme()
 {
     const char *home = getenv("HOME");
@@ -587,15 +594,26 @@ std::string gtk_icon_theme()
 }
 }
 
+std::shared_ptr<app_icon_t> cached_app_icon(const std::string& app_id, const std::string& theme, bool& known)
+{
+    std::lock_guard lock{map_mutex};
+    auto& c = cache();
+    auto it = c.by_app.find(theme + "\n" + app_id);
+    known = (it != c.by_app.end());
+    return known ? it->second : nullptr;
+}
+
 std::shared_ptr<app_icon_t> lookup_app_icon(const std::string& app_id, const std::string& theme)
 {
+    bool known;
+    if (auto icon = cached_app_icon(app_id, theme, known); known)
+    {
+        return icon;
+    }
+
+    std::lock_guard index_lock{index_mutex};
     auto& c = cache();
     auto key = theme + "\n" + app_id;
-    auto it  = c.by_app.find(key);
-    if (it != c.by_app.end())
-    {
-        return it->second;
-    }
 
     std::vector<std::string> chain;
     std::string configured = theme.empty() ? gtk_icon_theme() : theme;
@@ -627,12 +645,18 @@ std::shared_ptr<app_icon_t> lookup_app_icon(const std::string& app_id, const std
         }
     }
 
-    c.by_app[key] = result;
+    {
+        std::lock_guard lock{map_mutex};
+        c.by_app[key] = result;
+    }
+
     return result;
 }
 
 void clear_icon_cache()
 {
+    std::lock_guard index_lock{index_mutex};
+    std::lock_guard lock{map_mutex};
     auto& c = cache();
     c.by_app.clear();
     c.themes.clear();

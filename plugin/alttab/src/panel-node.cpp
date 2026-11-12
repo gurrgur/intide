@@ -1,6 +1,7 @@
 #include "panel-node.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include <wayfire/nonstd/wlroots-full.hpp>
@@ -10,14 +11,18 @@
 #include <wayfire/view.hpp>
 #include <wayfire/core.hpp>
 #include <wayfire/option-wrapper.hpp>
+#include <wayfire/util.hpp>
 
 namespace alttab
 {
 namespace
 {
+constexpr std::chrono::milliseconds THUMBNAIL_BUDGET{3};
+
 class panel_instance_t : public wf::scene::render_instance_t
 {
     std::shared_ptr<panel_node_t> self;
+    wf::wl_idle_call more_thumbnails;
     wf::scene::damage_callback push_damage;
     /* Render instances of each shown window, for its thumbnail. */
     std::map<wayfire_toplevel_view, std::vector<wf::scene::render_instance_uptr>> views;
@@ -93,16 +98,38 @@ class panel_instance_t : public wf::scene::render_instance_t
         // the output's pass.
         backdrop = (self->state.blur > 0) ? self->backdrop() : nullptr;
         textures.clear();
+        /* Rendering a thumbnail takes several render passes. Opening with many windows
+         * rendered them all in one frame, which held up input; now each frame renders
+         * thumbnails for at most THUMBNAIL_BUDGET (at least one), the others keep their
+         * last image (or the app icon) until a following frame. */
+        const auto start = std::chrono::steady_clock::now();
+        bool rendered = false, deferred = false;
         for (auto& t : self->state.tiles)
         {
             auto it  = self->thumbs.find(t.view);
             auto vit = views.find(t.view);
-            if ((it != self->thumbs.end()) && (vit != views.end()))
+            if ((it == self->thumbs.end()) || (vit == views.end()))
             {
-                textures[t.view] = it->second->update(vit->second,
-                    {(int)std::round(t.preview.width), (int)std::round(t.preview.height)},
-                    self->state.thumb_radius);
+                continue;
             }
+
+            const wf::dimensions_t size{(int)std::round(t.preview.width), (int)std::round(t.preview.height)};
+            auto& thumb = *it->second;
+            if (thumb.needs_update(size, self->state.thumb_radius) && rendered &&
+                (std::chrono::steady_clock::now() - start > THUMBNAIL_BUDGET))
+            {
+                textures[t.view] = thumb.current();
+                deferred = true;
+                continue;
+            }
+
+            rendered |= thumb.needs_update(size, self->state.thumb_radius);
+            textures[t.view] = thumb.update(vit->second, size, self->state.thumb_radius);
+        }
+
+        if (deferred)
+        {
+            more_thumbnails.run_once([node = self] () { node->damage_all(); });
         }
 
         instructions.push_back(wf::scene::render_instruction_t{

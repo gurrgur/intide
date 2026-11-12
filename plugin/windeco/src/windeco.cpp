@@ -128,6 +128,7 @@ class wayfire_windeco : public wf::plugin_interface_t
     void init() override
     {
         windeco::style_init();
+        windeco::icon_jobs_start();
         windeco::style_set_changed_callback(&restyle_all_views);
 
         wf::get_core().connect(&on_decoration_state_changed);
@@ -164,6 +165,7 @@ class wayfire_windeco : public wf::plugin_interface_t
         }
 
         windeco::style_fini();
+        windeco::icon_jobs_stop();
         windeco::clear_icon_cache();
     }
 

@@ -18,9 +18,13 @@ class app_icon_t
 
 /**
  * Find the icon for the given app id. Returns nullptr if none was found.
- * Results (including misses) are cached.
+ * Results (including misses) are cached. Slow on a miss (reads desktop entries, icon
+ * themes and SVGs): call it from a background thread (wfde::background_jobs_t).
  */
 std::shared_ptr<app_icon_t> lookup_app_icon(const std::string& app_id, const std::string& theme);
+
+/** The cached result for the app id, without loading; @known is false if it was never looked up. */
+std::shared_ptr<app_icon_t> cached_app_icon(const std::string& app_id, const std::string& theme, bool& known);
 
 /** Drop all cached icons and indices. */
 void clear_icon_cache();

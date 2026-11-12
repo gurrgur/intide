@@ -398,6 +398,10 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             wf::auxilliary_buffer_t buffer;
             std::shared_ptr<wf::texture_t> texture;
             wf::geometry_t destination;
+            // Rendered again only when the window was damaged or the thumbnail changed size.
+            bool dirty = true;
+            wf::dimensions_t pixels{0, 0};
+            wf::geometry_t rendered_src{0, 0, 0, 0};
         };
         std::vector<std::unique_ptr<source>> sources;
         wf::signal::connection_t<closed_signal> on_close = [this] (auto*) { sources.clear(); };
@@ -416,7 +420,8 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 // Minimized windows keep their last contents; render them directly (dimmed).
                 if (view->is_mapped())
                     view->get_surface_root_node()->gen_render_instances(s->instances,
-                        [this] (const wf::regionf_t&) { damage(self->get_bounding_box()); }, self->output);
+                        [this, src = s.get()] (const wf::regionf_t&)
+                        { src->dirty = true; damage(self->get_bounding_box()); }, self->output);
                 sources.push_back(std::move(s));
             }
         }
@@ -430,17 +435,27 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             {
                 auto& s = *sources[i];
                 auto view = s.view;
-                s.texture.reset();
-                if (!view->is_mapped() || s.instances.empty() || !self->card_visible(i)) continue;
+                if (!view->is_mapped() || s.instances.empty() || !self->card_visible(i))
+                {
+                    s.texture.reset();
+                    continue;
+                }
                 auto src = view->get_surface_root_node()->get_bounding_box();
                 if (src.width <= 0 || src.height <= 0) continue;
                 auto c = self->card(i);
                 double ratio = std::min((c.width - 12) / src.width, (c.height - 44) / src.height);
                 double scale = ratio * std::min(2.0f, self->output->handle->scale);
-                if (scale <= 0) continue;
+                if (scale <= 0) { s.texture.reset(); continue; }
                 wf::dimensions_t pixels{std::max(1, int(std::ceil(src.width * scale))),
                     std::max(1, int(std::ceil(src.height * scale)))};
-                if (s.buffer.allocate(pixels, 1.0) == wf::buffer_reallocation_result_t::FAILED) continue;
+                s.destination = {c.x + (c.width - src.width * ratio) / 2, c.y + 34,
+                    src.width * ratio, src.height * ratio};
+                if (s.texture && !s.dirty && pixels == s.pixels && src == s.rendered_src) continue;
+                if (s.buffer.allocate(pixels, 1.0) == wf::buffer_reallocation_result_t::FAILED)
+                {
+                    s.texture.reset();
+                    continue;
+                }
                 wf::render_target_t dest{s.buffer};
                 dest.geometry = src;
                 dest.scale = scale;
@@ -455,8 +470,9 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 s.texture = wf::texture_t::from_aux(s.buffer);
                 s.texture->set_source_box(wlr_fbox{0, 0, double(pixels.width), double(pixels.height)});
                 s.texture->set_filter_mode(WLR_SCALE_FILTER_BILINEAR);
-                s.destination = {c.x + (c.width - src.width * ratio) / 2, c.y + 34,
-                    src.width * ratio, src.height * ratio};
+                s.dirty = false;
+                s.pixels = pixels;
+                s.rendered_src = src;
             }
             instructions.push_back({.instance = this, .target = target, .damage = ours});
         }

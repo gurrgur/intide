@@ -43,6 +43,12 @@ class thumbnail_t
     std::shared_ptr<wf::texture_t> update(std::vector<wf::scene::render_instance_uptr>& instances,
         wf::dimensions_t size, double radius);
 
+    /** Whether update() would render (the window changed, or the size or radius did). */
+    bool needs_update(wf::dimensions_t size, double radius) const;
+
+    /** The last rendered thumbnail without updating it, or nullptr if there is none yet. */
+    std::shared_ptr<wf::texture_t> current() const;
+
     /** The rectangle of the window that is shown (window geometry, output-local). */
     wf::geometry_t source_box() const;
 

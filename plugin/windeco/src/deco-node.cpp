@@ -3,8 +3,11 @@
 #include "style.hpp"
 #include "icons.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cmath>
+#include <array>
 #include <map>
 #include <tuple>
 
@@ -34,6 +37,22 @@ using steady = std::chrono::steady_clock;
 
 namespace
 {
+/* Whether drawing @box can change anything in @damage. Every add_texture/add_rect rebinds
+ * the framebuffer and converts the whole damage region, even for draws outside it, so
+ * windeco skips those draws itself. */
+bool touches(const wf::regionf_t& damage, const wf::geometry_t& box)
+{
+    for (const auto& b : damage)
+    {
+        if ((b.x1 < box.x + box.width) && (b.x2 > box.x) && (b.y1 < box.y + box.height) && (b.y2 > box.y))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 constexpr uint32_t DOUBLE_CLICK_MS = 500; // Windows default
 constexpr double DRAG_THRESHOLD    = 4; // SM_CXDRAG, logical pixels
 constexpr double CORNER_ZONE = 16; // diagonal resize zone along the edges
@@ -544,8 +563,23 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         if (!icon_loaded || (icon_app_id != v->get_app_id()))
         {
             icon_app_id = v->get_app_id();
-            icon = lookup_app_icon(icon_app_id, st.icon_theme);
             icon_loaded = true;
+            bool known;
+            icon = cached_app_icon(icon_app_id, st.icon_theme, known);
+            if (!known)
+            {
+                /* Loading reads desktop entries, icon themes and SVGs: off the main thread.
+                 * The title bar is drawn without the icon until it arrives. */
+                std::weak_ptr<wf::scene::node_t> weak = shared_from_this();
+                request_app_icon(icon_app_id, st.icon_theme, [weak] ()
+                {
+                    if (auto self = std::static_pointer_cast<back_node_t>(weak.lock()))
+                    {
+                        self->icon_loaded = false;
+                        self->damage_titlebar();
+                    }
+                });
+            }
         }
 
         return icon;
@@ -554,21 +588,33 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
     /* -------------------------------------------------- rounded corners */
 
     /* Corner pixels of the client for a canonical layout, keyed by (radius, border, outline).
-     * Stored per corner (index: right + 2 * top), relative to that corner of the client. */
-    std::tuple<int, int, bool> corner_cache_key{-1, -1, false};
-    std::vector<corner_pixel_t> corner_cache[4];
+     * Stored per corner (index: right + 2 * top), relative to that corner of the client.
+     * Thumbnails (Task View, taskbar previews) render the same window at other scales,
+     * so a few layouts are kept instead of recomputing them every frame. */
+    using corner_key_t3 = std::tuple<int, int, bool>;
+    std::map<corner_key_t3, std::array<std::vector<corner_pixel_t>, 4>> corner_canon;
+    using corner_result_key_t = std::tuple<int, int, bool, int, int>;
+    std::map<corner_result_key_t, std::vector<corner_pixel_t>> corner_results;
 
-    std::vector<corner_pixel_t> corner_pixels(const px_layout_t& L)
+    const std::vector<corner_pixel_t>& corner_pixels(const px_layout_t& L)
     {
-        auto key = std::make_tuple(L.radius, std::max(L.bl, L.bb), L.outline);
-        if (key != corner_cache_key)
+        const int border = std::max(L.bl, L.bb);
+        corner_result_key_t rkey{L.radius, border, L.outline, L.cw, L.ch};
+        if (auto it = corner_results.find(rkey); it != corner_results.end())
         {
-            corner_cache_key = key;
-            for (auto& c : corner_cache)
+            return it->second;
+        }
+
+        corner_key_t3 key{L.radius, border, L.outline};
+        auto cit = corner_canon.find(key);
+        if (cit == corner_canon.end())
+        {
+            if (corner_canon.size() > 8)
             {
-                c.clear();
+                corner_canon.clear();
             }
 
+            std::array<std::vector<corner_pixel_t>, 4> quads;
             px_layout_t canon = L;
             canon.cw = canon.ch = 2 * L.radius + 2;
             canon.frame = {-L.bl, -(L.caption + L.bt), canon.cw + L.bl + L.br,
@@ -577,16 +623,18 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
             {
                 const bool right = p.x >= canon.cw / 2;
                 const bool top   = p.y < canon.ch / 2;
-                corner_cache[right + 2 * top].push_back(
+                quads[right + 2 * top].push_back(
                     {right ? p.x - canon.cw : p.x, top ? p.y : p.y - canon.ch, p.coverage});
             }
+
+            cit = corner_canon.emplace(key, std::move(quads)).first;
         }
 
         std::vector<corner_pixel_t> result;
         for (int q = 0; q < 4; q++)
         {
             const bool right = q & 1, top = q & 2;
-            for (auto p : corner_cache[q])
+            for (auto p : cit->second[q])
             {
                 const int x = right ? p.x + L.cw : p.x;
                 const int y = top ? p.y : p.y + L.ch;
@@ -599,7 +647,12 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
             }
         }
 
-        return result;
+        if (corner_results.size() > 16)
+        {
+            corner_results.clear();
+        }
+
+        return corner_results.emplace(rkey, std::move(result)).first->second;
     }
 
     /** The texture of the main client surface, if it can be sampled 1:1 per client pixel. */
@@ -694,10 +747,16 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
                     continue;
                 }
 
+                ibox_t dst{xs[i].dst, ys[j].dst, xs[i].dst_len, ys[j].dst_len};
+                const auto box = info.to_logical(dst);
+                if (!touches(data.damage, box))
+                {
+                    continue;
+                }
+
                 tex->set_source_box(wlr_fbox{(double)xs[i].src, (double)ys[j].src,
                     (double)xs[i].src_len, (double)ys[j].src_len});
-                ibox_t dst{xs[i].dst, ys[j].dst, xs[i].dst_len, ys[j].dst_len};
-                data.pass->add_texture(tex, data.target, info.to_logical(dst), data.damage);
+                data.pass->add_texture(tex, data.target, box, data.damage);
             }
         }
 
@@ -721,7 +780,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         };
         for (auto& b : borders)
         {
-            if (!b.empty())
+            if (!b.empty() && touches(data.damage, info.to_logical(b)))
             {
                 data.pass->add_rect(premultiplied(border), data.target, info.to_logical(b), data.damage);
             }
@@ -771,7 +830,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
             titlebar_key = tk;
         }
 
-        if (titlebar_tex)
+        if (titlebar_tex && touches(data.damage, info.to_logical(L.titlebar)))
         {
             data.pass->add_texture(titlebar_tex, data.target, info.to_logical(L.titlebar), data.damage);
         }
@@ -787,7 +846,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         };
         for (auto& b : borders)
         {
-            if (!b.empty())
+            if (!b.empty() && touches(data.damage, info.to_logical(b)))
             {
                 data.pass->add_rect(premultiplied(border), data.target, info.to_logical(b), data.damage);
             }
@@ -832,7 +891,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
                 cache.key = bk;
             }
 
-            if (cache.tex)
+            if (cache.tex && touches(data.damage, info.to_logical(btn.box)))
             {
                 data.pass->add_texture(cache.tex, data.target, info.to_logical(btn.box), data.damage);
             }
@@ -878,6 +937,16 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
 
             const double sx = src.width / std::max(1, info.sw);
             const double sy = src.height / std::max(1, info.sh);
+
+            /* One draw per coverage level (1/32 steps) instead of one per pixel: the draw
+             * covers the level's pixels' bounding box, clipped to exactly those pixels. */
+            constexpr int LEVELS = 32;
+            struct level_t
+            {
+                int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
+                wf::regionf_t clip;
+            };
+            std::array<level_t, LEVELS + 1> levels;
             for (auto& p : corner_pixels(L))
             {
                 if ((p.coverage <= 0.0f) || !info.on_surface(p.x, p.y))
@@ -885,11 +954,37 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
                     continue;
                 }
 
-                const int qx = p.x + info.cx - info.sx, qy = p.y + info.cy - info.sy;
-                tex->set_source_box(wlr_fbox{src.x + qx * sx, src.y + qy * sy, sx, sy});
-                data.pass->add_texture(tex, data.target, info.to_logical({p.x, p.y, 1, 1}),
-                    data.damage, p.coverage);
+                const auto box = info.to_logical({p.x, p.y, 1, 1});
+                if (!touches(data.damage, box))
+                {
+                    continue;
+                }
+
+                auto& lv = levels[std::clamp((int)std::lround(p.coverage * LEVELS), 1, LEVELS)];
+                lv.x0 = std::min(lv.x0, p.x);
+                lv.y0 = std::min(lv.y0, p.y);
+                lv.x1 = std::max(lv.x1, p.x + 1);
+                lv.y1 = std::max(lv.y1, p.y + 1);
+                lv.clip |= box;
             }
+
+            for (int q = 1; q <= LEVELS; q++)
+            {
+                auto& lv = levels[q];
+                if (lv.clip.empty())
+                {
+                    continue;
+                }
+
+                const int qx = lv.x0 + info.cx - info.sx, qy = lv.y0 + info.cy - info.sy;
+                tex->set_source_box(wlr_fbox{src.x + qx * sx, src.y + qy * sy,
+                    (lv.x1 - lv.x0) * sx, (lv.y1 - lv.y0) * sy});
+                data.pass->add_texture(tex, data.target,
+                    info.to_logical({lv.x0, lv.y0, lv.x1 - lv.x0, lv.y1 - lv.y0}),
+                    lv.clip & data.damage, (float)q / LEVELS);
+            }
+
+            tex->set_source_box(src);
         }
 
         const bool active = v->activated;
@@ -907,7 +1002,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
 
         for (int i = 0; i < corners; i++)
         {
-            if (corner_tex[i])
+            if (corner_tex[i] && touches(data.damage, info.to_logical(corner_box(L, i & 1, i & 2))))
             {
                 data.pass->add_texture(corner_tex[i], data.target,
                     info.to_logical(corner_box(L, i & 1, i & 2)), data.damage);
@@ -1517,6 +1612,10 @@ class front_node_t : public wf::scene::node_t
     {
         std::shared_ptr<front_node_t> self;
         wf::scene::damage_callback push_damage;
+        /* Corner pixels to cut out of the client, relative to the target origin. */
+        using cut_key_t = std::tuple<int, int, bool, int, int, int, int, int, int, int, int, double, bool>;
+        cut_key_t cut_key{-1, -1, false, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, false};
+        wf::regionf_t cut_relative;
         wf::signal::connection_t<wf::scene::node_damage_signal> on_damage =
             [=] (wf::scene::node_damage_signal *ev)
         {
@@ -1573,14 +1672,31 @@ class front_node_t : public wf::scene::node_t
             }
             wf::regionf_t our_damage = damage & corners;
 
-            /* Without a client texture we cannot blend partial pixels: keep them. */
-            const bool can_blend = (back.client_texture() != nullptr);
-            for (auto& p : back.corner_pixels(L))
+            /* The corner pixels only matter where the corners are damaged. Their region is
+             * built once per layout (relative to the target origin) and moved into place. */
+            if (!our_damage.empty())
             {
-                if ((can_blend && info.on_surface(p.x, p.y)) || (p.coverage <= 0.0f))
+                /* Without a client texture we cannot blend partial pixels: keep them. */
+                const bool can_blend = (back.client_texture() != nullptr);
+                cut_key_t key{L.radius, std::max(L.bl, L.bb), L.outline, L.cw, L.ch, info.cx, info.cy,
+                    info.sx, info.sy, info.sw, info.sh, info.scale, can_blend};
+                if (!(key == cut_key))
                 {
-                    cut |= info.to_logical({p.x, p.y, 1, 1});
+                    auto origin = info;
+                    origin.gx = origin.gy = 0;
+                    cut_relative.clear();
+                    for (auto& p : back.corner_pixels(L))
+                    {
+                        if ((can_blend && origin.on_surface(p.x, p.y)) || (p.coverage <= 0.0f))
+                        {
+                            cut_relative |= origin.to_logical({p.x, p.y, 1, 1});
+                        }
+                    }
+
+                    cut_key = key;
                 }
+
+                cut |= cut_relative + wf::pointf_t{info.gx, info.gy};
             }
 
             if (!cut.empty())
