@@ -43,6 +43,7 @@
 
 #include "icons.hpp"
 #include "../../common/background-jobs.hpp"
+#include "../../common/text-warmup.hpp"
 #include "layout.hpp"
 #include "painter.hpp"
 #include "panel-node.hpp"
@@ -170,6 +171,7 @@ class wayfire_alttab : public wf::per_output_plugin_instance_t,
     void init() override
     {
         grab = std::make_unique<wf::input_grab_t>("alttab", output, this, this, nullptr);
+        wfde::warm_up_text(font);
         output->add_activator(next_binding, &on_next);
         output->add_activator(prev_binding, &on_prev);
         output->add_activator(next_app_binding, &on_next_app);

@@ -17,6 +17,10 @@ struct painted_t
     std::shared_ptr<wf::texture_t> tex;
     /* Logical size of the texture. */
     double width = 0, height = 0;
+    /* If > 0: a small version of a larger image, drawn as nine slices. The outer @slice
+     * logical pixels on each side are its edges and corners; the middle is uniform and
+     * stretched (see draw_sliced in panel-node.cpp). */
+    double slice = 0;
 };
 
 struct theme_t
@@ -34,7 +38,8 @@ struct theme_t
     std::string icon_theme;
 };
 
-/** Panel background with drop shadow. The texture is the panel grown by theme.shadow on each side. */
+/** Panel background with drop shadow, for the panel grown by theme.shadow on each side. Large panels
+ * come back as a small sliced image (painted_t::slice), so painting does not grow with the panel. */
 painted_t paint_panel(double w, double h, float scale, const theme_t& theme);
 
 /** Rounded selection highlight of the given size (the outer edge of the border). */

@@ -96,14 +96,17 @@ class panel_instance_t : public wf::scene::render_instance_t
 
         // Thumbnails and the backdrop need their own render passes, which must not run inside
         // the output's pass.
+        const auto start = std::chrono::steady_clock::now();
+        // The backdrop (rendered once per opening) counts against the same budget, so the
+        // thumbnails start a frame later instead of adding to that frame.
+        bool rendered = (self->state.blur > 0) && self->backdrop_pending();
         backdrop = (self->state.blur > 0) ? self->backdrop() : nullptr;
         textures.clear();
         /* Rendering a thumbnail takes several render passes. Opening with many windows
          * rendered them all in one frame, which held up input; now each frame renders
          * thumbnails for at most THUMBNAIL_BUDGET (at least one), the others keep their
          * last image (or the app icon) until a following frame. */
-        const auto start = std::chrono::steady_clock::now();
-        bool rendered = false, deferred = false;
+        bool deferred = false;
         for (auto& t : self->state.tiles)
         {
             auto it  = self->thumbs.find(t.view);
@@ -150,8 +153,46 @@ class panel_instance_t : public wf::scene::render_instance_t
     {
         if (p.tex && (alpha > 0))
         {
+            if (p.slice > 0)
+            {
+                draw_sliced(data, p, rect, alpha);
+                return;
+            }
+
             data.pass->add_texture(p.tex, data.target, self->to_screen(rect), data.damage, alpha);
         }
+    }
+
+    /** A sliced image (painted_t::slice) stretched over @rect: corners as painted, edges and
+     * middle stretched. */
+    void draw_sliced(const wf::scene::render_instruction_t& data, const painted_t& p, wf::geometry_t rect,
+        float alpha)
+    {
+        const double tw = p.tex->get_width(), th = p.tex->get_height();
+        const double bx = p.slice * tw / p.width, by = p.slice * th / p.height; // band in texels
+        const double B  = p.slice;
+        const double src_x[3] = {0, bx, tw - bx}, src_w[3] = {bx, tw - 2 * bx, bx};
+        const double src_y[3] = {0, by, th - by}, src_h[3] = {by, th - 2 * by, by};
+        const double dst_x[3] = {rect.x, rect.x + B, rect.x + rect.width - B};
+        const double dst_w[3] = {B, rect.width - 2 * B, B};
+        const double dst_y[3] = {rect.y, rect.y + B, rect.y + rect.height - B};
+        const double dst_h[3] = {B, rect.height - 2 * B, B};
+        for (int j = 0; j < 3; j++)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if ((dst_w[i] <= 0) || (dst_h[j] <= 0))
+                {
+                    continue;
+                }
+
+                p.tex->set_source_box(wlr_fbox{src_x[i], src_y[j], src_w[i], src_h[j]});
+                data.pass->add_texture(p.tex, data.target,
+                    self->to_screen({dst_x[i], dst_y[j], dst_w[i], dst_h[j]}), data.damage, alpha);
+            }
+        }
+
+        p.tex->set_source_box({});
     }
 
     void render(const wf::scene::render_instruction_t& data) override

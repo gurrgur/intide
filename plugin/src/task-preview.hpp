@@ -32,7 +32,14 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     uint32_t pressed_id = 0;
     std::vector<wf::owned_texture_t> titles;
     std::string font;
+    // Popup shadow, border and background: a small image drawn as nine slices (CHROME_BAND
+    // logical pixels on each side are its edges), so resizing, scrolling and hovering repaint
+    // nothing. Cards are separate textures per state, placed at their scrolled positions.
     std::shared_ptr<wf::texture_t> chrome;
+    static constexpr double CHROME_BAND = 40;
+    std::shared_ptr<wf::texture_t> card_tex[3]; // normal, hovered, hovered with close button hot
+    wf::dimensions_t card_tex_size{0, 0};
+    bool card_tex_dark = false;
     float opacity = 1, close_opacity = 1, content_opacity = 1;
     double offset = 0, close_offset = 0, input_bottom = 0;
     bool relocating = false;
@@ -161,8 +168,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 from_box.y + (target_box.y-from_box.y)*p,
                 from_box.width + (target_box.width-from_box.width)*p,
                 from_box.height + (target_box.height-from_box.height)*p};
-            chrome.reset();
-        }
+            }
         wf::scene::update(shared_from_this(), wf::scene::update_flag::INPUT_STATE);
         if (!closing) handle_pointer_motion(wf::get_core().get_cursor_position(), 0);
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
@@ -196,7 +202,6 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         double next = std::clamp(scroll + delta, 0.0, max_scroll());
         if (next == scroll) return;
         scroll = next;
-        chrome.reset();
         handle_pointer_motion(wf::get_core().get_cursor_position(), 0);
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
     }
@@ -271,7 +276,6 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
     {
         selected = -1;
         close_selected = false;
-        chrome.reset();
         wf::scene::damage_node(shared_from_this(), get_bounding_box());
         if (!closing) hover(false);
     }
@@ -291,8 +295,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         }
         if (old != selected || was_close != close_selected)
         {
-            chrome.reset();
-            wf::scene::damage_node(shared_from_this(), get_bounding_box());
+                wf::scene::damage_node(shared_from_this(), get_bounding_box());
         }
     }
     void handle_pointer_button(const wlr_pointer_button_event& ev) override
@@ -321,70 +324,89 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
         if (ev.delta) scroll_by(ev.delta * (ev.source == WL_POINTER_AXIS_SOURCE_WHEEL ? 6 : 1.5));
     }
 
+    void rounded_path(cairo_t *cr, wf::geometry_t r, double radius)
+    {
+        cairo_new_sub_path(cr);
+        cairo_arc(cr, r.x + r.width - radius, r.y + radius, radius, -M_PI/2, 0);
+        cairo_arc(cr, r.x + r.width - radius, r.y + r.height - radius, radius, 0, M_PI/2);
+        cairo_arc(cr, r.x + radius, r.y + r.height - radius, radius, M_PI/2, M_PI);
+        cairo_arc(cr, r.x + radius, r.y + radius, radius, M_PI, 3*M_PI/2);
+        cairo_close_path(cr);
+    }
     void make_chrome()
     {
         // Only shell decoration is rasterized here; window pixels stay in compositor render targets.
+        // A popup of 2 * CHROME_BAND + 2 pixels each way (with its shadow): drawn stretched.
         double scale = std::min(2.0f, output->handle->scale);
-        auto surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32,
-            std::ceil((box.width + 24) * scale), std::ceil((box.height + 32) * scale));
+        const double size = 2 * CHROME_BAND + 2;
+        wf::geometry_t b{12, 12, size - 24, size - 32};
+        auto surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, std::ceil(size * scale), std::ceil(size * scale));
         auto cr = cairo_create(surface);
         cairo_scale(cr, scale, scale);
-        cairo_translate(cr, 12 - box.x, 12 - box.y);
-        auto rounded = [&] (wf::geometry_t r, double radius, double red, double green, double blue, double alpha)
+        auto fill = [&] (wf::geometry_t r, double radius, double v, double alpha)
         {
-            cairo_new_sub_path(cr);
-            cairo_arc(cr, r.x + r.width - radius, r.y + radius, radius, -M_PI/2, 0);
-            cairo_arc(cr, r.x + r.width - radius, r.y + r.height - radius, radius, 0, M_PI/2);
-            cairo_arc(cr, r.x + radius, r.y + r.height - radius, radius, M_PI/2, M_PI);
-            cairo_arc(cr, r.x + radius, r.y + radius, radius, M_PI, 3*M_PI/2);
-            cairo_close_path(cr);
-            cairo_set_source_rgba(cr, red, green, blue, alpha);
+            rounded_path(cr, r, radius);
+            cairo_set_source_rgba(cr, v, v, v, alpha);
             cairo_fill(cr);
         };
         // Bounded layered shadow approximates the flyout's 0 8px 24px shadow.
         for (int i = 12; i > 0; --i)
-            rounded({box.x-i, box.y+8-i, box.width+2*i, box.height+2*i}, 8+i, 0, 0, 0, dark ? .035 : .017);
+            fill({b.x-i, b.y+8-i, b.width+2*i, b.height+2*i}, 8+i, 0, dark ? .035 : .017);
         double fg = dark ? 1 : 0, bg = (dark ? 40.0 : 246.0) / 255;
-        rounded({box.x-1, box.y-1, box.width+2, box.height+2}, 9, fg, fg, fg, .1);
-        rounded(box, 8, bg, bg, bg, 1);
-        cairo_save(cr);
-        cairo_rectangle(cr, box.x + 1, box.y, box.width - 2, box.height);
-        cairo_clip(cr);
-        for (size_t i = 0; i < count(); ++i)
-        {
-            if (!card_visible(i)) continue;
-            auto c = card(i);
-            rounded(c, 6, fg, fg, fg, dark ? .07 : .06);
-            rounded({c.x+1, c.y+1, c.width-2, c.height-2}, 5, bg, bg, bg, 1);
-            rounded({c.x+1, c.y+1, c.width-2, c.height-2}, 5, 1, 1, 1, dark ? .05 : .7);
-            if (selected == int(i)) rounded(c, 6, fg, fg, fg, dark ? .07 : .05);
-            auto cb = close_box(i);
-            bool hot = selected == int(i) && close_selected;
-            if (hot) rounded(cb, 4, .77, .17, .20, 1);
-            auto color = foreground();
-            cairo_set_source_rgba(cr, hot ? 1 : color.r, hot ? 1 : color.g, hot ? 1 : color.b, 1);
-            cairo_set_line_width(cr, 1.5);
-            cairo_move_to(cr, cb.x+9, cb.y+9); cairo_line_to(cr, cb.x+17, cb.y+17);
-            cairo_move_to(cr, cb.x+17, cb.y+9); cairo_line_to(cr, cb.x+9, cb.y+17);
-            cairo_stroke(cr);
-            // Generic window icon: no client icon/pixel transport required.
-            cairo_rectangle(cr, c.x+6, c.y+9, 14, 12);
-            cairo_move_to(cr, c.x+6, c.y+13); cairo_line_to(cr, c.x+20, c.y+13);
-            cairo_stroke(cr);
-        }
-        cairo_restore(cr);
-        if (overflows())
-        {
-            // Scrollbar: track and thumb below the cards.
-            double track = box.width - 32, thumb = std::max(24.0, track * box.width / content_width());
-            double x = box.x + 16 + (track - thumb) * scroll / max_scroll();
-            rounded({box.x + 16, box.y + box.height - 9, track, 3}, 1.5, fg, fg, fg, dark ? .08 : .08);
-            rounded({x, box.y + box.height - 9, thumb, 3}, 1.5, fg, fg, fg, dark ? .4 : .35);
-        }
+        fill({b.x-1, b.y-1, b.width+2, b.height+2}, 9, fg, .1);
+        fill(b, 8, bg, 1);
         cairo_destroy(cr);
         cairo_surface_flush(surface);
         chrome = wf::owned_texture_t{surface}.get_texture();
         cairo_surface_destroy(surface);
+    }
+    /* A card at its current size: 0 normal, 1 hovered, 2 hovered with the close button hot. */
+    std::shared_ptr<wf::texture_t> card_texture(int variant)
+    {
+        auto c = card(0);
+        wf::dimensions_t size{int(std::lround(c.width)), int(std::lround(c.height))};
+        if (size != card_tex_size || dark != card_tex_dark)
+        {
+            for (auto& t : card_tex) t.reset();
+            card_tex_size = size;
+            card_tex_dark = dark;
+        }
+        if (card_tex[variant] || size.width <= 0 || size.height <= 0) return card_tex[variant];
+        double scale = std::min(2.0f, output->handle->scale);
+        auto surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, std::ceil(c.width * scale), std::ceil(c.height * scale));
+        auto cr = cairo_create(surface);
+        cairo_scale(cr, scale, scale);
+        auto rounded = [&] (wf::geometry_t r, double radius, double red, double green, double blue, double alpha)
+        {
+            rounded_path(cr, r, radius);
+            cairo_set_source_rgba(cr, red, green, blue, alpha);
+            cairo_fill(cr);
+        };
+        double fg = dark ? 1 : 0, bg = (dark ? 40.0 : 246.0) / 255;
+        wf::geometry_t r{0, 0, c.width, c.height};
+        rounded(r, 6, fg, fg, fg, dark ? .07 : .06);
+        rounded({1, 1, c.width-2, c.height-2}, 5, bg, bg, bg, 1);
+        rounded({1, 1, c.width-2, c.height-2}, 5, 1, 1, 1, dark ? .05 : .7);
+        if (variant > 0) rounded(r, 6, fg, fg, fg, dark ? .07 : .05);
+        wf::geometry_t cb{c.width - 28, 2, 26, 26};
+        bool hot = variant == 2;
+        if (hot) rounded(cb, 4, .77, .17, .20, 1);
+        auto color = foreground();
+        cairo_set_source_rgba(cr, hot ? 1 : color.r, hot ? 1 : color.g, hot ? 1 : color.b, 1);
+        cairo_set_line_width(cr, 1.5);
+        cairo_move_to(cr, cb.x+9, cb.y+9); cairo_line_to(cr, cb.x+17, cb.y+17);
+        cairo_move_to(cr, cb.x+17, cb.y+9); cairo_line_to(cr, cb.x+9, cb.y+17);
+        cairo_stroke(cr);
+        // Generic window icon: no client icon/pixel transport required.
+        cairo_set_source_rgba(cr, color.r, color.g, color.b, 1);
+        cairo_rectangle(cr, 6, 9, 14, 12);
+        cairo_move_to(cr, 6, 13); cairo_line_to(cr, 20, 13);
+        cairo_stroke(cr);
+        cairo_destroy(cr);
+        cairo_surface_flush(surface);
+        card_tex[variant] = wf::owned_texture_t{surface}.get_texture();
+        cairo_surface_destroy(surface);
+        return card_tex[variant];
     }
 
     class instance : public wf::scene::render_instance_t
@@ -404,6 +426,7 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             wf::geometry_t rendered_src{0, 0, 0, 0};
         };
         std::vector<std::unique_ptr<source>> sources;
+        wf::wl_idle_call more_thumbnails;
         wf::signal::connection_t<closed_signal> on_close = [this] (auto*) { sources.clear(); };
         wf::signal::connection_t<wf::scene::node_damage_signal> changed = [this] (auto *ev)
         { damage(ev->region); };
@@ -431,6 +454,10 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
             if (self->closed || self->output->is_inhibited()) return;
             auto ours = region & self->get_bounding_box();
             if (ours.empty()) return;
+            // Each thumbnail is a render pass of its window: render them within a small budget
+            // per frame (at least one) instead of all in the popup's first frame.
+            const auto start = std::chrono::steady_clock::now();
+            bool rendered = false, deferred = false;
             for (size_t i = 0; i < sources.size(); ++i)
             {
                 auto& s = *sources[i];
@@ -451,6 +478,12 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 s.destination = {c.x + (c.width - src.width * ratio) / 2, c.y + 34,
                     src.width * ratio, src.height * ratio};
                 if (s.texture && !s.dirty && pixels == s.pixels && src == s.rendered_src) continue;
+                if (rendered && std::chrono::steady_clock::now() - start > std::chrono::milliseconds(3))
+                {
+                    deferred = true; // keeps its previous texture, if any, until a following frame
+                    continue;
+                }
+                rendered = true;
                 if (s.buffer.allocate(pixels, 1.0) == wf::buffer_reallocation_result_t::FAILED)
                 {
                     s.texture.reset();
@@ -474,20 +507,35 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 s.pixels = pixels;
                 s.rendered_src = src;
             }
+            if (deferred) more_thumbnails.run_once([this] { damage(self->get_bounding_box()); });
             instructions.push_back({.instance = this, .target = target, .damage = ours});
+        }
+        static wf::color_t premultiply(wf::color_t c) { return {c.r * c.a, c.g * c.a, c.b * c.a, c.a}; }
+        /* The popup background, stretched from its small image: corners and edges as painted. */
+        void draw_chrome(const wf::scene::render_instruction_t& data, float alpha)
+        {
+            auto& tex = self->chrome;
+            const double size = 2 * CHROME_BAND + 2, B = CHROME_BAND;
+            const double t = tex->get_width() / size; // texels per logical pixel
+            wf::geometry_t r{self->box.x - 12, self->box.y - 12 + self->offset, self->box.width + 24, self->box.height + 32};
+            const double sx[3] = {0, B * t, (size - B) * t}, sw[3] = {B * t, 2 * t, B * t};
+            const double dx[3] = {r.x, r.x + B, r.x + r.width - B}, dw[3] = {B, r.width - 2 * B, B};
+            const double dy[3] = {r.y, r.y + B, r.y + r.height - B}, dh[3] = {B, r.height - 2 * B, B};
+            for (int j = 0; j < 3; j++)
+                for (int i = 0; i < 3; i++)
+                {
+                    if (dw[i] <= 0 || dh[j] <= 0) continue;
+                    tex->set_source_box(wlr_fbox{sx[i], sx[j], sw[i], sw[j]});
+                    data.pass->add_texture(tex, data.target, {dx[i], dy[j], dw[i], dh[j]}, data.damage, alpha);
+                }
+            tex->set_source_box({});
         }
         void render(const wf::scene::render_instruction_t& data) override
         {
             if (self->closed || self->output->is_inhibited()) return;
             float alpha = self->opacity;
-            auto texture = [&] (std::shared_ptr<wf::texture_t> tex, wf::geometry_t rect)
-            {
-                rect.y += self->offset;
-                if (tex) data.pass->add_texture(tex, data.target, rect, data.damage, alpha);
-            };
             if (!self->chrome) self->make_chrome();
-            texture(self->chrome, {self->box.x-12, self->box.y-12, self->box.width+24, self->box.height+32});
-            alpha *= self->content_fade();
+            draw_chrome(data, alpha);
             // Cards scrolled partly out of the popup are cut at its edges.
             auto clip = data.damage & wf::geometry_t{self->box.x + 1, self->box.y + self->offset,
                 self->box.width - 2, self->box.height};
@@ -496,6 +544,25 @@ class preview_node : public wf::scene::node_t, public wf::pointer_interaction_t
                 rect.y += self->offset;
                 if (tex) data.pass->add_texture(tex, data.target, rect, clip, a);
             };
+            for (size_t i = 0; i < self->count(); ++i)
+            {
+                if (!self->card_visible(i)) continue;
+                int variant = (self->selected == int(i)) ? (self->close_selected ? 2 : 1) : 0;
+                clipped(self->card_texture(variant), self->card(i), alpha);
+            }
+            if (self->overflows())
+            {
+                // Scrollbar: track and thumb below the cards.
+                auto& b = self->box;
+                double track = b.width - 32, thumb = std::max(24.0, track * b.width / self->content_width());
+                double x = b.x + 16 + (track - thumb) * self->scroll / self->max_scroll();
+                auto fg = self->foreground();
+                fg.a = .08 * alpha;
+                data.pass->add_rect(premultiply(fg), data.target, {b.x + 16, b.y + b.height - 9 + self->offset, track, 3}, data.damage);
+                fg.a = (self->dark ? .4 : .35) * alpha;
+                data.pass->add_rect(premultiply(fg), data.target, {x, b.y + b.height - 9 + self->offset, thumb, 3}, data.damage);
+            }
+            alpha *= self->content_fade();
             for (size_t i = 0; i < sources.size() && i < self->count(); ++i)
             {
                 if (!self->card_visible(i)) continue;

@@ -44,6 +44,7 @@
 #include "output-config.hpp"
 #include "task-preview.hpp"
 #include "view-picker.hpp"
+#include "../common/text-warmup.hpp"
 #include <wayfire/util.hpp>
 #include <wayfire/debug.hpp>
 
@@ -622,6 +623,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
     void init() override
     {
         wf::get_core().connect(&on_parse_extension);
+        wfde::warm_up_text("Sans 10"); // taskbar preview titles
 
         for (auto& name : SHELL_ACTIONS)
         {

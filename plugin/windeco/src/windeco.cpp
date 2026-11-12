@@ -1,3 +1,6 @@
+#include <cmath>
+#include <string>
+
 #include <wayfire/plugin.hpp>
 #include <wayfire/core.hpp>
 #include <wayfire/view.hpp>
@@ -14,6 +17,7 @@
 #include "deco-node.hpp"
 #include "style.hpp"
 #include "icons.hpp"
+#include "../../common/text-warmup.hpp"
 
 namespace
 {
@@ -129,6 +133,8 @@ class wayfire_windeco : public wf::plugin_interface_t
     {
         windeco::style_init();
         windeco::icon_jobs_start();
+        wfde::warm_up_text(windeco::current_style().font + " " +
+            std::to_string((int)std::lround(windeco::current_style().font_px)) + "px");
         windeco::style_set_changed_callback(&restyle_all_views);
 
         wf::get_core().connect(&on_decoration_state_changed);

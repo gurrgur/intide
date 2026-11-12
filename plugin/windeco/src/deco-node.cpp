@@ -507,20 +507,43 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         }
     };
 
-    titlebar_key_t titlebar_key;
-    std::shared_ptr<wf::texture_t> titlebar_tex;
-
-    struct button_cache_t
+    /* Painted textures, per scale: thumbnails (taskbar previews, Task View) render the
+     * window at another scale than the output, and a single cache entry was repainted
+     * with cairo and Pango on every frame as the two alternated. */
+    struct scaled_cache_t
     {
-        button_key_t key;
-        std::shared_ptr<wf::texture_t> tex;
-    };
+        titlebar_key_t titlebar_key;
+        std::shared_ptr<wf::texture_t> titlebar_tex;
 
-    std::vector<button_cache_t> button_cache;
+        struct button_cache_t
+        {
+            button_key_t key;
+            std::shared_ptr<wf::texture_t> tex;
+        };
+
+        std::vector<button_cache_t> button_cache;
+
+        corner_key_t corner_key;
+        std::shared_ptr<wf::texture_t> corner_tex[4]; // index: right + 2 * top
+    };
+    std::map<double, scaled_cache_t> scaled_caches;
     std::vector<hover_anim_t> hover_anims;
 
-    corner_key_t corner_key;
-    std::shared_ptr<wf::texture_t> corner_tex[4]; // index: right + 2 * top
+    scaled_cache_t& cache_for(double scale)
+    {
+        auto it = scaled_caches.find(scale);
+        if (it == scaled_caches.end())
+        {
+            if (scaled_caches.size() >= 4)
+            {
+                scaled_caches.clear();
+            }
+
+            it = scaled_caches.emplace(scale, scaled_cache_t{}).first;
+        }
+
+        return it->second;
+    }
 
     struct shadow_entry_t
     {
@@ -538,14 +561,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
 
     void drop_caches()
     {
-        titlebar_key = {};
-        titlebar_tex.reset();
-        button_cache.clear();
-        corner_key = {};
-        for (auto& t : corner_tex)
-        {
-            t.reset();
-        }
+        scaled_caches.clear();
         shadow_cache.clear();
         icon.reset();
         icon_loaded = false;
@@ -824,15 +840,16 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         tk.radius  = L.radius;
         tk.text    = L.text;
         tk.iconbox = L.icon;
-        if (!(tk == titlebar_key) || !titlebar_tex)
+        auto& C = cache_for(info.scale);
+        if (!(tk == C.titlebar_key) || !C.titlebar_tex)
         {
-            titlebar_tex = to_texture(paint_titlebar(st, L, active, tk.title, ic));
-            titlebar_key = tk;
+            C.titlebar_tex = to_texture(paint_titlebar(st, L, active, tk.title, ic));
+            C.titlebar_key = tk;
         }
 
-        if (titlebar_tex && touches(data.damage, info.to_logical(L.titlebar)))
+        if (C.titlebar_tex && touches(data.damage, info.to_logical(L.titlebar)))
         {
-            data.pass->add_texture(titlebar_tex, data.target, info.to_logical(L.titlebar), data.damage);
+            data.pass->add_texture(C.titlebar_tex, data.target, info.to_logical(L.titlebar), data.damage);
         }
 
         /* Side and bottom borders. Rounded bottom corners are drawn by the front node. */
@@ -853,9 +870,9 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         }
 
         /* Caption buttons */
-        if (button_cache.size() != L.buttons.size())
+        if (C.button_cache.size() != L.buttons.size())
         {
-            button_cache.assign(L.buttons.size(), {});
+            C.button_cache.assign(L.buttons.size(), {});
         }
 
         if (hover_anims.size() != L.buttons.size())
@@ -884,7 +901,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
             bk.serial  = st.serial;
             bk.radius  = R;
             bk.dx_right = f.right() - btn.box.right();
-            auto& cache = button_cache[i];
+            auto& cache = C.button_cache[i];
             if (!(cache.key == bk) || !cache.tex)
             {
                 cache.tex = to_texture(paint_button(st, L, i, active, bk.hover, bk.pressed));
@@ -990,21 +1007,22 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         const bool active = v->activated;
         corner_key_t ck{info.scale, active, st.serial, L.radius, std::max(L.bl, L.bb)};
         const int corners = L.outline ? 4 : 2;
-        if (!(ck == corner_key) || !corner_tex[0] || !corner_tex[1] || ((corners == 4) && !corner_tex[3]))
+        auto& C = cache_for(info.scale);
+        if (!(ck == C.corner_key) || !C.corner_tex[0] || !C.corner_tex[1] || ((corners == 4) && !C.corner_tex[3]))
         {
             for (int i = 0; i < corners; i++)
             {
-                corner_tex[i] = to_texture(paint_corner(st, L, i & 1, i & 2, active));
+                C.corner_tex[i] = to_texture(paint_corner(st, L, i & 1, i & 2, active));
             }
 
-            corner_key = ck;
+            C.corner_key = ck;
         }
 
         for (int i = 0; i < corners; i++)
         {
-            if (corner_tex[i] && touches(data.damage, info.to_logical(corner_box(L, i & 1, i & 2))))
+            if (C.corner_tex[i] && touches(data.damage, info.to_logical(corner_box(L, i & 1, i & 2))))
             {
-                data.pass->add_texture(corner_tex[i], data.target,
+                data.pass->add_texture(C.corner_tex[i], data.target,
                     info.to_logical(corner_box(L, i & 1, i & 2)), data.damage);
             }
         }

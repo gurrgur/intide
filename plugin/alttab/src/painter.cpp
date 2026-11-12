@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <memory>
 #include <vector>
 
 #include <cairo.h>
@@ -78,10 +80,42 @@ void draw_icon(cairo_t *cr, double x, double y, double size, float scale,
 {
     if (icon)
     {
-        // Icons draw in device pixels.
+        // Icons draw in device pixels. Rasterizing an SVG takes ~1ms, and every opening paints
+        // all tiles again, so the rasterized icons are kept (per icon and pixel size).
+        static std::map<std::pair<const app_icon_t*, int>, std::pair<std::weak_ptr<app_icon_t>, cairo_surface_t*>> raster;
+        const int px = std::max(1, (int)std::round(size * scale));
+        auto key = std::make_pair(icon.get(), px);
+        auto it  = raster.find(key);
+        if ((it != raster.end()) && it->second.first.expired())
+        {
+            cairo_surface_destroy(it->second.second);
+            raster.erase(it);
+            it = raster.end();
+        }
+
+        if (it == raster.end())
+        {
+            if (raster.size() > 128)
+            {
+                for (auto& [k, v] : raster)
+                {
+                    cairo_surface_destroy(v.second);
+                }
+
+                raster.clear();
+            }
+
+            auto surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, px, px);
+            auto icr     = cairo_create(surface);
+            icon->draw(icr, 0, 0, px);
+            cairo_destroy(icr);
+            it = raster.emplace(key, std::make_pair(std::weak_ptr<app_icon_t>(icon), surface)).first;
+        }
+
         cairo_save(cr);
         cairo_identity_matrix(cr);
-        icon->draw(cr, std::round(x * scale), std::round(y * scale), std::round(size * scale));
+        cairo_set_source_surface(cr, it->second.second, std::round(x * scale), std::round(y * scale));
+        cairo_paint(cr);
         cairo_restore(cr);
         return;
     }
@@ -117,19 +151,29 @@ painted_t paint_panel_uncached(double w, double h, float scale, const theme_t& t
 
 painted_t paint_panel(double w, double h, float scale, const theme_t& t)
 {
-    // Alt+Tab usually opens with the same panel as last time: reuse its texture.
+    // Alt+Tab usually opens with the same panel as last time: its texture is reused.
     static std::vector<double> last_key;
     static painted_t last;
-    std::vector<double> key{w, h, scale, t.panel_radius, t.shadow, t.panel.r, t.panel.g, t.panel.b,
+    // Rows and columns further than the corner radius plus the shadow's blur from the edges are
+    // all alike, so a panel with 2 * band + 1 pixels each way is painted and stretched.
+    const double s = std::max(0.0, t.shadow);
+    const double band_px = std::ceil((2.5 * s + t.panel_radius + 2) * scale);
+    const double band = band_px / scale;
+    const double full_w = w + 2 * s, full_h = h + 2 * s;
+    const bool sliced = (full_w > 2 * band + 2) && (full_h > 2 * band + 2);
+    const double pw = sliced ? (2 * band_px + 2) / scale - 2 * s : w;
+    const double ph = sliced ? (2 * band_px + 2) / scale - 2 * s : h;
+    std::vector<double> key{pw, ph, scale, t.panel_radius, t.shadow, t.panel.r, t.panel.g, t.panel.b,
         t.panel.a, t.border.r, t.border.g, t.border.b, t.border.a};
-    if ((key == last_key) && last.tex)
+    if ((key != last_key) || !last.tex)
     {
-        return last;
+        last = paint_panel_uncached(pw, ph, scale, t);
+        last_key = std::move(key);
     }
 
-    last = paint_panel_uncached(w, h, scale, t);
-    last_key = std::move(key);
-    return last;
+    auto result  = last;
+    result.slice = sliced ? band : 0;
+    return result;
 }
 
 painted_t paint_panel_uncached(double w, double h, float scale, const theme_t& t)

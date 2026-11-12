@@ -89,6 +89,12 @@ class panel_node_t : public wf::scene::node_t
     /* Blurred snapshot of what is behind the panel, with its rounded shape. */
     std::shared_ptr<wf::texture_t> backdrop();
 
+    /** Whether the next backdrop() renders it (several render passes). */
+    bool backdrop_pending() const
+    {
+        return backdrop_dirty;
+    }
+
   private:
     bool backdrop_dirty = true;
     bool backdrop_valid = false;
