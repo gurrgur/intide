@@ -9,13 +9,13 @@ This build uses **vanilla labwc 0.20.2**, not the animation proof of concept:
 | labwc 0.20.2 | `97f28877a343e062f3178d201f0248cd9c2610cf` |
 | upstream wlroots 0.20.2 | `d783533489e1f75d6886c2ab5c5960090ef268f8` |
 
-Release tags were resolved through GitHub/GitLab APIs. Both archives, both local patches, and build-time regression sources have SHA-256 checksums in `PKGBUILD`.
+Release tags were resolved through GitHub/GitLab APIs. Both archives, all local patches, and build-time regression sources have SHA-256 checksums in `PKGBUILD`.
 
 `0001-native-frames.patch` adds native frame support and a private wlroots scene-region clipping API. wlroots is statically linked into labwc; no wlroots shared library, headers, or pkg-config file are installed. This avoids exposing a modified system ABI. Meson is forced to use this pinned subproject with downloads disabled. **Neither PR 3767 nor transform-node MR 5482 is included.** Historical source caches and old package archives are retained but are not build inputs.
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-5`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-6`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
 ## Build without installing
 
@@ -25,13 +25,20 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-5-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-5-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.
 
-Built pkgrel 5 timestamp-policy candidate (not installed by this work):
+Built pkgrel 6 AA candidate (not installed by this work), from clean isolated
+`/tmp/wfde-aa-release.AToXxn/`; verification/build logs remain there:
+
+```text
+24e3b3ceebab417bcbb4f0f646cc31de9336cb5eac4329fd37f0652e6c53d66f  labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst
+```
+
+Retained pkgrel 5 timestamp-policy candidate (not installed by this work):
 
 ```text
 c3a2952bbd5062978a1c37ff83ab3fe17295ca5cb353755f140398a0a0269d8c  labwc-wfde-0.20.2-5-x86_64.pkg.tar.zst
@@ -60,6 +67,147 @@ Retained pkgrel 2 rollback artifact:
 Reconfigure/fullscreen restoration now queries the current Xwayland Motif decoration hints through a backend-specific `view_impl.wants_decorations` callback. All Xwayland decoration decisions use the shared query, preserving `serverDecoration` rule priority. Xwayland no longer falls through the Wayland-only `ssd_preference`/default-server preference during outline reload. Wayland negotiation remains unchanged.
 
 The unchanged pkgrel 1 archive is retained (SHA-256 `f72810eb2d0f9e554cbee3ebd503c831836548d58ebc5f4fea22498fa3f0bd93`). Its Xwayland regression reproduces the unwanted native caption at the first outline-add/reconfigure step; pkgrel 2 passes.
+
+## Antialiased client corners (pkgrel 6)
+
+`0003-antialiased-corners.patch` replaces binary client-edge rendering with
+**corner-only compositing on GLES2 and Pixman**. Native Cairo SSD top corners
+remain unchanged. SSD client bottoms and outline-only CSD four-corner frames
+get device-pixel coverage at integer and fractional scales. No desktop-colour
+covers, full-window capture, CPU pixel readback, new dependency or live setting
+is used. `0001`, `0002`, `test-repaint.c`, source pins and scheduler defaults
+remain byte-for-byte unchanged. Old archives 2–5 are retained.
+
+Each damaged corner first composes the client subtree at normal device
+resolution, in its original stacking order and sampling geometry. A second
+transparent target sums premultiplied **client × inner coverage + border ×
+(outer − inner coverage)**. The whole result is composited OVER the real scene
+once. This avoids both overlapping-subsurface 0.75-versus-0.5 coverage errors
+and independent client/border OVER seams. Coverage uses cached, disjoint
+1/64 bins from an 8×8 geometry quadrature, not texture supersampling. The small
+private ADD blend mode is implemented for textures and rectangles in all three
+backends; existing OVER/NONE optimizations remain unchanged. Single-pixel
+buffer RGB now receives its opacity as well as alpha.
+
+Fractional fringes and entire reserved corner squares are conservatively
+non-opaque. Normal non-corner rendering and its source crop, transform,
+filtering and colour metadata use the existing scene path. Popups remain on
+the separate popup tree; input keeps the original binary mask, and masked
+clients still cannot bypass clipping with direct scanout. Resizes, focus/theme
+changes, squaring, fullscreen and Xwayland content-tree recreation update the
+private group alongside the existing frame geometry; shadows are not grouped.
+
+Intermediate producers have separate completion timelines, never the output
+point. Client producer releases are published only after submission. Sum passes
+wait for raw tiles; output samples wait for sums. Before cache overwrite,
+explicit sum/output completion is bridged into DMA-BUF READ reservations.
+Allocation/begin-pass/format failures keep the hard mask, not an unclipped
+client. Cache resources follow node/output lifetime and normal renderer buffer
+references; tile passes are submitted before starting the output pass.
+
+### Limits and cost
+
+AA is deliberately **disabled for Vulkan in pkgrel 6**. Its ADD implementation
+compiles, but this builder's direct-target Vulkan readback returned all zeros
+even for a plain-clear control without ADD. No Vulkan AA runtime success is
+claimed. The gated hard-clip path did pass an isolated Vulkan compositor +
+`grim` capture smoke (floating/maximized/tiled/fullscreen); screenshots/log are
+in `build/vulkan-hardclip-smoke/`. Do not remove the gate until its group,
+colour and synchronization pixel tests pass. No broad Vulkan harness/backend
+repair was attempted.
+
+The intermediate is ARGB8888, negotiated from renderable ∩ sampleable modifiers.
+Only 8-bit SDR RGB outputs and sRGB/default primaries with sRGB/Gamma22/default transfer functions
+are eligible. Wide-gamut/HDR/other output formats use the unchanged hard-clip
+path rather than silently truncating their colour volume. SDR intermediate
+rounding permits a few channel values of error; tests use a four-byte-value
+per-channel tolerance. Gamma22 metadata prevents applying Vulkan's default
+intermediate encoding twice if that path is later enabled.
+
+Targets and bins are cached per client/output. Integer device translations reuse
+bins; phase/transform changes rebuild bins without reallocating targets. Focus
+colour changes reuse targets too. Each target side is `ceil(radius × scale)+1`,
+capped at 256 device pixels; larger radii use hard clipping. Maximum two RGBA8
+targets × four corners is 2 MiB/client/output, plus renderer objects and clip
+regions. Ordinary radius-12 CSD at 2× uses about 20 KiB of target pixels.
+No full-window intermediate allocation or bandwidth is added.
+
+Each **damaged** corner adds two offscreen passes and one output tile draw,
+plus intersecting client-leaf draws, two clears and nonempty coverage-bin draws.
+Undamaged corners skip production and sampling. Initial allocation is two
+buffers/corner; repeated frames, movement and partial damage allocate no new
+render targets. Last-composed-frame counters live in private
+`wlr_scene_output.rounded_stats`; they do not log per frame.
+
+Measured isolated four-corner, radius-12 patterned root + overlapping child,
+semitransparent border, full damage (draw count includes raw leaves, clears,
+coverage bins and final tiles):
+
+| Scale | Extra passes | Draws | Initial buffers | Target pixels/pass total |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 8 | 116 | 8 | 1352 |
+| 2 | 8 | 200 | 8 | 5000 |
+| 1.25 | 8 | 157 | 8 | 2048 |
+| 1.5 | 8 | 168 | 8 | 2888 |
+
+SSD bottom-only uses two corners instead of four. Actual draw counts depend on
+intersecting leaves and coverage bins. These are operation counts, **not GPU
+time, latency measurements or evidence that a 2 ms late-repaint budget remains
+safe**. Recalibrate budgets on actual hardware; scheduler code/default 0 is
+unchanged.
+
+### Isolated checks and images
+
+`makepkg` runs `test-antialiased-corners.c` under Pixman, in addition to existing
+scene-mask, rounded-bottom and immutable repaint tests. Optional GL/software
+reference checks and before/after images:
+
+```sh
+python packaging/arch-labwc/smoke-antialiased-corners.py /path/to/clean-build/src/build
+```
+
+This checks 1×, 2×, 1.25× and 1.5× checkerboards behind patterned translucent
+client buffers with source crop and 180° buffer transform, opaque/translucent
+overlapping child buffers with opacity, all eight output transforms,
+semitransparent/transparent borders, premultiplied reference colours, opaque
+ADD shortcut exclusions, restored OVER state, background and transformed
+client-buffer partial damage versus full repaint, phase moves without buffer
+allocation, byte-identical non-corner output against the hard-clip control,
+and non-SDR-source fallback. Movement damage includes cached old
+corner squares, preventing stale fringe pixels outside the old binary ring.
+Child scene nodes exercise the
+same group stacking as subsurfaces; this is not a protocol explicit-sync client
+stress test. Existing `smoke-corners.py`, `smoke-native-frames.py` and
+`smoke-xwayland-outline.py` also pass. The actual pkgrel-5/patched native SSD top
+screenshot crop compared byte-identical; native top Cairo code is untouched.
+
+Images/logs: `packaging/arch-labwc/build/aa-smoke/{before-pixman,after-pixman,after-gles2}/`
+and `comparison-{1.00,2.00,1.25,1.50}.png`. Before images are actual renders with
+the old binary-mask path selected in the isolated test, not retouched images.
+Actual pkgrel-5 compositor screenshots are also retained in
+`/tmp/wfde-aa-baseline/pixel-smoke/`. Generated evidence is locally ignored.
+
+Untested: native multi-output GPU explicit-fence stress, hardware timing/load,
+protocol subsurface/popups interacting with every transform/crop combination, HDR AA and
+Vulkan AA. GLES tests request `LIBGL_ALWAYS_SOFTWARE=1`; no native-session or
+input-to-photon result is inferred.
+
+### Source/design map
+
+Let `L = src/labwc-97f28877a343e062f3178d201f0248cd9c2610cf` and
+`W = L/subprojects/wlroots`, relative to this package directory:
+
+- `L/src/ssd/ssd-border.c`, `L/src/ssd/ssd.c`: group geometry, colour, lifetime;
+  unchanged native top assets are in `L/src/theme.c`.
+- `W/types/scene/rounded.{h,c}`: bounded cache, coverage partition, producer
+  ordering, format/colour fallback and explicit-to-implicit reuse fences.
+- `W/types/scene/wlr_scene.c`: visibility/opacity, normal sampling reuse,
+  damage, input and output integration; `W/include/wlr/types/wlr_scene.h`:
+  private API/state. `W/types/scene/surface.c`: existing presentation/releases.
+- `W/include/wlr/render/pass.h`, `W/render/{gles2,pixman,vulkan}/pass.c`,
+  `W/render/vulkan/renderer.c`: private ADD implementation/shortcut guards.
+- `test-antialiased-corners.c`, `smoke-antialiased-corners.py`: renderer-level
+  reference, cost counters and generated-image checks.
 
 ## Experimental late repaint
 
@@ -382,4 +530,4 @@ Switcher improvements use existing native thumbnail/classic configuration and th
 
 ## Limits
 
-Clipping uses integer logical-pixel-centre coverage, not antialiasing; borders remain native logical-pixel widths rather than windeco's physical-pixel invariant. Native app-icon/title insets and shadow shape differ from windeco; native size/color shadows are an accepted approximation. Shaded FULL SSD and manually selected border-only modes without `outlineFrame` retain their existing policies. Separate OSD thumbnail/per-view capture trees do not reproduce the new client mask. No clean-chroot, physical GPU/display or fractional-scale runtime test was performed. Xwayland coverage is the isolated software-rendered Motif-hint client, not every X11 toolkit. The upstream cmocka suite was not enabled because cmocka is absent. Package targets this builder's current Arch library ABI.
+Input and unsupported rendering paths retain integer logical-pixel-centre clipping; eligible GLES2/Pixman SDR corners use the AA path documented above. Borders remain native logical-pixel widths rather than windeco's physical-pixel invariant. Native app-icon/title insets and shadow shape differ from windeco; native size/color shadows are an accepted approximation. Shaded FULL SSD and manually selected border-only modes without `outlineFrame` retain their existing policies. Separate OSD thumbnail/per-view capture trees do not reproduce the new client mask. No clean-chroot or physical GPU/display test was performed; fractional scales were checked in isolated renderer tests only. Xwayland coverage is the isolated software-rendered Motif-hint client, not every X11 toolkit. The upstream cmocka suite was not enabled because cmocka is absent. Package targets this builder's current Arch library ABI.
