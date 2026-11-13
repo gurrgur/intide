@@ -19,6 +19,9 @@
  *   wfde/inhibit-idle {enabled: bool}  Inhibit idle until this client disconnects.
  *   wfde/configure-outputs {action: apply|check|keep|revert, outputs?: [...]}
  *       Verified native display preview, reverted on disconnect or after 20 seconds.
+ *   wfde/stall-profile {action: start|stop|status, path?, threshold_ms?, period_us?}
+ *       Log main-thread stalls with stacks (stall-profiler.hpp). WFDE_STALL_PROFILE=<path>
+ *       starts it with the plugin (WFDE_STALL_MS: threshold, default 8).
  *
  * Bindings for shell actions (start menu, quick settings, ...) are sent to
  * the shell as the IPC event "wfde-action#" {action: "<name>"}.
@@ -43,6 +46,7 @@
 
 #include "output-config.hpp"
 #include "restore-size.hpp"
+#include "stall-profiler.hpp"
 #include "task-preview.hpp"
 #include "view-picker.hpp"
 #include "../common/text-warmup.hpp"
@@ -622,9 +626,50 @@ class wfde_plugin_t : public wf::plugin_interface_t
 
     std::unique_ptr<wfde::restore_size_t> restore_size;
 
+    wfde::stall_profiler_t stall_profiler;
+    std::string stall_path;
+    wf::ipc::method_callback stall_profile = [this] (const wf::json_t& data)
+    {
+        const std::string action = data.has_member("action") && data["action"].is_string() ?
+            data["action"].as_string() : "status";
+        if (action == "start")
+        {
+            const char *runtime = getenv("XDG_RUNTIME_DIR");
+            std::string path = data.has_member("path") && data["path"].is_string() ? data["path"].as_string() :
+                std::string(runtime ? runtime : "/tmp") + "/wfde-stalls.log";
+            int threshold = data.has_member("threshold_ms") && data["threshold_ms"].is_int() ?
+                data["threshold_ms"].as_int() : 8;
+            int period = data.has_member("period_us") && data["period_us"].is_int() ?
+                data["period_us"].as_int() : 1000;
+            auto error = stall_profiler.start(path, threshold, period);
+            if (!error.empty()) return wf::ipc::json_error(error);
+            stall_path = path;
+        } else if (action == "stop")
+        {
+            stall_profiler.stop();
+        } else if (action != "status")
+        {
+            return wf::ipc::json_error("Unknown action");
+        }
+
+        auto reply = wf::ipc::json_ok();
+        reply["running"] = stall_profiler.running();
+        reply["stalls"]  = (int)stall_profiler.stalls();
+        reply["path"]    = stall_path;
+        return reply;
+    };
+
   public:
     void init() override
     {
+        if (const char *path = getenv("WFDE_STALL_PROFILE"); path && *path)
+        {
+            const char *ms = getenv("WFDE_STALL_MS");
+            auto error = stall_profiler.start(path, ms ? atoi(ms) : 8, 1000);
+            if (error.empty()) stall_path = path;
+            else LOGE("wfde: stall profiler: ", error);
+        }
+
         wf::get_core().connect(&on_parse_extension);
         wfde::warm_up_text("Sans 10"); // taskbar preview titles
         restore_size = std::make_unique<wfde::restore_size_t>();
@@ -669,6 +714,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         wf::get_core().output_layout->connect(&check_on_layout_changed);
         schedule_output_check();
         repo->register_method("wfde/task-preview", task_preview);
+        repo->register_method("wfde/stall-profile", stall_profile);
         wf::get_core().output_layout->connect(&preview_output_removed);
         wf::get_core().output_layout->connect(&preview_layout_changed);
         wf::get_core().connect(&preview_view_unmapped);
@@ -690,6 +736,8 @@ class wfde_plugin_t : public wf::plugin_interface_t
         preview_key.disconnect();
         preview_click.disconnect();
         repo->unregister_method("wfde/task-preview");
+        repo->unregister_method("wfde/stall-profile");
+        stall_profiler.stop();
         for (auto& action : actions)
         {
             wf::get_core().bindings->rem_binding(&action->callback);
