@@ -15,7 +15,29 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-6`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-7`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+### pkgrel 7: snapped frames
+
+`0004-snapped-borders.patch` uses actual edge/region/evacuated-region tiling state,
+not `notifyTiled`, to remove the painted outline, side/bottom border margins and
+external resize grab extents. Native caption/buttons remain; corners are square.
+Unsnap restores borders, AA and resize extents, including state-only transitions.
+Modifier/client-requested manual resize remains available and may unsnap.
+Clean isolated build: `/tmp/wfde-snap-release.kle6yy/`; four Meson tests and
+all three compositor smokes passed (private test compositor only).
+
+```text
+492defe6b761bf0054a801eaf413eeb728df22cef70cf75e2e1cb0192c8c841b  labwc-wfde-0.20.2-7-x86_64.pkg.tar.zst
+```
+
+Shadow policy and scheduler default (`0`) are unchanged.
+
+`test-snapped-borders.c` links production compositor objects (no replicated SSD
+logic), checking notification-disabled edge/region state, unchanged-geometry
+transitions, SSD recreation, external hit testing, narrow windows and restoration.
+A real `view_snap_to_region()` call checks cached-margin ordering before the
+backend configure request with `notifyTiled` disabled.
 
 ## Build without installing
 
@@ -25,8 +47,8 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-7-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-7-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.
@@ -404,9 +426,9 @@ Existing format precedence remains PNG, SVG, XBM, bitmap fallback. The composito
 
 `identifier` matches app_id through `fnmatch(pattern, value, FNM_CASEFOLD)`: shell `*`, `?`, bracket expressions and backslash escapes; case-insensitive, with no pathname/dot restrictions. For literal IDs, escape each `\\`, `*`, `?`, `[` and `]` with backslash, then XML-escape the attribute. Titles and other native rule conditions remain available.
 
-Floating FULL SSD retains native top corners and gains clipped client/border bottom corners. Outline-only CSD rounds all four corners. Radius follows `<theme><cornerRadius>8</cornerRadius></theme>`, reduced by border width for the inner client contour. Maximized/fullscreen and tiled-and-notified/too-narrow states follow the native square-corner policy. Removing SSD clears the mask; Xwayland remaps reapply it.
+Floating FULL SSD retains native top corners and gains clipped client/border bottom corners. Outline-only CSD rounds all four corners. Radius follows `<theme><cornerRadius>8</cornerRadius></theme>`, reduced by border width for the inner client contour. Maximized/fullscreen, snapped (regardless of `notifyTiled`) and too-narrow states follow the native square-corner policy. Removing SSD clears the mask; Xwayland remaps reapply it.
 
-Clips affect the full client content subtree, render visibility, opaque-region occlusion and input hit testing—not decoration-colored paint over the client. XDG popups have a separate scene tree and are not clipped. Direct scanout is disabled for masked subtrees. Existing external resize grab areas remain available.
+Clips affect the full client content subtree, render visibility, opaque-region occlusion and input hit testing—not decoration-colored paint over the client. XDG popups have a separate scene tree and are not clipped. Direct scanout is disabled for masked subtrees. Floating windows retain external resize grab areas; snapped, fully maximized and fullscreen windows do not.
 
 ## Validation
 

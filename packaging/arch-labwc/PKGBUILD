@@ -1,7 +1,7 @@
 # Vanilla labwc 0.20.2 + native frames, AA client corners and opt-in late repaint.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=6
+pkgrel=7
 pkgdesc='labwc with native WFDE frames, antialiased client corners and opt-in late repaint'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -23,7 +23,8 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         "wlroots-${_wlroots}.tar.gz::https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${_wlroots}/wlroots-${_wlroots}.tar.gz"
         '0001-native-frames.patch' 'test-rounded-bottom.c' 'test-scene-clip.c'
         '0002-late-repaint.patch' 'test-repaint.c'
-        '0003-antialiased-corners.patch' 'test-antialiased-corners.c')
+        '0003-antialiased-corners.patch' 'test-antialiased-corners.c'
+        '0004-snapped-borders.patch' 'test-snapped-borders.c')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -32,7 +33,9 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             '1604453cc94185caa6c81e8dba9925e29b405ecb4100932604c2eff2f12d2112'
             'bb527715232ede6197e70a02dd5de55e30923b9dd16ab019368e1a44ace9b4bc'
             '28ceac071044693f8eb03ac4292f1c8e5bc917de8a0d928537e4b93eab43b1e0'
-            'ef5a8f210c855f40a6cf11a6b397716f79b1039ccfe8cc0ad261678f09e8c6a3')
+            'ef5a8f210c855f40a6cf11a6b397716f79b1039ccfe8cc0ad261678f09e8c6a3'
+            'a4e3d6083667299e89b150c05f746d7a0058ca8f4c15a901fc648283b4a778af'
+            '2275cca44b6fb3612f7b159546fcde23e59645b3c28bc6f5e7bcf379b94c56c0')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -40,9 +43,11 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0001-native-frames.patch
   patch -d "labwc-${_labwc}" -Np1 < 0002-late-repaint.patch
   patch -d "labwc-${_labwc}" -Np1 < 0003-antialiased-corners.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0004-snapped-borders.patch
   cp test-scene-clip.c "labwc-${_labwc}/t/wfde-scene-clip.c"
   cp test-repaint.c "labwc-${_labwc}/t/wfde-repaint.c"
   cp test-antialiased-corners.c "labwc-${_labwc}/t/wfde-antialiased-corners.c"
+  cp test-snapped-borders.c "labwc-${_labwc}/t/wfde-snapped-borders.c"
 }
 
 build() {
