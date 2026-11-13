@@ -276,11 +276,21 @@ and private output disable/enable preserved progress. Headless correctly reporte
 All 16 owned child PIDs were absent afterward, and pkgrel 2/3/4 archives were
 unchanged. Evidence: `/tmp/labwc-pkgrel5-validation.L9S41U/REPORT.md`.
 
-**Still pending:** native future-phase activation/correlation, same-binary budget
-0/2 comparison, sustained-load deadline margin and physical latency. This package
-fixes a documented timestamp-contract mismatch; it does not establish the cause
-of every previous fallback or claim a measured speedup. No installation or live
-configuration change was performed by these build checks.
+**Native retest:** user installed/restarted pkgrel 5 at budget 2. The output-wide
+interval recorded 720 deferrals, 713 accepted-future decisions (max lead 437,317 ns),
+one phase fallback, 719 matched deferred-buffer presentations and seven recorded
+misses. This verifies the future-phase path activated. However, 12 of 30 probe
+feedback trials were discarded (40%); only 15 post-warmup timings remained.
+Their median 8.50 ms is presented-only and potentially selection-biased, not a
+clean comparison with the prior runs. Probe callback-only commit behavior is
+under investigation before attributing those discards to compositor frame loss.
+Artifacts: sibling `wl-latency/results/native-labwc-budget2-pkg5-20261113T195426Z/`.
+
+**Still pending:** clean probe attribution, same-binary budget 0/2 comparison,
+sustained-load deadline margin and physical latency. This package fixes a
+recorded timestamp-contract mismatch, but no unconditional speedup or default
+promotion is claimed. No installation or live configuration change was performed
+by the build checks.
 
 ### Pkgrel 4 diagnostics
 
