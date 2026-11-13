@@ -15,7 +15,7 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, both local
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-4`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-5`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
 ## Build without installing
 
@@ -25,13 +25,19 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-4-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-4-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-5-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-5-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.
 
-Built pkgrel 4 diagnostic candidate (not installed by this work):
+Built pkgrel 5 timestamp-policy candidate (not installed by this work):
+
+```text
+c3a2952bbd5062978a1c37ff83ab3fe17295ca5cb353755f140398a0a0269d8c  labwc-wfde-0.20.2-5-x86_64.pkg.tar.zst
+```
+
+Retained pkgrel 4 diagnostic candidate (subsequently installed by the user):
 
 ```text
 d44490ffd87d60430c4758426101c25590ddb5eaa21e7f2996b0715a3d1f0aef  labwc-wfde-0.20.2-4-x86_64.pkg.tar.zst
@@ -115,9 +121,44 @@ missed is safer than reducing it to chase the best median.
 
 No claim of matching or beating GNOME is made until that native test is run.
 
-## Scheduler diagnosis (pkgrel 4)
+## Timestamp policy fix (pkgrel 5)
 
-Pkgrel 4 changes diagnostics, **not scheduling decisions**. With a positive
+The strict `now >= last_presentation` assumption in pkgrel 3/4 was incorrect for
+DRM. The [Linux DRM timestamp contract](https://github.com/torvalds/linux/blob/v6.18/include/drm/drm_crtc.h#L884-L918)
+explicitly allows a timestamp in the future while scanout is inside vblank.
+Pinned wlroots forwards that timestamp before emitting the frame event.
+
+A read-only GETSEQUENCE test on this machine found 103 of 2,000 timestamps ahead
+of the clock sampled **after** the ioctl, with a maximum lead of 446,424 ns.
+That confirms future timestamps occur, not that this mechanism caused every
+pkgrel 4 `phase` fallback. Getter samples are not flip-callback observations.
+Evidence: sibling `wl-latency/results/drm-clock-20261113T193005Z/`.
+
+Pkgrel 5 uses checked signed elapsed time and this conservative policy:
+
+```text
+elapsed = now - last_presentation
+elapsed <= -refresh or elapsed >= refresh: immediate fallback
+remaining = refresh - max(elapsed, 0)
+```
+
+A future lead smaller than one refresh can therefore be used, but it never
+grants more than one refresh period from `now` before the predicted deadline.
+Rendering is earlier than an unclamped `last_presentation + refresh` prediction
+by the ahead amount. A whole-period/far-future lead, stale phase, malformed
+clock data, and all existing backend/session/VRR/tearing/configuration guards
+still fall back. The one-period bound is defensive policy, **not** a DRM promise
+about maximum lead or a hardware-calibrated tolerance. Default remains `0`.
+
+Regression tests cover cross-second future time, exact boundaries, overflow,
+diagnostic acceptance parity, and correlation against the clamped target.
+The summary adds `future` (successfully armed, non-coalesced deferrals using a
+future timestamp) and `maxahead_ns` for those decisions. Native activation and
+latency improvement must still be measured after installing this build.
+
+## Scheduler diagnosis (pkgrel 4 and later)
+
+Pkgrel 4 changed diagnostics, **not scheduling decisions**. With a positive
 render budget it counts per-output activity without per-frame logging. Explicit
 SIGHUP/reconfigure prints one `labwc-repaint` stderr line per nonempty output
 interval and resets counters. Default `0` stays silent. No extra configuration
@@ -146,6 +187,9 @@ Interpretation:
   first failing guard (`flip`, `vrr`, `tearing`, `config`, `phase`, `deadline`).
   `phase` means invalid/non-DRM timing; `deadline` means stale phase or too little
   remaining time. `armfail` counts attempted timer arming failures.
+- `future`/`maxahead_ns` (pkgrel 5+) show accepted future-timestamp deferrals,
+  not every future presentation event. Compare them with other phase fallbacks;
+  GETSEQUENCE measurements alone cannot attribute the compositor's branches.
 - `deferred>0` alone is not proof new client pixels were rendered. Check
   `deferredbuffers`, actual buffer commits during timer execution, and `matched`,
   their presentations matched by output commit sequence.
@@ -159,9 +203,10 @@ Interpretation:
   immediate commits. `commits` counts successful output commits, while `buffers`
   counts the subset carrying a buffer.
 
-No guard is removed and no stale presentation phase is extrapolated merely to
-make the `deferred` count increase. The native cause remains unproven until these
-counters are collected.
+No output/session/VRR/tearing guard is removed, and no stale presentation phase
+is extrapolated merely to make `deferred` increase. The pkgrel 4 counters narrowed
+the failure to phase acceptance; attribution after the bounded timestamp fix
+requires another native counter interval.
 
 ## Native caption/theme contract
 
@@ -217,6 +262,26 @@ Clips affect the full client content subtree, render visibility, opaque-region o
 
 ## Validation
 
+### Pkgrel 5 timestamp-policy fix
+
+Clean temporary-copy checksum verification/build passed, including both Meson
+regressions and the rounded baseline. Strict and ASan/UBSan helper checks and
+independent read-only review passed before packaging. Extracted package metadata,
+private static wlroots and shared-library checks passed.
+
+Private headless budget-0/2 tests in both pacing modes each produced three
+presented trials with no discards. Default-0 silence, SIGHUP reset, reload 2 → 0
+and private output disable/enable preserved progress. Headless correctly reported
+`deferred=0 future=0 maxahead_ns=0`; it cannot validate the DRM-specific fix.
+All 16 owned child PIDs were absent afterward, and pkgrel 2/3/4 archives were
+unchanged. Evidence: `/tmp/labwc-pkgrel5-validation.L9S41U/REPORT.md`.
+
+**Still pending:** native future-phase activation/correlation, same-binary budget
+0/2 comparison, sustained-load deadline margin and physical latency. This package
+fixes a documented timestamp-contract mismatch; it does not establish the cause
+of every previous fallback or claim a measured speedup. No installation or live
+configuration change was performed by these build checks.
+
 ### Pkgrel 4 diagnostics
 
 Clean temporary-copy checksum verification/build, both Meson tests, and the
@@ -232,9 +297,22 @@ retained, the harness was corrected, and the bounded final rerun passed. Pkgrel 
 graphical regressions were reused rather than rerun because styling is unchanged.
 Evidence: `/tmp/labwc-pkgrel4-validation.x8040x/REPORT.md`.
 
-**Not verified:** actual DRM defer activation, real timer/commit-sequence deadline
-correlation, or any speedup. This build enables diagnosis; it is not a claimed
-performance fix and was not installed by the agent.
+**Native diagnostic update:** user installed/restarted pkgrel 4 with budget 2.
+At 120 Hz, scale 2, VRR off, 30 physical clicks presented; 25 post-warmup timings
+had median 13.12 ms / p95 15.41 ms. The output-wide interval recorded 11 deferrals,
+11 deferred buffer commits, 11 matched presentations and zero recorded misses,
+but 1,044 immediate `phase` fallbacks. No other fallback category was recorded.
+This establishes activation, not a consistent latency benefit or a per-client
+attribution. Artifacts: sibling
+`wl-latency/results/native-labwc-diagnostic-20261113T192301Z/`.
+
+**Still unverified:** the precise phase-rejection subcase, hardware recovery,
+and a repeatable improvement. Source tracing did not establish an always-false
+guard or unconditional same-value commit invalidation. In pkgrel 4, `phase`
+also included every presentation timestamp ahead of `now`; the subsequent
+read-only kernel measurement and documented DRM contract motivated pkgrel 5's
+bounded fix above. Pkgrel 4 was diagnostic rather than a performance fix, and
+was not installed by the agent.
 
 ### Pkgrel 3 candidate
 
