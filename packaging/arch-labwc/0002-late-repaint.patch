@@ -1,0 +1,403 @@
+--- /dev/null
++++ b/include/common/repaint.h
+@@ -0,0 +1,95 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_REPAINT_H
++#define LABWC_REPAINT_H
++
++#include <errno.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <time.h>
++
++struct repaint {
++	struct timespec presented;
++	int refresh_ns;
++	bool valid;
++	bool deferred;
++};
++
++struct repaint_ops {
++	bool (*arm)(void *data, int delay_ms);
++	void (*commit)(void *data);
++	void (*frame_done)(void *data);
++};
++
++static inline bool
++repaint_parse_budget(const char *text, int *budget)
++{
++	char *end;
++	errno = 0;
++	long value = strtol(text, &end, 10);
++	if (errno || end == text || *end || value < 0 || value > 1000) {
++		return false;
++	}
++	*budget = value;
++	return true;
++}
++
++static inline int
++repaint_delay(const struct repaint *repaint, int budget,
++		const struct timespec *now)
++{
++	const struct timespec *then = &repaint->presented;
++	if (!budget || !repaint->valid || repaint->refresh_ns <= 0
++			|| then->tv_sec < 0 || then->tv_nsec < 0
++			|| then->tv_nsec >= 1000000000L || now->tv_sec < then->tv_sec
++			|| now->tv_nsec < 0 || now->tv_nsec >= 1000000000L
++			|| now->tv_sec - then->tv_sec > 3) {
++		return 0;
++	}
++	int64_t elapsed = (now->tv_sec - then->tv_sec) * INT64_C(1000000000)
++		+ now->tv_nsec - then->tv_nsec;
++	if (elapsed < 0 || elapsed >= repaint->refresh_ns) {
++		return 0;
++	}
++	int delay = (repaint->refresh_ns - elapsed) / 1000000 - budget;
++	return delay > 0 ? delay : 0;
++}
++
++/* The immediate path deliberately keeps commit-before-callback ordering. */
++static inline void
++repaint_frame(struct repaint *repaint, int budget, const struct timespec *now,
++		bool can_defer, const struct repaint_ops *ops, void *data)
++{
++	if (repaint->deferred) {
++		return;
++	}
++	int delay = can_defer ? repaint_delay(repaint, budget, now) : 0;
++	if (delay && ops->arm(data, delay)) {
++		repaint->deferred = true;
++	} else {
++		ops->commit(data);
++	}
++	ops->frame_done(data);
++}
++
++static inline bool
++repaint_invalidate(struct repaint *repaint)
++{
++	bool pending = repaint->deferred;
++	repaint->deferred = false;
++	repaint->valid = false;
++	return pending;
++}
++
++static inline void
++repaint_fire(struct repaint *repaint, bool allowed,
++		const struct repaint_ops *ops, void *data)
++{
++	bool pending = repaint->deferred;
++	repaint->deferred = false;
++	if (pending && allowed) {
++		ops->commit(data);
++	}
++}
++
++#endif
+--- a/include/output.h
++++ b/include/output.h
+@@ -4,6 +4,7 @@
+ 
+ #include <wlr/types/wlr_output.h>
+ #include "common/edge.h"
++#include "common/repaint.h"
+ 
+ #define LAB_NR_LAYERS (4)
+ 
+@@ -26,6 +27,10 @@
+ 	struct wl_listener destroy;
+ 	struct wl_listener frame;
+ 	struct wl_listener request_state;
++	struct wl_listener repaint_present;
++	struct wl_listener repaint_commit;
++	struct wl_event_source *repaint_timer;
++	struct repaint repaint;
+ 
+ 	/*
+ 	 * Unique power-of-two ID used in bitsets such as view->outputs.
+@@ -44,6 +49,7 @@
+ 
+ void output_init(void);
+ void output_finish(void);
++void output_repaint_invalidate(struct output *output);
+ struct output *output_from_wlr_output(struct wlr_output *wlr_output);
+ struct output *output_from_name(const char *name);
+ struct output *output_nearest_to(int lx, int ly);
+--- a/include/config/rcxml.h
++++ b/include/config/rcxml.h
+@@ -79,6 +79,7 @@
+ 	bool hide_maximized_window_titlebar;
+ 	int gap;
+ 	enum adaptive_sync_mode adaptive_sync;
++	int max_render_time; /* milliseconds before predicted presentation; 0 disables */
+ 	enum tearing_mode allow_tearing;
+ 	enum render_bit_depth target_render_depth;
+ 	bool auto_enable_outputs;
+--- a/src/output.c
++++ b/src/output.c
+@@ -248,6 +248,114 @@
+ 	return view->force_tearing == LAB_STATE_ENABLED;
+ }
+ 
++/* Buffer/damage/synchronization commits do not change the refresh phase. */
++#define REPAINT_STATE (WLR_OUTPUT_STATE_MODE | WLR_OUTPUT_STATE_ENABLED \
++	| WLR_OUTPUT_STATE_SCALE | WLR_OUTPUT_STATE_TRANSFORM \
++	| WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED | WLR_OUTPUT_STATE_RENDER_FORMAT \
++	| WLR_OUTPUT_STATE_SUBPIXEL | WLR_OUTPUT_STATE_COLOR_TRANSFORM \
++	| WLR_OUTPUT_STATE_IMAGE_DESCRIPTION)
++
++static bool
++repaint_session_active(void)
++{
++#if WLR_HAS_SESSION
++	return !server.session || server.session->active;
++#else
++	return true;
++#endif
++}
++
++static bool
++output_can_defer(struct output *output)
++{
++	return output_is_usable(output) && repaint_session_active()
++		&& !output->wlr_output->frame_pending
++		&& output->wlr_output->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED
++		&& !output_get_tearing_allowance(output)
++		&& !(output->pending.committed & REPAINT_STATE);
++}
++
++static void
++repaint_commit(void *data)
++{
++	struct output *output = data;
++	output->pending.tearing_page_flip = output_get_tearing_allowance(output);
++	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
++}
++
++static void
++repaint_frame_done(void *data)
++{
++	struct output *output = data;
++	struct timespec now = { 0 };
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	wlr_scene_output_send_frame_done(output->scene_output, &now);
++}
++
++static bool
++repaint_arm(void *data, int delay_ms)
++{
++	struct output *output = data;
++	return output->repaint_timer
++		&& wl_event_source_timer_update(output->repaint_timer, delay_ms) == 0;
++}
++
++static const struct repaint_ops repaint_ops = {
++	.arm = repaint_arm,
++	.commit = repaint_commit,
++	.frame_done = repaint_frame_done,
++};
++
++static int
++handle_repaint_timer(void *data)
++{
++	struct output *output = data;
++	bool pending = output->repaint.deferred;
++	bool allowed = rc.max_render_time > 0 && output->repaint.valid
++		&& output_can_defer(output);
++	repaint_fire(&output->repaint, allowed, &repaint_ops, output);
++	if (pending && !allowed) {
++		/* Keep demand alive even when a flip or inactive session blocks us. */
++		wlr_output_schedule_frame(output->wlr_output);
++	}
++	return 0;
++}
++
++void
++output_repaint_invalidate(struct output *output)
++{
++	bool pending = repaint_invalidate(&output->repaint);
++	if (output->repaint_timer) {
++		wl_event_source_timer_update(output->repaint_timer, 0);
++	}
++	if (pending) {
++		wlr_output_schedule_frame(output->wlr_output);
++	}
++}
++
++static void
++handle_repaint_commit(struct wl_listener *listener, void *data)
++{
++	struct output *output = wl_container_of(listener, output, repaint_commit);
++	const struct wlr_output_event_commit *event = data;
++	if (event->state->committed & REPAINT_STATE) {
++		output_repaint_invalidate(output);
++	}
++}
++
++static void
++handle_repaint_present(struct wl_listener *listener, void *data)
++{
++	struct output *output = wl_container_of(listener, output, repaint_present);
++	const struct wlr_output_event_present *event = data;
++	/* Pinned DRM requires monotonic timestamps; other backends stay immediate. */
++	output->repaint.valid = wlr_output_is_drm(output->wlr_output)
++		&& event->presented && (event->flags & WLR_OUTPUT_PRESENT_VSYNC)
++		&& event->refresh > 0;
++	output->repaint.presented = event->when;
++	output->repaint.refresh_ns = event->refresh;
++}
++
+ static void
+ handle_output_frame(struct wl_listener *listener, void *data)
+ {
+@@ -269,16 +377,15 @@
+ 	}
+ #endif
+ 
+-	struct wlr_scene_output *scene_output = output->scene_output;
+-	struct wlr_output_state *pending = &output->pending;
+-
+-	pending->tearing_page_flip = output_get_tearing_allowance(output);
+-
+-	lab_wlr_scene_output_commit(scene_output, pending);
+-
++	if (!rc.max_render_time) {
++		repaint_commit(output);
++		repaint_frame_done(output);
++		return;
++	}
+ 	struct timespec now = { 0 };
+-	clock_gettime(CLOCK_MONOTONIC, &now);
+-	wlr_scene_output_send_frame_done(output->scene_output, &now);
++	bool have_time = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
++	repaint_frame(&output->repaint, rc.max_render_time, &now,
++		have_time && output_can_defer(output), &repaint_ops, output);
+ }
+ 
+ static void
+@@ -286,6 +393,11 @@
+ {
+ 	struct output *output = wl_container_of(listener, output, destroy);
+ 	struct seat *seat = &server.seat;
++	if (output->repaint_timer) {
++		wl_event_source_remove(output->repaint_timer);
++	}
++	wl_list_remove(&output->repaint_present.link);
++	wl_list_remove(&output->repaint_commit.link);
+ 	regions_evacuate_output(output);
+ 	regions_destroy(seat, &output->regions);
+ 	if (seat->overlay.active.output == output) {
+@@ -705,6 +817,12 @@
+ 	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
+ 	output->frame.notify = handle_output_frame;
+ 	wl_signal_add(&wlr_output->events.frame, &output->frame);
++	output->repaint_timer = wl_event_loop_add_timer(server.wl_event_loop,
++		handle_repaint_timer, output);
++	output->repaint_present.notify = handle_repaint_present;
++	wl_signal_add(&wlr_output->events.present, &output->repaint_present);
++	output->repaint_commit.notify = handle_repaint_commit;
++	wl_signal_add(&wlr_output->events.commit, &output->repaint_commit);
+ 
+ 	output->request_state.notify = handle_output_request_state;
+ 	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -21,6 +21,7 @@
+ #include "common/nodename.h"
+ #include "common/parse-bool.h"
+ #include "common/parse-double.h"
++#include "common/repaint.h"
+ #include "common/string-helpers.h"
+ #include "common/xml.h"
+ #include "config/default-bindings.h"
+@@ -1155,6 +1156,10 @@
+ 		rc.gap = atoi(content);
+ 	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
+ 		set_adaptive_sync_mode(content, &rc.adaptive_sync);
++	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
++		if (!repaint_parse_budget(content, &rc.max_render_time)) {
++			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
++		}
+ 	} else if (!strcasecmp(nodename, "allowTearing.core")) {
+ 		set_tearing_mode(content, &rc.allow_tearing);
+ 	} else if (!strcasecmp(nodename, "Hdr.core")) {
+@@ -1534,6 +1539,7 @@
+ 
+ 	rc.gap = 0;
+ 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
++	rc.max_render_time = 0;
+ 	rc.allow_tearing = LAB_TEARING_DISABLED;
+ 	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
+ 	rc.auto_enable_outputs = true;
+--- a/src/server.c
++++ b/src/server.c
+@@ -97,6 +97,11 @@
+ 	 */
+ 	desktop_cancel_pending_auto_raise();
+ 
++	struct output *output;
++	wl_list_for_each(output, &server.outputs, link) {
++		output_repaint_invalidate(output);
++	}
++
+ 	scaled_buffer_invalidate_sharing();
+ 	rcxml_finish();
+ 	nag_reset();
+--- a/docs/rc.xml.all
++++ b/docs/rc.xml.all
+@@ -11,6 +11,7 @@
+     <decoration>server</decoration>
+     <gap>0</gap>
+     <adaptiveSync>no</adaptiveSync>
++    <maxRenderTime>0</maxRenderTime>
+     <allowTearing>no</allowTearing>
+     <autoEnableOutputs>yes</autoEnableOutputs>
+     <hdr>no</hdr>
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -173,6 +173,7 @@
+   <decoration>server</decoration>
+   <gap>0</gap>
+   <adaptiveSync>no</adaptiveSync>
++  <maxRenderTime>0</maxRenderTime>
+   <allowTearing>no</allowTearing>
+   <autoEnableOutputs>yes</autoEnableOutputs>
+   <hdr>no</hdr>
+@@ -192,6 +193,23 @@
+ *<core><gap>*
+ 	The distance in pixels between windows and output edges when using
+ 	movement actions, for example MoveToEdge. Default is 0.
++
++*<core><maxRenderTime>* [0..1000]
++	Constant render budget in integer milliseconds before the next predicted
++	presentation, applied independently to every output. Default 0 disables
++	late repaint and preserves immediate rendering and callback ordering.
++	Positive values may delay rendering while sending frame callbacks early,
++	so the eventual commit can use newer client content. This is a budget,
++	not a delay: smaller values render later.
++
++	Only fresh, fixed-refresh DRM presentation timing is used. Unknown or
++	stale timing, adaptive sync, tearing and output reconfiguration fall back
++	to immediate rendering. No refresh phase is extrapolated after idle.
++
++	Calibrate on the actual GPU, display and workload, leaving margin for GPU
++	completion and submission. Too small a budget can miss a refresh and
++	increase latency by a full frame; direct-scanout and callback-paced clients
++	may regress. There is no automatic estimator or guaranteed latency gain.
+ 
+ *<core><adaptiveSync>* [yes|no|fullscreen]
+ 	Enable adaptive sync. Default is no.
+--- a/meson.build
++++ b/meson.build
+@@ -196,6 +196,9 @@
+ test('wfde-scene-clip', executable('wfde-scene-clip',
+   't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
+ 
++test('wfde-repaint', executable('wfde-repaint', 't/wfde-repaint.c',
++  include_directories: labwc_inc, c_args: ['-UNDEBUG']))
++
+ dep_cmocka = dependency('cmocka', required: get_option('test'))
+ if dep_cmocka.found()
+   subdir('t')

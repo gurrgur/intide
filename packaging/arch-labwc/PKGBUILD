@@ -1,8 +1,8 @@
-# Vanilla labwc 0.20.2 + local native frame fixes; private static wlroots 0.20.2.
+# Vanilla labwc 0.20.2 + native frames and opt-in late repaint; private wlroots.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=2
-pkgdesc='labwc with native WFDE caption metrics and rounded SSD/CSD outline frames'
+pkgrel=3
+pkgdesc='labwc with native WFDE frames and opt-in deadline-based late repaint'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
 license=('GPL-2.0-only' 'MIT')
@@ -21,18 +21,23 @@ _labwc=97f28877a343e062f3178d201f0248cd9c2610cf
 _wlroots=d783533489e1f75d6886c2ab5c5960090ef268f8
 source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/${_labwc}"
         "wlroots-${_wlroots}.tar.gz::https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${_wlroots}/wlroots-${_wlroots}.tar.gz"
-        '0001-native-frames.patch' 'test-rounded-bottom.c' 'test-scene-clip.c')
+        '0001-native-frames.patch' 'test-rounded-bottom.c' 'test-scene-clip.c'
+        '0002-late-repaint.patch' 'test-repaint.c')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
             '58995ab9e22b6d8c8d895cb9c9bfa382e277eff8c06201add8c4d0ed89aa63c0'
-            '483fa3112782a5ce8daa13531e19aa103b4d53a05a8a3af04456506761f0e882')
+            '483fa3112782a5ce8daa13531e19aa103b4d53a05a8a3af04456506761f0e882'
+            '345bcd278d2b7560636ea08afdb643911af41a33e3882d65cf485d8fe43ff2af'
+            'd3b12ad77a5e97a408b689ec0a1a730279ddc9af100f2c1935c416bc654e7025')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
   cp -a "wlroots-${_wlroots}/." "labwc-${_labwc}/subprojects/wlroots/"
   patch -d "labwc-${_labwc}" -Np1 < 0001-native-frames.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0002-late-repaint.patch
   cp test-scene-clip.c "labwc-${_labwc}/t/wfde-scene-clip.c"
+  cp test-repaint.c "labwc-${_labwc}/t/wfde-repaint.c"
 }
 
 build() {
