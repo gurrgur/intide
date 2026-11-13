@@ -1,0 +1,9 @@
+/src/
+/pkg/
+/build/
+/labwc-*/
+/wlroots-*/
+/*.tar.gz
+/*.tar.xz
+/*.pkg.tar.*
+/*.log

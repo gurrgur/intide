@@ -1,0 +1,113 @@
+# Local labwc-wfde package (Arch Linux)
+
+## Sources and package identity
+
+This build uses **vanilla labwc 0.20.2**, not the animation proof of concept:
+
+| Component | Immutable release commit |
+| --- | --- |
+| labwc 0.20.2 | `97f28877a343e062f3178d201f0248cd9c2610cf` |
+| upstream wlroots 0.20.2 | `d783533489e1f75d6886c2ab5c5960090ef268f8` |
+
+Release tags were resolved through GitHub/GitLab APIs. Both archives, the local patch, and build-time regression sources have SHA-256 checksums in `PKGBUILD`.
+
+`0001-native-frames.patch` adds native frame support and a private wlroots scene-region clipping API. wlroots is statically linked into labwc; no wlroots shared library, headers, or pkg-config file are installed. This avoids exposing a modified system ABI. Meson is forced to use this pinned subproject with downloads disabled. **Neither PR 3767 nor transform-node MR 5482 is included.** Historical source caches and old package archives are retained but are not build inputs.
+
+The real package is **`labwc-wfde`**, version **`0.20.2-2`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it later would replace the compositor binary/session entry. No installation was performed.
+
+## Build without installing
+
+Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already available:
+
+```sh
+cd packaging/arch-labwc
+makepkg --verifysource --force
+makepkg --cleanbuild --force --noconfirm
+pacman -Qip ./labwc-wfde-0.20.2-2-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-2-x86_64.pkg.tar.zst
+```
+
+Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.
+
+Artifact:
+
+```text
+5e17a3b290f7245e22b968e401aa4398eddbc73658a67bd6b2a39e4307dff760  labwc-wfde-0.20.2-2-x86_64.pkg.tar.zst
+```
+
+### pkgrel 2: Xwayland preference fix
+
+Reconfigure/fullscreen restoration now queries the current Xwayland Motif decoration hints through a backend-specific `view_impl.wants_decorations` callback. All Xwayland decoration decisions use the shared query, preserving `serverDecoration` rule priority. Xwayland no longer falls through the Wayland-only `ssd_preference`/default-server preference during outline reload. Wayland negotiation remains unchanged.
+
+The unchanged pkgrel 1 archive is retained (SHA-256 `f72810eb2d0f9e554cbee3ebd503c831836548d58ebc5f4fea22498fa3f0bd93`). Its Xwayland regression reproduces the unwanted native caption at the first outline-add/reconfigure step; pkgrel 2 passes.
+
+## Native caption/theme contract
+
+The separate WFDE package supplies the `WFDE` and `WFDE-Dark` themes; this compositor package does not duplicate their assets or alter user configuration. Native theme files are under `themes/<name>/labwc/` (Openbox theme fallback also remains supported).
+
+New keys, alongside existing native keys:
+
+```text
+window.titlebar.height: 30
+window.titlebar.height.maximized: 23
+window.button.width: 46
+window.button.height: 30
+window.button.icon.size: 10
+window.titlebar.padding.width: 0
+window.titlebar.padding.height: 0
+window.button.spacing: 0
+window.button.hover.bg.color: #0000001a
+window.button.close.hover.bg.color: #c42b1c
+window.button.pressed.bg.color: #00000033
+window.button.close.pressed.bg.color: #c42b1ce6
+```
+
+Explicit heights override font-derived caption height, excluding the normal top border. Fully maximized captions use the separate height. Margins, title buffers, button targets, border geometry and shadows use the same effective height; fixed-height SSD buffers are recreated when it changes.
+
+A nonzero `window.button.icon.size` separates glyph size from target size: caption glyphs remain 10×10, with full-caption 46×30 normal /46×23 maximized hit/hover rectangles. Application icons stay 16px, centered in the native left target. Without these new keys, ordinary native themes keep their previous sizing behavior.
+
+Use baked-color glyph-only SVGs, **not full-button hover backgrounds**:
+
+- `iconify-{active,inactive}.svg`
+- `max-{active,inactive}.svg`
+- `max_toggled-{active,inactive}.svg`
+- `close-{active,inactive}.svg`
+- Corresponding `_hover` variants before `-active` / `-inactive`.
+
+Existing format precedence remains PNG, SVG, XBM, bitmap fallback. The compositor paints hover/pressed backgrounds independently, using the hover glyph during a press; close pressed glyph opacity is 0.7. Leaving a button cancels its pressed visual. No windeco hover-fade animation is added. Native shadow size/color keys remain supported; no Gaussian-sigma or Y-offset extensions were added.
+
+## Outline-only selected CSD windows
+
+```xml
+<windowRules>
+  <windowRule identifier="org.example.*" outlineFrame="yes" />
+  <windowRule identifier="org.example.Unframed" outlineFrame="no" />
+</windowRules>
+```
+
+`outlineFrame=yes` wraps a **client-side-decorated** window with native BORDER-only SSD: all-four-corner client clipping, an outside outline, and the normal native shadow policy, **without a native titlebar**. Genuine SSD requests remain FULL; it does not renegotiate away a client's titlebar. Existing `serverDecoration` rules retain their meaning. `outlineFrame=no` opts out. Later matching rules win. Adding/removing these selections applies on compositor reconfigure without restarting the app, including applying deferred selections when leaving fullscreen.
+
+`identifier` matches app_id through `fnmatch(pattern, value, FNM_CASEFOLD)`: shell `*`, `?`, bracket expressions and backslash escapes; case-insensitive, with no pathname/dot restrictions. For literal IDs, escape each `\\`, `*`, `?`, `[` and `]` with backslash, then XML-escape the attribute. Titles and other native rule conditions remain available.
+
+Floating FULL SSD retains native top corners and gains clipped client/border bottom corners. Outline-only CSD rounds all four corners. Radius follows `<theme><cornerRadius>8</cornerRadius></theme>`, reduced by border width for the inner client contour. Maximized/fullscreen and tiled-and-notified/too-narrow states follow the native square-corner policy. Removing SSD clears the mask; Xwayland remaps reapply it.
+
+Clips affect the full client content subtree, render visibility, opaque-region occlusion and input hit testing—not decoration-colored paint over the client. XDG popups have a separate scene tree and are not clipped. Direct scanout is disabled for masked subtrees. Existing external resize grab areas remain available.
+
+## Validation
+
+Performed against the final package binary:
+
+- Real clean `makepkg` build and source checksum verification passed, with no compiler warnings.
+- `check()`: scene-mask regression passed (buffer/rectangle visibility, all-four hit testing, background occlusion, movement and mask reset); geometry regression passed (bottom/all-four curves, border ring, symmetry, square/tiny/zero geometry).
+- `python smoke-corners.py`: isolated headless Pixman rendering passed floating all-four rounded corners and maximized/tiled/fullscreen all-four square corners.
+- `python smoke-native-frames.py`: real WFDE assets passed normal 30px/maximized 23px captions, virtual-pointer 46×30/46×23 close targets, 10px vector glyph, red hover and pressed background, both themes' exact active/inactive caption colors, and CSD outline/no-caption clipping with selection added/removed on the **same running client** by reconfigure.
+- `python smoke-xwayland-outline.py`: a compiled XCB client paints its own blue caption/green body and requests CSD using Motif hints. On the **same client**, real isolated Xwayland passed outline add/repeated SIGHUP, fullscreen entry/reconfigure/exit with no native caption, outline removal and unselected fullscreen exit. Switching current Motif hints to SSD then back to CSD also passed, including reconfigure. Screenshots distinguish the client's own 24px caption from an unwanted native 30px caption. The final archive's extracted binary was used for this regression.
+- Final archive extracted and binary compared byte-for-byte with the smoke-tested binary. `--version` reports `labwc 0.20.2 (+xwayland +nls +rsvg +libsfdo) wlroots-0.20.2`; `ldd` has no missing libraries. `readelf` has no shared wlroots dependency; built symbols contain neither zoom animation nor scene transform-node entry points.
+
+Logs: `makepkg.log`, `src/build/meson-logs/testlog.txt`. Screenshots/logs: `build/pixel-smoke/`, `build/native-smoke/`, `build/xwayland-smoke/`. Optional graphical-smoke dependencies: `foot`, `grim`, `python-pillow`, a C compiler and `wayland-scanner`; the Xwayland test additionally needs `Xwayland`, XCB headers and `xprop` (failure diagnostics only). `smoke-xwayland-outline.py --binary PATH --output DIR` can test an independently extracted archive. Xwayland uses a private `-shm` wrapper, no GPU access, and an empty `xinitrc`; tests wait for initialization/configuration frames before asserting transitions. Helpers connect only to their private runtime sockets, use empty autostart/shutdown/config files, unset inherited display/DBus addresses, and stop their own processes. No sudo, install or live-session changes.
+
+Switcher improvements use existing native thumbnail/classic configuration and theme keys, owned by the separate settings/theme implementation; no second switcher was added here.
+
+## Limits
+
+Clipping uses integer logical-pixel-centre coverage, not antialiasing; borders remain native logical-pixel widths rather than windeco's physical-pixel invariant. Native app-icon/title insets and shadow shape differ from windeco; native size/color shadows are an accepted approximation. Shaded FULL SSD and manually selected border-only modes without `outlineFrame` retain their existing policies. Separate OSD thumbnail/per-view capture trees do not reproduce the new client mask. No clean-chroot, physical GPU/display or fractional-scale runtime test was performed. Xwayland coverage is the isolated software-rendered Motif-hint client, not every X11 toolkit. The upstream cmocka suite was not enabled because cmocka is absent. Package targets this builder's current Arch library ABI.

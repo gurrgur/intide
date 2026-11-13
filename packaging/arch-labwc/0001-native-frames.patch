@@ -1,0 +1,1011 @@
+--- /dev/null
++++ b/include/common/rounded-bottom.h
+@@ -0,0 +1,67 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#ifndef LABWC_ROUNDED_BOTTOM_H
++#define LABWC_ROUNDED_BOTTOM_H
++
++#include <math.h>
++#include <stdbool.h>
++#include <pixman.h>
++
++/* Pixel-centre coverage; only the bottom corners are rounded. */
++static inline void
++rounded_bottom_region(pixman_region32_t *region,
++		int x, int y, int width, int height, int radius)
++{
++	pixman_region32_clear(region);
++	if (width <= 0 || height <= 0) {
++		return;
++	}
++	int r = radius;
++	if (r > width / 2) {
++		r = width / 2;
++	}
++	if (r > height) {
++		r = height;
++	}
++	if (r <= 0) {
++		pixman_region32_union_rect(region, region, x, y, width, height);
++		return;
++	}
++	pixman_region32_union_rect(region, region, x, y, width, height - r);
++	for (int row = 0; row < r; ++row) {
++		double dy = row + 0.5;
++		int inset = (int)ceil(r - sqrt((double)r * r - dy * dy) - 0.5);
++		pixman_region32_union_rect(region, region,
++			x + inset, y + height - r + row, width - 2 * inset, 1);
++	}
++}
++
++/* Full-frame variant for outline-only CSD and caption hover clipping. */
++static inline void
++rounded_frame_region(pixman_region32_t *region,
++		int x, int y, int width, int height, int radius)
++{
++	int r = radius;
++	if (r > width / 2) {
++		r = width / 2;
++	}
++	if (r > height / 2) {
++		r = height / 2;
++	}
++	rounded_bottom_region(region, x, y, width, height, r);
++	if (r <= 0) {
++		return;
++	}
++	pixman_region32_t cut;
++	pixman_region32_init(&cut);
++	for (int row = 0; row < r; ++row) {
++		double dy = row + 0.5;
++		int inset = (int)ceil(r - sqrt((double)r * r - dy * dy) - 0.5);
++		pixman_region32_union_rect(&cut, &cut, x, y + r - row - 1, inset, 1);
++		pixman_region32_union_rect(&cut, &cut,
++			x + width - inset, y + r - row - 1, inset, 1);
++	}
++	pixman_region32_subtract(region, region, &cut);
++	pixman_region32_fini(&cut);
++}
++
++#endif
+--- a/include/ssd-internal.h
++++ b/include/ssd-internal.h
+@@ -115,6 +115,8 @@
+ 		struct ssd_border_subtree {
+ 			struct wlr_scene_tree *tree;
+ 			struct wlr_scene_rect *top, *bottom, *left, *right;
++			struct wlr_scene_tree *bottom_curve;
++			struct wlr_scene_rect *bottom_curve_fill;
+ 		} subtrees[2]; /* indexed by enum ssd_active_state */
+ 	} border;
+ 
+@@ -155,6 +157,8 @@
+ 	struct scaled_img_buffer *img_buffers[LAB_BS_ALL + 1];
+ 
+ 	struct scaled_icon_buffer *window_icon;
++	struct wlr_scene_rect *hover_bg;
++	bool pressed;
+ 
+ 	struct wl_list link; /* ssd_titlebar_subtree.buttons_{left,right} */
+ };
+--- a/include/ssd.h
++++ b/include/ssd.h
+@@ -41,6 +41,8 @@
+ struct ssd *ssd_create(struct view *view, bool active);
+ struct border ssd_get_margin(const struct ssd *ssd);
+ int ssd_get_corner_width(void);
++int ssd_titlebar_height(struct view *view);
++void ssd_set_button_pressed(bool pressed);
+ void ssd_update_margin(struct ssd *ssd);
+ void ssd_set_active(struct ssd *ssd, bool active);
+ void ssd_update_title(struct ssd *ssd);
+--- a/include/theme.h
++++ b/include/theme.h
+@@ -69,6 +69,8 @@
+ 	int window_titlebar_padding_height;
+ 
+ 	int titlebar_height;
++	int titlebar_height_explicit;
++	int titlebar_height_maximized;
+ 
+ 	float window_toggled_keybinds_color[4];
+ 	enum lab_justification window_label_text_justify;
+@@ -77,6 +79,10 @@
+ 	int window_button_width;
+ 	int window_button_height;
+ 	int window_button_spacing;
++	int window_button_icon_size;
++	float window_button_close_hover_bg_color[4];
++	float window_button_pressed_bg_color[4];
++	float window_button_close_pressed_bg_color[4];
+ 
+ 	/* button hover effect */
+ 	float window_button_hover_bg_color[4];
+--- a/include/view.h
++++ b/include/view.h
+@@ -121,6 +121,8 @@
+ 	struct view *(*get_root)(struct view *self);
+ 	void (*append_children)(struct view *self, struct wl_array *children);
+ 	bool (*is_modal_dialog)(struct view *self);
++	/* Backend-specific client preference, after serverDecoration rule overrides. */
++	bool (*wants_decorations)(struct view *view);
+ 	struct view_size_hints (*get_size_hints)(struct view *self);
+ 	/* if not implemented, VIEW_WANTS_FOCUS_ALWAYS is assumed */
+ 	enum view_wants_focus (*wants_focus)(struct view *self);
+@@ -187,6 +189,7 @@
+ 	bool been_mapped;
+ 	uint64_t creation_id;
+ 	enum lab_ssd_mode ssd_mode;
++	bool outline_frame; /* BORDER added around a selected CSD, not a titlebar. */
+ 	enum ssd_preference ssd_preference;
+ 	bool shaded;
+ 	bool minimized;
+--- a/include/window-rules.h
++++ b/include/window-rules.h
+@@ -34,6 +34,7 @@
+ 	struct wl_list actions;
+ 
+ 	enum property server_decoration;
++	enum property outline_frame;
+ 	enum property skip_taskbar;
+ 	enum property skip_window_switcher;
+ 	enum property ignore_focus_request;
+--- a/meson.build
++++ b/meson.build
+@@ -193,6 +193,9 @@
+ subdir('docs')
+ subdir('clients')
+ 
++test('wfde-scene-clip', executable('wfde-scene-clip',
++  't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
++
+ dep_cmocka = dependency('cmocka', required: get_option('test'))
+ if dep_cmocka.found()
+   subdir('t')
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -317,6 +317,8 @@
+ 			}
+ 
+ 		/* Properties */
++		} else if (!strcasecmp(key, "outlineFrame")) {
++			set_property(content, &window_rule->outline_frame);
+ 		} else if (!strcasecmp(key, "serverDecoration")) {
+ 			set_property(content, &window_rule->server_decoration);
+ 		} else if (!strcasecmp(key, "iconPriority")) {
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -2,6 +2,7 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include "input/cursor.h"
+ #include <assert.h>
++#include <linux/input-event-codes.h>
+ #include <time.h>
+ #include <wlr/config.h>
+ #include <wlr/types/wlr_cursor.h>
+@@ -1141,6 +1142,10 @@
+ {
+ 	struct cursor_context ctx = get_cursor_context();
+ 
++	if (button == BTN_LEFT) {
++		ssd_set_button_pressed(true);
++	}
++
+ 	/* Used on next button release to check if it can close menu or select menu item */
+ 	press_msec = time_msec;
+ 
+@@ -1212,6 +1217,9 @@
+ {
+ 	struct cursor_context ctx = get_cursor_context();
+ 	struct wlr_surface *pressed_surface = seat->pressed.ctx.surface;
++	if (button == BTN_LEFT) {
++		ssd_set_button_pressed(false);
++	}
+ 
+ 	/* Always notify button release event when it's not bound */
+ 	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
+--- a/src/ssd/ssd-border.c
++++ b/src/ssd/ssd-border.c
+@@ -3,6 +3,7 @@
+ #include <assert.h>
+ #include <wlr/types/wlr_scene.h>
+ #include "common/macros.h"
++#include "common/rounded-bottom.h"
+ #include "common/scene-helpers.h"
+ #include "config/rcxml.h"
+ #include "ssd.h"
+@@ -43,6 +44,11 @@
+ 		wlr_scene_node_set_position(&subtree->right->node,
+ 			theme->border_width + width, 0);
+ 
++		subtree->bottom_curve = lab_wlr_scene_tree_create(parent);
++		subtree->bottom_curve_fill = lab_wlr_scene_rect_create(
++			subtree->bottom_curve, 0, 0, color);
++		wlr_scene_node_set_enabled(&subtree->bottom_curve->node, false);
++
+ 		subtree->bottom = lab_wlr_scene_rect_create(parent,
+ 			full_width, theme->border_width, color);
+ 		wlr_scene_node_set_position(&subtree->bottom->node,
+@@ -75,6 +81,37 @@
+ 	assert(ssd->border.tree);
+ 
+ 	struct view *view = ssd->view;
++	struct theme *theme = rc.theme;
++	int height = view_effective_height(view, /* use_pending */ false);
++	bool outline = view->outline_frame;
++	bool rounded = (view_titlebar_visible(view) || outline) && !view->fullscreen
++		&& !view->shaded && view->maximized != VIEW_AXIS_BOTH
++		&& !ssd_should_be_squared(ssd) && rc.corner_radius > 0
++		&& view->current.width > 0 && height > 0;
++	int radius = rounded ? MIN(rc.corner_radius,
++		MIN((view->current.width + 2 * theme->border_width) / 2,
++			height + theme->border_width)) : 0;
++	pixman_region32_t inner;
++	pixman_region32_init(&inner);
++	if (outline) {
++		rounded_frame_region(&inner, 0, 0, view->current.width, height,
++			MAX(radius - theme->border_width, 0));
++	} else {
++		rounded_bottom_region(&inner, 0, 0, view->current.width, height,
++			MAX(radius - theme->border_width, 0));
++	}
++	if (view->content_tree) {
++		wlr_scene_tree_set_clip_region(view->content_tree, rounded ? &inner : NULL);
++	}
++	/* Full-size hover rectangles must respect the native top corners too. */
++	rounded_frame_region(&inner, -theme->border_width,
++		-ssd->titlebar.height - theme->border_width,
++		view->current.width + 2 * theme->border_width,
++		height + ssd->titlebar.height + 2 * theme->border_width, radius);
++	wlr_scene_tree_set_clip_region(ssd->titlebar.tree,
++		rounded && theme->window_button_icon_size ? &inner : NULL);
++	pixman_region32_fini(&inner);
++
+ 	if (view->maximized == VIEW_AXIS_BOTH
+ 			&& ssd->border.tree->node.enabled) {
+ 		/* Disable borders on maximize */
+@@ -90,10 +127,7 @@
+ 		ssd->margin = ssd_thickness(ssd->view);
+ 	}
+ 
+-	struct theme *theme = rc.theme;
+-
+ 	int width = view->current.width;
+-	int height = view_effective_height(view, /* use_pending */ false);
+ 	int full_width = width + 2 * theme->border_width;
+ 	int corner_width = ssd_get_corner_width();
+ 
+@@ -129,9 +163,39 @@
+ 		? 0
+ 		: theme->border_width + corner_width;
+ 
++	int curve_height = MAX(radius, theme->border_width);
++	int curve_y = height + theme->border_width - curve_height;
++	if (rounded) {
++		side_height = MIN(side_height, curve_y);
++	}
++	pixman_region32_t ring, hole;
++	pixman_region32_init(&ring);
++	pixman_region32_init(&hole);
++	rounded_bottom_region(&ring, 0, 0, full_width,
++		height + theme->border_width, radius);
++	rounded_bottom_region(&hole, theme->border_width, 0, width, height,
++		MAX(radius - theme->border_width, 0));
++	if (outline && rounded) {
++		curve_y = -theme->border_width;
++		curve_height = height + 2 * theme->border_width;
++		rounded_frame_region(&ring, 0, curve_y, full_width, curve_height, radius);
++		rounded_frame_region(&hole, theme->border_width, 0, width, height,
++			MAX(radius - theme->border_width, 0));
++	}
++	pixman_region32_subtract(&ring, &ring, &hole);
++
+ 	enum ssd_active_state active;
+ 	FOR_EACH_ACTIVE_STATE(active) {
+ 		struct ssd_border_subtree *subtree = &ssd->border.subtrees[active];
++		wlr_scene_node_set_enabled(&subtree->bottom_curve->node, rounded);
++		wlr_scene_node_set_enabled(&subtree->bottom->node, !rounded);
++		wlr_scene_node_set_enabled(&subtree->left->node, !(outline && rounded));
++		wlr_scene_node_set_enabled(&subtree->right->node, !(outline && rounded));
++		wlr_scene_node_set_enabled(&subtree->top->node, !(outline && rounded));
++		wlr_scene_rect_set_size(subtree->bottom_curve_fill,
++			full_width, curve_height);
++		wlr_scene_node_set_position(&subtree->bottom_curve_fill->node, 0, curve_y);
++		wlr_scene_tree_set_clip_region(subtree->bottom_curve, rounded ? &ring : NULL);
+ 
+ 		wlr_scene_rect_set_size(subtree->left,
+ 			theme->border_width, side_height);
+@@ -153,6 +217,8 @@
+ 		wlr_scene_node_set_position(&subtree->top->node,
+ 			top_x, -(ssd->titlebar.height + theme->border_width));
+ 	}
++	pixman_region32_fini(&ring);
++	pixman_region32_fini(&hole);
+ }
+ 
+ void
+--- a/src/ssd/ssd-button.c
++++ b/src/ssd/ssd-button.c
+@@ -4,6 +4,7 @@
+ #include <wlr/types/wlr_scene.h>
+ #include "config/rcxml.h"
+ #include "common/list.h"
++#include "common/macros.h"
+ #include "common/mem.h"
+ #include "common/scene-helpers.h"
+ #include "node.h"
+@@ -30,14 +31,19 @@
+ 	node_descriptor_create(&root->node, type, view, button);
+ 	wl_list_append(button_parts, &button->link);
+ 
+-	/* Hitbox */
++	int button_width = rc.theme->window_button_width;
++	int button_height = rc.theme->window_button_icon_size
++		? ssd_titlebar_height(view) : rc.theme->window_button_height;
++	/* Hitbox and full-caption hover background are independent of glyph size. */
+ 	float invisible[4] = { 0, 0, 0, 0 };
+-	lab_wlr_scene_rect_create(root, rc.theme->window_button_width,
+-		rc.theme->window_button_height, invisible);
++	lab_wlr_scene_rect_create(root, button_width, button_height, invisible);
++	if (rc.theme->window_button_icon_size) {
++		button->hover_bg = lab_wlr_scene_rect_create(root,
++			button_width, button_height, rc.theme->window_button_hover_bg_color);
++		wlr_scene_node_set_enabled(&button->hover_bg->node, false);
++	}
+ 
+ 	/* Icons */
+-	int button_width = rc.theme->window_button_width;
+-	int button_height = rc.theme->window_button_height;
+ 	/*
+ 	 * Ensure a small amount of horizontal padding within the button
+ 	 * area (2px on each side with the default 26px button width).
+@@ -49,13 +55,17 @@
+ 	int icon_padding = button_width / 10;
+ 
+ 	if (type == LAB_NODE_BUTTON_WINDOW_ICON) {
++		/* App icons stay 16px; the 10px metric applies to caption glyphs. */
++		int app_size = rc.theme->window_button_icon_size ? MIN(16, button_height) : 0;
+ 		struct scaled_icon_buffer *icon_buffer =
+-			scaled_icon_buffer_create(root, button_width
+-				- 2 * icon_padding, button_height);
++			scaled_icon_buffer_create(root, app_size ? app_size : button_width
++				- 2 * icon_padding, app_size ? app_size : button_height);
+ 		assert(icon_buffer);
+ 		struct wlr_scene_node *icon_node = &icon_buffer->scene_buffer->node;
+ 		scaled_icon_buffer_set_view(icon_buffer, view);
+-		wlr_scene_node_set_position(icon_node, icon_padding, 0);
++		wlr_scene_node_set_position(icon_node,
++			app_size ? (button_width - app_size) / 2 : icon_padding,
++			app_size ? (button_height - app_size) / 2 : 0);
+ 		button->window_icon = icon_buffer;
+ 	} else {
+ 		for (uint8_t state_set = LAB_BS_DEFAULT;
+@@ -63,11 +73,16 @@
+ 			if (!imgs[state_set]) {
+ 				continue;
+ 			}
++			int size = rc.theme->window_button_icon_size;
+ 			struct scaled_img_buffer *img_buffer = scaled_img_buffer_create(
+-				root, imgs[state_set], rc.theme->window_button_width,
+-				rc.theme->window_button_height);
++				root, imgs[state_set], size ? size : button_width,
++				size ? size : button_height);
+ 			assert(img_buffer);
+ 			struct wlr_scene_node *icon_node = &img_buffer->scene_buffer->node;
++			if (size) {
++				wlr_scene_node_set_position(icon_node,
++					(button_width - size) / 2, (button_height - size) / 2);
++			}
+ 			wlr_scene_node_set_enabled(icon_node, false);
+ 			button->img_buffers[state_set] = img_buffer;
+ 		}
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -41,7 +41,7 @@
+ 		subtree->tree = lab_wlr_scene_tree_create(ssd->titlebar.tree);
+ 		struct wlr_scene_tree *parent = subtree->tree;
+ 		wlr_scene_node_set_enabled(&parent->node, active);
+-		wlr_scene_node_set_position(&parent->node, 0, -theme->titlebar_height);
++		wlr_scene_node_set_position(&parent->node, 0, -ssd_titlebar_height(view));
+ 
+ 		struct wlr_buffer *titlebar_fill =
+ 			&theme->window[active].titlebar_fill->base;
+@@ -74,7 +74,7 @@
+ 
+ 		/* Title */
+ 		subtree->title = scaled_font_buffer_create_for_titlebar(
+-			subtree->tree, theme->titlebar_height,
++			subtree->tree, ssd_titlebar_height(view),
+ 			theme->window[active].titlebar_pattern);
+ 		assert(subtree->title);
+ 		node_descriptor_create(&subtree->title->scene_buffer->node,
+@@ -83,8 +83,9 @@
+ 		/* Buttons */
+ 		int x = theme->window_titlebar_padding_width;
+ 
+-		/* Center vertically within titlebar */
+-		int y = (theme->titlebar_height - theme->window_button_height) / 2;
++		/* Independent glyph size makes the target span the full caption. */
++		int y = theme->window_button_icon_size ? 0
++			: (ssd_titlebar_height(view) - theme->window_button_height) / 2;
+ 
+ 		wl_list_init(&subtree->buttons_left);
+ 		wl_list_init(&subtree->buttons_right);
+@@ -142,6 +143,20 @@
+ 	} else {
+ 		button->state_set &= ~state;
+ 	}
++	if (button->hover_bg) {
++		wlr_scene_node_set_enabled(&button->hover_bg->node,
++			button->state_set & LAB_BS_HOVERED);
++		float *color = button->pressed
++			? (button->type == LAB_NODE_BUTTON_CLOSE
++				? rc.theme->window_button_close_pressed_bg_color
++				: rc.theme->window_button_pressed_bg_color)
++			: (button->type == LAB_NODE_BUTTON_CLOSE
++				? rc.theme->window_button_close_hover_bg_color
++				: rc.theme->window_button_hover_bg_color);
++		wlr_scene_rect_set_color(button->hover_bg, color);
++	}
++	uint8_t displayed = rc.theme->window_button_icon_size
++		? button->state_set & ~LAB_BS_ROUNDED : button->state_set;
+ 	/* Switch the displayed icon buffer to the new one */
+ 	for (uint8_t state_set = LAB_BS_DEFAULT;
+ 			state_set <= LAB_BS_ALL; state_set++) {
+@@ -150,7 +165,11 @@
+ 			continue;
+ 		}
+ 		wlr_scene_node_set_enabled(&buffer->scene_buffer->node,
+-			state_set == button->state_set);
++			state_set == displayed);
++		if (rc.theme->window_button_icon_size) {
++			wlr_scene_buffer_set_opacity(buffer->scene_buffer,
++				button->pressed && button->type == LAB_NODE_BUTTON_CLOSE ? 0.7f : 1.0f);
++		}
+ 	}
+ }
+ 
+@@ -160,8 +179,6 @@
+ 	struct view *view = ssd->view;
+ 	int width = view->current.width;
+ 	int corner_width = ssd_get_corner_width();
+-	struct theme *theme = rc.theme;
+-
+ 	int x = enable ? 0 : corner_width;
+ 
+ 	enum ssd_active_state active;
+@@ -170,7 +187,7 @@
+ 
+ 		wlr_scene_node_set_position(&subtree->bar->node, x, 0);
+ 		wlr_scene_buffer_set_dest_size(subtree->bar,
+-			MAX(width - 2 * x, 0), theme->titlebar_height);
++			MAX(width - 2 * x, 0), ssd_titlebar_height(ssd->view));
+ 
+ 		wlr_scene_node_set_enabled(&subtree->corner_left->node, !enable);
+ 
+@@ -305,8 +322,9 @@
+ 
+ 	update_visible_buttons(ssd);
+ 
+-	/* Center buttons vertically within titlebar */
+-	int y = (theme->titlebar_height - theme->window_button_height) / 2;
++	/* Independent glyph size makes the target span the full caption. */
++	int y = theme->window_button_icon_size ? 0
++		: (ssd_titlebar_height(view) - theme->window_button_height) / 2;
+ 	int x;
+ 	int bg_offset = maximized || squared ? 0 : corner_width;
+ 
+@@ -314,7 +332,7 @@
+ 	FOR_EACH_ACTIVE_STATE(active) {
+ 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
+ 		wlr_scene_buffer_set_dest_size(subtree->bar,
+-			MAX(width - bg_offset * 2, 0), theme->titlebar_height);
++			MAX(width - bg_offset * 2, 0), ssd_titlebar_height(view));
+ 
+ 		x = theme->window_titlebar_padding_width;
+ 		struct ssd_button *button;
+@@ -376,7 +394,7 @@
+ 		int x, y;
+ 
+ 		x = offset_left;
+-		y = (theme->titlebar_height - title->height) / 2;
++		y = (ssd_titlebar_height(ssd->view) - title->height) / 2;
+ 
+ 		if (title_bg_width <= 0) {
+ 			wlr_scene_node_set_enabled(&title->scene_buffer->node, false);
+@@ -487,6 +505,15 @@
+ }
+ 
+ void
++ssd_set_button_pressed(bool pressed)
++{
++	if (server.hovered_button) {
++		server.hovered_button->pressed = pressed;
++		update_button_state(server.hovered_button, LAB_BS_HOVERED, true);
++	}
++}
++
++void
+ ssd_update_hovered_button(struct wlr_scene_node *node)
+ {
+ 	struct ssd_button *button = NULL;
+@@ -501,6 +528,7 @@
+ 
+ 	/* Disable old hover */
+ 	if (server.hovered_button) {
++		server.hovered_button->pressed = false;
+ 		update_button_state(server.hovered_button, LAB_BS_HOVERED, false);
+ 	}
+ 	server.hovered_button = button;
+--- a/src/ssd/ssd.c
++++ b/src/ssd/ssd.c
+@@ -19,6 +19,13 @@
+ #include "ssd-internal.h"
+ #include "theme.h"
+ #include "view.h"
++
++int
++ssd_titlebar_height(struct view *view)
++{
++	return view->maximized == VIEW_AXIS_BOTH && rc.theme->titlebar_height_maximized
++		? rc.theme->titlebar_height_maximized : rc.theme->titlebar_height;
++}
+ 
+ struct border
+ ssd_thickness(struct view *view)
+@@ -44,20 +51,20 @@
+ 	if (view->maximized == VIEW_AXIS_BOTH) {
+ 		struct border thickness = { 0 };
+ 		if (view_titlebar_visible(view)) {
+-			thickness.top += theme->titlebar_height;
++			thickness.top += ssd_titlebar_height(view);
+ 		}
+ 		return thickness;
+ 	}
+ 
+ 	struct border thickness = {
+-		.top = theme->titlebar_height + theme->border_width,
++		.top = ssd_titlebar_height(view) + theme->border_width,
+ 		.right = theme->border_width,
+ 		.bottom = theme->border_width,
+ 		.left = theme->border_width,
+ 	};
+ 
+ 	if (!view_titlebar_visible(view)) {
+-		thickness.top -= theme->titlebar_height;
++		thickness.top -= ssd_titlebar_height(view);
+ 	}
+ 	return thickness;
+ }
+@@ -101,7 +108,7 @@
+ 
+ 	if (view_titlebar_visible(view)) {
+ 		/* If the titlebar is visible, consider it part of the view */
+-		int titlebar_height = rc.theme->titlebar_height;
++		int titlebar_height = ssd_titlebar_height(view);
+ 		view_box.y -= titlebar_height;
+ 		view_box.height += titlebar_height;
+ 	}
+@@ -156,7 +163,7 @@
+ 		LAB_NODE_SSD_ROOT, view, /*data*/ NULL);
+ 
+ 	wlr_scene_node_lower_to_bottom(&ssd->tree->node);
+-	ssd->titlebar.height = rc.theme->titlebar_height;
++	ssd->titlebar.height = ssd_titlebar_height(view);
+ 	ssd_shadow_create(ssd);
+ 	ssd_extents_create(ssd);
+ 	/*
+@@ -211,6 +218,13 @@
+ 	struct view *view = ssd->view;
+ 	assert(view);
+ 
++	int titlebar_height = view_titlebar_visible(view) ? ssd_titlebar_height(view) : 0;
++	if (ssd->titlebar.height != titlebar_height) {
++		/* Recreate fixed-height title/glyph buffers before updating dependent geometry. */
++		view_reload_ssd(view);
++		return;
++	}
++
+ 	struct wlr_box cached = ssd->state.geometry;
+ 	struct wlr_box current = view->current;
+ 
+@@ -241,9 +255,10 @@
+ 
+ 	if (update_area || state_changed) {
+ 		ssd_titlebar_update(ssd);
+-		ssd_border_update(ssd);
+ 		ssd_shadow_update(ssd);
+ 	}
++	/* Also applies the client mask after Xwayland recreates its content tree. */
++	ssd_border_update(ssd);
+ 
+ 	if (update_extents) {
+ 		ssd->state.geometry = current;
+@@ -257,7 +272,7 @@
+ 		return;
+ 	}
+ 	wlr_scene_node_set_enabled(&ssd->titlebar.tree->node, enabled);
+-	ssd->titlebar.height = enabled ? rc.theme->titlebar_height : 0;
++	ssd->titlebar.height = enabled ? ssd_titlebar_height(ssd->view) : 0;
+ 	ssd_border_update(ssd);
+ 	ssd_extents_update(ssd);
+ 	ssd_shadow_update(ssd);
+@@ -276,6 +291,10 @@
+ 	if (server.hovered_button && node_view_from_node(
+ 			server.hovered_button->node) == view) {
+ 		server.hovered_button = NULL;
++	}
++
++	if (view->content_tree) {
++		wlr_scene_tree_set_clip_region(view->content_tree, NULL);
+ 	}
+ 
+ 	/* Destroy subcomponents */
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -218,8 +218,9 @@
+ 		struct lab_img *non_hover_img =
+ 			button_imgs[b->type][b->state_set & ~LAB_BS_HOVERED];
+ 		*img = lab_img_copy(non_hover_img);
+-		lab_img_add_modifier(*img,
+-			draw_hover_overlay_on_button);
++		if (!theme->window_button_icon_size) {
++			lab_img_add_modifier(*img, draw_hover_overlay_on_button);
++		}
+ 	}
+ 
+ 	/*
+@@ -229,12 +230,12 @@
+ 	struct lab_img **rounded_img =
+ 		&button_imgs[b->type][b->state_set | LAB_BS_ROUNDED];
+ 
+-	if (rc.nr_title_buttons_left > 0
++	if (!theme->window_button_icon_size && rc.nr_title_buttons_left > 0
+ 			&& b->type == rc.title_buttons_left[0]) {
+ 		*rounded_img = lab_img_copy(*img);
+ 		lab_img_add_modifier(*rounded_img, round_left_corner_button);
+ 	}
+-	if (rc.nr_title_buttons_right > 0
++	if (!theme->window_button_icon_size && rc.nr_title_buttons_right > 0
+ 			&& b->type == rc.title_buttons_right
+ 				[rc.nr_title_buttons_right - 1]) {
+ 		*rounded_img = lab_img_copy(*img);
+@@ -555,6 +556,12 @@
+ 	parse_hexstr("#000000", theme->window[SSD_INACTIVE].label_text_color);
+ 	theme->window_label_text_justify = parse_justification("Center");
+ 
++	theme->titlebar_height_explicit = 0;
++	theme->titlebar_height_maximized = 0;
++	theme->window_button_icon_size = 0;
++	parse_hexstr("#c42b1c", theme->window_button_close_hover_bg_color);
++	parse_hexstr("#00000033", theme->window_button_pressed_bg_color);
++	parse_hexstr("#c42b1ce6", theme->window_button_close_pressed_bg_color);
+ 	theme->window_button_width = 26;
+ 	theme->window_button_height = 26;
+ 	theme->window_button_spacing = 0;
+@@ -767,6 +774,24 @@
+ 		theme->window_label_text_justify = parse_justification(value);
+ 	}
+ 
++	if (match_glob(key, "window.titlebar.height")) {
++		theme->titlebar_height_explicit = MAX(1, MIN(atoi(value), 256));
++	}
++	if (match_glob(key, "window.titlebar.height.maximized")) {
++		theme->titlebar_height_maximized = MAX(1, MIN(atoi(value), 256));
++	}
++	if (match_glob(key, "window.button.icon.size")) {
++		theme->window_button_icon_size = MAX(0, MIN(atoi(value), 128));
++	}
++	if (match_glob(key, "window.button.close.hover.bg.color")) {
++		parse_color(value, theme->window_button_close_hover_bg_color);
++	}
++	if (match_glob(key, "window.button.pressed.bg.color")) {
++		parse_color(value, theme->window_button_pressed_bg_color);
++	}
++	if (match_glob(key, "window.button.close.pressed.bg.color")) {
++		parse_color(value, theme->window_button_close_pressed_bg_color);
++	}
+ 	if (match_glob(key, "window.button.width")) {
+ 		theme->window_button_width = atoi(value);
+ 		if (theme->window_button_width < 1) {
+@@ -1681,7 +1706,8 @@
+ 	struct window_switcher_thumbnail_theme *switcher_thumb_theme =
+ 		&theme->osd_window_switcher_thumbnail;
+ 
+-	theme->titlebar_height = get_titlebar_height(theme);
++	theme->titlebar_height = theme->titlebar_height_explicit
++		? theme->titlebar_height_explicit : get_titlebar_height(theme);
+ 
+ 	fill_background_colors(&theme->window[SSD_INACTIVE].title_bg);
+ 	fill_background_colors(&theme->window[SSD_ACTIVE].title_bg);
+--- a/src/view-impl-common.c
++++ b/src/view-impl-common.c
+@@ -3,12 +3,14 @@
+ #include "view-impl-common.h"
+ #include "foreign-toplevel/foreign.h"
+ #include "labwc.h"
++#include "ssd.h"
+ #include "view.h"
+ #include "window-rules.h"
+ 
+ void
+ view_impl_map(struct view *view)
+ {
++	ssd_update_geometry(view->ssd);
+ 	view_update_visibility(view);
+ 
+ 	/* Leave minimized, if minimized before map */
+--- a/src/view.c
++++ b/src/view.c
+@@ -1496,6 +1496,10 @@
+ 		break;
+ 	}
+ 
++	if (view->impl->wants_decorations) {
++		return view->impl->wants_decorations(view);
++	}
++
+ 	/*
+ 	 * view->ssd_preference may be set by the decoration implementation
+ 	 * e.g. src/decorations/xdg-deco.c or src/decorations/kde-deco.c.
+@@ -1626,6 +1630,15 @@
+ {
+ 	assert(view);
+ 
++	bool outline = mode == LAB_SSD_MODE_NONE
++		&& window_rules_get_property(view, "outlineFrame") == LAB_PROP_TRUE;
++	if (outline) {
++		mode = LAB_SSD_MODE_BORDER;
++	}
++	if (!view->shaded && !view->fullscreen) {
++		view->outline_frame = outline;
++	}
++
+ 	if (view->shaded || view->fullscreen
+ 			|| mode == view->ssd_mode) {
+ 		return;
+@@ -1679,8 +1692,8 @@
+ 	wl_signal_emit_mutable(&view->events.fullscreened, NULL);
+ 
+ 	/* Re-show decorations when no longer fullscreen */
+-	if (!fullscreen && view->ssd_mode) {
+-		decorate(view);
++	if (!fullscreen) {
++		view_reload_ssd(view);
+ 	}
+ 
+ 	/* Show fullscreen views above top-layer */
+@@ -2323,6 +2336,13 @@
+ view_reload_ssd(struct view *view)
+ {
+ 	assert(view);
++	if (!view->fullscreen && !view->shaded) {
++		bool selected = window_rules_get_property(view, "outlineFrame") == LAB_PROP_TRUE;
++		if (view->outline_frame || (selected && view->ssd_mode == LAB_SSD_MODE_NONE)) {
++			view_set_ssd_mode(view, view_wants_decorations(view)
++				? LAB_SSD_MODE_FULL : LAB_SSD_MODE_NONE);
++		}
++	}
+ 	if (view->ssd_mode && !view->fullscreen) {
+ 		undecorate(view);
+ 		decorate(view);
+--- a/src/window-rules.c
++++ b/src/window-rules.c
+@@ -82,6 +82,9 @@
+ 		 * for.
+ 		 */
+ 		if (view_matches_rule(rule, view)) {
++			if (rule->outline_frame && !strcasecmp(property, "outlineFrame")) {
++				return rule->outline_frame;
++			}
+ 			if (rule->server_decoration
+ 					&& !strcasecmp(property, "serverDecoration")) {
+ 				return rule->server_decoration;
+--- a/src/xwayland.c
++++ b/src/xwayland.c
+@@ -198,21 +198,10 @@
+ }
+ 
+ static bool
+-want_deco(struct wlr_xwayland_surface *xwayland_surface)
+-{
+-	struct view *view = (struct view *)xwayland_surface->data;
+-
+-	/* Window-rules take priority if they exist for this view */
+-	switch (window_rules_get_property(view, "serverDecoration")) {
+-	case LAB_PROP_TRUE:
+-		return true;
+-	case LAB_PROP_FALSE:
+-		return false;
+-	default:
+-		break;
+-	}
+-
+-	return xwayland_surface->decorations ==
++xwayland_view_wants_decorations(struct view *view)
++{
++	/* Query current Motif hints, not the Wayland-only ssd_preference fallback. */
++	return xwayland_surface_from_view(view)->decorations ==
+ 		WLR_XWAYLAND_SURFACE_DECORATIONS_ALL;
+ }
+ 
+@@ -270,7 +259,7 @@
+ 		view_set_output(view, output_nearest_to_cursor());
+ 	}
+ 
+-	if (want_deco(xsurface)) {
++	if (view_wants_decorations(view)) {
+ 		view_set_ssd_mode(view, LAB_SSD_MODE_FULL);
+ 	} else {
+ 		view_set_ssd_mode(view, LAB_SSD_MODE_NONE);
+@@ -374,7 +363,7 @@
+ 	 */
+ 	view_set_fullscreen(view, xsurface->fullscreen);
+ 	if (!view->been_mapped) {
+-		if (want_deco(xsurface)) {
++		if (view_wants_decorations(view)) {
+ 			view_set_ssd_mode(view, LAB_SSD_MODE_FULL);
+ 		} else {
+ 			view_set_ssd_mode(view, LAB_SSD_MODE_NONE);
+@@ -612,7 +601,7 @@
+ 		wl_container_of(listener, xwayland_view, set_decorations);
+ 	struct view *view = &xwayland_view->base;
+ 
+-	if (want_deco(xwayland_view->xwayland_surface)) {
++	if (view_wants_decorations(view)) {
+ 		view_set_ssd_mode(view, LAB_SSD_MODE_FULL);
+ 	} else {
+ 		view_set_ssd_mode(view, LAB_SSD_MODE_NONE);
+@@ -964,6 +953,7 @@
+ 	.get_root = xwayland_view_get_root,
+ 	.append_children = xwayland_view_append_children,
+ 	.is_modal_dialog = xwayland_view_is_modal_dialog,
++	.wants_decorations = xwayland_view_wants_decorations,
+ 	.get_size_hints = xwayland_view_get_size_hints,
+ 	.wants_focus = xwayland_view_wants_focus,
+ 	.offer_focus = xwayland_view_offer_focus,
+--- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
++++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
+@@ -67,6 +67,9 @@
+ 
+ 	bool enabled;
+ 	int x, y; // relative to parent
++
++	// Private subtree clip in node-local coordinates.
++	pixman_region32_t *clip_region;
+ 
+ 	struct {
+ 		struct wl_signal destroy;
+@@ -388,6 +391,10 @@
+  */
+ struct wlr_scene_tree *wlr_scene_tree_create(struct wlr_scene_tree *parent);
+ 
++/** Copy a tree-local render/input mask; NULL disables it, empty hides all. */
++void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
++	const pixman_region32_t *region);
++
+ /**
+  * Add a node displaying a single surface to the scene-graph.
+  *
+--- a/subprojects/wlroots/types/scene/wlr_scene.c
++++ b/subprojects/wlroots/types/scene/wlr_scene.c
+@@ -161,6 +161,10 @@
+ 	assert(wl_list_empty(&node->events.destroy.listener_list));
+ 
+ 	wl_list_remove(&node->link);
++	if (node->clip_region) {
++		pixman_region32_fini(node->clip_region);
++		free(node->clip_region);
++	}
+ 	pixman_region32_fini(&node->visible);
+ 	free(node);
+ }
+@@ -256,7 +260,7 @@
+ 	return _scene_nodes_in_box(node, box, iterator, user_data, x, y);
+ }
+ 
+-static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
++static void scene_node_opaque_region_unclipped(struct wlr_scene_node *node, int x, int y,
+ 		pixman_region32_t *opaque) {
+ 	int width, height;
+ 	scene_node_get_size(node, &width, &height);
+@@ -287,6 +291,30 @@
+ 
+ 	pixman_region32_fini(opaque);
+ 	pixman_region32_init_rect(opaque, x, y, width, height);
++}
++
++static void scene_node_clip_region(struct wlr_scene_node *node,
++		pixman_region32_t *region) {
++	for (struct wlr_scene_node *ancestor = node; ancestor;
++			ancestor = ancestor->parent ? &ancestor->parent->node : NULL) {
++		if (!ancestor->clip_region) {
++			continue;
++		}
++		int x, y;
++		wlr_scene_node_coords(ancestor, &x, &y);
++		pixman_region32_t clip;
++		pixman_region32_init(&clip);
++		pixman_region32_copy(&clip, ancestor->clip_region);
++		pixman_region32_translate(&clip, x, y);
++		pixman_region32_intersect(region, region, &clip);
++		pixman_region32_fini(&clip);
++	}
++}
++
++static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
++		pixman_region32_t *opaque) {
++	scene_node_opaque_region_unclipped(node, x, y, opaque);
++	scene_node_clip_region(node, opaque);
+ }
+ 
+ struct scene_update_data {
+@@ -590,6 +618,7 @@
+ 	pixman_region32_union(&node->visible, &node->visible, data->visible);
+ 	pixman_region32_intersect_rect(&node->visible, &node->visible,
+ 		lx, ly, box.width, box.height);
++	scene_node_clip_region(node, &node->visible);
+ 
+ 	if (data->calculate_visibility) {
+ 		pixman_region32_t opaque;
+@@ -756,6 +785,32 @@
+ 	scene_node_visibility(node, damage);
+ 	scene_damage_outputs(scene, damage);
+ 	pixman_region32_fini(damage);
++}
++
++void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
++		const pixman_region32_t *region) {
++	struct wlr_scene_node *node = &tree->node;
++	if ((!region && !node->clip_region) ||
++			(region && node->clip_region &&
++			pixman_region32_equal(region, node->clip_region))) {
++		return;
++	}
++	if (region) {
++		if (!node->clip_region) {
++			node->clip_region = malloc(sizeof(*node->clip_region));
++			if (!node->clip_region) {
++				abort(); // Never silently expose pixels outside the client mask.
++			}
++			pixman_region32_init(node->clip_region);
++		}
++		pixman_region32_copy(node->clip_region, region);
++	} else {
++		pixman_region32_fini(node->clip_region);
++		free(node->clip_region);
++		node->clip_region = NULL;
++	}
++	// Old visibility plus new bounds damages both hidden and revealed pixels.
++	scene_node_update(node, NULL);
+ }
+ 
+ struct wlr_scene_rect *wlr_scene_rect_create(struct wlr_scene_tree *parent,
+@@ -1391,6 +1446,14 @@
+ static bool scene_node_at_iterator(struct wlr_scene_node *node,
+ 		int lx, int ly, void *data) {
+ 	struct node_at_data *at_data = data;
++	pixman_region32_t point;
++	pixman_region32_init_rect(&point, floor(at_data->lx), floor(at_data->ly), 1, 1);
++	scene_node_clip_region(node, &point);
++	bool accepts = pixman_region32_not_empty(&point);
++	pixman_region32_fini(&point);
++	if (!accepts) {
++		return false;
++	}
+ 
+ 	double rx = at_data->lx - lx;
+ 	double ry = at_data->ly - ly;
+@@ -2067,6 +2130,12 @@
+ 	if (!scene_output->scene->direct_scanout) {
+ 		return SCANOUT_INELIGIBLE;
+ 	}
++	for (struct wlr_scene_node *ancestor = node; ancestor;
++			ancestor = ancestor->parent ? &ancestor->parent->node : NULL) {
++		if (ancestor->clip_region) {
++			return SCANOUT_INELIGIBLE;
++		}
++	}
+ 
+ 	if (node->type != WLR_SCENE_NODE_BUFFER) {
+ 		return SCANOUT_INELIGIBLE;
