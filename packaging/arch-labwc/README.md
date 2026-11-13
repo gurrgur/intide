@@ -15,7 +15,7 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, both local
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-3`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it later would replace the compositor binary/session entry. No installation was performed.
+The real package is **`labwc-wfde`**, version **`0.20.2-4`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 for native calibration; package builds do not install automatically.
 
 ## Build without installing
 
@@ -25,13 +25,19 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-3-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-3-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-4-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-4-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.
 
-Built pkgrel 3 candidate (not installed):
+Built pkgrel 4 diagnostic candidate (not installed by this work):
+
+```text
+d44490ffd87d60430c4758426101c25590ddb5eaa21e7f2996b0715a3d1f0aef  labwc-wfde-0.20.2-4-x86_64.pkg.tar.zst
+```
+
+Retained pkgrel 3 candidate (subsequently installed by the user):
 
 ```text
 20658edb395c74054208ce3c0d7b8465360d69bfdb37475804a5f7ad28d8f83a  labwc-wfde-0.20.2-3-x86_64.pkg.tar.zst
@@ -109,6 +115,54 @@ missed is safer than reducing it to chase the best median.
 
 No claim of matching or beating GNOME is made until that native test is run.
 
+## Scheduler diagnosis (pkgrel 4)
+
+Pkgrel 4 changes diagnostics, **not scheduling decisions**. With a positive
+render budget it counts per-output activity without per-frame logging. Explicit
+SIGHUP/reconfigure prints one `labwc-repaint` stderr line per nonempty output
+interval and resets counters. Default `0` stays silent. No extra configuration
+switch is needed. Summaries contain output/scheduler metadata, not input or
+window contents.
+
+After separately installing the diagnostic package and restarting native labwc,
+keep the same budget/display settings. From a terminal inside that session:
+
+```sh
+labwc --reconfigure  # snapshot/reset previous activity; do not change config
+# Run the same 30-click probe, retaining CSV and stderr.
+labwc --reconfigure  # snapshot the measurement interval
+journalctl --user -b _COMM=labwc --since '5 minutes ago' --no-pager \
+  | grep 'labwc-repaint'
+```
+
+If this session does not journal compositor stderr, retain the session's own
+stderr log instead. The first summary is the reset boundary; the second covers
+the test interval. Reconfigure also invalidates the scheduling prediction, so
+retain warmup exclusion and never include that operation inside a timed trial.
+
+Interpretation:
+
+- `deferred=0`: no timer was successfully armed. Fallback counters identify the
+  first failing guard (`flip`, `vrr`, `tearing`, `config`, `phase`, `deadline`).
+  `phase` means invalid/non-DRM timing; `deadline` means stale phase or too little
+  remaining time. `armfail` counts attempted timer arming failures.
+- `deferred>0` alone is not proof new client pixels were rendered. Check
+  `deferredbuffers`, actual buffer commits during timer execution, and `matched`,
+  their presentations matched by output commit sequence.
+- `missed` counts matched presentations at least half a refresh after the stored
+  target. Many misses with successful deferral suggest an insufficient deadline
+  margin; that does not identify GPU time or justify lowering the budget.
+- `untracked` counts overwritten correlation slots/invalid timestamps; `awaiting`
+  is an unresolved slot at snapshot time. Correlation uses bounded storage, not
+  an unbounded event history. Counts are output-wide, not per-probe trials.
+- `skip_unusable`/`skip_session` mean no repaint was attempted; they are not
+  immediate commits. `commits` counts successful output commits, while `buffers`
+  counts the subset carrying a buffer.
+
+No guard is removed and no stale presentation phase is extrapolated merely to
+make the `deferred` count increase. The native cause remains unproven until these
+counters are collected.
+
 ## Native caption/theme contract
 
 The separate WFDE package supplies the `WFDE` and `WFDE-Dark` themes; this compositor package does not duplicate their assets or alter user configuration. Native theme files are under `themes/<name>/labwc/` (Openbox theme fallback also remains supported).
@@ -163,6 +217,25 @@ Clips affect the full client content subtree, render visibility, opaque-region o
 
 ## Validation
 
+### Pkgrel 4 diagnostics
+
+Clean temporary-copy checksum verification/build, both Meson tests, and the
+rounded-geometry baseline passed. Extracted-binary metadata/dependencies/private
+wlroots checks passed. Private headless runtime verified default-0 progress and
+silence, budget-2 progress with correct non-DRM phase fallback, SIGHUP interval
+report/reset, reload 2 → 0 and output disable/enable recovery. Logs verified
+reset rather than cumulative counters. All 24 owned child PIDs were absent
+after cleanup; pkgrel 2 and 3 archives were unchanged.
+
+An initial harness assertion rejected a valid discarded trial; that attempt is
+retained, the harness was corrected, and the bounded final rerun passed. Pkgrel 3
+graphical regressions were reused rather than rerun because styling is unchanged.
+Evidence: `/tmp/labwc-pkgrel4-validation.x8040x/REPORT.md`.
+
+**Not verified:** actual DRM defer activation, real timer/commit-sequence deadline
+correlation, or any speedup. This build enables diagnosis; it is not a claimed
+performance fix and was not installed by the agent.
+
 ### Pkgrel 3 candidate
 
 - Source checksum verification and a clean temporary-copy `makepkg` build passed;
@@ -183,9 +256,18 @@ Clips affect the full client content subtree, render visibility, opaque-region o
 - Two internal read-only reviews found no concrete defect. Build/runtime evidence
   is retained locally at `/tmp/labwc-pkgrel3-validation.PHbwQT/REPORT.md`.
 
-**Still untested:** actual DRM deferred-timer execution, hardware session
-pause/resume, VRR/tearing transitions and GPU deadline margin. Package is not
-installed, user configuration is unchanged, and no native speedup is claimed.
+**Native calibration update:** user installed pkgrel 3 and explicitly enabled
+`maxRenderTime=2` in their private configuration. The first native 120 Hz,
+scale-2, VRR-off test completed 30 trials (25 post-warmup button timings), median
+14.05 ms / p95 16.16 ms, versus the earlier pkgrel 2 median 14.20 ms. This is
+**not a convincing improvement** and does not establish whether the scheduler
+actually deferred or missed its intended refresh. GNOME's earlier matched-VRR
+median was 7.52 ms. No package/WFDE default was changed.
+
+**Still untested:** direct evidence of DRM deferred-timer execution, hardware
+session pause/resume, VRR/tearing transitions and GPU deadline margin. Native
+result artifacts remain in sibling `wl-latency/results/native-labwc-budget2-20261113T190243Z/`.
+No native speedup is claimed.
 
 ### Existing pkgrel 2 coverage (before late repaint)
 

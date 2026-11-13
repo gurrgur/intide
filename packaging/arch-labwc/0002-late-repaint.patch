@@ -96,17 +96,144 @@
 +}
 +
 +#endif
+--- /dev/null
++++ b/include/common/repaint-diagnostics.h
+@@ -0,0 +1,123 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_REPAINT_DIAGNOSTICS_H
++#define LABWC_REPAINT_DIAGNOSTICS_H
++
++#include "common/repaint.h"
++
++enum repaint_reason {
++	REPAINT_READY,
++	REPAINT_UNUSABLE,
++	REPAINT_SESSION,
++	REPAINT_FLIP,
++	REPAINT_VRR,
++	REPAINT_TEARING,
++	REPAINT_CONFIG,
++	REPAINT_PHASE,
++	REPAINT_DEADLINE,
++	REPAINT_REASON_COUNT,
++};
++
++struct repaint_guards {
++	bool usable, active, flip, vrr, tearing, config;
++};
++
++/* First failing guard wins; phase/deadline classify only otherwise eligible work. */
++static inline enum repaint_reason
++repaint_classify(struct repaint_guards guards, bool phase, int delay)
++{
++	if (!guards.usable) { return REPAINT_UNUSABLE; }
++	if (!guards.active) { return REPAINT_SESSION; }
++	if (guards.flip) { return REPAINT_FLIP; }
++	if (guards.vrr) { return REPAINT_VRR; }
++	if (guards.tearing) { return REPAINT_TEARING; }
++	if (guards.config) { return REPAINT_CONFIG; }
++	if (!phase) { return REPAINT_PHASE; }
++	return delay > 0 ? REPAINT_READY : REPAINT_DEADLINE;
++}
++
++static inline bool
++repaint_diag_phase_valid(const struct repaint *repaint, struct timespec now)
++{
++	struct timespec then = repaint->presented;
++	return repaint->valid && repaint->refresh_ns > 0
++		&& then.tv_sec >= 0 && then.tv_nsec >= 0 && then.tv_nsec < 1000000000L
++		&& now.tv_nsec >= 0 && now.tv_nsec < 1000000000L
++		&& (now.tv_sec > then.tv_sec
++			|| (now.tv_sec == then.tv_sec && now.tv_nsec >= then.tv_nsec));
++}
++
++struct repaint_diagnostics {
++	uint64_t frames, coalesced, deferred, immediate, armfail;
++	uint64_t fallback[REPAINT_REASON_COUNT];
++	uint64_t timerfired, timerblocked, commits, buffers, deferredbuffers;
++	uint64_t matched, missed, discarded, untracked;
++	struct timespec target, submitted_target;
++	int refresh_ns, submitted_refresh_ns;
++	uint32_t submitted_seq;
++	bool capturing, awaiting;
++};
++
++static inline struct timespec
++repaint_diag_add_ns(struct timespec when, int ns)
++{
++	int64_t nsec = (int64_t)when.tv_nsec + ns;
++	when.tv_sec += nsec / 1000000000L;
++	when.tv_nsec = nsec % 1000000000L;
++	return when;
++}
++
++static inline void
++repaint_diag_armed(struct repaint_diagnostics *diag, const struct repaint *repaint)
++{
++	++diag->deferred;
++	diag->target = repaint_diag_add_ns(repaint->presented, repaint->refresh_ns);
++	diag->refresh_ns = repaint->refresh_ns;
++}
++
++/* Called by the successful output-commit listener, not by scene build attempts. */
++static inline void
++repaint_diag_commit(struct repaint_diagnostics *diag, uint32_t seq, bool buffer)
++{
++	++diag->commits;
++	if (!buffer) {
++		return;
++	}
++	++diag->buffers;
++	if (diag->capturing) {
++		++diag->deferredbuffers;
++		if (diag->awaiting) {
++			++diag->untracked;
++		}
++		diag->awaiting = true;
++		diag->submitted_seq = seq;
++		diag->submitted_target = diag->target;
++		diag->submitted_refresh_ns = diag->refresh_ns;
++	}
++}
++
++static inline void
++repaint_diag_present(struct repaint_diagnostics *diag, uint32_t seq,
++		bool presented, struct timespec when)
++{
++	if (!diag->awaiting || seq != diag->submitted_seq) {
++		return;
++	}
++	diag->awaiting = false;
++	if (!presented) {
++		++diag->discarded;
++		return;
++	}
++	if (when.tv_sec < 0 || when.tv_nsec < 0 || when.tv_nsec >= 1000000000L) {
++		++diag->untracked;
++		return;
++	}
++	++diag->matched;
++	struct timespec threshold = repaint_diag_add_ns(diag->submitted_target,
++		diag->submitted_refresh_ns / 2 + diag->submitted_refresh_ns % 2);
++	if (when.tv_sec > threshold.tv_sec
++			|| (when.tv_sec == threshold.tv_sec && when.tv_nsec >= threshold.tv_nsec)) {
++		++diag->missed;
++	}
++}
++
++#endif
 --- a/include/output.h
 +++ b/include/output.h
-@@ -4,6 +4,7 @@
+@@ -4,6 +4,8 @@
  
  #include <wlr/types/wlr_output.h>
  #include "common/edge.h"
 +#include "common/repaint.h"
++#include "common/repaint-diagnostics.h"
  
  #define LAB_NR_LAYERS (4)
  
-@@ -26,6 +27,10 @@
+@@ -26,6 +28,11 @@
  	struct wl_listener destroy;
  	struct wl_listener frame;
  	struct wl_listener request_state;
@@ -114,14 +241,16 @@
 +	struct wl_listener repaint_commit;
 +	struct wl_event_source *repaint_timer;
 +	struct repaint repaint;
++	struct repaint_diagnostics repaint_diag;
  
  	/*
  	 * Unique power-of-two ID used in bitsets such as view->outputs.
-@@ -44,6 +49,7 @@
+@@ -44,6 +51,8 @@
  
  void output_init(void);
  void output_finish(void);
 +void output_repaint_invalidate(struct output *output);
++void output_repaint_report(struct output *output);
  struct output *output_from_wlr_output(struct wlr_output *wlr_output);
  struct output *output_from_name(const char *name);
  struct output *output_nearest_to(int lx, int ly);
@@ -137,10 +266,31 @@
  	bool auto_enable_outputs;
 --- a/src/output.c
 +++ b/src/output.c
-@@ -248,6 +248,114 @@
+@@ -11,6 +11,8 @@
+ #include <assert.h>
+ #include <drm_fourcc.h>
+ #include <glib.h>
++#include <inttypes.h>
++#include <stdio.h>
+ #include <strings.h>
+ #include <wlr/backend/wayland.h>
+ #include <wlr/config.h>
+@@ -248,44 +250,239 @@
  	return view->force_tearing == LAB_STATE_ENABLED;
  }
  
+-static void
+-handle_output_frame(struct wl_listener *listener, void *data)
+-{
+-	/*
+-	 * This function is called every time an output is ready to display a
+-	 * frame - which is typically at 60 Hz.
+-	 */
+-	struct output *output = wl_container_of(listener, output, frame);
+-	if (!output_is_usable(output)) {
+-		return;
+-	}
+-
 +/* Buffer/damage/synchronization commits do not change the refresh phase. */
 +#define REPAINT_STATE (WLR_OUTPUT_STATE_MODE | WLR_OUTPUT_STATE_ENABLED \
 +	| WLR_OUTPUT_STATE_SCALE | WLR_OUTPUT_STATE_TRANSFORM \
@@ -151,21 +301,38 @@
 +static bool
 +repaint_session_active(void)
 +{
-+#if WLR_HAS_SESSION
+ #if WLR_HAS_SESSION
+-	/*
+-	 * skip painting the session when it exists but is not active.
+-	 */
+-	if (server.session && !server.session->active) {
+-		return;
+-	}
 +	return !server.session || server.session->active;
 +#else
 +	return true;
-+#endif
+ #endif
+-
+-	struct wlr_scene_output *scene_output = output->scene_output;
+-	struct wlr_output_state *pending = &output->pending;
+-
+-	pending->tearing_page_flip = output_get_tearing_allowance(output);
+-
+-	lab_wlr_scene_output_commit(scene_output, pending);
+-
 +}
 +
-+static bool
-+output_can_defer(struct output *output)
++static enum repaint_reason
++output_defer_guard(struct output *output)
 +{
-+	return output_is_usable(output) && repaint_session_active()
-+		&& !output->wlr_output->frame_pending
-+		&& output->wlr_output->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED
-+		&& !output_get_tearing_allowance(output)
-+		&& !(output->pending.committed & REPAINT_STATE);
++	return repaint_classify((struct repaint_guards) {
++		.usable = output_is_usable(output),
++		.active = repaint_session_active(),
++		.flip = output->wlr_output->frame_pending,
++		.vrr = output->wlr_output->adaptive_sync_status != WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED,
++		.tearing = output_get_tearing_allowance(output),
++		.config = output->pending.committed & REPAINT_STATE,
++	}, true, 1);
 +}
 +
 +static void
@@ -180,17 +347,25 @@
 +repaint_frame_done(void *data)
 +{
 +	struct output *output = data;
-+	struct timespec now = { 0 };
-+	clock_gettime(CLOCK_MONOTONIC, &now);
-+	wlr_scene_output_send_frame_done(output->scene_output, &now);
-+}
-+
+ 	struct timespec now = { 0 };
+ 	clock_gettime(CLOCK_MONOTONIC, &now);
+ 	wlr_scene_output_send_frame_done(output->scene_output, &now);
+ }
+ 
 +static bool
 +repaint_arm(void *data, int delay_ms)
 +{
 +	struct output *output = data;
-+	return output->repaint_timer
++	bool armed = output->repaint_timer
 +		&& wl_event_source_timer_update(output->repaint_timer, delay_ms) == 0;
++	if (rc.max_render_time > 0) {
++		if (armed) {
++			repaint_diag_armed(&output->repaint_diag, &output->repaint);
++		} else {
++			++output->repaint_diag.armfail;
++		}
++	}
++	return armed;
 +}
 +
 +static const struct repaint_ops repaint_ops = {
@@ -205,13 +380,48 @@
 +	struct output *output = data;
 +	bool pending = output->repaint.deferred;
 +	bool allowed = rc.max_render_time > 0 && output->repaint.valid
-+		&& output_can_defer(output);
++		&& output_defer_guard(output) == REPAINT_READY;
++	if (rc.max_render_time > 0) {
++		++output->repaint_diag.timerfired;
++		if (pending && !allowed) {
++			++output->repaint_diag.timerblocked;
++		}
++		output->repaint_diag.capturing = pending && allowed;
++	}
 +	repaint_fire(&output->repaint, allowed, &repaint_ops, output);
++	output->repaint_diag.capturing = false;
 +	if (pending && !allowed) {
 +		/* Keep demand alive even when a flip or inactive session blocks us. */
 +		wlr_output_schedule_frame(output->wlr_output);
 +	}
 +	return 0;
++}
++
++void
++output_repaint_report(struct output *output)
++{
++	struct repaint_diagnostics *d = &output->repaint_diag;
++	if (rc.max_render_time > 0
++			&& (d->frames || d->commits || d->timerfired || d->matched || d->discarded)) {
++		fprintf(stderr, "labwc-repaint output=%s budget_ms=%d"
++			" frames=%"PRIu64" coalesced=%"PRIu64" deferred=%"PRIu64
++			" immediate=%"PRIu64" skip_unusable=%"PRIu64" skip_session=%"PRIu64
++			" flip=%"PRIu64" vrr=%"PRIu64" tearing=%"PRIu64" config=%"PRIu64
++			" phase=%"PRIu64" deadline=%"PRIu64" armfail=%"PRIu64
++			" timerfired=%"PRIu64" timerblocked=%"PRIu64
++			" commits=%"PRIu64" buffers=%"PRIu64" deferredbuffers=%"PRIu64
++			" matched=%"PRIu64" missed=%"PRIu64" discarded=%"PRIu64
++			" untracked=%"PRIu64" awaiting=%d\n",
++			output->wlr_output->name, rc.max_render_time,
++			d->frames, d->coalesced, d->deferred, d->immediate,
++			d->fallback[REPAINT_UNUSABLE], d->fallback[REPAINT_SESSION],
++			d->fallback[REPAINT_FLIP], d->fallback[REPAINT_VRR],
++			d->fallback[REPAINT_TEARING], d->fallback[REPAINT_CONFIG],
++			d->fallback[REPAINT_PHASE], d->fallback[REPAINT_DEADLINE], d->armfail,
++			d->timerfired, d->timerblocked, d->commits, d->buffers, d->deferredbuffers,
++			d->matched, d->missed, d->discarded, d->untracked, d->awaiting);
++	}
++	*d = (struct repaint_diagnostics){0};
 +}
 +
 +void
@@ -231,6 +441,10 @@
 +{
 +	struct output *output = wl_container_of(listener, output, repaint_commit);
 +	const struct wlr_output_event_commit *event = data;
++	if (rc.max_render_time > 0) {
++		repaint_diag_commit(&output->repaint_diag, output->wlr_output->commit_seq,
++			event->state->committed & WLR_OUTPUT_STATE_BUFFER);
++	}
 +	if (event->state->committed & REPAINT_STATE) {
 +		output_repaint_invalidate(output);
 +	}
@@ -241,6 +455,10 @@
 +{
 +	struct output *output = wl_container_of(listener, output, repaint_present);
 +	const struct wlr_output_event_present *event = data;
++	if (rc.max_render_time > 0) {
++		repaint_diag_present(&output->repaint_diag, event->commit_seq,
++			event->presented, event->when);
++	}
 +	/* Pinned DRM requires monotonic timestamps; other backends stay immediate. */
 +	output->repaint.valid = wlr_output_is_drm(output->wlr_output)
 +		&& event->presented && (event->flags & WLR_OUTPUT_PRESENT_VSYNC)
@@ -249,35 +467,69 @@
 +	output->repaint.refresh_ns = event->refresh;
 +}
 +
- static void
- handle_output_frame(struct wl_listener *listener, void *data)
- {
-@@ -269,16 +377,15 @@
- 	}
- #endif
- 
--	struct wlr_scene_output *scene_output = output->scene_output;
--	struct wlr_output_state *pending = &output->pending;
--
--	pending->tearing_page_flip = output_get_tearing_allowance(output);
--
--	lab_wlr_scene_output_commit(scene_output, pending);
--
++static void
++handle_output_frame(struct wl_listener *listener, void *data)
++{
++	/*
++	 * This function is called every time an output is ready to display a
++	 * frame - which is typically at 60 Hz.
++	 */
++	struct output *output = wl_container_of(listener, output, frame);
++	if (rc.max_render_time > 0) {
++		++output->repaint_diag.frames;
++	}
++	if (!output_is_usable(output)) {
++		if (rc.max_render_time > 0) {
++			++output->repaint_diag.fallback[REPAINT_UNUSABLE];
++		}
++		return;
++	}
++
++#if WLR_HAS_SESSION
++	/*
++	 * skip painting the session when it exists but is not active.
++	 */
++	if (server.session && !server.session->active) {
++		if (rc.max_render_time > 0) {
++			++output->repaint_diag.fallback[REPAINT_SESSION];
++		}
++		return;
++	}
++#endif
++
 +	if (!rc.max_render_time) {
 +		repaint_commit(output);
 +		repaint_frame_done(output);
 +		return;
 +	}
- 	struct timespec now = { 0 };
--	clock_gettime(CLOCK_MONOTONIC, &now);
--	wlr_scene_output_send_frame_done(output->scene_output, &now);
++	struct timespec now = { 0 };
 +	bool have_time = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
++	enum repaint_reason reason = have_time ? output_defer_guard(output) : REPAINT_PHASE;
++	bool can_defer = have_time && reason == REPAINT_READY;
++	bool coalesced = output->repaint.deferred;
++	if (coalesced) {
++		++output->repaint_diag.coalesced;
++	} else {
++		if (reason == REPAINT_READY) {
++			if (!repaint_diag_phase_valid(&output->repaint, now)) {
++				reason = REPAINT_PHASE;
++			} else if (!repaint_delay(&output->repaint, rc.max_render_time, &now)) {
++				reason = REPAINT_DEADLINE;
++			}
++		}
++		if (reason != REPAINT_READY) {
++			++output->repaint_diag.fallback[reason];
++		}
++	}
 +	repaint_frame(&output->repaint, rc.max_render_time, &now,
-+		have_time && output_can_defer(output), &repaint_ops, output);
- }
- 
++		can_defer, &repaint_ops, output);
++	if (!coalesced && !output->repaint.deferred) {
++		++output->repaint_diag.immediate;
++	}
++}
++
  static void
-@@ -286,6 +393,11 @@
+ handle_output_destroy(struct wl_listener *listener, void *data)
  {
  	struct output *output = wl_container_of(listener, output, destroy);
  	struct seat *seat = &server.seat;
@@ -289,7 +541,7 @@
  	regions_evacuate_output(output);
  	regions_destroy(seat, &output->regions);
  	if (seat->overlay.active.output == output) {
-@@ -705,6 +817,12 @@
+@@ -705,6 +902,12 @@
  	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
  	output->frame.notify = handle_output_frame;
  	wl_signal_add(&wlr_output->events.frame, &output->frame);
@@ -333,18 +585,48 @@
  	rc.auto_enable_outputs = true;
 --- a/src/server.c
 +++ b/src/server.c
-@@ -97,6 +97,11 @@
+@@ -86,7 +86,7 @@
+ #define LAB_WLR_PRESENTATION_TIME_VERSION 2
+ 
+ static void
+-reload_config_and_theme(void)
++reload_config_and_theme(bool report_repaint)
+ {
+ 	/* Avoid UAF when dialog client is used during reconfigure */
+ 	action_prompts_destroy();
+@@ -96,6 +96,14 @@
+ 	 * raiseOnFocusDelay option was disabled or changed.
  	 */
  	desktop_cancel_pending_auto_raise();
- 
++
 +	struct output *output;
 +	wl_list_for_each(output, &server.outputs, link) {
++		if (report_repaint) {
++			output_repaint_report(output);
++		}
 +		output_repaint_invalidate(output);
 +	}
-+
+ 
  	scaled_buffer_invalidate_sharing();
  	rcxml_finish();
- 	nag_reset();
+@@ -130,7 +138,7 @@
+ {
+ 	keyboard_cancel_all_keybind_repeats(&server.seat);
+ 	session_environment_init();
+-	reload_config_and_theme();
++	reload_config_and_theme(true);
+ 	output_virtual_update_fallback();
+ 	return 0;
+ }
+@@ -435,7 +443,7 @@
+ 			server.allocator, server.renderer);
+ 	}
+ 
+-	reload_config_and_theme();
++	reload_config_and_theme(false);
+ 
+ 	magnifier_reset();
+ 
 --- a/docs/rc.xml.all
 +++ b/docs/rc.xml.all
 @@ -11,6 +11,7 @@
@@ -365,7 +647,7 @@
    <allowTearing>no</allowTearing>
    <autoEnableOutputs>yes</autoEnableOutputs>
    <hdr>no</hdr>
-@@ -192,6 +193,23 @@
+@@ -192,6 +193,37 @@
  *<core><gap>*
  	The distance in pixels between windows and output edges when using
  	movement actions, for example MoveToEdge. Default is 0.
@@ -386,6 +668,20 @@
 +	completion and submission. Too small a budget can miss a refresh and
 +	increase latency by a full frame; direct-scanout and callback-paced clients
 +	may regress. There is no automatic estimator or guaranteed latency gain.
++
++	While enabled, bounded per-output diagnostic counters are collected without
++	per-frame logging. Explicit reconfigure (SIGHUP) prints one labwc-repaint
++	stderr summary per nonempty output interval and resets it. Default 0 is
++	silent. Fallback reasons use the first failed guard; skip_unusable and
++	skip_session are skipped frames, not immediate commits. Phase means
++	non-DRM/invalid timing; deadline means stale or insufficient remaining time.
++	Commits count successful output commits; buffers count those with a buffer.
++	Deferredbuffers count buffer commits during the deferred timer. Matched
++	counts their subsequent presentations by commit sequence; missed counts
++	presentations at least half a refresh after the stored target. Untracked
++	counts overwritten correlation slots or invalid timestamps; awaiting is an
++	unresolved slot at report time. These are output-wide diagnostics, not
++	client-specific timings or measurements of GPU execution time.
  
  *<core><adaptiveSync>* [yes|no|fullscreen]
  	Enable adaptive sync. Default is no.

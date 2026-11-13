@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <string.h>
 #include "common/repaint.h"
+#include "common/repaint-diagnostics.h"
 
 struct fake {
 	char calls[64];
@@ -28,8 +29,80 @@ static void commit(void *data)
 static void done(void *data) { call(data, 'D'); }
 static const struct repaint_ops ops = { arm, commit, done };
 
+static void test_diagnostics(void)
+{
+	struct repaint_guards good = { .usable = true, .active = true };
+	assert(repaint_classify(good, true, 1) == REPAINT_READY);
+	assert(repaint_classify(good, false, 1) == REPAINT_PHASE);
+	assert(repaint_classify(good, true, 0) == REPAINT_DEADLINE);
+	struct repaint_guards guards = good;
+	guards.usable = false;
+	assert(repaint_classify(guards, false, 0) == REPAINT_UNUSABLE);
+	guards = good; guards.active = false;
+	assert(repaint_classify(guards, true, 1) == REPAINT_SESSION);
+	guards = good; guards.flip = true;
+	assert(repaint_classify(guards, true, 1) == REPAINT_FLIP);
+	guards = good; guards.vrr = true;
+	assert(repaint_classify(guards, true, 1) == REPAINT_VRR);
+	guards = good; guards.tearing = true;
+	assert(repaint_classify(guards, true, 1) == REPAINT_TEARING);
+	guards = good; guards.config = true;
+	assert(repaint_classify(guards, true, 1) == REPAINT_CONFIG);
+	guards.flip = true;
+	assert(repaint_classify(guards, true, 1) == REPAINT_FLIP); /* first failure */
+
+	struct repaint repaint = { .presented = { 10, 995000000 },
+		.refresh_ns = 10000000, .valid = true };
+	assert(repaint_diag_phase_valid(&repaint, (struct timespec){11, 0}));
+	assert(!repaint_diag_phase_valid(&repaint, (struct timespec){10, 994999999}));
+	repaint.valid = false;
+	assert(!repaint_diag_phase_valid(&repaint, (struct timespec){11, 0}));
+	repaint.valid = true;
+	struct repaint_diagnostics d = {0};
+	repaint_diag_armed(&d, &repaint);
+	assert(d.deferred == 1 && d.target.tv_sec == 11 && d.target.tv_nsec == 5000000);
+	repaint_diag_commit(&d, 41, true); /* immediate output commit: never correlate */
+	assert(d.commits == 1 && d.buffers == 1 && !d.awaiting);
+	d.capturing = true;
+	repaint_diag_commit(&d, 42, false); /* no buffer: not a rendered submission */
+	assert(d.commits == 2 && d.buffers == 1 && !d.awaiting);
+	repaint_diag_commit(&d, 43, true);
+	d.capturing = false;
+	assert(d.awaiting && d.deferredbuffers == 1 && d.submitted_seq == 43);
+	/* Later phase updates cannot move this submission's stored target. */
+	repaint.presented.tv_sec = 100;
+	repaint_diag_armed(&d, &repaint);
+	repaint_diag_present(&d, 42, true, (struct timespec){11, 20000000});
+	assert(d.awaiting && !d.matched && !d.missed);
+	repaint_diag_present(&d, 43, true, (struct timespec){11, 9999999});
+	assert(!d.awaiting && d.matched == 1 && !d.missed); /* half-refresh minus 1ns */
+	repaint_diag_present(&d, 43, true, (struct timespec){11, 20000000});
+	assert(d.matched == 1); /* duplicate cannot double-count */
+
+	repaint.presented.tv_sec = 10;
+	repaint_diag_armed(&d, &repaint);
+	d.capturing = true;
+	repaint_diag_commit(&d, UINT32_MAX, true);
+	repaint_diag_present(&d, UINT32_MAX, true, (struct timespec){11, 10000000});
+	assert(d.matched == 2 && d.missed == 1); /* exact half-refresh boundary */
+	repaint_diag_commit(&d, 0, true); /* sequence wrap is equality, not ordering */
+	repaint_diag_present(&d, UINT32_MAX, false, (struct timespec){0});
+	assert(d.awaiting);
+	repaint_diag_present(&d, 0, false, (struct timespec){0});
+	assert(!d.awaiting && d.discarded == 1 && d.matched == 2);
+	repaint_diag_commit(&d, 1, true);
+	repaint_diag_commit(&d, 2, true);
+	assert(d.untracked == 1 && d.awaiting); /* bounded one-submission slot */
+	repaint_diag_present(&d, 2, true, (struct timespec){11, -1});
+	assert(d.untracked == 2 && !d.awaiting);
+	d = (struct repaint_diagnostics){0}; /* report resets interval and correlation */
+	repaint_diag_present(&d, 2, true, (struct timespec){11, 20000000});
+	assert(!d.matched && !d.missed && !d.commits && !d.awaiting);
+}
+
 int main(void)
 {
+	test_diagnostics();
 	int budget = 7;
 	const char *bad[] = { "", "-1", "1001", "1ms", "1.5", "1 ",
 		"99999999999999999999999999999999" };
