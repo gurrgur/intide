@@ -1,7 +1,7 @@
 # Vanilla labwc 0.20.2 + native frames and opt-in late repaint; private wlroots.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=4
+pkgrel=5
 pkgdesc='labwc with native WFDE frames and opt-in deadline-based late repaint'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -28,8 +28,8 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
             '58995ab9e22b6d8c8d895cb9c9bfa382e277eff8c06201add8c4d0ed89aa63c0'
             '483fa3112782a5ce8daa13531e19aa103b4d53a05a8a3af04456506761f0e882'
-            '24dbb5ba7c7a5251a42271c23097541aae24821903d89e616431a803a6f93493'
-            '0014e971098a38619bcff6f3b9bb049d7fa95025bd8148a44fcf6f9dba46d168')
+            '1604453cc94185caa6c81e8dba9925e29b405ecb4100932604c2eff2f12d2112'
+            'bb527715232ede6197e70a02dd5de55e30923b9dd16ab019368e1a44ace9b4bc')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"

@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/include/common/repaint.h
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,116 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_REPAINT_H
 +#define LABWC_REPAINT_H
@@ -37,24 +37,45 @@
 +	return true;
 +}
 +
++/* Saturate extreme differences: either bound is outside any refresh. */
++static inline bool
++repaint_elapsed(const struct timespec *presented, const struct timespec *now,
++		int64_t *elapsed)
++{
++	if (presented->tv_sec < 0 || now->tv_sec < 0
++			|| presented->tv_nsec < 0 || presented->tv_nsec >= 1000000000L
++			|| now->tv_nsec < 0 || now->tv_nsec >= 1000000000L) {
++		return false;
++	}
++	bool future = now->tv_sec < presented->tv_sec;
++	uintmax_t seconds = future
++		? (uintmax_t)presented->tv_sec - (uintmax_t)now->tv_sec
++		: (uintmax_t)now->tv_sec - (uintmax_t)presented->tv_sec;
++	/* Reserve a second for the nanosecond difference before multiplying. */
++	if (seconds > INT64_MAX / INT64_C(1000000000) - 1) {
++		*elapsed = future ? INT64_MIN : INT64_MAX;
++	} else {
++		int64_t signed_seconds = future ? -(int64_t)seconds : (int64_t)seconds;
++		*elapsed = signed_seconds * INT64_C(1000000000)
++			+ now->tv_nsec - presented->tv_nsec;
++	}
++	return true;
++}
++
 +static inline int
 +repaint_delay(const struct repaint *repaint, int budget,
 +		const struct timespec *now)
 +{
-+	const struct timespec *then = &repaint->presented;
++	int64_t elapsed;
 +	if (!budget || !repaint->valid || repaint->refresh_ns <= 0
-+			|| then->tv_sec < 0 || then->tv_nsec < 0
-+			|| then->tv_nsec >= 1000000000L || now->tv_sec < then->tv_sec
-+			|| now->tv_nsec < 0 || now->tv_nsec >= 1000000000L
-+			|| now->tv_sec - then->tv_sec > 3) {
++			|| !repaint_elapsed(&repaint->presented, now, &elapsed)
++			|| elapsed <= -(int64_t)repaint->refresh_ns
++			|| elapsed >= repaint->refresh_ns) {
 +		return 0;
 +	}
-+	int64_t elapsed = (now->tv_sec - then->tv_sec) * INT64_C(1000000000)
-+		+ now->tv_nsec - then->tv_nsec;
-+	if (elapsed < 0 || elapsed >= repaint->refresh_ns) {
-+		return 0;
-+	}
-+	int delay = (repaint->refresh_ns - elapsed) / 1000000 - budget;
++	/* DRM timestamps may lead now during vblank; never grant over one period. */
++	int64_t remaining = repaint->refresh_ns - (elapsed > 0 ? elapsed : 0);
++	int delay = remaining / 1000000 - budget;
 +	return delay > 0 ? delay : 0;
 +}
 +
@@ -98,7 +119,7 @@
 +#endif
 --- /dev/null
 +++ b/include/common/repaint-diagnostics.h
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,148 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_REPAINT_DIAGNOSTICS_H
 +#define LABWC_REPAINT_DIAGNOSTICS_H
@@ -139,16 +160,15 @@
 +static inline bool
 +repaint_diag_phase_valid(const struct repaint *repaint, struct timespec now)
 +{
-+	struct timespec then = repaint->presented;
++	int64_t elapsed;
 +	return repaint->valid && repaint->refresh_ns > 0
-+		&& then.tv_sec >= 0 && then.tv_nsec >= 0 && then.tv_nsec < 1000000000L
-+		&& now.tv_nsec >= 0 && now.tv_nsec < 1000000000L
-+		&& (now.tv_sec > then.tv_sec
-+			|| (now.tv_sec == then.tv_sec && now.tv_nsec >= then.tv_nsec));
++		&& repaint_elapsed(&repaint->presented, &now, &elapsed)
++		&& elapsed > -(int64_t)repaint->refresh_ns;
 +}
 +
 +struct repaint_diagnostics {
 +	uint64_t frames, coalesced, deferred, immediate, armfail;
++	uint64_t future, maxahead_ns;
 +	uint64_t fallback[REPAINT_REASON_COUNT];
 +	uint64_t timerfired, timerblocked, commits, buffers, deferredbuffers;
 +	uint64_t matched, missed, discarded, untracked;
@@ -158,21 +178,39 @@
 +	bool capturing, awaiting;
 +};
 +
-+static inline struct timespec
-+repaint_diag_add_ns(struct timespec when, int ns)
++static inline bool
++repaint_diag_add_ns(struct timespec when, int ns, struct timespec *result)
 +{
 +	int64_t nsec = (int64_t)when.tv_nsec + ns;
-+	when.tv_sec += nsec / 1000000000L;
-+	when.tv_nsec = nsec % 1000000000L;
-+	return when;
++	result->tv_nsec = nsec % 1000000000L;
++	return !__builtin_add_overflow(when.tv_sec,
++		(time_t)(nsec / 1000000000L), &result->tv_sec);
 +}
 +
++/* Account only a successful, non-coalesced arm, using its original frame clock. */
 +static inline void
-+repaint_diag_armed(struct repaint_diagnostics *diag, const struct repaint *repaint)
++repaint_diag_armed(struct repaint_diagnostics *diag, const struct repaint *repaint,
++		struct timespec now)
 +{
++	int64_t elapsed;
++	if (!repaint->valid || repaint->refresh_ns <= 0
++			|| !repaint_elapsed(&repaint->presented, &now, &elapsed)
++			|| elapsed <= -(int64_t)repaint->refresh_ns
++			|| elapsed >= repaint->refresh_ns) {
++		return;
++	}
 +	++diag->deferred;
-+	diag->target = repaint_diag_add_ns(repaint->presented, repaint->refresh_ns);
-+	diag->refresh_ns = repaint->refresh_ns;
++	if (elapsed < 0) {
++		++diag->future;
++		uint64_t ahead = -elapsed;
++		if (ahead > diag->maxahead_ns) {
++			diag->maxahead_ns = ahead;
++		}
++	}
++	/* Negative elapsed was clamped to zero: its deadline is now + refresh. */
++	struct timespec base = elapsed < 0 ? now : repaint->presented;
++	diag->refresh_ns = repaint_diag_add_ns(base, repaint->refresh_ns, &diag->target)
++		? repaint->refresh_ns : 0;
 +}
 +
 +/* Called by the successful output-commit listener, not by scene build attempts. */
@@ -186,6 +224,10 @@
 +	++diag->buffers;
 +	if (diag->capturing) {
 +		++diag->deferredbuffers;
++		if (diag->refresh_ns <= 0) {
++			++diag->untracked;
++			return;
++		}
 +		if (diag->awaiting) {
 +			++diag->untracked;
 +		}
@@ -212,9 +254,13 @@
 +		++diag->untracked;
 +		return;
 +	}
++	struct timespec threshold;
++	if (!repaint_diag_add_ns(diag->submitted_target,
++			diag->submitted_refresh_ns / 2 + diag->submitted_refresh_ns % 2, &threshold)) {
++		++diag->untracked;
++		return;
++	}
 +	++diag->matched;
-+	struct timespec threshold = repaint_diag_add_ns(diag->submitted_target,
-+		diag->submitted_refresh_ns / 2 + diag->submitted_refresh_ns % 2);
 +	if (when.tv_sec > threshold.tv_sec
 +			|| (when.tv_sec == threshold.tv_sec && when.tv_nsec >= threshold.tv_nsec)) {
 +		++diag->missed;
@@ -275,7 +321,7 @@
  #include <strings.h>
  #include <wlr/backend/wayland.h>
  #include <wlr/config.h>
-@@ -248,44 +250,239 @@
+@@ -248,44 +250,240 @@
  	return view->force_tearing == LAB_STATE_ENABLED;
  }
  
@@ -358,12 +404,8 @@
 +	struct output *output = data;
 +	bool armed = output->repaint_timer
 +		&& wl_event_source_timer_update(output->repaint_timer, delay_ms) == 0;
-+	if (rc.max_render_time > 0) {
-+		if (armed) {
-+			repaint_diag_armed(&output->repaint_diag, &output->repaint);
-+		} else {
-+			++output->repaint_diag.armfail;
-+		}
++	if (rc.max_render_time > 0 && !armed) {
++		++output->repaint_diag.armfail;
 +	}
 +	return armed;
 +}
@@ -405,6 +447,7 @@
 +			&& (d->frames || d->commits || d->timerfired || d->matched || d->discarded)) {
 +		fprintf(stderr, "labwc-repaint output=%s budget_ms=%d"
 +			" frames=%"PRIu64" coalesced=%"PRIu64" deferred=%"PRIu64
++			" future=%"PRIu64" maxahead_ns=%"PRIu64
 +			" immediate=%"PRIu64" skip_unusable=%"PRIu64" skip_session=%"PRIu64
 +			" flip=%"PRIu64" vrr=%"PRIu64" tearing=%"PRIu64" config=%"PRIu64
 +			" phase=%"PRIu64" deadline=%"PRIu64" armfail=%"PRIu64
@@ -413,7 +456,7 @@
 +			" matched=%"PRIu64" missed=%"PRIu64" discarded=%"PRIu64
 +			" untracked=%"PRIu64" awaiting=%d\n",
 +			output->wlr_output->name, rc.max_render_time,
-+			d->frames, d->coalesced, d->deferred, d->immediate,
++			d->frames, d->coalesced, d->deferred, d->future, d->maxahead_ns, d->immediate,
 +			d->fallback[REPAINT_UNUSABLE], d->fallback[REPAINT_SESSION],
 +			d->fallback[REPAINT_FLIP], d->fallback[REPAINT_VRR],
 +			d->fallback[REPAINT_TEARING], d->fallback[REPAINT_CONFIG],
@@ -523,8 +566,12 @@
 +	}
 +	repaint_frame(&output->repaint, rc.max_render_time, &now,
 +		can_defer, &repaint_ops, output);
-+	if (!coalesced && !output->repaint.deferred) {
-+		++output->repaint_diag.immediate;
++	if (!coalesced) {
++		if (output->repaint.deferred) {
++			repaint_diag_armed(&output->repaint_diag, &output->repaint, now);
++		} else {
++			++output->repaint_diag.immediate;
++		}
 +	}
 +}
 +
@@ -541,7 +588,7 @@
  	regions_evacuate_output(output);
  	regions_destroy(seat, &output->regions);
  	if (seat->overlay.active.output == output) {
-@@ -705,6 +902,12 @@
+@@ -705,6 +903,12 @@
  	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
  	output->frame.notify = handle_output_frame;
  	wl_signal_add(&wlr_output->events.frame, &output->frame);
@@ -647,7 +694,7 @@
    <allowTearing>no</allowTearing>
    <autoEnableOutputs>yes</autoEnableOutputs>
    <hdr>no</hdr>
-@@ -192,6 +193,37 @@
+@@ -192,6 +193,47 @@
  *<core><gap>*
  	The distance in pixels between windows and output edges when using
  	movement actions, for example MoveToEdge. Default is 0.
@@ -663,6 +710,11 @@
 +	Only fresh, fixed-refresh DRM presentation timing is used. Unknown or
 +	stale timing, adaptive sync, tearing and output reconfiguration fall back
 +	to immediate rendering. No refresh phase is extrapolated after idle.
++	DRM timestamps may lead the current clock during vblank. A lead strictly
++	less than one refresh is accepted, but remaining time is clamped to one
++	refresh from the frame clock read, never extended by that lead. A lead
++	of one refresh or more is rejected as implausible. This is a conservative
++	plausibility bound, not a hardware guarantee of maximum vblank lead.
 +
 +	Calibrate on the actual GPU, display and workload, leaving margin for GPU
 +	completion and submission. Too small a budget can miss a refresh and
@@ -674,12 +726,17 @@
 +	stderr summary per nonempty output interval and resets it. Default 0 is
 +	silent. Fallback reasons use the first failed guard; skip_unusable and
 +	skip_session are skipped frames, not immediate commits. Phase means
-+	non-DRM/invalid timing; deadline means stale or insufficient remaining time.
++	non-DRM/invalid timing (including an implausible future phase); deadline
++	means stale or insufficient remaining time. Future counts successful
++	deferred arms using a future timestamp; maxahead_ns is the largest lead
++	among those arms, not all presentation events or rejected phases.
 +	Commits count successful output commits; buffers count those with a buffer.
 +	Deferredbuffers count buffer commits during the deferred timer. Matched
 +	counts their subsequent presentations by commit sequence; missed counts
-+	presentations at least half a refresh after the stored target. Untracked
-+	counts overwritten correlation slots or invalid timestamps; awaiting is an
++	presentations at least half a refresh after the stored chosen target:
++	presentation plus refresh for past phases, frame clock plus refresh for
++	clamped future phases. Untracked counts overwritten correlation slots,
++	invalid timestamps or unrepresentable diagnostic deadlines; awaiting is an
 +	unresolved slot at report time. These are output-wide diagnostics, not
 +	client-specific timings or measurements of GPU execution time.
  

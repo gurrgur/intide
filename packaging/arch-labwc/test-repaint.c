@@ -54,12 +54,12 @@ static void test_diagnostics(void)
 	struct repaint repaint = { .presented = { 10, 995000000 },
 		.refresh_ns = 10000000, .valid = true };
 	assert(repaint_diag_phase_valid(&repaint, (struct timespec){11, 0}));
-	assert(!repaint_diag_phase_valid(&repaint, (struct timespec){10, 994999999}));
+	assert(repaint_diag_phase_valid(&repaint, (struct timespec){10, 994999999}));
 	repaint.valid = false;
 	assert(!repaint_diag_phase_valid(&repaint, (struct timespec){11, 0}));
 	repaint.valid = true;
 	struct repaint_diagnostics d = {0};
-	repaint_diag_armed(&d, &repaint);
+	repaint_diag_armed(&d, &repaint, (struct timespec){11, 0});
 	assert(d.deferred == 1 && d.target.tv_sec == 11 && d.target.tv_nsec == 5000000);
 	repaint_diag_commit(&d, 41, true); /* immediate output commit: never correlate */
 	assert(d.commits == 1 && d.buffers == 1 && !d.awaiting);
@@ -71,7 +71,7 @@ static void test_diagnostics(void)
 	assert(d.awaiting && d.deferredbuffers == 1 && d.submitted_seq == 43);
 	/* Later phase updates cannot move this submission's stored target. */
 	repaint.presented.tv_sec = 100;
-	repaint_diag_armed(&d, &repaint);
+	repaint_diag_armed(&d, &repaint, (struct timespec){101, 0});
 	repaint_diag_present(&d, 42, true, (struct timespec){11, 20000000});
 	assert(d.awaiting && !d.matched && !d.missed);
 	repaint_diag_present(&d, 43, true, (struct timespec){11, 9999999});
@@ -80,7 +80,7 @@ static void test_diagnostics(void)
 	assert(d.matched == 1); /* duplicate cannot double-count */
 
 	repaint.presented.tv_sec = 10;
-	repaint_diag_armed(&d, &repaint);
+	repaint_diag_armed(&d, &repaint, (struct timespec){11, 0});
 	d.capturing = true;
 	repaint_diag_commit(&d, UINT32_MAX, true);
 	repaint_diag_present(&d, UINT32_MAX, true, (struct timespec){11, 10000000});
@@ -100,9 +100,112 @@ static void test_diagnostics(void)
 	assert(!d.matched && !d.missed && !d.commits && !d.awaiting);
 }
 
+static void test_future_phase(void)
+{
+	struct {
+		struct timespec presented, now;
+		int64_t elapsed;
+		int delay;
+		bool phase;
+	} cases[] = {
+		{ {10, 899553576}, {10, 900000000}, 446424, 5, true },
+		{ {10, 900446424}, {10, 900000000}, -446424, 6, true },
+		{ {11, 200000}, {10, 999753576}, -446424, 6, true },
+		{ {10, 900000000}, {10, 900000000}, 0, 6, true },
+		{ {10, 908333332}, {10, 900000000}, -8333332, 6, true },
+		{ {10, 908333333}, {10, 900000000}, -8333333, 0, false },
+		{ {10, 908333334}, {10, 900000000}, -8333334, 0, false },
+		{ {10, 891666667}, {10, 900000000}, 8333333, 0, true },
+		{ {10, 891666668}, {10, 900000000}, 8333332, 0, true },
+		{ {0, 0}, {1000000, 0}, INT64_C(1000000000000000), 0, true },
+		{ {INT64_MAX, 999999999}, {0, 0}, INT64_MIN, 0, false },
+		{ {0, 0}, {INT64_MAX, 999999999}, INT64_MAX, 0, true },
+		{ {INT64_MAX - 1, 999800000}, {INT64_MAX, 200000}, 400000, 5, true },
+		{ {INT64_MAX, 200000}, {INT64_MAX - 1, 999800000}, -400000, 6, true },
+	};
+	struct repaint_guards good = { .usable = true, .active = true };
+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+		struct repaint r = { .presented = cases[i].presented,
+			.refresh_ns = 8333333, .valid = true };
+		int64_t elapsed;
+		assert(repaint_elapsed(&r.presented, &cases[i].now, &elapsed));
+		assert(elapsed == cases[i].elapsed);
+		assert(repaint_delay(&r, 2, &cases[i].now) == cases[i].delay);
+		assert(repaint_delay(&r, 0, &cases[i].now) == 0);
+		assert(repaint_diag_phase_valid(&r, cases[i].now) == cases[i].phase);
+		enum repaint_reason reason = repaint_classify(good,
+			repaint_diag_phase_valid(&r, cases[i].now), repaint_delay(&r, 2, &cases[i].now));
+		assert(reason == (cases[i].delay ? REPAINT_READY
+			: cases[i].phase ? REPAINT_DEADLINE : REPAINT_PHASE));
+		struct fake f = {0};
+		repaint_frame(&r, 2, &cases[i].now, true, &ops, &f);
+		assert(!strcmp(f.calls, cases[i].delay ? "AD" : "CD"));
+	}
+	struct timespec bad[] = { {-1, 0}, {0, -1}, {0, 1000000000} };
+	struct timespec now = {10, 900000000};
+	for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+		int64_t elapsed;
+		assert(!repaint_elapsed(&bad[i], &now, &elapsed));
+		assert(!repaint_elapsed(&now, &bad[i], &elapsed));
+		struct repaint r = { .presented = bad[i], .refresh_ns = 8333333, .valid = true };
+		assert(!repaint_delay(&r, 2, &now) && !repaint_diag_phase_valid(&r, now));
+		r.presented = now;
+		assert(!repaint_delay(&r, 2, &bad[i]) && !repaint_diag_phase_valid(&r, bad[i]));
+	}
+
+	struct repaint r = { .presented = {10, 900446424}, .refresh_ns = 8333333, .valid = true };
+	struct fake f = {0};
+	struct repaint_diagnostics d = {0};
+	repaint_frame(&r, 2, &now, true, &ops, &f);
+	assert(r.deferred && !strcmp(f.calls, "AD"));
+	repaint_diag_armed(&d, &r, now); /* same post-success seam as output frame */
+	assert(d.deferred == 1 && d.future == 1 && d.maxahead_ns == 446424);
+	assert(d.target.tv_sec == 10 && d.target.tv_nsec == 908333333);
+	d.capturing = true;
+	repaint_diag_commit(&d, 7, true);
+	d.capturing = false;
+	/* Chosen clamped target misses here; original presented+refresh would not. */
+	repaint_diag_present(&d, 7, true, (struct timespec){10, 912500000});
+	assert(d.matched == 1 && d.missed == 1);
+	r.presented.tv_nsec = 900000100;
+	repaint_diag_armed(&d, &r, now);
+	assert(d.future == 2 && d.maxahead_ns == 446424);
+
+	/* Zero budget, failed guard, failed arm and coalescing must not count future. */
+	for (int path = 0; path < 4; ++path) {
+		r.deferred = path == 3;
+		bool coalesced = r.deferred;
+		f = (struct fake){ .fail = path == 2 };
+		d = (struct repaint_diagnostics){0};
+		repaint_frame(&r, path == 0 ? 0 : 2, &now, path != 1, &ops, &f);
+		if (!coalesced && r.deferred) {
+			repaint_diag_armed(&d, &r, now);
+		}
+		assert(!d.deferred && !d.future && !d.maxahead_ns);
+	}
+
+	/* An unrepresentable diagnostic target is counted, never signed overflow. */
+	r = (struct repaint){ .presented = {INT64_MAX, 999999999},
+		.refresh_ns = 8333333, .valid = true };
+	d = (struct repaint_diagnostics){0};
+	repaint_diag_armed(&d, &r, r.presented);
+	assert(d.deferred == 1 && !d.refresh_ns);
+	d.capturing = true;
+	repaint_diag_commit(&d, 8, true);
+	assert(d.untracked == 1 && !d.awaiting);
+	/* Also guard half-refresh threshold overflow after a representable target. */
+	r.presented.tv_nsec = 990000000;
+	repaint_diag_armed(&d, &r, r.presented);
+	assert(d.refresh_ns == 8333333);
+	repaint_diag_commit(&d, 9, true);
+	repaint_diag_present(&d, 9, true, (struct timespec){INT64_MAX, 999999999});
+	assert(d.untracked == 2 && !d.matched && !d.awaiting);
+}
+
 int main(void)
 {
 	test_diagnostics();
+	test_future_phase();
 	int budget = 7;
 	const char *bad[] = { "", "-1", "1001", "1ms", "1.5", "1 ",
 		"99999999999999999999999999999999" };
@@ -119,7 +222,7 @@ int main(void)
 	assert(repaint_delay(&base, 3, &now) == 12); /* floor, not round */
 	assert(repaint_delay(&base, 16, &now) == 0);
 	assert(repaint_delay(&base, 0, &now) == 0);
-	struct timespec times[] = { {10, 899999999}, {10, 916666666},
+	struct timespec times[] = { {10, 883333334}, {10, 916666666},
 		{11, 0}, {1000000, 0}, {-1, 0}, {10, -1}, {10, 1000000000} };
 	for (unsigned i = 0; i < sizeof(times) / sizeof(times[0]); ++i) {
 		assert(repaint_delay(&base, 3, &times[i]) == 0);
