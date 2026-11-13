@@ -282,11 +282,19 @@ one phase fallback, 719 matched deferred-buffer presentations and seven recorded
 misses. This verifies the future-phase path activated. However, 12 of 30 probe
 feedback trials were discarded (40%); only 15 post-warmup timings remained.
 Their median 8.50 ms is presented-only and potentially selection-biased, not a
-clean comparison with the prior runs. Probe callback-only commit behavior is
-under investigation before attributing those discards to compositor frame loss.
+clean comparison with the prior runs. The probe subsequently fixed callback-only
+commits that superseded its outstanding presentation feedback.
 Artifacts: sibling `wl-latency/results/native-labwc-budget2-pkg5-20261113T195426Z/`.
 
-**Still pending:** clean probe attribution, same-binary budget 0/2 comparison,
+**Corrected-probe retest:** the same pkgrel-5 binary at budget 2, 120 Hz,
+scale 2 and VRR off presented all 30 trials with zero discards. The 25
+post-warmup dispatch→presentation timings had median 8.88 ms / p95 16.47 ms.
+Output-wide counters recorded 863 deferrals, 862 matched presentations and four
+misses. The probe policy and colours changed, so historical timings are not a
+controlled comparison. Evidence: sibling
+`wl-latency/results/native-labwc-feedbacksafe-grey-20261113T200823Z/report.md`.
+
+**Still pending:** same-binary corrected-probe budget 0/2 comparison,
 sustained-load deadline margin and physical latency. This package fixes a
 recorded timestamp-contract mismatch, but no unconditional speedup or default
 promotion is claimed. No installation or live configuration change was performed
