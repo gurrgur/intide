@@ -18,7 +18,7 @@ subdir('native/display')
 test_env = environment()
 test_env.set('PYTHONPATH', meson.project_source_root())
 foreach check : ['labwc_backend', 'shell_capabilities', 'session_env', 'labwc_session', 'session_lifetime', 'caffeine', 'windowlist',
-                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui']
+                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui', 'perfetto']
     test(check, python, args: [meson.project_source_root() / 'tests' / ('test_' + check + '.py')],
          env: test_env, timeout: 120)
 endforeach
@@ -98,7 +98,7 @@ if get_option('plugin')
                    configuration: conf, install: true, install_dir: bindir,
                    install_mode: 'rwxr-xr-x')
 endif
-install_data('bin/wfde-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
+install_data('bin/wfde-ctl', 'bin/wfde-perfetto', install_dir: bindir, install_mode: 'rwxr-xr-x')
 install_data('session/wfde-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
 install_data('session/wfde-session-lifetime.py', install_dir: libexecdir)
 
@@ -129,7 +129,8 @@ unitdir = get_option('systemd_user_unit_dir')
 if unitdir == ''
     unitdir = prefix / 'lib' / 'systemd' / 'user'
 endif
-install_data('session/systemd/wfde-session.target', install_dir: unitdir)
+install_data('session/systemd/wfde-session.target', 'session/systemd/wfde-perfetto.service',
+             install_dir: unitdir)
 foreach unit : ['wfde-shell.service', 'wfde-polkit-agent.service', 'wfde-kanshi.service']
     configure_file(input: 'session/systemd' / unit, output: unit,
                    configuration: conf, install: true, install_dir: unitdir)
