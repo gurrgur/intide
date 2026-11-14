@@ -15,7 +15,72 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-15`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-16`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Client performance inspector (pkgrel 16)
+
+`0008-performance-inspector.patch` adds **Ctrl+Shift+I** / the
+`PerformanceInspector` action. It opens one regular server-decorated native
+Wayland window, activating that same authenticated helper on repeat invocation.
+The GUI uses SDL3, Dear ImGui and ImPlot, not BUI or GLFW. It includes a filled
+latest-N interval timeline, latest-M-sample histogram, and delayed all-client CSV
+recording with configurable start delay, duration and destination.
+
+Two measurements are exposed: frame-callback dispatch to accepted buffer commit
+(**client response**) and to observed producer readiness (**buffer-ready**), plus
+commit-to-ready observation delay where available. These are **not pure client
+CPU/GPU execution durations**. Explicit fences are observed for signaling, implicit
+DMA-BUF producer fences are exported and watched asynchronously, and SHM is marked
+ready at accepted commit. Unsupported/error/limited paths remain unknown. Collection
+is bounded and nonblocking; sequence/loss information is explicit. CSV files are
+owner-only, exclusive-created, and include all observed clients rather than just the
+selected plot. See [usage, timing semantics and recording limits](../../docs/labwc-performance-inspector.md).
+
+The helper installs to `/usr/lib/labwc/performance-inspector`, communicates over an
+inherited private socket, and performs file writes in its own bounded writer thread.
+It does not add a public privileged protocol or alter repaint scheduling. Existing
+user keybindings/configuration are not rewritten. The preset shortcut conflicts with
+applications' own Ctrl+Shift+I shortcuts unless rebound.
+
+Dear ImGui is pinned to `c1aaac65e896a45f81f47a4d68f9959e0f86c859` and
+ImPlot to `819f200639455a58b6b3d4156b70e4271aeb2d00`; the helper requires
+system SDL3 ≥3.4.20. All archives/local inputs are checksummed. The flat
+`inspector-*` source links refer to canonical `native/performance-inspector/`
+files and the guide; makepkg source archives dereference them. CMake downloads
+nothing. Dear ImGui/ImPlot and embedded-font notices install with the helper.
+
+The patch series remains explicitly **0001–0006, then 0008**: the separate,
+unaccepted `0007` shadow repair is not included. Source pins, private static wlroots,
+scheduler default `maxRenderTime=0`, existing motion profile and archives 1–15 remain
+unchanged. No adaptive scheduling policy is enabled.
+
+Clean release validation: `/tmp/wfde-inspector-release.ThmYpe/REPORT.md`.
+The actual archive passed six Meson tests, two GUI/core/render-vertex tests and
+rounded geometry. A standalone all-source archive verifies without repository
+symlinks. Native frame, motion and exit-stacking regressions pass. The extracted
+compositor/helper ran together in a read-only-host namespace with only private
+input/socket/configuration: one SSD window, repeat activation without duplication,
+close/reopen, filled real-client plots and a delayed 0600 CSV covering all clients.
+Actual AMD implicit DMA-BUF producer-fence readiness was observed; explicit-sync
+hardware integration and display-latency calibration remain untested. Mocked
+fence-boundary tests cover signaling, failures, four-plane cleanup and resource caps.
+The isolated WFDE Python suite passed 200 tests (six skipped); companion WFDE17
+build and all 12 Meson checks passed. Run broad Python tests with a private
+HOME/config/runtime and cleared session environment, preferably a read-only host
+namespace: inherited `WFDE_COMPOSITOR=labwc` / `WFDE_LABWC_CONFIG` can make legacy
+Wayfire widget tests select and edit the live labwc profile instead of their fixture.
+
+Only the new inspector collector translation unit uses `-fno-lto`, retaining O2,
+so the exact production object can exercise GNU linker-wrapped driver boundaries
+in the fixture. Existing compositor/wlroots/test LTO remains enabled. Recorded
+helper source-path strings are assertion paths, not RPATH. A stalled filesystem can
+delay helper shutdown while its writer joins; the compositor does not perform file I/O.
+No installation or compositor restart was performed.
+
+```text
+f4baced8747d089578fad7c6ce9dc12bfdb77179d137dcba36093998e4d7b2e9  labwc-wfde-0.20.2-16-x86_64.pkg.tar.zst
+b3cc805f31ffd954bd89478d4afb33456810eb838bb60d9f14c906985305be1f  ../arch/wfde-0.1.0-17-x86_64.pkg.tar.zst
+```
 
 ## Focused window animations (pkgrel 8–15)
 

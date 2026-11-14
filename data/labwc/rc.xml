@@ -19,6 +19,7 @@
     <keybind key="W-e"><action name="Execute" command="wfde-ctl file-manager" /></keybind>
     <keybind key="C-A-t"><action name="Execute" command="wfde-ctl terminal" /></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="wfde-ctl task-manager" /></keybind>
+    <keybind key="C-S-i"><action name="PerformanceInspector" /></keybind>
     <keybind key="W-s"><action name="Execute" command="wfde-ctl search" /></keybind>
     <keybind key="W-a"><action name="Execute" command="wfde-ctl quick-settings" /></keybind>
     <keybind key="W-n"><action name="Execute" command="wfde-ctl notification-center" /></keybind>

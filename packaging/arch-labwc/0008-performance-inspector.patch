@@ -1,0 +1,981 @@
+--- a/docs/rc.xml
++++ b/docs/rc.xml
+@@ -12,6 +12,7 @@
+   </theme>
+ 
+   <keyboard>
++    <keybind key="C-S-i"><action name="PerformanceInspector" /></keybind>
+     <default />
+     <!-- Use a different terminal emulator -->
+     <keybind key="W-Return">
+--- a/include/config/default-bindings.h
++++ b/include/config/default-bindings.h
+@@ -10,6 +10,9 @@
+ 		const char *name, *value;
+ 	} attributes[2];
+ } key_combos[] = { {
++		.binding = "C-S-i",
++		.action = "PerformanceInspector",
++	}, {
+ 		.binding = "A-Tab",
+ 		.action = "NextWindow",
+ 	}, {
+--- /dev/null
++++ b/include/performance-inspector-protocol.h
+@@ -0,0 +1,29 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef WFDE_PERFORMANCE_INSPECTOR_H
++#define WFDE_PERFORMANCE_INSPECTOR_H
++#include <stdint.h>
++#define WFDE_INSPECTOR_VERSION 1u
++#define WFDE_INSPECTOR_MAGIC 0x57465049u
++#define WFDE_INSPECTOR_FD_ENV "WFDE_INSPECTOR_FD"
++#define WFDE_INSPECTOR_PATH "/usr/lib/labwc/performance-inspector"
++#define WFDE_INSPECTOR_TEXT 128
++/* Native endian, private same-host SOCK_SEQPACKET; exactly sizeof packet. */
++enum wfde_inspector_type { WFDE_PI_HELLO=1, WFDE_PI_SURFACE, WFDE_PI_DESTROY,
++ WFDE_PI_CALLBACK, WFDE_PI_COMMIT, WFDE_PI_READY, WFDE_PI_STATUS,
++ WFDE_PI_CLIENT_HELLO=128 };
++enum wfde_inspector_ready { WFDE_PI_UNKNOWN=0, WFDE_PI_SHM=1,
++ WFDE_PI_EXPLICIT=2, WFDE_PI_IMPLICIT=3 };
++enum wfde_inspector_flags { WFDE_PI_PAIRED=1u, WFDE_PI_BATCHED=2u,
++ WFDE_PI_SUPERSEDED=4u, WFDE_PI_UNSOLICITED=8u, WFDE_PI_CACHED=16u,
++ WFDE_PI_FENCE_ERROR=32u, WFDE_PI_LIMIT=64u,
++ WFDE_PI_ROOT=128u, WFDE_PI_SUBSURFACE=256u, WFDE_PI_POPUP=512u };
++struct wfde_inspector_packet {
++ uint32_t magic, version, type, flags;
++ uint64_t session, sequence, dropped, timestamp_ns;
++ uint64_t client_id, surface_id, parent_id, view_id, sample_id;
++ uint64_t callback_ns, commit_ns, ready_ns;
++ uint32_t commit_seq, callback_count, ready_kind;
++ int32_t pid;
++ char app_id[WFDE_INSPECTOR_TEXT], title[WFDE_INSPECTOR_TEXT];
++};
++#endif
+--- /dev/null
++++ b/include/performance-inspector.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_PERFORMANCE_INSPECTOR_H
++#define LABWC_PERFORMANCE_INSPECTOR_H
++#include <sys/types.h>
++void performance_inspector_init(void);
++void performance_inspector_finish(void);
++void performance_inspector_action(void);
++void performance_inspector_child_exit(pid_t pid);
++#endif
+--- a/src/action.c
++++ b/src/action.c
+@@ -71,12 +71,15 @@
+ 	struct wl_list value;
+ };
+ 
++#include "performance-inspector.h"
++
+ #define ACTION_TYPE_LIST(X) \
+ 	X(NONE, "None") \
+ 	X(CLOSE, "Close") \
+ 	X(KILL, "Kill") \
+ 	X(DEBUG, "Debug") \
+ 	X(EXECUTE, "Execute") \
++	X(PERFORMANCE_INSPECTOR, "PerformanceInspector") \
+ 	X(EXIT, "Exit") \
+ 	X(MOVE_TO_EDGE, "MoveToEdge") \
+ 	X(TOGGLE_SNAP_TO_EDGE, "ToggleSnapToEdge") \
+@@ -1080,6 +1083,9 @@
+ 	case ACTION_TYPE_DEBUG:
+ 		debug_dump_scene();
+ 		break;
++	case ACTION_TYPE_PERFORMANCE_INSPECTOR:
++		performance_inspector_action();
++		break;
+ 	case ACTION_TYPE_EXECUTE: {
+ 		struct buf cmd = BUF_INIT;
+ 		buf_add(&cmd, action_get_str(action, "command", NULL));
+--- a/src/main.c
++++ b/src/main.c
+@@ -26,7 +26,7 @@
+  * struct just adds noise to the code.
+  */
+ struct rcxml rc = { 0 };
+-struct server server = { 0 };
++struct server server = { .next_view_creation_id = 1 };
+ 
+ static const struct option long_options[] = {
+ 	{"config", required_argument, NULL, 'c'},
+--- a/src/server.c
++++ b/src/server.c
+@@ -83,6 +83,8 @@
+ #define LAB_WLR_COMPOSITOR_VERSION 6
+ #define LAB_WLR_FRACTIONAL_SCALE_V1_VERSION 1
+ #define LAB_WLR_LINUX_DMABUF_VERSION 4
++#include "performance-inspector.h"
++
+ #define LAB_WLR_PRESENTATION_TIME_VERSION 2
+ 
+ static void
+@@ -199,6 +201,7 @@
+ 			goto check_next;
+ 		}
+ 
++		performance_inspector_child_exit(info.si_pid);
+ 		const char *signame;
+ 		switch (info.si_code) {
+ 		case CLD_EXITED:
+@@ -719,6 +722,7 @@
+ 		wlr_log(WLR_ERROR, "unable to create the wlroots compositor");
+ 		exit(EXIT_FAILURE);
+ 	}
++	performance_inspector_init();
+ 	wlr_subcompositor_create(server.wl_display);
+ 
+ 	struct wlr_data_device_manager *device_manager = NULL;
+@@ -887,6 +891,7 @@
+ void
+ server_finish(void)
+ {
++	performance_inspector_finish();
+ #if HAVE_XWAYLAND
+ 	xwayland_server_finish();
+ #endif
+--- /dev/null
++++ b/src/performance-inspector.c
+@@ -0,0 +1,680 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#define _GNU_SOURCE
++#include "performance-inspector.h"
++#include <errno.h>
++#include <fcntl.h>
++#include <linux/dma-buf.h>
++#include <linux/sync_file.h>
++#include <signal.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/ioctl.h>
++#include <sys/random.h>
++#include <sys/socket.h>
++#include <time.h>
++#include <unistd.h>
++#include <wlr/render/dmabuf.h>
++#include <wlr/render/drm_syncobj.h>
++#include <wlr/types/wlr_buffer.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_linux_drm_syncobj_v1.h>
++#include <wlr/types/wlr_subcompositor.h>
++#include <wlr/types/wlr_xdg_shell.h>
++#include "common/fd-util.h"
++#include "labwc.h"
++#include "performance-inspector-protocol.h"
++#include "view.h"
++
++#define MAX_SURFACES 4096
++#define MAX_CLIENTS 4096
++#define MAX_WAITS 256
++#define WAIT_MS 10000
++struct pi_client {
++	struct wl_list link;
++	struct wl_client *client;
++	struct wl_listener destroy;
++	uint64_t id;
++};
++struct pi_surface {
++	struct wl_list link;
++	struct wlr_surface *surface;
++	struct wl_listener destroy, frame, commit;
++	struct wfde_inspector_packet metadata;
++	uint64_t callback;
++	uint32_t count, flags;
++};
++struct pi_wait;
++struct pi_plane {
++	struct pi_wait *wait;
++	int fd;
++	struct wl_event_source *source;
++};
++struct pi_wait {
++	struct wl_list link;
++	struct wfde_inspector_packet packet;
++	struct pi_plane planes[4];
++	struct wlr_drm_syncobj_timeline_waiter timeline_waiter;
++	struct wlr_drm_syncobj_timeline *timeline;
++	uint64_t point;
++	struct wl_event_source *timer;
++	bool waiting;
++};
++static struct {
++	struct wl_list clients, surfaces, waits;
++	struct wl_listener new_surface;
++	struct wl_event_source *socket_source;
++	uint64_t session, sequence, dropped, next_surface, next_client,
++		next_sample;
++	unsigned surfaces_count, clients_count, waits_count;
++	int fd;
++	pid_t child;
++	bool authenticated, initialized;
++} pi;
++
++static uint64_t
++now_ns(void)
++{
++	struct timespec ts;
++	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
++		return 0;
++	}
++	return (uint64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
++}
++static void
++emit(struct wfde_inspector_packet packet)
++{
++	if (!pi.authenticated) {
++		return;
++	}
++	packet.magic = WFDE_INSPECTOR_MAGIC;
++	packet.version = WFDE_INSPECTOR_VERSION;
++	packet.session = pi.session;
++	packet.sequence = ++pi.sequence;
++	packet.dropped = pi.dropped;
++	packet.timestamp_ns = now_ns();
++	ssize_t n = send(pi.fd, &packet, sizeof(packet),
++		MSG_DONTWAIT | MSG_NOSIGNAL);
++	if (n != sizeof(packet)) {
++		++pi.dropped;
++	}
++}
++static struct pi_surface *
++find_surface(struct wlr_surface *surface)
++{
++	struct pi_surface *s;
++	wl_list_for_each(s, &pi.surfaces, link) {
++		if (s->surface == surface) {
++			return s;
++		}
++	}
++	return NULL;
++}
++static void
++metadata(struct pi_surface *s, bool force)
++{
++	struct wfde_inspector_packet p = {.type = WFDE_PI_SURFACE,
++		.client_id = s->metadata.client_id,
++		.surface_id = s->metadata.surface_id};
++	wl_client_get_credentials(wl_resource_get_client(s->surface->resource),
++		&p.pid, NULL, NULL);
++	struct wlr_surface *root = wlr_surface_get_root_surface(s->surface);
++	struct wlr_surface *parent = NULL;
++	struct wlr_subsurface *sub =
++		wlr_subsurface_try_from_wlr_surface(s->surface);
++	if (sub) {
++		parent = sub->parent;
++		p.flags |= WFDE_PI_SUBSURFACE;
++	}
++	struct wlr_xdg_popup *popup = wlr_xdg_popup_try_from_wlr_surface(root);
++	if (popup) {
++		if (!sub) {
++			parent = popup->parent;
++		}
++		p.flags |= WFDE_PI_POPUP;
++	} else if (!sub) {
++		p.flags |= WFDE_PI_ROOT;
++	}
++	struct pi_surface *ps = parent ? find_surface(parent) : NULL;
++	if (ps) {
++		p.parent_id = ps->metadata.surface_id;
++	}
++	/* Follow popup ancestry without trusting application names as identity.
++	 */
++	for (unsigned depth = 0; depth < 64; ++depth) {
++		popup = wlr_xdg_popup_try_from_wlr_surface(root);
++		if (!popup || !popup->parent) {
++			break;
++		}
++		root = wlr_surface_get_root_surface(popup->parent);
++	}
++	struct view *view;
++	wl_list_for_each(view, &server.views, link) {
++		if (view->surface != root) {
++			continue;
++		}
++		p.view_id = view->creation_id;
++		snprintf(p.app_id, sizeof(p.app_id), "%s",
++			view->app_id ? view->app_id : "");
++		snprintf(p.title, sizeof(p.title), "%s",
++			view->title ? view->title : "");
++		break;
++	}
++	if (force || memcmp(&p, &s->metadata, sizeof(p))) {
++		s->metadata = p;
++		emit(p);
++	}
++}
++static void
++wait_free(struct pi_wait *w)
++{
++	if (w->waiting) {
++		wlr_drm_syncobj_timeline_waiter_finish(&w->timeline_waiter);
++	}
++	if (w->timeline) {
++		wlr_drm_syncobj_timeline_unref(w->timeline);
++	}
++	for (unsigned i = 0; i < 4; ++i) {
++		if (w->planes[i].source) {
++			wl_event_source_remove(w->planes[i].source);
++		}
++		if (w->planes[i].fd >= 0) {
++			close(w->planes[i].fd);
++		}
++	}
++	if (w->timer) {
++		wl_event_source_remove(w->timer);
++	}
++	wl_list_remove(&w->link);
++	--pi.waits_count;
++	free(w);
++}
++static void
++wait_done(struct pi_wait *w, bool success, uint32_t flags)
++{
++	w->packet.type = WFDE_PI_READY;
++	w->packet.flags |= flags;
++	w->packet.ready_ns = success ? now_ns() : 0;
++	if (!success) {
++		w->packet.ready_kind = WFDE_PI_UNKNOWN;
++	}
++	emit(w->packet);
++	wait_free(w);
++}
++static int
++wait_timeout(void *data)
++{
++	wait_done(data, false, WFDE_PI_LIMIT);
++	return 0;
++}
++static void
++timeline_ready(struct wlr_drm_syncobj_timeline_waiter *waiter)
++{
++	struct pi_wait *w = wl_container_of(waiter, w, timeline_waiter);
++	/* Eventfd errors also invoke wlroots callback: verify signaled, never
++	 * available. */
++	bool signaled = false;
++	bool ok = wlr_drm_syncobj_timeline_check(w->timeline, w->point, 0,
++		&signaled);
++	wait_done(w, ok && signaled, ok && signaled ? 0 : WFDE_PI_FENCE_ERROR);
++}
++static int
++plane_ready(int fd, uint32_t mask, void *data)
++{
++	struct pi_plane *p = data;
++	struct pi_wait *w = p->wait;
++	(void)fd;
++	if (mask & (WL_EVENT_ERROR | WL_EVENT_HANGUP)) {
++		wait_done(w, false, WFDE_PI_FENCE_ERROR);
++		return 0;
++	}
++	struct sync_file_info info = {0};
++	if (ioctl(p->fd, SYNC_IOC_FILE_INFO, &info) < 0 || info.status <= 0) {
++		wait_done(w, false, WFDE_PI_FENCE_ERROR);
++		return 0;
++	}
++	wl_event_source_remove(p->source);
++	p->source = NULL;
++	close(p->fd);
++	p->fd = -1;
++	for (unsigned i = 0; i < 4; ++i) {
++		if (w->planes[i].fd >= 0) {
++			return 0;
++		}
++	}
++	wait_done(w, true, 0);
++	return 0;
++}
++static void
++observe_ready(struct pi_surface *s, struct wfde_inspector_packet packet)
++{
++	struct wlr_surface *surface = s->surface;
++	struct wlr_linux_drm_syncobj_surface_v1_state *state =
++		wlr_linux_drm_syncobj_v1_get_pending_state(surface);
++	struct wlr_shm_attributes shm;
++	struct wlr_dmabuf_attributes dma;
++	if ((!state || !state->acquire_timeline)
++		&& wlr_buffer_get_shm(surface->pending.buffer, &shm)) {
++		packet.type = WFDE_PI_READY;
++		packet.ready_kind = WFDE_PI_SHM;
++		packet.ready_ns = packet.commit_ns;
++		emit(packet);
++		return;
++	}
++	if (pi.waits_count >= MAX_WAITS) {
++		packet.type = WFDE_PI_READY;
++		packet.flags |= WFDE_PI_LIMIT;
++		emit(packet);
++		return;
++	}
++	struct pi_wait *w = calloc(1, sizeof(*w));
++	if (!w) {
++		packet.type = WFDE_PI_READY;
++		packet.flags |= WFDE_PI_LIMIT;
++		emit(packet);
++		return;
++	}
++	w->packet = packet;
++	for (unsigned i = 0; i < 4; ++i) {
++		w->planes[i].fd = -1;
++		w->planes[i].wait = w;
++	}
++	wl_list_insert(&pi.waits, &w->link);
++	++pi.waits_count;
++	if (state && state->acquire_timeline) {
++		w->packet.ready_kind = WFDE_PI_EXPLICIT;
++		w->timeline =
++			wlr_drm_syncobj_timeline_ref(state->acquire_timeline);
++		w->point = state->acquire_point;
++		/* DRM_IOCTL_SYNCOBJ_EVENTFD flags=0 observes signaling,
++		 * including future points. */
++		w->waiting = wlr_drm_syncobj_timeline_waiter_init(
++			&w->timeline_waiter, w->timeline, state->acquire_point,
++			0, server.wl_event_loop, timeline_ready);
++		if (!w->waiting) {
++			wait_done(w, false, WFDE_PI_FENCE_ERROR);
++			return;
++		}
++	} else if (wlr_buffer_get_dmabuf(surface->pending.buffer, &dma)) {
++		w->packet.ready_kind = WFDE_PI_IMPLICIT;
++		if (dma.n_planes < 1 || dma.n_planes > 4) {
++			wait_done(w, false, WFDE_PI_FENCE_ERROR);
++			return;
++		}
++		for (int i = 0; i < dma.n_planes; ++i) {
++			struct dma_buf_export_sync_file export = {
++				.flags = DMA_BUF_SYNC_READ, .fd = -1};
++			if (ioctl(dma.fd[i], DMA_BUF_IOCTL_EXPORT_SYNC_FILE,
++				    &export)
++				< 0) {
++				wait_done(w, false, WFDE_PI_FENCE_ERROR);
++				return;
++			}
++			w->planes[i].fd = export.fd;
++			if (fcntl(export.fd, F_SETFD, FD_CLOEXEC) < 0) {
++				wait_done(w, false, WFDE_PI_FENCE_ERROR);
++				return;
++			}
++			w->planes[i].source =
++				wl_event_loop_add_fd(server.wl_event_loop,
++					export.fd, WL_EVENT_READABLE,
++					plane_ready, &w->planes[i]);
++			if (!w->planes[i].source) {
++				wait_done(w, false, WFDE_PI_LIMIT);
++				return;
++			}
++		}
++	} else {
++		wait_done(w, false, 0);
++		return;
++	}
++	w->timer =
++		wl_event_loop_add_timer(server.wl_event_loop, wait_timeout, w);
++	if (!w->timer || wl_event_source_timer_update(w->timer, WAIT_MS) < 0) {
++		wait_done(w, false, WFDE_PI_LIMIT);
++	}
++}
++static void
++frame(struct wl_listener *listener, void *data)
++{
++	struct pi_surface *s = wl_container_of(listener, s, frame);
++	const struct wlr_surface_inspector_frame_event *event = data;
++	if (!pi.authenticated) {
++		return;
++	}
++	uint32_t count = event->callback_count;
++	if (!count) {
++		return;
++	}
++	metadata(s, false);
++	s->flags = (s->callback ? WFDE_PI_SUPERSEDED : 0)
++		| (count > 1 ? WFDE_PI_BATCHED : 0);
++	s->count = count;
++	s->callback = (uint64_t)event->dispatched.tv_sec * 1000000000
++		+ event->dispatched.tv_nsec;
++	struct wfde_inspector_packet p = s->metadata;
++	p.type = WFDE_PI_CALLBACK;
++	p.flags |= s->flags;
++	p.callback_ns = s->callback;
++	p.callback_count = count;
++	emit(p);
++}
++static void
++commit(struct wl_listener *listener, void *data)
++{
++	struct pi_surface *s = wl_container_of(listener, s, commit);
++	(void)data;
++	struct wlr_surface *surface = s->surface;
++	if (!pi.authenticated) {
++		return;
++	}
++	uint64_t accepted_ns = now_ns();
++	metadata(s, false);
++	if (!(surface->pending.committed & WLR_SURFACE_STATE_BUFFER)
++		|| !surface->pending.buffer) {
++		return;
++	}
++	struct wfde_inspector_packet p = s->metadata;
++	p.type = WFDE_PI_COMMIT;
++	p.sample_id = ++pi.next_sample;
++	p.callback_ns = s->callback;
++	p.callback_count = s->count;
++	p.commit_ns = accepted_ns;
++	p.commit_seq = surface->pending.seq;
++	p.flags |=
++		s->flags | (s->callback ? WFDE_PI_PAIRED : WFDE_PI_UNSOLICITED);
++	if (surface->pending.cached_state_locks
++		|| !wl_list_empty(&surface->cached)) {
++		p.flags |= WFDE_PI_CACHED;
++	}
++	s->callback = 0;
++	s->count = 0;
++	s->flags = 0;
++	emit(p);
++	observe_ready(s, p);
++}
++static void
++surface_destroy(struct wl_listener *listener, void *data)
++{
++	struct pi_surface *s = wl_container_of(listener, s, destroy);
++	(void)data;
++	struct pi_wait *w, *tmp;
++	wl_list_for_each_safe(w, tmp, &pi.waits, link) {
++		if (w->packet.surface_id == s->metadata.surface_id) {
++			wait_done(w, false, 0);
++		}
++	}
++	struct wfde_inspector_packet p = s->metadata;
++	p.type = WFDE_PI_DESTROY;
++	emit(p);
++	wl_list_remove(&s->destroy.link);
++	wl_list_remove(&s->frame.link);
++	wl_list_remove(&s->commit.link);
++	wl_list_remove(&s->link);
++	--pi.surfaces_count;
++	free(s);
++}
++static void
++client_destroy(struct wl_listener *listener, void *data)
++{
++	struct pi_client *c = wl_container_of(listener, c, destroy);
++	(void)data;
++	wl_list_remove(&c->destroy.link);
++	wl_list_remove(&c->link);
++	--pi.clients_count;
++	free(c);
++}
++static uint64_t
++client_id(struct wl_client *client)
++{
++	struct pi_client *c;
++	wl_list_for_each(c, &pi.clients, link) {
++		if (c->client == client) {
++			return c->id;
++		}
++	}
++	if (pi.clients_count >= MAX_CLIENTS || !(c = calloc(1, sizeof(*c)))) {
++		++pi.dropped;
++		return 0;
++	}
++	c->client = client;
++	c->id = ++pi.next_client;
++	c->destroy.notify = client_destroy;
++	wl_client_add_destroy_listener(client, &c->destroy);
++	wl_list_insert(&pi.clients, &c->link);
++	++pi.clients_count;
++	return c->id;
++}
++static void
++new_surface(struct wl_listener *listener, void *data)
++{
++	(void)listener;
++	struct wlr_surface *surface = data;
++	if (pi.surfaces_count >= MAX_SURFACES) {
++		++pi.dropped;
++		return;
++	}
++	struct pi_surface *s = calloc(1, sizeof(*s));
++	if (!s) {
++		++pi.dropped;
++		return;
++	}
++	s->surface = surface;
++	s->metadata.surface_id = ++pi.next_surface;
++	s->metadata.client_id =
++		client_id(wl_resource_get_client(surface->resource));
++	if (!s->metadata.client_id) {
++		free(s);
++		return;
++	}
++	s->destroy.notify = surface_destroy;
++	wl_signal_add(&surface->events.destroy, &s->destroy);
++	s->frame.notify = frame;
++	wl_signal_add(&surface->events.inspector_frame, &s->frame);
++	s->commit.notify = commit;
++	wl_signal_add(&surface->events.inspector_commit, &s->commit);
++	wl_list_insert(&pi.surfaces, &s->link);
++	++pi.surfaces_count;
++	metadata(s, true);
++}
++static void
++disconnect_helper(void)
++{
++	pi.authenticated = false;
++	if (pi.socket_source) {
++		wl_event_source_remove(pi.socket_source);
++		pi.socket_source = NULL;
++	}
++	if (pi.fd >= 0) {
++		close(pi.fd);
++		pi.fd = -1;
++	}
++	struct pi_wait *w, *tmp;
++	wl_list_for_each_safe(w, tmp, &pi.waits, link) {
++		wait_free(w);
++	}
++	struct pi_surface *s;
++	wl_list_for_each(s, &pi.surfaces, link) {
++		s->callback = 0;
++		s->count = s->flags = 0;
++	}
++}
++static int
++socket_read(int fd, uint32_t mask, void *data)
++{
++	(void)data;
++	struct wfde_inspector_packet p;
++	char control[CMSG_SPACE(sizeof(int) * 8)];
++	struct iovec iov = {&p, sizeof(p)};
++	struct msghdr msg = {.msg_iov = &iov,
++		.msg_iovlen = 1,
++		.msg_control = control,
++		.msg_controllen = sizeof(control)};
++	ssize_t n = recvmsg(fd, &msg, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
++	if (n < 0) {
++		int saved_errno = errno;
++		if ((saved_errno != EAGAIN && saved_errno != EINTR)
++			|| (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR))) {
++			disconnect_helper();
++		}
++		errno = saved_errno;
++		return 0;
++	}
++	/* Close all delivered FDs even for rejected packets. */
++	for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c;
++		c = CMSG_NXTHDR(&msg, c)) {
++		if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_RIGHTS) {
++			size_t count =
++				(c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
++			int *fds = (int *)CMSG_DATA(c);
++			for (size_t i = 0; i < count; ++i) {
++				close(fds[i]);
++			}
++		}
++	}
++	struct wfde_inspector_packet expected = {.magic = WFDE_INSPECTOR_MAGIC,
++		.version = WFDE_INSPECTOR_VERSION,
++		.type = WFDE_PI_CLIENT_HELLO};
++	if (pi.authenticated || n != sizeof(p)
++		|| msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC)
++		|| msg.msg_controllen || memcmp(&p, &expected, sizeof(p))) {
++		disconnect_helper();
++		return 0;
++	}
++	pi.authenticated = true;
++	emit((struct wfde_inspector_packet){.type = WFDE_PI_HELLO});
++	struct pi_surface *s;
++	wl_list_for_each(s, &pi.surfaces, link) {
++		metadata(s, true);
++	}
++	return 0;
++}
++void
++performance_inspector_child_exit(pid_t pid)
++{
++	if (pi.initialized && pid == pi.child) {
++		disconnect_helper();
++		pi.child = 0;
++	}
++}
++void
++performance_inspector_action(void)
++{
++	if (!pi.initialized) {
++		return;
++	}
++	if (pi.child) {
++		if (!pi.authenticated) {
++			return;
++		}
++		struct view *view;
++		wl_list_for_each(view, &server.views, link) {
++			if (!view->surface) {
++				continue;
++			}
++			pid_t pid;
++			wl_client_get_credentials(
++				wl_resource_get_client(view->surface->resource),
++				&pid, NULL, NULL);
++			if (pid == pi.child) {
++				desktop_focus_view(view, true);
++				return;
++			}
++		}
++		return;
++	}
++	int sockets[2];
++	if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC,
++		    0, sockets)
++		< 0) {
++		return;
++	}
++	/* Build environment before fork: only async-signal-safe work in child.
++	 */
++	size_t count = 0;
++	while (environ[count]) {
++		++count;
++	}
++	char **env = calloc(count + 2, sizeof(*env));
++	if (!env) {
++		close(sockets[0]);
++		close(sockets[1]);
++		return;
++	}
++	char value[64];
++	snprintf(value, sizeof(value), WFDE_INSPECTOR_FD_ENV "=%d", sockets[1]);
++	size_t n = 0;
++	for (size_t i = 0; i < count; ++i) {
++		if (strncmp(environ[i], WFDE_INSPECTOR_FD_ENV "=",
++			    sizeof(WFDE_INSPECTOR_FD_ENV))
++			!= 0) {
++			env[n++] = environ[i];
++		}
++	}
++	env[n] = value;
++	char *argv[] = {WFDE_INSPECTOR_PATH, NULL};
++	pid_t child = fork();
++	if (child == 0) {
++		close(sockets[0]);
++		sigset_t empty;
++		sigemptyset(&empty);
++		sigprocmask(SIG_SETMASK, &empty, NULL);
++		signal(SIGPIPE, SIG_DFL);
++		restore_nofile_limit();
++		if (fcntl(sockets[1], F_SETFD, 0) < 0) {
++			_exit(127);
++		}
++		execve(WFDE_INSPECTOR_PATH, argv, env);
++		_exit(127);
++	}
++	free(env);
++	close(sockets[1]);
++	if (child < 0) {
++		close(sockets[0]);
++		return;
++	}
++	pi.child = child;
++	pi.fd = sockets[0];
++	pi.socket_source = wl_event_loop_add_fd(server.wl_event_loop, pi.fd,
++		WL_EVENT_READABLE, socket_read, NULL);
++	if (!pi.socket_source) {
++		disconnect_helper();
++	}
++}
++void
++performance_inspector_init(void)
++{
++	memset(&pi, 0, sizeof(pi));
++	pi.fd = -1;
++	wl_list_init(&pi.clients);
++	wl_list_init(&pi.surfaces);
++	wl_list_init(&pi.waits);
++	if (getrandom(&pi.session, sizeof(pi.session), GRND_NONBLOCK)
++		!= sizeof(pi.session)) {
++		pi.session = now_ns() ^ ((uint64_t)getpid() << 32);
++	}
++	if (!pi.session) {
++		pi.session = 1;
++	}
++	pi.new_surface.notify = new_surface;
++	wl_signal_add(&server.compositor->events.new_surface, &pi.new_surface);
++	pi.initialized = true;
++}
++void
++performance_inspector_finish(void)
++{
++	if (!pi.initialized) {
++		return;
++	}
++	disconnect_helper();
++	wl_list_remove(&pi.new_surface.link);
++	struct pi_surface *s, *tmp;
++	wl_list_for_each_safe(s, tmp, &pi.surfaces, link) {
++		surface_destroy(&s->destroy, NULL);
++	}
++	struct pi_client *c, *ctmp;
++	wl_list_for_each_safe(c, ctmp, &pi.clients, link) {
++		client_destroy(&c->destroy, NULL);
++	}
++	pi.initialized = false;
++}
+--- a/meson.build
++++ b/meson.build
+@@ -210,25 +210,55 @@
+   subdir('t')
+ endif
+ 
++# A native boundary keeps GNU --wrap fence mocks valid under package LTO.
++inspector_backend = static_library('performance-inspector-backend',
++  'src/performance-inspector.c', include_directories: labwc_inc, dependencies: labwc_deps,
++  c_args: cc.get_supported_arguments('-fno-lto'))
++
+ labwc_executable = executable(
+   meson.project_name(),
+   labwc_sources,
+   include_directories: [labwc_inc],
+   dependencies: labwc_deps,
+   install: true,
++  link_with: inspector_backend,
+   link_args: link_args,
+ )
+ 
+ test('wfde-snapped-borders', executable('wfde-snapped-borders',
+   't/wfde-snapped-borders.c', objects: labwc_executable.extract_all_objects(recursive: true),
+   include_directories: [labwc_inc, include_directories('src/ssd')], dependencies: labwc_deps,
+-  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']))
++  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_with: inspector_backend,
++  link_args: link_args + ['-Wl,--wrap=main']))
+ 
+ test('wfde-window-animation', executable('wfde-window-animation',
+   't/wfde-window-animation.c', objects: labwc_executable.extract_all_objects(recursive: true),
+   include_directories: labwc_inc, dependencies: labwc_deps,
+-  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']),
++  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_with: inspector_backend,
++  link_args: link_args + ['-Wl,--wrap=main']),
+   env: ['GSETTINGS_BACKEND=memory'])
++
++inspector_wraps = ['main', 'desktop_focus_view',
++  'recvmsg', 'close', 'wl_event_loop_add_fd',
++  'fork', 'socketpair', 'ioctl', 'wl_event_source_timer_update',
++  'wlr_linux_drm_syncobj_v1_get_pending_state',
++  'wlr_drm_syncobj_timeline_ref', 'wlr_drm_syncobj_timeline_unref',
++  'wlr_drm_syncobj_timeline_waiter_init', 'wlr_drm_syncobj_timeline_waiter_finish',
++  'wlr_drm_syncobj_timeline_check', 'wlr_buffer_get_shm', 'wlr_buffer_get_dmabuf']
++inspector_link_args = []
++foreach symbol : inspector_wraps
++  inspector_link_args += '-Wl,--wrap=' + symbol
++endforeach
++inspector_xdg_header = custom_target('inspector-xdg-client-header',
++  input: wayland_protos.get_variable('pkgdatadir') / 'stable/xdg-shell/xdg-shell.xml',
++  output: 'inspector-xdg-client-protocol.h',
++  command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
++test('wfde-performance-inspector', executable('wfde-performance-inspector',
++  't/wfde-performance-inspector.c', inspector_xdg_header,
++  objects: labwc_executable.extract_all_objects(recursive: true),
++  link_with: inspector_backend,
++  include_directories: labwc_inc, dependencies: labwc_deps + [dependency('wayland-client')],
++  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + inspector_link_args))
+ 
+ install_data('data/labwc.desktop', install_dir: get_option('datadir') / 'wayland-sessions')
+ 
+--- a/subprojects/wlroots/include/wlr/types/wlr_compositor.h
++++ b/subprojects/wlroots/include/wlr/types/wlr_compositor.h
+@@ -32,6 +32,11 @@
+ 	WLR_SURFACE_STATE_OFFSET = 1 << 9,
+ };
+ 
++struct wlr_surface_inspector_frame_event {
++	struct timespec dispatched;
++	uint32_t callback_count;
++};
++
+ struct wlr_surface_state {
+ 	uint32_t committed; // enum wlr_surface_state_field
+ 	// Sequence number of the surface state. Incremented on each commit, may
+@@ -202,6 +207,9 @@
+ 		 * as "cached" and put into a queue. See wlr_surface_lock_pending().
+ 		 */
+ 		struct wl_signal client_commit;
++		/* Private WFDE observation hooks; do not alter commit scheduling. */
++		struct wl_signal inspector_commit;
++		struct wl_signal inspector_frame;
+ 		/**
+ 		 * Signals that a commit has been applied.
+ 		 *
+--- a/subprojects/wlroots/types/wlr_compositor.c
++++ b/subprojects/wlroots/types/wlr_compositor.c
+@@ -492,6 +492,7 @@
+ 		cached_synced[synced->index] = synced_state;
+ 	}
+ 
++	wl_signal_emit_mutable(&surface->events.inspector_commit, surface);
+ 	surface_state_move(cached, &surface->pending, surface);
+ 
+ 	wl_list_insert(surface->cached.prev, &cached->cached_state_link);
+@@ -594,6 +595,7 @@
+ 	if (surface->pending.cached_state_locks > 0 || !wl_list_empty(&surface->cached)) {
+ 		surface_cache_pending(surface);
+ 	} else {
++		wl_signal_emit_mutable(&surface->events.inspector_commit, surface);
+ 		surface_commit_state(surface, &surface->pending);
+ 	}
+ }
+@@ -791,6 +793,8 @@
+ 	surface->pending.seq = 1;
+ 
+ 	wl_signal_init(&surface->events.client_commit);
++	wl_signal_init(&surface->events.inspector_commit);
++	wl_signal_init(&surface->events.inspector_frame);
+ 	wl_signal_init(&surface->events.commit);
+ 	wl_signal_init(&surface->events.map);
+ 	wl_signal_init(&surface->events.unmap);
+@@ -1131,10 +1135,17 @@
+ void wlr_surface_send_frame_done(struct wlr_surface *surface,
+ 		const struct timespec *when) {
+ 	struct wl_resource *resource, *tmp;
++	struct wlr_surface_inspector_frame_event event = {0};
+ 	wl_resource_for_each_safe(resource, tmp,
+ 			&surface->current.frame_callback_list) {
++		if (event.callback_count++ == 0) {
++			clock_gettime(CLOCK_MONOTONIC, &event.dispatched);
++		}
+ 		wl_callback_send_done(resource, timespec_to_msec(when));
+ 		wl_resource_destroy(resource);
++	}
++	if (event.callback_count) {
++		wl_signal_emit_mutable(&surface->events.inspector_frame, &event);
+ 	}
+ }
+ 
+--- a/subprojects/wlroots/include/wlr/types/wlr_linux_drm_syncobj_v1.h
++++ b/subprojects/wlroots/include/wlr/types/wlr_linux_drm_syncobj_v1.h
+@@ -47,6 +47,10 @@
+ struct wlr_linux_drm_syncobj_manager_v1 *wlr_linux_drm_syncobj_manager_v1_create(
+ 	struct wl_display *display, uint32_t version, int drm_fd);
+ 
++/* Private observer: valid during accepted pending commit hook only. */
++struct wlr_linux_drm_syncobj_surface_v1_state *wlr_linux_drm_syncobj_v1_get_pending_state(
++	struct wlr_surface *surface);
++
+ struct wlr_linux_drm_syncobj_surface_v1_state *wlr_linux_drm_syncobj_v1_get_surface_state(
+ 	struct wlr_surface *surface);
+ 
+--- a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
++++ b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
+@@ -493,6 +493,13 @@
+ 	return &surface->current;
+ }
+ 
++struct wlr_linux_drm_syncobj_surface_v1_state *
++wlr_linux_drm_syncobj_v1_get_pending_state(struct wlr_surface *wlr_surface) {
++	struct wlr_linux_drm_syncobj_surface_v1 *surface =
++		surface_from_wlr_surface(wlr_surface);
++	return surface ? &surface->pending : NULL;
++}
++
+ struct release_signaller {
+ 	struct wlr_drm_syncobj_merger *merger;
+ 	struct wl_listener buffer_release;

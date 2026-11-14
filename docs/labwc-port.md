@@ -29,6 +29,20 @@ compositing only small corner tiles. Native SSD top corners remain unchanged.
 Vulkan, HDR and unsupported formats retain hard clipping; input retains its
 pixel-centre policy. Separate capture trees may not reproduce these masks.
 
+### Client performance inspector
+
+Pkgrel 16 adds **Ctrl+Shift+I** / `PerformanceInspector`: one native Wayland,
+server-decorated SDL3 + Dear ImGui + ImPlot window. Inspect filled recent-N timelines
+and recent-M-sample histograms for client response and observed buffer-ready
+intervals; record all clients to owner-only CSV with a configurable start delay and
+duration. These observations are not pure CPU/GPU execution timings, and unknown
+readiness/lost events remain explicit. See [usage and measurement semantics](labwc-performance-inspector.md).
+
+The WFDE preset includes the binding from `wfde` pkgrel 17 and requires
+`labwc-wfde>=0.20.2-16`. Existing live profiles are not automatically rewritten.
+The separate unfinished 0007 shadow repair is not included, and adaptive scheduling
+remains future work; scheduler default `maxRenderTime=0` is unchanged.
+
 ### Window motion and snapped frames
 
 Pkgrel 15 retains 20 logical pixels of entrance travel and 250 ms slide timing
