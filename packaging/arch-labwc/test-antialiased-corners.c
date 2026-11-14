@@ -32,6 +32,14 @@ static bool inside(double x, double y, double w, double h, double r)
 	return dx * dx + dy * dy <= r * r;
 }
 
+static bool corner_axis(int pixel, double origin, double length, double scale)
+{
+	int start = round(origin * scale), size = round(length * scale), b = floor(2 * scale);
+	double radius = 10 * scale;
+	return (pixel >= start - b && pixel < ceil(start + radius)) ||
+		(pixel >= floor(start + size - radius) && pixel < start + size + b);
+}
+
 static void linearize(double color[4])
 {
 	for (int k = 0; k < 3; k++) color[k] = color[3] ? pow(color[k] / color[3], 2.2) * color[3] : 0;
@@ -168,8 +176,9 @@ static void check(float scale, float child_alpha, float border_alpha, const char
 	}
 	struct wlr_scene_tree *frame = wlr_scene_tree_create(&scene->tree);
 	float border[4] = {.1 * border_alpha, .7 * border_alpha, .2 * border_alpha, border_alpha};
-	struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, 68, 52, border);
-	wlr_scene_node_set_position(&edge->node, 22, 22);
+	struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, 64, 48, border);
+	wlr_scene_node_set_position(&edge->node, 24, 24);
+	wlr_scene_node_set_frame(&edge->node, 12, 2, true, false);
 	struct wlr_scene_tree *content = wlr_scene_tree_create(&scene->tree);
 	wlr_scene_node_set_position(&content->node, 24, 24);
 	/* Patterned translucent root, plus overlapping child: group alpha must be
@@ -213,12 +222,6 @@ static void check(float scale, float child_alpha, float border_alpha, const char
 		if (inside(x+.5, y+.5, 64, 48, 10)) pixman_region32_union_rect(&clip, &clip, x, y, 1, 1);
 	}
 	wlr_scene_tree_set_clip_region(content, &clip);
-	pixman_region32_clear(&clip);
-	for (int y = 22; y < 74; y++) for (int x = 22; x < 90; x++) {
-		if (inside(x-22+.5, y-22+.5, 68, 52, 12) && !inside(x-24+.5, y-24+.5, 64, 48, 10))
-			pixman_region32_union_rect(&clip, &clip, x, y, 1, 1);
-	}
-	wlr_scene_tree_set_clip_region(frame, &clip);
 	bool hard = getenv("WFDE_TEST_HARD_CLIP");
 	struct wlr_scene_output *scene_output = wlr_scene_output_create(scene, output);
 	assert(scene_output);
@@ -239,16 +242,18 @@ static void check(float scale, float child_alpha, float border_alpha, const char
 	int fringe = 0, checked = 0;
 	for (int y = round(22 * scale); y < round(74 * scale); y++) {
 		for (int x = round(22 * scale); x < round(90 * scale); x++) {
-			bool corner_x = x < round(34 * scale) || x >= round(78 * scale);
-			bool corner_y = y < round(34 * scale) || y >= round(62 * scale);
+			bool corner_x = corner_axis(x, 24, 64, scale);
+			bool corner_y = corner_axis(y, 24, 48, scale);
 			if (!corner_x || !corner_y) continue;
 			int outer = 0, inner = 0;
 			for (int sy = 0; sy < 8; sy++) for (int sx = 0; sx < 8; sx++) {
-				double px = (x + (sx + .5)/8)/scale - 24;
-				double py = (y + (sy + .5)/8)/scale - 24;
-				bool o = inside(px+2, py+2, 68, 52, 12);
+				double px = x + (sx + .5)/8 - round(24 * scale);
+				double py = y + (sy + .5)/8 - round(24 * scale);
+				int b = floor(2 * scale);
+				double w = round(64 * scale), h = round(48 * scale), r = 10 * scale;
+				bool o = inside(px+b, py+b, w+2*b, h+2*b, r+b);
 				outer += o;
-				inner += o && inside(px, py, 64, 48, 10);
+				inner += o && inside(px, py, w, h, r);
 			}
 			/* Same normal device-pixel stripe sampling as the direct scene path. */
 			int stripe = 0;
@@ -288,10 +293,8 @@ static void check(float scale, float child_alpha, float border_alpha, const char
 	/* Tiles and normal rendering must be disjoint, including the one-pixel
 	 * conservative visibility expansion at fractional scales. */
 	for (int y = 0; y < logical_height; y++) for (int x = 0; x < logical_width; x++) {
-		bool cx = (x >= round(22*scale) && x < round(34*scale)) ||
-			(x >= round(78*scale) && x < round(90*scale));
-		bool cy = (y >= round(22*scale) && y < round(34*scale)) ||
-			(y >= round(62*scale) && y < round(74*scale));
+		bool cx = corner_axis(x, 24, 64, scale);
+		bool cy = corner_axis(y, 24, 48, scale);
 		if (cx && cy) continue;
 		struct wlr_box box = {.x = x, .y = y, .width = 1, .height = 1};
 		wlr_box_transform(&box, &box, wlr_output_transform_invert(transform), logical_width, logical_height);

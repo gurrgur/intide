@@ -1,8 +1,8 @@
-# Pinned labwc 0.20.2 + WFDE frames, motion and client performance inspector.
+# Pinned labwc 0.20.2 + WFDE frames, fractional geometry, motion and inspector.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=16
-pkgdesc='labwc with WFDE frames, window motion, client performance inspector and opt-in late repaint'
+pkgrel=17
+pkgdesc='labwc with pixel-aligned WFDE frames, fractional geometry, window motion and performance inspector'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
 license=('GPL-2.0-only' 'MIT')
@@ -32,6 +32,7 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0005-window-animations.patch' 'test-window-animation.c' 'test-window-crossfade.c'
         '0006-exit-stacking.patch' 'test-window-exit.c'
         '0008-performance-inspector.patch' 'test-performance-inspector.c'
+        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c'
         "imgui-${_imgui}.tar.gz::https://codeload.github.com/ocornut/imgui/tar.gz/${_imgui}"
         "implot-${_implot}.tar.gz::https://codeload.github.com/epezent/implot/tar.gz/${_implot}"
         "${_inspector_files[@]/#/inspector-}" 'inspector-guide.md')
@@ -43,7 +44,7 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             '1604453cc94185caa6c81e8dba9925e29b405ecb4100932604c2eff2f12d2112'
             'bb527715232ede6197e70a02dd5de55e30923b9dd16ab019368e1a44ace9b4bc'
             '28ceac071044693f8eb03ac4292f1c8e5bc917de8a0d928537e4b93eab43b1e0'
-            'ef5a8f210c855f40a6cf11a6b397716f79b1039ccfe8cc0ad261678f09e8c6a3'
+            '826d9712f898f619db883077b56a38559be88d56d90158deb2bc364f0e03d1d4'
             'a4e3d6083667299e89b150c05f746d7a0058ca8f4c15a901fc648283b4a778af'
             '2275cca44b6fb3612f7b159546fcde23e59645b3c28bc6f5e7bcf379b94c56c0'
             '18c1e7654c9a6b44b1b8cf5bee5b2952dbe975888c80c1230d065a5a6ab8f142'
@@ -53,6 +54,9 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             '4716b66644f7433b54383917d325e7c91056feecb067da1167a8ce937a8dac3a'
             '0f4a4e60e80a2e93d21c8b8f07b588bfb44a8ec52af22e80acfc91212b9c5213'
             '383dea13a2b5491c76c71bc5199a539134673ca73b590b7e5408f40b7b746434'
+            '7b50b030102fce9898b29a281681460d801620fd23ba0c1ad14627d2fbffdc3c'
+            'baa027d4d10820e45038b4b133f5ce73dedc5ac1d52f1f27e56737237590c0eb'
+            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a'
             'b3d8f99838bb3ff05e14185562345f85e00c032da4d8fc277608d7898d847114'
             '75491b25e1027ed0d1c9b1cd1fdcfb94efabfc45328d4356461e96419833960d'
             '7d86cbe06189950b57ce7ac26731ff3282cbe1a2e72315f829d70ae648857675'
@@ -80,6 +84,9 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0006-exit-stacking.patch
   # 0007 is the separate, unaccepted shadow repair; never include it implicitly.
   patch -d "labwc-${_labwc}" -Np1 < 0008-performance-inspector.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0009-fractional-geometry.patch
+  cp test-fractional-scene.c "labwc-${_labwc}/t/wfde-fractional-scene.c"
+  cp test-fractional-ssd.c "labwc-${_labwc}/t/wfde-fractional-ssd.c"
   cp test-scene-clip.c "labwc-${_labwc}/t/wfde-scene-clip.c"
   cp test-repaint.c "labwc-${_labwc}/t/wfde-repaint.c"
   cp test-antialiased-corners.c "labwc-${_labwc}/t/wfde-antialiased-corners.c"
