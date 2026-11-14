@@ -15,21 +15,21 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-12`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-13`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Focused window animations (pkgrel 8–12)
+## Focused window animations (pkgrel 8–13)
 
 `0005-window-animations.patch` stays on pinned 0.20.2, without PR 3767,
 transform-node/scaling dependencies, new shaders or geometric resize interpolation.
 
 - Open/minimize-restore/maximize incoming: **250 ms**, translation
-  `cubic-bezier(0.1,0.9,0.2,1)`, Y **+27 logical px → 0** since pkgrel 12
-  (33% shorter entrance, rounded from 26.8; same Flyout curve and 250 ms duration).
+  `cubic-bezier(0.1,0.9,0.2,1)`, Y **+20 logical px → 0** since pkgrel 13
+  (same Flyout curve and 250 ms duration).
   Since pkgrel 11, opening opacity **0 → 1** uses **circular ease-out** over the
   same 250 ms: `sqrt(p * (2 - p))`, with `p = clamp(elapsed_ms / 250, 0, 1)`.
   Midpoint alpha ≈0.8660254, versus pkg10's blend ≈0.8254395 and original pkg8
-  ≈0.966236. Circular opacity remains unchanged in pkgrel 12.
-- **Unmaximize incoming only** enters from **−27 logical px → 0** in pkgrel 12
+  ≈0.966236. Circular opacity remains unchanged in pkgrel 13.
+- **Unmaximize incoming only** enters from **−20 logical px → 0** in pkgrel 13
   (the above-window direction is unchanged since pkgrel 9);
   restoring a minimized window (even one still maximized) continues entering below.
 - Close/minimize: **120 ms ease-out**, Y **0 → +6**, opacity **1 → 0**.
@@ -51,7 +51,7 @@ Input deliberately remains at **actual committed geometry**, not the translated
 visual. The live window keeps normal focus, protocol state and hit testing throughout;
 all retained visuals are input-transparent and never direct-scanout. This avoids
 moving real geometry or passing events through a temporarily disabled live tree.
-Visual/input alignment can differ by up to 27 logical pixels during an opening effect.
+Visual/input alignment can differ by up to 20 logical pixels during an opening effect.
 Detached ghosts retain no client/view/surface pointers. Output/renderer destruction,
 reversal, resource/import failure and disabling effects remove suppression and tails.
 
@@ -77,6 +77,29 @@ objects and one small handle per live animated view are not included in target b
 These are fallback caps, not promises that 4K windows will animate at every scale.
 Vulkan, non-8-bit outputs, HDR/wide-gamut sources or outputs, oversized groups
 and allocation/import failures use normal rendering immediately, **never silent SDR truncation**.
+
+### Pkgrel 13 travel-only stage
+
+Shared opening travel is **±20 logical px**, replacing ±27. All timing, translation
+curves, circular opacity, directions, OLD exits and lifecycle remain unchanged.
+This is the buildable travel-only stage, before any crossfade-pair experiment.
+The fixed 40×40 px red QA marker and broad marker search windows remain unchanged.
+
+Clean isolated stage: `/tmp/wfde-motion-pkg13.QR2579/` (not installed). Five Meson
+tests plus rounded geometry pass without build warnings (`makepkg-final.log`).
+Focused production renderer/lifecycle checks and real protocol smokes pass Pixman
+and GLES2/llvmpipe, including 30 ms marker directions and delayed/constrained handoff.
+The live-damage test probe moved within the child so shorter travel cannot move the
+probe outside its painted region; the input hit-test probe remains unchanged.
+Archive extraction/stripped-build identity, metadata/dependencies/private-wlroots
+checks pass. Archives 1–12 and exact 0001–0004/test-repaint remain unchanged.
+
+```text
+f85fe2973ef0137ac787c33eec570a4246383892128bd10405a6ed529197e942  labwc-wfde-0.20.2-13-x86_64.pkg.tar.zst
+```
+
+Unchanged native/AA matrix and GPU-lifetime/sanitizer source proof are reused, not
+rerun for this travel-only scalar change. No native hardware performance claim.
 
 ### Pkgrel 12 shorter entrances
 
@@ -266,8 +289,8 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-12-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-12-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-13-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-13-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.

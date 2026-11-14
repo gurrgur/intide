@@ -69,7 +69,7 @@
 +	double value = motion_curve(elapsed_ms / (opening ? 250 : 120), opening);
 +	double p = fmin(fmax(elapsed_ms / 250, 0), 1);
 +	*opacity = opening ? sqrt(p * (2 - p)) : 1 - value;
-+	*offset_y = lround(opening ? (upward ? -27 : 27) * (1 - value) : (upward ? -6 : 6) * value);
++	*offset_y = lround(opening ? (upward ? -20 : 20) * (1 - value) : (upward ? -6 : 6) * value);
 +}
 +#endif
 --- a/include/config/rcxml.h

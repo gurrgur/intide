@@ -96,9 +96,9 @@ static void aa_snapshot(struct wlr_scene_output *output) {
 }
 static void clock_check(void) {
 	float alpha; int offset;
-	motion_sample(0, true, false, &alpha, &offset); assert(alpha == 0 && offset == 27);
+	motion_sample(0, true, false, &alpha, &offset); assert(alpha == 0 && offset == 20);
 	motion_sample(250, true, false, &alpha, &offset); assert(alpha == 1 && offset == 0);
-	motion_sample(0, true, true, &alpha, &offset); assert(alpha == 0 && offset == -27);
+	motion_sample(0, true, true, &alpha, &offset); assert(alpha == 0 && offset == -20);
 	motion_sample(250, true, true, &alpha, &offset); assert(alpha == 1 && offset == 0);
 	motion_sample(125, true, false, &alpha, &offset);
 	assert(fabs(alpha - .8660254) < .00001 && offset == 1);
@@ -109,14 +109,14 @@ static void clock_check(void) {
 		for (int upward = 0; upward <= 1; upward++) {
 			motion_sample(outside[i], true, upward, &alpha, &offset);
 			assert(alpha == (outside[i] < 0 ? 0 : 1));
-			assert(offset == (outside[i] < 0 ? (upward ? -27 : 27) : 0));
+			assert(offset == (outside[i] < 0 ? (upward ? -20 : 20) : 0));
 		}
 	}
 	for (int ms = 0; ms <= 250; ms++) {
 		motion_sample(ms, true, false, &alpha, &offset);
-		assert(offset == lround(27 * (1 - motion_curve(ms / 250.0, true))));
+		assert(offset == lround(20 * (1 - motion_curve(ms / 250.0, true))));
 		motion_sample(ms, true, true, &alpha, &offset);
-		assert(offset == lround(-27 * (1 - motion_curve(ms / 250.0, true))));
+		assert(offset == lround(-20 * (1 - motion_curve(ms / 250.0, true))));
 	}
 	motion_sample(0, false, true, &alpha, &offset); assert(alpha == 1 && offset == 0);
 	motion_sample(120, false, true, &alpha, &offset); assert(alpha == 0 && offset == -6);
@@ -245,7 +245,8 @@ int __wrap_main(void) {
 	uint32_t *after_refresh = capture(output.scene_output);
 	visual = wl_container_of(view->scene_tree->node.link.next, visual, link);
 	assert(wlr_scene_buffer_from_node(visual)->buffer != cached);
-	assert((after_refresh[110*WIDTH+90] & 255) > (before_refresh[110*WIDTH+90] & 255) + 10);
+	/* This point stays inside the translated child across the shorter entrance. */
+	assert((after_refresh[95*WIDTH+90] & 255) > (before_refresh[95*WIDTH+90] & 255) + 10);
 	free(before_refresh); free(after_refresh);
 	assert(wlr_box_equal(&view->current, &geometry));
 	window_animation_close(view, false);
