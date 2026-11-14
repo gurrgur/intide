@@ -148,7 +148,7 @@ raw captures, result JSONs, hashes and cleanup evidence are indexed by
 `7b50b030102fce9898b29a281681460d801620fd23ba0c1ad14627d2fbffdc3c`.
 
 Clean Arch `makepkg --cleanbuild --noconfirm` passed with production optimization
-and LTO (`-O2 -flto=auto`) and hardening intact: **8/8 Meson**, **2/2 inspector CTest**, and the
+and LTO (`-O2 -flto=auto`) and hardening intact: **8/8 Meson**, **2/2 then-present helper CTest**, and the
 rounded-geometry fixture. Standalone source archive checksums, patch order,
 private-static wlroots packaging and ELF dependency checks passed. The separate
 0007 shadow patch remains excluded.
@@ -191,5 +191,34 @@ and an AMD Radeon 780M render node; no installation, desktop restart or host inp
 was performed. Zero test processes or sockets remained. Physical-display/scanout,
 other GPUs, Vulkan/HDR and performance are **not certified**. In particular the
 AMD DCC workaround's extra submission cost is unmeasured. Broad WFDE Python/UI
-checks were not rerun: no shell production code changed. The existing inspector
-`$srcdir` reference warning remains; standalone source verification passed.
+checks were not rerun for pkgrel 17: no shell production code changed. Its helper
+emitted a `$srcdir` reference warning; that helper is removed in pkgrel 18.
+Standalone source verification passed.
+
+## Pkgrel 18: inspector removal
+
+The current build applies 0001–0006 followed by 0009, without the former inspector
+patch. Rebased 0009 SHA-256:
+`98d90fd10e806d37f33337adbe21442987a3b66cb54b9a4b28ec135578a4c7b4`.
+Only its Meson test linkage/context changes: all 31 non-Meson production files
+introduced or modified by the fractional patch remain byte-identical to pkgrel 17,
+including the AMD DCC workaround. The seven remaining Meson tests and rounded
+fixture remain enabled; no inspector helper, dependencies or GUI tests are built.
+
+Clean pkgrel 18 validation passed seven Meson tests plus rounded geometry, archive
+absence/dependency checks, and standalone 19-source checksum/order checks. Fresh
+AMD GLES validation passed the full 7,170-capture matrix, 60 stationary 150% cases,
+96 transformed-motion actions with 12 exact partial/full comparisons, native frames,
+animations and exit stacking. The isolated labwc Python suite passed 49 tests;
+static removal review had no findings. Exact commands and limits:
+`/tmp/wfde-noinsp18.mqwZLH/v/REPORT.md`.
+
+```text
+279ea665c8be43580cf18e26ba4acf3328935ffa8da44cdf82f13c0489361868  labwc-wfde-0.20.2-18-x86_64.pkg.tar.zst
+4bf8e65dbbbff7c595f0f31dee3e93c1a9fe2d96d6062cbdb5910ba2337bbf1c  labwc-wfde-0.20.2-18.src.tar.gz
+```
+
+The archive has no inspector code, payload or dependencies. Its `.BUILDINFO` can
+still list SDL3/CMake as preinstalled build-host packages; those are not runtime
+requirements. No installation or live profile change was performed. Physical-display
+and performance limits from pkgrel 17 still apply.

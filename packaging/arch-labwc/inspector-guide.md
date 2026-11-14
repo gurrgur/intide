@@ -1,1 +1,0 @@
-../../docs/labwc-performance-inspector.md

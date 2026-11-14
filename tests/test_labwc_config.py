@@ -89,6 +89,31 @@ class LabwcConfigTest(unittest.TestCase):
         self.assertIsNotNone(current.find("mouse/default"))
         self.assertEqual(current.find("desktops").attrib, original.find("desktops").attrib)
 
+    def test_startup_retires_only_obsolete_inspector_preset_binding(self):
+        self.rc.write_text(PROFILE.replace("</keyboard>", '''
+<keybind key="C-S-i"><action name="PerformanceInspector"/></keybind>
+<keybind key="C-S-i"><action name="Execute" command="custom-tool"/></keybind>
+<keybind key="C-S-i" onRelease="yes"><action name="PerformanceInspector"/></keybind>
+<keybind key="C-S-i"><action name="PerformanceInspector"/><action name="Execute" command="custom-tool"/></keybind>
+</keyboard>'''))
+        ini = LabwcConfig(self.directory)
+        custom = ini.root.findall("keyboard/keybind[@key='C-S-i']")[1:]
+        def bindings(nodes):
+            return [(dict(node.attrib), [(child.tag, dict(child.attrib)) for child in node])
+                    for node in nodes]
+        expected = bindings(custom)
+        ini.initialize_preferences()
+        ini.save(reload_compositor=False)
+        self.assertEqual(bindings(ini.root.findall("keyboard/keybind[@key='C-S-i']")), expected)
+        self.assertEqual(ini.root.find("keyboard/keybind[@key='W-i']/action").get("command"),
+                         "wfde-ctl settings")
+        saved = self.rc.read_bytes()
+        ini.initialize_preferences()
+        ini.save(reload_compositor=False)
+        self.assertEqual(self.rc.read_bytes(), saved)
+        self.assertIn("keep this", self.rc.read_text())
+        self.kill.assert_not_called()
+
     def test_environment_and_theme_preserve_unknown_keys(self):
         (self.directory / "environment").write_text("# custom\nOTHER=value\nXKB_DEFAULT_LAYOUT=us\n")
         (self.directory / "themerc-override").write_text("# custom theme\nmenu.border.width: 7\n")

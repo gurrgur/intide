@@ -15,7 +15,7 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-17`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-18`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
 ## Fractional geometry and physical outlines (pkgrel 17)
 
@@ -42,11 +42,11 @@ is added. This addresses an observed compressed-target backdrop/blend coherency 
 it is **not** a proven compositor explicit-sync defect. Extra-submission performance
 has not been benchmarked, and the code marks its removal condition.
 
-Source pins, static-private wlroots packaging, scheduler defaults and inspector
-remain unchanged. The patch series is **0001–0006, then 0008 and 0009**; the separate
-unaccepted 0007 shadow repair stays excluded. No new user configuration is required.
+Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
+The current patch series is **0001–0006, then 0009**; the separate unaccepted 0007
+shadow repair stays excluded. No new user configuration is required.
 
-Final clean package validation passed 8/8 Meson tests, 2/2 inspector CTest checks,
+Historical pkgrel 17 validation passed 8/8 Meson tests and 2/2 helper CTest checks,
 rounded geometry, standalone source portability and private-ABI/dependency audits.
 The actual extracted archive passed 360 Pixman + 360 AMD GLES stationary cases,
 60 near-2 cases, transformed-motion partial/full comparisons, native frames and
@@ -59,70 +59,27 @@ See [fractional scaling tests and limits](../../docs/labwc-fractional-scaling.md
 reproduction, the original failing baseline, archive hashes and final validation
 evidence (`/tmp/wfde-frac17.DuPP4H/v/REPORT.md`).
 
-## Client performance inspector (pkgrel 16)
+## Inspector removal (pkgrel 18)
 
-`0008-performance-inspector.patch` adds **Ctrl+Shift+I** / the
-`PerformanceInspector` action. It opens one regular server-decorated native
-Wayland window, activating that same authenticated helper on repeat invocation.
-The GUI uses SDL3, Dear ImGui and ImPlot, not BUI or GLFW. It includes a filled
-latest-N interval timeline, latest-M-sample histogram, and delayed all-client CSV
-recording with configurable start delay, duration and destination.
+The experimental performance inspector, compositor collector, action/default shortcut,
+GUI sources, tests and guide have been removed. SDL3, CMake, Dear ImGui and ImPlot are
+no longer build inputs or inspector-specific dependencies. Fractional geometry,
+physical outlines, motion and scheduling remain unchanged; 0009 is rebased only to
+remove its test target's dependency on the deleted collector library.
 
-Two measurements are exposed: frame-callback dispatch to accepted buffer commit
-(**client response**) and to observed producer readiness (**buffer-ready**), plus
-commit-to-ready observation delay where available. These are **not pure client
-CPU/GPU execution durations**. Explicit fences are observed for signaling, implicit
-DMA-BUF producer fences are exported and watched asynchronously, and SHM is marked
-ready at accepted commit. Unsupported/error/limited paths remain unknown. Collection
-is bounded and nonblocking; sequence/loss information is explicit. CSV files are
-owner-only, exclusive-created, and include all observed clients rather than just the
-selected plot. See [usage, timing semantics and recording limits](../../docs/labwc-performance-inspector.md).
+WFDE pkgrel 19 requires this compositor and drops the preset Ctrl+Shift+I binding.
+Normal startup removes only the exact obsolete preset binding from existing WFDE
+profiles; custom bindings remain untouched. No recorded CSV files are deleted.
+Historical package archives remain available but are not current build inputs.
 
-The helper installs to `/usr/lib/labwc/performance-inspector`, communicates over an
-inherited private socket, and performs file writes in its own bounded writer thread.
-It does not add a public privileged protocol or alter repaint scheduling. Existing
-user keybindings/configuration are not rewritten. The preset shortcut conflicts with
-applications' own Ctrl+Shift+I shortcuts unless rebound.
-
-Dear ImGui is pinned to `c1aaac65e896a45f81f47a4d68f9959e0f86c859` and
-ImPlot to `819f200639455a58b6b3d4156b70e4271aeb2d00`; the helper requires
-system SDL3 ≥3.4.20. All archives/local inputs are checksummed. The flat
-`inspector-*` source links refer to canonical `native/performance-inspector/`
-files and the guide; makepkg source archives dereference them. CMake downloads
-nothing. Dear ImGui/ImPlot and embedded-font notices install with the helper.
-
-Pkgrel 16's patch series was explicitly **0001–0006, then 0008**: the separate,
-unaccepted `0007` shadow repair is not included. Source pins, private static wlroots,
-scheduler default `maxRenderTime=0`, existing motion profile and archives 1–15 remain
-unchanged. No adaptive scheduling policy is enabled.
-
-Clean release validation: `/tmp/wfde-inspector-release.ThmYpe/REPORT.md`.
-The actual archive passed six Meson tests, two GUI/core/render-vertex tests and
-rounded geometry. A standalone all-source archive verifies without repository
-symlinks. Native frame, motion and exit-stacking regressions pass. The extracted
-compositor/helper ran together in a read-only-host namespace with only private
-input/socket/configuration: one SSD window, repeat activation without duplication,
-close/reopen, filled real-client plots and a delayed 0600 CSV covering all clients.
-Actual AMD implicit DMA-BUF producer-fence readiness was observed; explicit-sync
-hardware integration and display-latency calibration remain untested. Mocked
-fence-boundary tests cover signaling, failures, four-plane cleanup and resource caps.
-The isolated WFDE Python suite passed 200 tests (six skipped); companion WFDE17
-build and all 12 Meson checks passed. Run broad Python tests with a private
-HOME/config/runtime and cleared session environment, preferably a read-only host
-namespace: inherited `WFDE_COMPOSITOR=labwc` / `WFDE_LABWC_CONFIG` can make legacy
-Wayfire widget tests select and edit the live labwc profile instead of their fixture.
-
-Only the new inspector collector translation unit uses `-fno-lto`, retaining O2,
-so the exact production object can exercise GNU linker-wrapped driver boundaries
-in the fixture. Existing compositor/wlroots/test LTO remains enabled. Recorded
-helper source-path strings are assertion paths, not RPATH. A stalled filesystem can
-delay helper shutdown while its writer joins; the compositor does not perform file I/O.
-No installation or compositor restart was performed.
-
-```text
-f4baced8747d089578fad7c6ce9dc12bfdb77179d137dcba36093998e4d7b2e9  labwc-wfde-0.20.2-16-x86_64.pkg.tar.zst
-b3cc805f31ffd954bd89478d4afb33456810eb838bb60d9f14c906985305be1f  ../arch/wfde-0.1.0-17-x86_64.pkg.tar.zst
-```
+Clean pkgrel 18 validation passed 7/7 Meson tests, rounded geometry, 19-input source
+portability and actual-archive absence/dependency audits. No collector, helper,
+shortcut, GUI assets or inspector-specific dependency remains in the package. All
+31 non-Meson sections of 0009 are byte-identical to pkgrel 17. A fresh AMD GLES
+matrix, 60 fractional client cases, transformed motion, native frames and animation/
+exit smokes pass. The isolated labwc Python suite passes 49 tests, including precise
+obsolete-binding cleanup and preservation of custom shortcuts. Evidence and exact
+commands: `/tmp/wfde-noinsp18.mqwZLH/v/REPORT.md`. No package was installed.
 
 ## Focused window animations (pkgrel 8–15)
 

@@ -1,1 +1,0 @@
-../../native/performance-inspector/main.cpp

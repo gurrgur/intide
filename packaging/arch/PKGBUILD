@@ -2,11 +2,11 @@
 # Needs the patched labwc first:          cd packaging/arch-labwc && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=42
+pkgrel=43
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('labwc-wfde>=0.20.2-16' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+depends=('labwc-wfde>=0.20.2-18' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
          'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'wlopm' 'kanshi' 'swayidle>=1.9.1' 'gtklock' 'polkit-gnome'

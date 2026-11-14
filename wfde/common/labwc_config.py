@@ -213,7 +213,15 @@ class LabwcConfig:
         self.dirty.add("rc.xml")
 
     def initialize_preferences(self):
-        """Fill missing WFDE defaults once, without replacing custom themes/rules/bindings."""
+        """Fill WFDE defaults and retire obsolete defaults, preserving custom configuration."""
+        for keyboard in self.root.findall("keyboard"):
+            for binding in keyboard.findall("keybind[@key='C-S-i']"):
+                actions = list(binding)
+                if (binding.attrib == {"key": "C-S-i"} and len(actions) == 1
+                        and actions[0].tag == "action" and not len(actions[0])
+                        and actions[0].attrib == {"name": "PerformanceInspector"}):
+                    keyboard.remove(binding)
+                    self.dirty.add("rc.xml")
         for section, key, value in (("labwc", "theme_name", "WFDE"),
                                     ("windeco", "shadows", "true")):
             if self.get(section, key) is None:

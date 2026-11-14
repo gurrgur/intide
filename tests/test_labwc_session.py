@@ -192,11 +192,10 @@ class LabwcSessionTest(unittest.TestCase):
             self.assertEqual(command[0], "wfde-ctl")
             self.assertIn(command[1], ctl)
         for name in ("NextWindow", "PreviousWindow", "Close", "Maximize", "UnMaximize",
-                     "SnapToEdge", "ToggleShowDesktop", "GoToDesktop", "PerformanceInspector"):
+                     "SnapToEdge", "ToggleShowDesktop", "GoToDesktop"):
             self.assertIsNotNone(config.find(f"keyboard/keybind/action[@name='{name}']"))
-        inspector = config.find("keyboard/keybind[@key='C-S-i']/action")
-        self.assertIsNotNone(inspector)
-        self.assertEqual(inspector.attrib["name"], "PerformanceInspector")
+        self.assertIsNone(config.find("keyboard/keybind[@key='C-S-i']"))
+        self.assertIsNone(config.find("keyboard/keybind/action[@name='PerformanceInspector']"))
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-# Pinned labwc 0.20.2 + WFDE frames, fractional geometry, motion and inspector.
+# Pinned labwc 0.20.2 + WFDE frames, fractional geometry and motion.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=17
-pkgdesc='labwc with pixel-aligned WFDE frames, fractional geometry, window motion and performance inspector'
+pkgrel=18
+pkgdesc='labwc with pixel-aligned WFDE frames, fractional geometry and window motion'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
 license=('GPL-2.0-only' 'MIT')
@@ -12,17 +12,13 @@ depends=('cairo' 'glib2' 'glibc' 'libinput>=1.26' 'libpng' 'librsvg' 'libsfdo>=0
          'libxcb' 'libxkbcommon' 'libxml2' 'pango' 'pixman' 'seatd' 'wayland'
          'libdrm' 'libdisplay-info' 'libliftoff' 'lcms2' 'mesa' 'libglvnd'
          'systemd-libs' 'vulkan-icd-loader' 'xcb-util-errors' 'xcb-util-wm'
-         'xcb-util-renderutil' 'xcb-util-image' 'ttf-font' 'sdl3>=3.4.20' 'gcc-libs')
+         'xcb-util-renderutil' 'xcb-util-image' 'ttf-font')
 makedepends=('meson' 'ninja' 'pkgconf' 'wayland-protocols>=1.39' 'xorg-xwayland'
-             'vulkan-headers' 'glslang' 'hwdata' 'gettext' 'cmake')
+             'vulkan-headers' 'glslang' 'hwdata' 'gettext')
 optdepends=('xorg-xwayland: X11 application support' 'bemenu: default Alt+F3 launcher')
 options=('!debug')
 _labwc=97f28877a343e062f3178d201f0248cd9c2610cf
 _wlroots=d783533489e1f75d6886c2ab5c5960090ef268f8
-_imgui=c1aaac65e896a45f81f47a4d68f9959e0f86c859
-_implot=819f200639455a58b6b3d4156b70e4271aeb2d00
-_inspector_files=(CMakeLists.txt main.cpp model.cpp model.hpp recorder.cpp recorder.hpp
-                  ipc.cpp ipc.hpp performance-inspector.h tests.cpp FONT-NOTICES.txt plot.hpp)
 source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/${_labwc}"
         "wlroots-${_wlroots}.tar.gz::https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${_wlroots}/wlroots-${_wlroots}.tar.gz"
         '0001-native-frames.patch' 'test-rounded-bottom.c' 'test-scene-clip.c'
@@ -31,11 +27,7 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0004-snapped-borders.patch' 'test-snapped-borders.c'
         '0005-window-animations.patch' 'test-window-animation.c' 'test-window-crossfade.c'
         '0006-exit-stacking.patch' 'test-window-exit.c'
-        '0008-performance-inspector.patch' 'test-performance-inspector.c'
-        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c'
-        "imgui-${_imgui}.tar.gz::https://codeload.github.com/ocornut/imgui/tar.gz/${_imgui}"
-        "implot-${_implot}.tar.gz::https://codeload.github.com/epezent/implot/tar.gz/${_implot}"
-        "${_inspector_files[@]/#/inspector-}" 'inspector-guide.md')
+        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -52,26 +44,9 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'b207e75b209357a7b1c23d8393ec7dc1f1ac86b96c0b3140947b360ddd35004c'
             '516e8d034674e397b408f98121179041cdd3ea8dcd1b0b38a6e75a5b3affaa7e'
             '4716b66644f7433b54383917d325e7c91056feecb067da1167a8ce937a8dac3a'
-            '0f4a4e60e80a2e93d21c8b8f07b588bfb44a8ec52af22e80acfc91212b9c5213'
-            '383dea13a2b5491c76c71bc5199a539134673ca73b590b7e5408f40b7b746434'
-            '7b50b030102fce9898b29a281681460d801620fd23ba0c1ad14627d2fbffdc3c'
+            '98d90fd10e806d37f33337adbe21442987a3b66cb54b9a4b28ec135578a4c7b4'
             'baa027d4d10820e45038b4b133f5ce73dedc5ac1d52f1f27e56737237590c0eb'
-            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a'
-            'b3d8f99838bb3ff05e14185562345f85e00c032da4d8fc277608d7898d847114'
-            '75491b25e1027ed0d1c9b1cd1fdcfb94efabfc45328d4356461e96419833960d'
-            '7d86cbe06189950b57ce7ac26731ff3282cbe1a2e72315f829d70ae648857675'
-            '9ef3dcd9d0b27caa63435333cbbb98e605145c4c6c0341d5ef0ff42bd7a97531'
-            'bed7f4cb24bfed519d6f78796f2296b3fbbda5aca7ba7f3bf01c3ebb4dfe4ee2'
-            '551bf6af98825842770979ded676dba236591a5464f47e0830ca68d501581e18'
-            '927785865e0c29edc5d5e6d44d58b8032e011e839a26039327e532315e1803f5'
-            'c5b80a0c7d29d7429cd17ab25751487ea97b0e9b9153ae780517d840a4b89c4a'
-            '95b18cf51ab1301ec739cd8770f8e263697ea4e40849749c0a7f1a2d429a2ee1'
-            '39bb427e8246d56e944599e148f9f457b6759e311b4b5ddc7192e58c16477c97'
-            '1b66d713ea505b1d26e2687577c794ff37d8f2152bc04d8947c9eed9d348ade1'
-            '81bbe2177ed9c9db1619b063e83ec067c1623e7f42eebbb03fd0b2ddd7c8ba3a'
-            'dd7ec8bd6e881bf1ca198c09871562044128263d24a656fb0eacf5e5d8edbcdf'
-            'b5ca2d54f2a6d6ff26640d6a9dbf177bad1bde4ff1fd7a2cb33d201298256688'
-            '6827fabfb52341c74a0b2dea1bd2643fad2eb421557d4bc3df0dbbdfce5df651')
+            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -83,7 +58,6 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0005-window-animations.patch
   patch -d "labwc-${_labwc}" -Np1 < 0006-exit-stacking.patch
   # 0007 is the separate, unaccepted shadow repair; never include it implicitly.
-  patch -d "labwc-${_labwc}" -Np1 < 0008-performance-inspector.patch
   patch -d "labwc-${_labwc}" -Np1 < 0009-fractional-geometry.patch
   cp test-fractional-scene.c "labwc-${_labwc}/t/wfde-fractional-scene.c"
   cp test-fractional-ssd.c "labwc-${_labwc}/t/wfde-fractional-ssd.c"
@@ -94,14 +68,6 @@ prepare() {
   cp test-window-animation.c "labwc-${_labwc}/t/wfde-window-animation.c"
   cp test-window-crossfade.c "labwc-${_labwc}/t/wfde-window-crossfade.c"
   cp test-window-exit.c "labwc-${_labwc}/t/wfde-window-exit.c"
-  cp test-performance-inspector.c "labwc-${_labwc}/t/wfde-performance-inspector.c"
-  mkdir -p performance-inspector
-  local file
-  for file in "${_inspector_files[@]}"; do
-    cp "inspector-${file}" "performance-inspector/${file}"
-  done
-  cmp performance-inspector/performance-inspector.h \
-    "labwc-${_labwc}/include/performance-inspector-protocol.h"
 }
 
 build() {
@@ -110,16 +76,10 @@ build() {
     -Dman-pages=disabled -Dxwayland=enabled -Dsvg=enabled -Dicon=enabled \
     -Dwlroots:default_library=static -Dwlroots:examples=false
   meson compile -C build -j 4
-  cmake -S performance-inspector -B inspector-build -G Ninja \
-    -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_PREFIX=/usr \
-    -DIMGUI_SOURCE_DIR="$srcdir/imgui-${_imgui}" \
-    -DIMPLOT_SOURCE_DIR="$srcdir/implot-${_implot}"
-  cmake --build inspector-build -j 4
 }
 
 check() {
   meson test -C build --print-errorlogs
-  ctest --test-dir inspector-build --output-on-failure
   cc -Wall -Wextra -Werror -I"labwc-${_labwc}/include" \
     $(pkgconf --cflags pixman-1) test-rounded-bottom.c -o test-rounded-bottom \
     $(pkgconf --libs pixman-1) -lm
@@ -129,8 +89,5 @@ check() {
 package() {
   # No wlroots shared library/headers: the patched scene ABI remains private.
   DESTDIR="$pkgdir" meson install -C build --no-rebuild --skip-subprojects
-  DESTDIR="$pkgdir" cmake --install inspector-build
-  install -Dm644 inspector-guide.md \
-    "$pkgdir/usr/share/doc/$pkgname/performance-inspector.md"
   install -Dm644 "wlroots-${_wlroots}/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/wlroots-LICENSE"
 }
