@@ -67,8 +67,8 @@
 +static inline void motion_sample(double elapsed_ms, bool opening, bool upward,
 +		float *opacity, int *offset_y) {
 +	double value = motion_curve(elapsed_ms / (opening ? 250 : 120), opening);
-+	*opacity = opening ? value : 1 - value;
-+	*offset_y = lround(opening ? 40 * (1 - value) : (upward ? -6 : 6) * value);
++	*opacity = opening ? motion_curve(elapsed_ms / 250, false) : 1 - value;
++	*offset_y = lround(opening ? (upward ? -40 : 40) * (1 - value) : (upward ? -6 : 6) * value);
 +}
 +#endif
 --- a/include/config/rcxml.h
@@ -104,7 +104,7 @@
 +struct window_animation;
 +void window_animation_open(struct view *view);
 +void window_animation_close(struct view *view, bool unmap);
-+void window_animation_maximize(struct view *view);
++void window_animation_maximize(struct view *view, bool unmaximize);
 +void window_animation_geometry(struct view *view);
 +void window_animation_finish(struct view *view);
 +#endif
@@ -224,7 +224,7 @@
  		return;
  	}
  
-+	window_animation_maximize(view);
++	window_animation_maximize(view, axis == VIEW_AXIS_NONE);
  	bool store_natural_geometry = !in_interactive_move(view);
  	view_set_shade(view, false);
  
@@ -247,7 +247,7 @@
  	snap_constraints_invalidate(view);
 --- /dev/null
 +++ b/src/window-animation.c
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,323 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#include <stdlib.h>
 +#include <gio/gio.h>
@@ -277,7 +277,7 @@
 +	uint64_t revision;
 +	float scale;
 +	int x, y;
-+	bool opening, upward, waiting, active, started;
++	bool opening, upward, unmaximize, waiting, active, started;
 +};
 +
 +static bool enabled(void) {
@@ -527,9 +527,10 @@
 +		unref(animation);
 +	}
 +}
-+void window_animation_maximize(struct view *view) {
++void window_animation_maximize(struct view *view, bool unmaximize) {
 +	struct window_animation *animation = create(view, false, true);
 +	if (!animation) return;
++	animation->unmaximize = unmaximize;
 +	if (!refresh(animation)) {
 +		clear(view, false);
 +		return;
@@ -550,6 +551,7 @@
 +		window_animation_open(view);
 +		if (view->animation) {
 +			view->animation->old = animation;
++			view->animation->upward = animation->unmaximize;
 +		} else {
 +			end(animation);
 +			unref(animation);

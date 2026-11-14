@@ -31,10 +31,12 @@ pixel-centre policy. Separate capture trees may not reproduce these masks.
 
 ### Window motion and snapped frames
 
-Pkgrel 8 matches the Start menu's translate/fade profile without scaling:
-250 ms open/restore and 120 ms close/minimize. Maximize/unmaximize retain the
-old decorated image until accepted new geometry arrives, then crossfade with
-the old image moving upward. Live content refreshes during opening.
+Pkgrel 9 keeps the Start menu's 250 ms slide timing and distance without
+scaling, with a gentler independent ease-out fade-in. Unmaximize enters from
+above; normal opening, maximize and minimize-restore still enter from below.
+Close/minimize remain 120 ms. Maximize/unmaximize retain the old decorated
+image until accepted new geometry arrives, then crossfade with the old image
+moving upward. Live content refreshes during opening.
 
 Snapped windows have square corners, no outline or external resize border;
 native captions/buttons remain. Unsnap restores the floating borders.
@@ -169,7 +171,7 @@ session or pidfd checks. This case has an isolated logout regression test.
 
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst`
+- `packaging/arch-labwc/labwc-wfde-0.20.2-9-x86_64.pkg.tar.zst`
 - `packaging/arch/wfde-0.1.0-16-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
@@ -182,6 +184,9 @@ scenes across four scales and eight output transforms, and the existing
 corner/native-frame/XWayland smokes. New Pixman/GLES2 protocol tests cover window
 lifecycle, delayed/constrained configure replies and concurrent snapshot handoff;
 strict sanitizer checks passed. Native SSD top assets remain unchanged.
+Pkgrel 9 repeats the clean build, five Meson tests, focused sanitizers and both
+motion protocol tests with explicit entrance-direction and gentler-alpha checks;
+unchanged native/AA matrix evidence is reused from pkgrel 8.
 Snapshots and corner passes add rendering work; native GPU stress, multi-output/
 fractional-scale motion and the existing 2 ms experimental repaint budget need
 separate hardware calibration. Scheduler code and default 0 remain unchanged.

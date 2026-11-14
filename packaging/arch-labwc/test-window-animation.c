@@ -98,6 +98,16 @@ static void clock_check(void) {
 	float alpha; int offset;
 	motion_sample(0, true, false, &alpha, &offset); assert(alpha == 0 && offset == 40);
 	motion_sample(250, true, false, &alpha, &offset); assert(alpha == 1 && offset == 0);
+	motion_sample(0, true, true, &alpha, &offset); assert(alpha == 0 && offset == -40);
+	motion_sample(250, true, true, &alpha, &offset); assert(alpha == 1 && offset == 0);
+	motion_sample(125, true, false, &alpha, &offset);
+	assert(fabs(alpha - .684643) < .00001 && offset == 1);
+	motion_sample(125, true, true, &alpha, &offset);
+	assert(fabs(alpha - .684643) < .00001 && offset == -1);
+	for (int ms = 0; ms <= 250; ms++) {
+		motion_sample(ms, true, false, &alpha, &offset);
+		assert(offset == lround(40 * (1 - motion_curve(ms / 250.0, true))));
+	}
 	motion_sample(0, false, true, &alpha, &offset); assert(alpha == 1 && offset == 0);
 	motion_sample(120, false, true, &alpha, &offset); assert(alpha == 0 && offset == -6);
 	motion_sample(120, false, false, &alpha, &offset); assert(alpha == 0 && offset == 6);
@@ -205,7 +215,7 @@ int __wrap_main(void) {
 	window_animation_open(view); dispatch_for(10);
 	assert(view->scene_tree->node.render_suppressed);
 	struct wlr_scene_node *visual = wl_container_of(view->scene_tree->node.link.next, visual, link);
-	assert(visual->animation_snapshot);
+	assert(visual->animation_snapshot && visual->y > view->scene_tree->node.y - 18);
 	struct wlr_buffer *cached = wlr_scene_buffer_from_node(visual)->buffer;
 	dispatch_for(10);
 	visual = wl_container_of(view->scene_tree->node.link.next, visual, link);
@@ -223,9 +233,13 @@ int __wrap_main(void) {
 	free(before_refresh); free(after_refresh);
 	assert(wlr_box_equal(&view->current, &geometry));
 	window_animation_close(view, false);
+	view->maximized = VIEW_AXIS_BOTH; // minimizing a maximized view is NOT unmaximize
 	window_animation_open(view); // rapid minimize/restore reversal
 	dispatch_for(10);
-	window_animation_maximize(view);
+	visual = wl_container_of(view->scene_tree->node.link.next, visual, link);
+	assert(visual->y > view->scene_tree->node.y - 18);
+	view->maximized = VIEW_AXIS_NONE;
+	window_animation_maximize(view, false);
 	struct wlr_scene_node *old_node = wl_container_of(view->scene_tree->node.link.next, old_node, link);
 	struct wlr_scene_buffer *old_visual = wlr_scene_buffer_from_node(old_node);
 	int old_y = old_node->y;
@@ -250,9 +264,15 @@ int __wrap_main(void) {
 	assert(new_node != old_node && new_node->animation_snapshot);
 	struct wlr_scene_buffer *new_visual = wlr_scene_buffer_from_node(new_node);
 	assert(new_visual->opacity > 0 && new_visual->opacity < 1);
+	assert(new_node->y > view->scene_tree->node.y - 18); // maximize incoming stays below
 	assert(view->scene_tree->node.render_suppressed);
 	dispatch_for(270); assert(!view->scene_tree->node.render_suppressed);
-	window_animation_maximize(view); // unresponsive configure fallback
+	window_animation_maximize(view, true);
+	window_animation_geometry(view); dispatch_for(10);
+	new_node = wl_container_of(view->scene_tree->node.link.next, new_node, link);
+	assert(new_node->y < view->scene_tree->node.y - 18); // only unmaximize enters from above
+	dispatch_for(270); assert(!view->scene_tree->node.render_suppressed);
+	window_animation_maximize(view, false); // unresponsive configure fallback
 	dispatch_for(520); assert(!view->scene_tree->node.render_suppressed);
 	window_animation_open(view); dispatch_for(10);
 	rc.window_animations = false; dispatch_for(10);
@@ -296,7 +316,7 @@ int __wrap_main(void) {
 		.scene_tree = wlr_scene_tree_create(parent_tree)};
 	wlr_scene_rect_create(teardown.scene_tree, 20, 20, (float[4]){1, 0, 0, 1});
 	window_animation_open(&teardown); dispatch_for(10);
-	window_animation_maximize(&teardown);
+	window_animation_maximize(&teardown, false);
 	window_animation_geometry(&teardown); dispatch_for(10);
 	wlr_scene_node_destroy(&parent_tree->node); // live callback removes retained siblings
 	window_animation_finish(&teardown);

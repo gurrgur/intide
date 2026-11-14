@@ -15,15 +15,20 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-8`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-9`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Focused window animations (pkgrel 8)
+## Focused window animations (pkgrel 8–9)
 
 `0005-window-animations.patch` stays on pinned 0.20.2, without PR 3767,
 transform-node/scaling dependencies, new shaders or geometric resize interpolation.
 
-- Open/restore: **250 ms**, `cubic-bezier(0.1,0.9,0.2,1)`, translate Y
-  **+40 logical px → 0**, opacity **0 → 1** (the shell Flyout profile).
+- Open/minimize-restore/maximize incoming: **250 ms**, translation
+  `cubic-bezier(0.1,0.9,0.2,1)`, Y **+40 logical px → 0** (unchanged Flyout motion).
+  Since pkgrel 9, opening opacity **0 → 1** uses a separate **ease-out**
+  `cubic-bezier(0,0,0.58,1)` over the same 250 ms: midpoint alpha ≈0.684643,
+  rather than translation progress ≈0.966236. No duration or translation-speed change.
+- **Unmaximize incoming only** enters from **−40 logical px → 0** since pkgrel 9;
+  restoring a minimized window (even one still maximized) continues entering below.
 - Close/minimize: **120 ms ease-out**, Y **0 → +6**, opacity **1 → 0**.
 - Maximize **and unmaximize**: capture the **old fully decorated geometry before
   changing state**, hold it at opacity 1/Y 0 until final accepted geometry commits,
@@ -70,22 +75,51 @@ These are fallback caps, not promises that 4K windows will animate at every scal
 Vulkan, non-8-bit outputs, HDR/wide-gamut sources or outputs, oversized groups
 and allocation/import failures use normal rendering immediately, **never silent SDR truncation**.
 
-### Motion checks and limits
+### Pkgrel 9 refinement checks
 
-Clean isolated final build: `/tmp/wfde-motion-final.3MHdlD/` (no install).
+Only opening opacity easing and incoming unmaximize direction changed in 0005;
+renderer/snap patches, async wait/constrained-commit/shared-clock handling, OLD exit
+motions, reduced-motion integration, caps/fences, source pins and scheduler 0 remain
+unchanged. Focused fixtures check independent midpoint alpha, every millisecond of
+unchanged translation, and map/minimize-restore/maximize/unmaximize directions.
+Protocol smoke checks incoming marker direction as well as delayed/constrained handoff.
+
+Clean isolated pkgrel 9: `/tmp/wfde-motion-pkg9.8qojXv/` (not installed).
+Five Meson tests plus standalone rounded geometry pass. Focused production renderer/
+lifecycle tests pass Pixman and GLES2/llvmpipe; real protocol smokes pass both using
+that archive's binary, including >210 ms delayed/constrained max/unmax commits and
+max/unmax/minimize-restore direction checks. Strict `-Werror` Meson checks and
+focused ASan/UBSan tests pass; Pixman LSan passes, driver LSan is disabled for GLES2.
+Independent focused review found no findings. Screenshots/logs are in the clean
+build's `motion-{pixman,gles2}/` and `visuals/`; strict/sanitizer evidence is under
+`/tmp/wfde-motion-refine.W3ltaf/`. Archive extraction, stripped-build identity,
+version/dependencies/private static-wlroots checks pass. Old archives 1–8 and exact
+0001–0004/test-repaint remain unchanged.
+
+```text
+450cdfdd0f76158f39686a80de9e15e6f1e871db9fc3a3b8b7d0f0cb15553d83  labwc-wfde-0.20.2-9-x86_64.pkg.tar.zst
+```
+
+The unchanged 192-scene AA matrix and three native/frame/Xwayland smokes below
+are **reused pkgrel-8 evidence**, not rerun for this easing/direction-only refinement.
+No hardware timing, native explicit-sync stress or physical-display checks added.
+
+### Pkgrel 8 baseline checks and limits
+
+Pkgrel 8 clean isolated final build: `/tmp/wfde-motion-final.3MHdlD/` (no install).
 Five Meson tests, standalone rounded-geometry check, all three existing compositor
 smokes, 192 Pixman/GLES2 AA reference scenes (four scales × eight transforms ×
 three alpha cases × two renderers), and both new real protocol smokes pass.
 No build warnings were observed. Independent source review found two async-handoff
 issues in the initial candidate; both were fixed and focused rereview found no
-remaining findings. The final reviewed 0005 SHA-256 is
+remaining findings. The pkgrel-8 reviewed 0005 SHA-256 is
 `4d3fb5bfd024588c3840d10b29aaa6f58ea0a67728ec6f4b4872de2a81d95ee7`.
 
 ```text
 af2d6fe4ee72ce878c1c6d3381595030fa05f4e2628cc72fff720f7042ce3fdd  labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst
 ```
 
-Final archive extraction matches the smoke-tested package binary and the clean
+Pkgrel-8 archive extraction matches the smoke-tested package binary and the clean
 build after normal stripping; version/dependencies/private static-wlroots checks
 pass. Archives 2–7 and exact 0001/0002/0003/test-repaint inputs remain unchanged.
 The superseded initial pkg8 archive is retained only under
@@ -154,8 +188,8 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-9-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-9-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.

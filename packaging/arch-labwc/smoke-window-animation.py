@@ -93,6 +93,15 @@ def stable_rect(image, rgb):
             max(x for x, _ in points), max(y for _, y in points))
 
 
+def moving_marker_top(image, final_rect):
+    x0, y0, x1, _ = final_rect
+    x = (x0 + x1) // 2  # avoid the native multicolour app icon beside the marker
+    rows = [y for y in range(max(0, y0-40), min(image.height, y0+80))
+            if image.getpixel((x, y))[0] > image.getpixel((x, y))[1] + 10]
+    assert rows, 'incoming marker absent'
+    return min(rows)
+
+
 try:
     compositor = start([str(args.binary.resolve()), '-d', '-C', str(config)], OUT / 'compositor.log', ready)
     env['WAYLAND_DISPLAY'] = wait(ready, lambda s: 'WAYLAND_DISPLAY=' in s).split('WAYLAND_DISPLAY=')[-1]
@@ -124,6 +133,7 @@ try:
     assert held.getpixel((red[0]+20, red[1]+15)) == (255, 0, 0), 'OLD faded before NEW commit'
     send(client, 'c')
     wait(events, lambda s: s.startswith('paint 1263 '))
+    time.sleep(.03)  # sample after the deliberately slower opening fade has begun
     crossfade = shot('maximize-new-mid')
     assert crossfade.getpixel((red[0]+20, red[1]+15))[0] > 20, 'OLD missing at handoff'
     assert crossfade.getpixel((100, 100))[2] > 10, 'accepted constrained NEW did not open'
@@ -131,6 +141,7 @@ try:
     maximized = shot('maximize-end')
     max_red = stable_rect(maximized, (255, 0, 0))
     assert max_red[2]-max_red[0]+1 == max_red[3]-max_red[1]+1 == 40
+    assert moving_marker_top(crossfade, max_red) > max_red[1], 'maximize must enter from below'
     send(client, 'du')
     wait(events, lambda s: s.startswith('configure 300 '))
     shot('unmaximize-old-before-commit')
@@ -138,7 +149,10 @@ try:
     held = shot('unmaximize-old-220ms-before-commit')
     assert held.getpixel((100, 100))[2] > 150, 'OLD unmaximize faded before NEW commit'
     send(client, 'c'); wait(events, lambda s: s.startswith('paint 300 '))
-    shot('unmaximize-new-mid'); time.sleep(.30)
+    time.sleep(.03)
+    unmaximize_mid = shot('unmaximize-new-mid')
+    assert moving_marker_top(unmaximize_mid, red) < red[1], 'unmaximize must enter from above'
+    time.sleep(.30)
     restored = shot('unmaximize-end')
     assert stable_rect(restored, (255, 0, 0)) == red
     send(client, 'n')
@@ -150,7 +164,10 @@ try:
     assert ImageChops.difference(minimize_mid, minimized).getbbox(), 'minimize tail absent'
     send(client, 'r')
     wait(events, lambda s: s.startswith('state minimized=0 activated=1'))
-    shot('restore-mid'); time.sleep(.30); shot('restore-end')
+    time.sleep(.03)
+    restore_mid = shot('restore-mid')
+    assert moving_marker_top(restore_mid, red) > red[1], 'minimize restore must enter from below'
+    time.sleep(.30); shot('restore-end')
     # Rapid protocol reversal + delayed configure, then destroy mid-effect.
     send(client, 'dmuc')
     time.sleep(.04)
