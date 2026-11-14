@@ -39,7 +39,7 @@ static void paint(void) {
 	assert(pixels != MAP_FAILED);
 	for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
 		/* Distinct body + fixed-size square make geometric scaling visible. */
-		pixels[y*width+x] = x >= 20 && x < 60 && y >= 20 && y < 60 ? 0xffff0000 : (blue ? 0xff0000cc : 0xff00cc00);
+		pixels[y*width+x] = x >= 20 && x < 60 && y >= 20 && y < 60 ? 0xffff0000 : (blue && width <= 600 ? 0xff0000cc : 0xff00cc00);
 	}
 	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
 	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride, WL_SHM_FORMAT_ARGB8888);

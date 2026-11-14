@@ -97,7 +97,7 @@ def moving_marker_top(image, final_rect):
     x0, y0, x1, _ = final_rect
     x = (x0 + x1) // 2  # avoid the native multicolour app icon beside the marker
     rows = [y for y in range(max(0, y0-40), min(image.height, y0+80))
-            if image.getpixel((x, y))[0] > image.getpixel((x, y))[1] + 10]
+            if image.getpixel((x, y))[0] > min(image.getpixel((x, y))[1:]) + 10]
     assert rows, 'incoming marker absent'
     return min(rows)
 
@@ -136,8 +136,14 @@ try:
     time.sleep(.03)  # sample after the deliberately slower opening fade has begun
     crossfade = shot('maximize-new-mid')
     assert crossfade.getpixel((red[0]+20, red[1]+15))[0] > 20, 'OLD missing at handoff'
-    assert crossfade.getpixel((100, 100))[2] > 10, 'accepted constrained NEW did not open'
-    time.sleep(.30)
+    assert crossfade.getpixel((100, 100))[1] > 10, 'accepted constrained NEW did not open'
+    overlap = crossfade.getpixel((700, 380))
+    assert abs(overlap[1] + overlap[2] - 204) <= 3, ('desktop leaked through opaque pair', overlap)
+    assert overlap[1] > 0 and overlap[2] > 0, ('both geometries must contribute', overlap)
+    time.sleep(.04)
+    late_pair = shot('maximize-pair-late').getpixel((700, 380))
+    assert abs(late_pair[1] + late_pair[2] - 204) <= 3, ('late pair desktop dip', late_pair)
+    time.sleep(.20)
     maximized = shot('maximize-end')
     max_red = stable_rect(maximized, (255, 0, 0))
     assert max_red[2]-max_red[0]+1 == max_red[3]-max_red[1]+1 == 40
@@ -147,12 +153,18 @@ try:
     shot('unmaximize-old-before-commit')
     time.sleep(.21)
     held = shot('unmaximize-old-220ms-before-commit')
-    assert held.getpixel((100, 100))[2] > 150, 'OLD unmaximize faded before NEW commit'
+    assert held.getpixel((100, 100))[1] > 150, 'OLD unmaximize faded before NEW commit'
     send(client, 'c'); wait(events, lambda s: s.startswith('paint 300 '))
     time.sleep(.03)
     unmaximize_mid = shot('unmaximize-new-mid')
     assert moving_marker_top(unmaximize_mid, red) < red[1], 'unmaximize must enter from above'
-    time.sleep(.30)
+    overlap = unmaximize_mid.getpixel((700, 380))
+    assert abs(overlap[1] + overlap[2] - 204) <= 3, ('unmaximize desktop dip', overlap)
+    assert overlap[1] > 0 and overlap[2] > 0, ('unmaximize needs both geometries', overlap)
+    time.sleep(.04)
+    late_pair = shot('unmaximize-pair-late').getpixel((700, 380))
+    assert abs(late_pair[1] + late_pair[2] - 204) <= 3, ('late unmaximize desktop dip', late_pair)
+    time.sleep(.20)
     restored = shot('unmaximize-end')
     assert stable_rect(restored, (255, 0, 0)) == red
     send(client, 'n')

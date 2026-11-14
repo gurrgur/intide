@@ -15,9 +15,9 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-13`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-14`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Focused window animations (pkgrel 8–13)
+## Focused window animations (pkgrel 8–14)
 
 `0005-window-animations.patch` stays on pinned 0.20.2, without PR 3767,
 transform-node/scaling dependencies, new shaders or geometric resize interpolation.
@@ -28,23 +28,29 @@ transform-node/scaling dependencies, new shaders or geometric resize interpolati
   Since pkgrel 11, opening opacity **0 → 1** uses **circular ease-out** over the
   same 250 ms: `sqrt(p * (2 - p))`, with `p = clamp(elapsed_ms / 250, 0, 1)`.
   Midpoint alpha ≈0.8660254, versus pkg10's blend ≈0.8254395 and original pkg8
-  ≈0.966236. Circular opacity remains unchanged in pkgrel 13.
+  ≈0.966236. Circular opacity remains unchanged in pkgrel 14.
 - **Unmaximize incoming only** enters from **−20 logical px → 0** in pkgrel 13
   (the above-window direction is unchanged since pkgrel 9);
   restoring a minimized window (even one still maximized) continues entering below.
 - Close/minimize: **120 ms ease-out**, Y **0 → +6**, opacity **1 → 0**.
 - Maximize **and unmaximize**: capture the **old fully decorated geometry before
   changing state**, hold it at opacity 1/Y 0 until final accepted geometry commits,
-  then start its 120 ms fade with Y **0 → −6** and the new live window's normal
-  250 ms opening profile from the same clock timestamp. Old geometry
+  then start a **250 ms true crossfade** from the same clock timestamp. Shared
+  circular progress **T** gives OLD weight **1−T**, NEW weight **T**. OLD moves Y
+  **0 → −6** over 120 ms (position then clamped), but remains retained through the
+  full 250 ms pair; NEW keeps its ±20 px/250 ms Flyout translation. Old geometry
   is retained, never stretched. An unresponsive configure has a 500 ms visual-only
   timeout restoring normal rendering; protocol state/configure/focus are not delayed.
 
-Frames, shadows, client/subsurfaces and 0003 AA are composed into one transparent
-ARGB8888 target, then faded once. Appearing content refreshes on subtree content/
-decoration damage, including same-size client-buffer damage; unchanged targets are
-cached. Old tails are immutable. There is no full-window producer work outside
-active animations, nor per-frame readback. A monotonic 8 ms timer samples the animation
+Frames, shadows, client/subsurfaces and 0003 AA compose coherently into transparent
+ARGB8888 snapshots. Regular opening/closing fades one snapshot. Max/unmax pair
+production **adds premultiplied OLD×(1−T) + NEW×T, including alpha**, into one
+transparent target, then performs ordinary OVER on the desktop **once**. Opaque
+overlap stays opaque: no independent-layer desktop dip. Old-only/new-only areas
+fade out/in. Sources and pair output keep opacity 1; weights apply only in ADD.
+Appearing content refreshes on subtree content/decoration damage, including same-size
+client-buffer damage; unchanged source targets are cached. Old sources are immutable.
+There is no full-window producer work outside active animations, nor per-frame readback. A monotonic 8 ms timer samples the animation
 curves; output repaint/presentation remains under the existing scheduler (default 0).
 
 Input deliberately remains at **actual committed geometry**, not the translated
@@ -77,6 +83,77 @@ objects and one small handle per live animated view are not included in target b
 These are fallback caps, not promises that 4K windows will animate at every scale.
 Vulkan, non-8-bit outputs, HDR/wide-gamut sources or outputs, oversized groups
 and allocation/import failures use normal rendering immediately, **never silent SDR truncation**.
+
+### Pkgrel 14 true crossfade (experimental)
+
+Pair production reuses private snapshot allocation/wrapping, output SDR gating and
+0003 ADD passes—no shaders, scaling interpolation or generic effects framework.
+Output-transform-neutral targets preserve device-pixel phase relative to the actual
+scene-output origin; same-renderer/capture-scale provenance is checked. Unsupported
+scale migration, formats/colour, Vulkan, oversized unions and resource/import failures
+cancel the effect and restore normal rendering.
+
+Correctness-first tradeoff: **one immutable pair target/import/private producer
+completion timeline per active pair tick** (timeline only when renderer supports it),
+not a new reusable-target/fence cache. Previous displayed target stays until successful
+replacement. One pair pass costs **one clear + two weighted texture draws**, followed
+by **one ordinary output texture draw**; no original client leaves are sampled by the
+pair pass. NEW source production/AA adds work only on source damage. These are operation
+counts, not timings; allocation churn and native smoothness remain unmeasured.
+
+Shared 128 MiB accounting includes OLD, NEW, current and replacement pair buffers,
+plus transient damaged-NEW replacements/concurrent snapshots. It counts nominal
+`width×height×4`, **not actual modifier/padding/driver memory**; bounded AA tiles and
+renderer objects are additional. Extra targets cause earlier safe fallback for large
+windows. 4096 device-pixel side/4096 source-leaf/64 active-effect caps remain.
+Targets are never overwritten while an output may read them. Pair draws wait on both
+source producers and signal a new private timeline; no real output timeline is used
+as a producer and no client release/output-sample events are synthesized for the pair.
+
+Accepted inherited limit: GLES texture-draw wait/import failure can silently skip a
+draw while its void draw API still allows pass submission. Existing explicit waits
+are honored, but no injected/native wait-failure safety or native performance claim
+is made; no broad renderer error-propagation repair is bundled here.
+
+`test-window-crossfade.c` is included in the existing production-linked motion fixture
+(remaining five Meson tests). Deterministic references exercise RGBA weighted sums at
+0/25/50/75/100%, checker background, opaque overlap/transparent clients/AA/shadows,
+old-only/new-only areas and swapped max/unmax geometry. Both software renderers pass
+320 cases each across scales 1/2/1.25/1.5 and all eight output transforms. The 8-bit
+reference permits four channel values of rounding error; opaque overlap alpha remains
+at least 254/255, not the independent-OVER 0.75 dip. Shared-cap replacement retention,
+no false client sampling, source-damage refresh, >120 ms OLD retention with −6 clamp,
+reversal, timeout, reduced motion, capture failure, parent/output/renderer destruction
+are covered. Real protocol smoke uses blue OLD/green NEW: opaque overlap keeps
+G+B≈204 during both max and unmax, with unchanged fixed 40 px red QA marker.
+
+Clean final build: `/tmp/wfde-crossfade-final14.u79lTv/` (not installed). Five Meson
+checks plus rounded geometry pass without warnings. Final Pixman/GLES2 pair matrices
+(640 cases total), cap/lifecycle checks and real protocol smokes pass. Strict `-Werror`
+ASan/UBSan five-test run, focused Pixman LSan and GLES2 ASan/UBSan pass under
+`/tmp/wfde-crossfade.l678o8/` (driver LSan disabled for GLES2). Independent pair and
+sync/lifetime reviews found no findings. Reviewed source is byte-identical to final
+applied source; final patch uses zero-context rounded.c hunks to avoid patch-context
+whitespace warnings (packaging-only formatting, SHA-256
+`18c1e7654c9a6b44b1b8cf5bee5b2952dbe975888c80c1230d065a5a6ab8f142`).
+
+```text
+80e4bcc6609b635f8578e1a7ef0e7bc819fe3e993d83caf50e887a744b5c0ed5  labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst
+```
+
+Actual package binary/extracted archive matches clean build after normal stripping,
+with correct metadata/dependencies/private static wlroots. Archives 1–13, exact
+0001–0004/test-repaint and pins remain unchanged; pkg13/a8e7920 is rollback.
+All three baseline compositor smokes and the 192-scene AA matrix were also rerun
+under `/tmp/wfde-crossfade-pkg14.8UUicu/`; that initial-format candidate's compositor
+binary is byte-identical to final14, so their results apply without another rerun.
+Final protocol screenshots/logs: `motion-{pixman,gles2}/` in the final build directory.
+
+One observed protocol pair target is 1263×709 = 895,467 pixels / 3,581,868 nominal
+RGBA bytes (~3.416 MiB), newly allocated per active pair tick. This records target
+size and the operation counts above, **not measured bandwidth or GPU time**.
+No physical-display, native explicit-sync stress, sustained-load/latency or hardware
+performance certification was performed. No install, live settings changes or restart.
 
 ### Pkgrel 13 travel-only stage
 
@@ -289,8 +366,8 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-13-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-13-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.

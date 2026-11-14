@@ -248,7 +248,7 @@
  	snap_constraints_invalidate(view);
 --- /dev/null
 +++ b/src/window-animation.c
-@@ -0,0 +1,323 @@
+@@ -0,0 +1,374 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +#include <stdlib.h>
 +#include <gio/gio.h>
@@ -268,11 +268,11 @@
 +	unsigned refs;
 +	struct window_animation *old;
 +	struct wl_event_source *timer;
-+	struct wlr_scene_buffer *buffer;
++	struct wlr_scene_buffer *buffer, *pair;
 +	struct wlr_scene_tree *live;
 +	struct wlr_output *output;
 +	struct wlr_renderer *renderer;
-+	struct wl_listener live_destroy, buffer_destroy, output_destroy, renderer_destroy;
++	struct wl_listener live_destroy, buffer_destroy, pair_destroy, output_destroy, renderer_destroy;
 +	struct timespec start;
 +	struct wlr_box geometry;
 +	uint64_t revision;
@@ -323,13 +323,22 @@
 +		wlr_scene_node_destroy(node);
 +	}
 +}
++static void drop_pair(struct window_animation *animation) {
++	if (animation->pair) {
++		struct wlr_scene_node *node = &animation->pair->node;
++		animation->pair = NULL;
++		wl_list_remove(&animation->pair_destroy.link);
++		wlr_scene_node_destroy(node);
++	}
++}
 +static void end(struct window_animation *animation) {
 +	if (!animation->active) return;
 +	animation->active = false;
 +	active_count--;
-+	wl_event_source_remove(animation->timer);
++	if (animation->timer) wl_event_source_remove(animation->timer);
 +	animation->timer = NULL;
 +	detach_live(animation);
++	drop_pair(animation);
 +	drop_buffer(animation);
 +	if (animation->output) {
 +		wl_list_remove(&animation->output_destroy.link);
@@ -358,6 +367,12 @@
 +	wl_list_remove(&animation->buffer_destroy.link);
 +	end(animation);
 +}
++static void pair_destroy(struct wl_listener *listener, void *data) {
++	struct window_animation *animation = wl_container_of(listener, animation, pair_destroy);
++	animation->pair = NULL;
++	wl_list_remove(&animation->pair_destroy.link);
++	end(animation);
++}
 +static void output_destroy(struct wl_listener *listener, void *data) {
 +	struct window_animation *animation = wl_container_of(listener, animation, output_destroy);
 +	animation->output = NULL;
@@ -381,12 +396,34 @@
 +	wlr_scene_node_place_above(&buffer->node, &tree->node);
 +	drop_buffer(animation);
 +	animation->buffer = buffer;
++	if (animation->old) wlr_scene_node_set_enabled(&buffer->node, false);
 +	animation->x = buffer->node.x;
 +	animation->y = buffer->node.y;
 +	animation->buffer_destroy.notify = buffer_destroy;
 +	wl_signal_add(&buffer->node.events.destroy, &animation->buffer_destroy);
 +	wlr_scene_node_set_render_suppressed(&tree->node, true);
 +	animation->revision = tree->node.visual_revision;
++	return true;
++}
++static bool render_pair(struct window_animation *animation, double elapsed) {
++	struct window_animation *old = animation->old;
++	if (!old->active || !old->buffer) return false;
++	float t, ignored;
++	int new_y, old_y;
++	motion_sample(elapsed, true, animation->upward, &t, &new_y);
++	motion_sample(elapsed, false, true, &ignored, &old_y);
++	wlr_scene_node_set_position(&animation->buffer->node, animation->x, animation->y + new_y);
++	wlr_scene_node_set_position(&old->buffer->node, old->x, old->y + old_y);
++	struct wlr_scene_buffer *pair = wlr_scene_buffer_snapshot_pair(old->buffer,
++		animation->buffer, animation->live->node.parent, animation->output, animation->scale, t);
++	if (!pair) return false;
++	wlr_scene_node_place_above(&pair->node, &animation->live->node);
++	/* Keep the current visual until its immutable replacement is ready. */
++	drop_pair(animation);
++	animation->pair = pair;
++	animation->pair_destroy.notify = pair_destroy;
++	wl_signal_add(&pair->node.events.destroy, &animation->pair_destroy);
++	wlr_scene_node_set_enabled(&old->buffer->node, false);
 +	return true;
 +}
 +static int tick(void *data) {
@@ -403,12 +440,19 @@
 +			end(animation);
 +			return 0;
 +		}
++		if (animation->old && !render_pair(animation, 0)) {
++			end(animation);
++			return 0;
++		}
 +		clock_gettime(CLOCK_MONOTONIC, &now);
 +		animation->start = now;
 +		animation->started = true;
 +		if (animation->old && animation->old->active) {
 +			animation->old->start = now;
 +			animation->old->waiting = false;
++			/* NEW owns the retained OLD source through the full250ms pair. */
++			wl_event_source_remove(animation->old->timer);
++			animation->old->timer = NULL;
 +		}
 +	}
 +	double elapsed = motion_elapsed_ms(&animation->start, &now);
@@ -430,11 +474,18 @@
 +			end(animation);
 +			return 0;
 +		}
-+		float opacity;
-+		int offset;
-+		motion_sample(elapsed, animation->opening, animation->upward, &opacity, &offset);
-+		wlr_scene_buffer_set_opacity(animation->buffer, opacity);
-+		wlr_scene_node_set_position(&animation->buffer->node, animation->x, animation->y + offset);
++		if (animation->old) {
++			if (elapsed > 0 && !render_pair(animation, elapsed)) {
++				end(animation);
++				return 0;
++			}
++		} else {
++			float opacity;
++			int offset;
++			motion_sample(elapsed, animation->opening, animation->upward, &opacity, &offset);
++			wlr_scene_buffer_set_opacity(animation->buffer, opacity);
++			wlr_scene_node_set_position(&animation->buffer->node, animation->x, animation->y + offset);
++		}
 +	}
 +	if (wl_event_source_timer_update(animation->timer, 8) < 0) end(animation);
 +	return 0;
@@ -594,17 +645,18 @@
  
 --- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
-@@ -71,6 +71,9 @@
+@@ -71,6 +71,10 @@
  	// Private subtree clip in node-local coordinates.
  	pixman_region32_t *clip_region;
  	struct scene_rounded *rounded_owner; // private frame/client corner group
 +	bool render_suppressed; // private: rendering only, never hit testing
 +	bool animation_snapshot; // private: never direct-scanout retained visuals
++	float snapshot_scale; // private immutable snapshot provenance
 +	uint64_t visual_revision; // descendant damage/state changes
  
  	struct {
  		struct wl_signal destroy;
-@@ -398,6 +401,12 @@
+@@ -398,6 +402,17 @@
  void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
  	const pixman_region32_t *region);
  
@@ -613,25 +665,35 @@
 +struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 +	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
 +void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed);
++/* Private SDR premultiplied OLD*(1-t)+NEW*t, then ordinary scene OVER once.
++ * Sources keep opacity1; positions may translate, logical dimensions never scale. */
++struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
++	struct wlr_scene_buffer *new, struct wlr_scene_tree *parent,
++	struct wlr_output *output, float scale, float t);
 +
  /* Private SDR corner group; NULL frame disables. Input retains clip_region. */
  void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
  	struct wlr_scene_tree *frame, int width, int height, int radius,
 --- a/subprojects/wlroots/types/scene/rounded.c
 +++ b/subprojects/wlroots/types/scene/rounded.c
-@@ -434,7 +434,8 @@
- 			if (entries[j].sampled_corner) {
- 				struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(entries[j].node);
- 				struct wlr_scene_output_sample_event event = {
+@@ -267,2 +267 @@
+-static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry *entries,
+-		int len, const struct wlr_output_state *state, struct wlr_output *output) {
++static bool scene_output_sdr(const struct wlr_output_state *state, struct wlr_output *output) {
+@@ -286,0 +286,6 @@
++	return true;
++}
++
++static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry *entries,
++		int len, const struct wlr_output_state *state, struct wlr_output *output) {
++	if (!scene_output_sdr(state, output)) return false;
+@@ -437 +442,2 @@
 -					.output = data->output, .release_timeline = cache->timeline,
 +					.output = data->snapshot && buffer->primary_output ? buffer->primary_output : data->output,
 +					.release_timeline = cache->timeline,
- 					.release_point = cache->raw_point[i],
- 				};
- 				wl_signal_emit_mutable(&buffer->events.output_sample, &event);
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/snapshot.c
-@@ -0,0 +1,225 @@
+@@ -0,0 +1,312 @@
 +/* SPDX-License-Identifier: MIT
 + * Private animation snapshots. Same leaf sampling and AA producers as outputs. */
 +#include <limits.h>
@@ -659,6 +721,60 @@
 +
 +static bool snapshot_input(struct wlr_scene_buffer *buffer, double *x, double *y) {
 +	return false;
++}
++
++static struct wlr_buffer *snapshot_allocate(struct wlr_output *output, double width, double height) {
++	if (width < 1 || height < 1 || width > SNAPSHOT_MAX_SIDE || height > SNAPSHOT_MAX_SIDE) return NULL;
++	size_t bytes = (size_t)width * (size_t)height * 4;
++	if (bytes > SNAPSHOT_MAX_BYTES - snapshot_bytes) return NULL;
++	const struct wlr_drm_format_set *render = wlr_renderer_get_render_formats(output->renderer);
++	const struct wlr_drm_format_set *sample = wlr_renderer_get_texture_formats(
++		output->renderer, output->allocator->buffer_caps);
++	const struct wlr_drm_format *rf = render ? wlr_drm_format_set_get(render, DRM_FORMAT_ARGB8888) : NULL;
++	const struct wlr_drm_format *sf = sample ? wlr_drm_format_set_get(sample, DRM_FORMAT_ARGB8888) : NULL;
++	struct wlr_drm_format format = {0};
++	if (!rf || !sf || !wlr_drm_format_intersect(&format, rf, sf)) return NULL;
++	struct wlr_buffer *target = wlr_allocator_create_buffer(output->allocator, width, height, &format);
++	wlr_drm_format_finish(&format);
++	if (!target) return NULL;
++	struct snapshot_allocation *allocation = calloc(1, sizeof(*allocation));
++	if (!allocation) {
++		wlr_buffer_drop(target);
++		return NULL;
++	}
++	allocation->bytes = bytes;
++	snapshot_bytes += bytes;
++	allocation->destroy.notify = snapshot_buffer_destroy;
++	wl_signal_add(&target->events.destroy, &allocation->destroy);
++	return target;
++}
++
++static struct wlr_drm_syncobj_timeline *snapshot_timeline(struct wlr_output *output) {
++	return output->renderer->features.timeline ? wlr_drm_syncobj_timeline_create(
++		wlr_renderer_get_drm_fd(output->renderer)) : NULL;
++}
++
++static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
++		struct wlr_output *output, float scale, struct wlr_box box,
++		struct wlr_buffer *target, struct wlr_drm_syncobj_timeline *timeline) {
++	struct wlr_scene_buffer *result = wlr_scene_buffer_create(parent, NULL);
++	if (!result) return NULL;
++	result->point_accepts_input = snapshot_input;
++	result->node.animation_snapshot = true;
++	result->node.snapshot_scale = scale;
++	wlr_scene_buffer_set_buffer_with_options(result, target,
++		&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = timeline, .wait_point = 1});
++	/* Import before suppressing normal rendering: an empty ghost is not a fallback. */
++	if (!scene_buffer_get_texture(result, output->renderer)) {
++		wlr_scene_node_destroy(&result->node);
++		return NULL;
++	}
++	wlr_scene_buffer_set_dest_size(result, box.width, box.height);
++	wlr_scene_buffer_set_filter_mode(result, WLR_SCALE_FILTER_NEAREST);
++	int px, py;
++	wlr_scene_node_coords(&parent->node, &px, &py);
++	wlr_scene_node_set_position(&result->node, box.x - px, box.y - py);
++	return result;
 +}
 +
 +static bool snapshot_collect(struct wlr_scene_node *node, int x, int y,
@@ -739,41 +855,10 @@
 +	if (logical_width > INT_MAX || logical_height > INT_MAX) goto done;
 +	data.logical = (struct wlr_box){extents->x1, extents->y1, logical_width, logical_height};
 +	double width = ceil(data.logical.width * scale), height = ceil(data.logical.height * scale);
-+	if (width < 1 || height < 1 || width > SNAPSHOT_MAX_SIDE || height > SNAPSHOT_MAX_SIDE) {
-+		goto done;
-+	}
-+	size_t bytes = (size_t)width * (size_t)height * 4;
-+	if (bytes > SNAPSHOT_MAX_BYTES - snapshot_bytes) {
-+		goto done;
-+	}
-+	const struct wlr_drm_format_set *render = wlr_renderer_get_render_formats(output->renderer);
-+	const struct wlr_drm_format_set *sample = wlr_renderer_get_texture_formats(
-+		output->renderer, output->allocator->buffer_caps);
-+	const struct wlr_drm_format *rf = render ? wlr_drm_format_set_get(render, DRM_FORMAT_ARGB8888) : NULL;
-+	const struct wlr_drm_format *sf = sample ? wlr_drm_format_set_get(sample, DRM_FORMAT_ARGB8888) : NULL;
-+	struct wlr_drm_format format = {0};
-+	if (!rf || !sf || !wlr_drm_format_intersect(&format, rf, sf)) {
-+		goto done;
-+	}
-+	target = wlr_allocator_create_buffer(output->allocator, width, height, &format);
-+	wlr_drm_format_finish(&format);
-+	if (!target) {
-+		goto done;
-+	}
-+	struct snapshot_allocation *allocation = calloc(1, sizeof(*allocation));
-+	if (!allocation) {
-+		goto done;
-+	}
-+	allocation->bytes = bytes;
-+	snapshot_bytes += bytes;
-+	allocation->destroy.notify = snapshot_buffer_destroy;
-+	wl_signal_add(&target->events.destroy, &allocation->destroy);
-+	if (output->renderer->features.timeline) {
-+		capture.in_timeline = wlr_drm_syncobj_timeline_create(wlr_renderer_get_drm_fd(output->renderer));
-+		if (!capture.in_timeline) {
-+			goto done;
-+		}
-+	}
++	target = snapshot_allocate(output, width, height);
++	if (!target) goto done;
++	capture.in_timeline = snapshot_timeline(output);
++	if (output->renderer->features.timeline && !capture.in_timeline) goto done;
 +	data.trans_width = width;
 +	data.trans_height = height;
 +	pixman_region32_init_rect(&data.damage, 0, 0, width, height);
@@ -825,28 +910,7 @@
 +			wl_signal_emit_mutable(&buffer->events.output_sample, &event);
 +		}
 +	}
-+	result = wlr_scene_buffer_create(parent, NULL);
-+	if (!result) {
-+		goto done;
-+	}
-+	result->point_accepts_input = snapshot_input;
-+	result->node.animation_snapshot = true;
-+	wlr_scene_buffer_set_buffer_with_options(result, target,
-+		&(struct wlr_scene_buffer_set_buffer_options){
-+			.wait_timeline = capture.in_timeline, .wait_point = capture.in_point,
-+		});
-+	/* Import now, before the caller suppresses normal rendering. A failed
-+	 * import must not leave an invisible live window behind an empty ghost. */
-+	if (!scene_buffer_get_texture(result, output->renderer)) {
-+		wlr_scene_node_destroy(&result->node);
-+		result = NULL;
-+		goto done;
-+	}
-+	wlr_scene_buffer_set_dest_size(result, data.logical.width, data.logical.height);
-+	wlr_scene_buffer_set_filter_mode(result, WLR_SCALE_FILTER_NEAREST);
-+	int px, py;
-+	wlr_scene_node_coords(&parent->node, &px, &py);
-+	wlr_scene_node_set_position(&result->node, data.logical.x - px, data.logical.y - py);
++	result = snapshot_wrap(parent, output, scale, data.logical, target, capture.in_timeline);
 + done:
 +	/* Removes temporary AA caches even on allocation/pass failure. */
 +	wl_signal_emit_mutable(&capture.events.destroy, NULL);
@@ -855,6 +919,91 @@
 +	wlr_buffer_drop(target);
 +	pixman_region32_fini(&bounds);
 +	wl_array_release(&entries);
++	return result;
++}
++
++static bool snapshot_source_valid(struct wlr_scene_buffer *source,
++		struct wlr_output *output, float scale) {
++	return source && source->node.animation_snapshot && source->node.snapshot_scale == scale &&
++		source->texture && source->texture->renderer == output->renderer &&
++		source->transform == WL_OUTPUT_TRANSFORM_NORMAL && wlr_fbox_empty(&source->src_box) &&
++		source->dst_width > 0 && source->dst_height > 0 && source->opacity == 1 &&
++		(!source->primaries || source->primaries == WLR_COLOR_NAMED_PRIMARIES_SRGB) &&
++		(!source->transfer_function || source->transfer_function == WLR_COLOR_TRANSFER_FUNCTION_SRGB ||
++		 source->transfer_function == WLR_COLOR_TRANSFER_FUNCTION_GAMMA22) &&
++		source->color_encoding == WLR_COLOR_ENCODING_NONE && source->color_range == WLR_COLOR_RANGE_NONE;
++}
++
++struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
++		struct wlr_scene_buffer *new, struct wlr_scene_tree *parent,
++		struct wlr_output *output, float scale, float t) {
++	if (!output || !output->renderer || !output->allocator || !isfinite(scale) || scale <= 0 ||
++			!isfinite(t) || t < 0 || t > 1 || !scene_output_sdr(&(struct wlr_output_state){0}, output) ||
++			!snapshot_source_valid(old, output, scale) || !snapshot_source_valid(new, output, scale) ||
++			old->node.parent != parent || new->node.parent != parent) return NULL;
++	struct wlr_scene *scene = scene_node_get_root(&parent->node);
++	struct wlr_scene_output *scene_output, *anchor = NULL;
++	wl_list_for_each(scene_output, &scene->outputs, link) {
++		if (scene_output->output == output) { anchor = scene_output; break; }
++	}
++	if (!anchor) return NULL;
++	struct wlr_scene_buffer *sources[2] = {old, new};
++	struct wlr_box boxes[2];
++	int64_t left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
++	for (int i = 0; i < 2; i++) {
++		wlr_scene_node_coords(&sources[i]->node, &boxes[i].x, &boxes[i].y);
++		boxes[i].width = sources[i]->dst_width;
++		boxes[i].height = sources[i]->dst_height;
++		left = fmin(left, boxes[i].x); top = fmin(top, boxes[i].y);
++		right = fmax(right, (int64_t)boxes[i].x + boxes[i].width);
++		bottom = fmax(bottom, (int64_t)boxes[i].y + boxes[i].height);
++	}
++	if (right > INT_MAX || bottom > INT_MAX || right - left > INT_MAX || bottom - top > INT_MAX) return NULL;
++	struct wlr_box logical = {left, top, right - left, bottom - top};
++	if (logical.width * (double)scale > SNAPSHOT_MAX_SIDE + 1 ||
++			logical.height * (double)scale > SNAPSHOT_MAX_SIDE + 1) return NULL;
++	/* Keep device-pixel phase relative to the actual output. This avoids an
++	 * extra resample when the union origin is fractional in device pixels. */
++	struct wlr_box target_box = logical;
++	int64_t rx = left - anchor->x, ry = top - anchor->y;
++	if (rx < INT_MIN || rx > INT_MAX || ry < INT_MIN || ry > INT_MAX ||
++			fabs(rx * scale) > INT_MAX - SNAPSHOT_MAX_SIDE || fabs(ry * scale) > INT_MAX - SNAPSHOT_MAX_SIDE) return NULL;
++	target_box.x = rx; target_box.y = ry;
++	scale_box(&target_box, scale);
++	for (int i = 0; i < 2; i++) {
++		rx = (int64_t)boxes[i].x - anchor->x; ry = (int64_t)boxes[i].y - anchor->y;
++		if (rx < INT_MIN || rx > INT_MAX || ry < INT_MIN || ry > INT_MAX ||
++				fabs(rx * scale) > INT_MAX - SNAPSHOT_MAX_SIDE || fabs(ry * scale) > INT_MAX - SNAPSHOT_MAX_SIDE) return NULL;
++		boxes[i].x = rx; boxes[i].y = ry;
++		scale_box(&boxes[i], scale);
++		boxes[i].x -= target_box.x; boxes[i].y -= target_box.y;
++	}
++	struct wlr_buffer *target = snapshot_allocate(output, target_box.width, target_box.height);
++	if (!target) return NULL;
++	struct wlr_scene_buffer *result = NULL;
++	struct wlr_drm_syncobj_timeline *timeline = snapshot_timeline(output);
++	if (output->renderer->features.timeline && !timeline) goto done_pair;
++	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(output->renderer, target,
++		&(struct wlr_buffer_pass_options){.signal_timeline = timeline, .signal_point = 1});
++	if (!pass) goto done_pair;
++	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
++		.box = {.width = target->width, .height = target->height}, .color = {0},
++		.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
++	});
++	float weights[2] = {1 - t, t};
++	for (int i = 0; i < 2; i++) {
++		wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options){
++			.texture = sources[i]->texture, .dst_box = boxes[i], .alpha = &weights[i],
++			.filter_mode = WLR_SCALE_FILTER_NEAREST, .blend_mode = WLR_RENDER_BLEND_MODE_ADD,
++			.transfer_function = sources[i]->transfer_function,
++			.wait_timeline = sources[i]->wait_timeline, .wait_point = sources[i]->wait_point,
++		});
++	}
++	/* Only compositor snapshots were sampled: no client output/release events. */
++	if (wlr_render_pass_submit(pass)) result = snapshot_wrap(parent, output, scale, logical, target, timeline);
++ done_pair:
++	wlr_drm_syncobj_timeline_unref(timeline);
++	wlr_buffer_drop(target);
 +	return result;
 +}
 --- a/subprojects/wlroots/types/scene/wlr_scene.c

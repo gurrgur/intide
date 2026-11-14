@@ -146,6 +146,14 @@ static void dispatch_for(int milliseconds) {
 		clock_gettime(CLOCK_MONOTONIC, &now);
 	} while (motion_elapsed_ms(&start, &now) < milliseconds);
 }
+#include "wfde-window-crossfade.c"
+static struct wlr_scene_node *pair_incoming(struct view *view, struct wlr_scene_node *old) {
+	struct wlr_scene_node *node;
+	wl_list_for_each(node, &view->scene_tree->node.parent->children, link) {
+		if (node != old && node->animation_snapshot && !node->enabled) return node;
+	}
+	assert(false); return NULL;
+}
 int __wrap_main(void);
 int __wrap_main(void) {
 	assert(!setenv("GSETTINGS_BACKEND", "memory", 1));
@@ -170,6 +178,8 @@ int __wrap_main(void) {
 	struct wlr_scene_rect *background = wlr_scene_rect_create(&server.scene->tree, WIDTH, HEIGHT, (float[4]){.1, .2, .3, 1});
 	assert(background);
 	aa_snapshot(output.scene_output);
+	pair_reference_matrix(backend, server.renderer, server.allocator);
+	pair_resource_cap(wo);
 	struct view *view = calloc(1, sizeof(*view)); assert(view);
 	view->mapped = true; view->output = &output;
 	view->current = view->pending = (struct wlr_box){30, 30, 100, 60};
@@ -276,19 +286,37 @@ int __wrap_main(void) {
 	assert(old_visual->opacity == 1 && old_node->y == old_y);
 	view->pending = view->current;
 	window_animation_geometry(view); dispatch_for(10);
-	assert(old_visual->opacity > 0 && old_visual->opacity < 1);
-	struct wlr_scene_node *new_node = wl_container_of(view->scene_tree->node.link.next, new_node, link);
-	assert(new_node != old_node && new_node->animation_snapshot);
+	assert(old_visual->opacity == 1 && !old_node->enabled);
+	struct wlr_scene_node *pair_node = wl_container_of(view->scene_tree->node.link.next, pair_node, link);
+	assert(pair_node->animation_snapshot && pair_node->enabled);
+	assert(wlr_scene_buffer_from_node(pair_node)->opacity == 1);
+	struct wlr_scene_node *new_node = pair_incoming(view, old_node);
 	struct wlr_scene_buffer *new_visual = wlr_scene_buffer_from_node(new_node);
-	assert(new_visual->opacity > 0 && new_visual->opacity < 1);
+	assert(new_visual->opacity == 1 && !new_node->enabled);
 	assert(new_node->y > view->scene_tree->node.y - 18); // maximize incoming stays below
+	struct wlr_texture *source_texture = new_visual->texture;
+	wlr_scene_rect_set_color(root, (float[4]){.1, .2, .1, .5});
+	dispatch_for(10);
+	new_node = pair_incoming(view, old_node);
+	assert(wlr_scene_buffer_from_node(new_node)->texture != source_texture);
 	assert(view->scene_tree->node.render_suppressed);
-	dispatch_for(270); assert(!view->scene_tree->node.render_suppressed);
+	dispatch_for(150); // OLD source survives past its120ms POSITION duration
+	assert(old_visual->texture && old_visual->opacity == 1 && !old_node->enabled);
+	assert(old_node->y == old_y - 6);
+	dispatch_for(130); assert(!view->scene_tree->node.render_suppressed);
 	window_animation_maximize(view, true);
+	old_node = wl_container_of(view->scene_tree->node.link.next, old_node, link);
 	window_animation_geometry(view); dispatch_for(10);
-	new_node = wl_container_of(view->scene_tree->node.link.next, new_node, link);
+	new_node = pair_incoming(view, old_node);
 	assert(new_node->y < view->scene_tree->node.y - 18); // only unmaximize enters from above
-	dispatch_for(270); assert(!view->scene_tree->node.render_suppressed);
+	rc.window_animations = false; dispatch_for(10); // cancel active pair + BOTH sources
+	assert(!view->scene_tree->node.render_suppressed);
+	rc.window_animations = true; window_animation_finish(view);
+	window_animation_maximize(view, false); window_animation_geometry(view); dispatch_for(10);
+	assert(view->scene_tree->node.render_suppressed);
+	wlr_scene_rect_set_size(root, 5000, 5000); dispatch_for(10); // failed damaged NEW capture
+	assert(!view->scene_tree->node.render_suppressed);
+	wlr_scene_rect_set_size(root, 223, 157); window_animation_finish(view);
 	window_animation_maximize(view, false); // unresponsive configure fallback
 	dispatch_for(520); assert(!view->scene_tree->node.render_suppressed);
 	window_animation_open(view); dispatch_for(10);
@@ -342,11 +370,30 @@ int __wrap_main(void) {
 	wlr_scene_rect_create(unplug.scene_tree, 20, 20, (float[4]){1, 0, 0, 1});
 	window_animation_open(&unplug); dispatch_for(10);
 	assert(unplug.scene_tree->node.render_suppressed);
-	wlr_backend_destroy(backend); // active animation's output disappears
+	window_animation_maximize(&unplug, false); window_animation_geometry(&unplug); dispatch_for(10);
+	wlr_backend_destroy(backend); // active pair's output disappears
 	assert(!unplug.scene_tree->node.render_suppressed);
 	window_animation_finish(&unplug);
+	struct wlr_backend *replacement_backend = wlr_headless_backend_create(server.wl_event_loop);
+	struct wlr_output *replacement_output = wlr_headless_add_output(replacement_backend, WIDTH, HEIGHT);
+	assert(wlr_output_init_render(replacement_output, server.allocator, server.renderer));
+	assert(wlr_backend_start(replacement_backend));
+	wlr_output_state_init(&initial); wlr_output_state_set_enabled(&initial, true);
+	wlr_output_state_set_custom_mode(&initial, WIDTH, HEIGHT, 60000);
+	assert(wlr_output_commit_state(replacement_output, &initial)); wlr_output_state_finish(&initial);
+	struct output replacement = {.wlr_output = replacement_output};
+	replacement.scene_output = wlr_scene_output_create(server.scene, replacement_output);
+	struct view renderer_loss = {.mapped = true, .output = &replacement,
+		.scene_tree = wlr_scene_tree_create(&server.scene->tree)};
+	wlr_scene_rect_create(renderer_loss.scene_tree, 20, 20, (float[4]){1, 0, 0, 1});
+	window_animation_maximize(&renderer_loss, false); window_animation_geometry(&renderer_loss); dispatch_for(10);
+	assert(renderer_loss.scene_tree->node.render_suppressed);
+	wlr_renderer_destroy(server.renderer); // active pair AND both source textures disappear
+	assert(!renderer_loss.scene_tree->node.render_suppressed);
+	window_animation_finish(&renderer_loss);
+	wlr_backend_destroy(replacement_backend);
 	wlr_scene_node_destroy(&server.scene->tree.node);
-	wlr_allocator_destroy(server.allocator); wlr_renderer_destroy(server.renderer);
+	wlr_allocator_destroy(server.allocator);
 	wl_display_destroy(server.wl_display);
 	puts("window motion: clock/easing, coherent composition, old geometry, input, refresh, reversal, async commit/timeout, reduced motion, teardown/fallback passed");
 	return 0;

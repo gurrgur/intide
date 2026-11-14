@@ -31,12 +31,20 @@ pixel-centre policy. Separate capture trees may not reproduce these masks.
 
 ### Window motion and snapped frames
 
-Pkgrel 13 uses 20 logical pixels of entrance travel, keeping the 250 ms slide
-timing without scaling. Fade-in uses independent circular ease-out. Unmaximize enters from
+Pkgrel 14 retains 20 logical pixels of entrance travel and 250 ms slide timing
+without scaling. Fade-in uses independent circular ease-out. Unmaximize enters from
 above; normal opening, maximize and minimize-restore still enter from below.
 Close/minimize remain 120 ms. Maximize/unmaximize retain the old decorated
-image until accepted new geometry arrives, then crossfade with the old image
-moving upward. Live content refreshes during opening.
+image until accepted new geometry arrives, then blend old/new premultiplied
+contents with complementary weights over the same 250 ms. Opaque overlap stays
+opaque rather than exposing the desktop. The old image moves upward over
+120 ms and stays at that offset until the blend ends; live content refreshes
+on damage. Normal opening, minimizing and restoring are otherwise unchanged.
+
+Pair blending allocates a bounded intermediate each active tick. Large windows
+can hit the shared snapshot limit and skip the effect; native GPU smoothness
+and deadline margin still need hardware testing. Package 13 and commit `a8e7920`
+retain the separately committed 20-pixel-only behavior for rollback.
 
 Snapped windows have square corners, no outline or external resize border;
 native captions/buttons remain. Unsnap restores the floating borders.
@@ -171,7 +179,7 @@ session or pidfd checks. This case has an isolated logout regression test.
 
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-13-x86_64.pkg.tar.zst`
+- `packaging/arch-labwc/labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst`
 - `packaging/arch/wfde-0.1.0-16-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
@@ -187,6 +195,9 @@ strict sanitizer checks passed. Native SSD top assets remain unchanged.
 Pkgrel 9 repeats the clean build, five Meson tests, focused sanitizers and both
 motion protocol tests with explicit entrance-direction and gentler-alpha checks;
 unchanged native/AA matrix evidence is reused from pkgrel 8.
+Pkgrel 14 additionally passed 640 pair-reference cases across four scales and
+all eight transforms, both protocol smokes and strict sanitizers; the 192 AA
+cases and three native/frame/XWayland smokes were rerun on identical source.
 Snapshots and corner passes add rendering work; native GPU stress, multi-output/
 fractional-scale motion and the existing 2 ms experimental repaint budget need
 separate hardware calibration. Scheduler code and default 0 remain unchanged.
