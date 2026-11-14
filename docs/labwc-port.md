@@ -31,7 +31,7 @@ pixel-centre policy. Separate capture trees may not reproduce these masks.
 
 ### Window motion and snapped frames
 
-Pkgrel 14 retains 20 logical pixels of entrance travel and 250 ms slide timing
+Pkgrel 15 retains 20 logical pixels of entrance travel and 250 ms slide timing
 without scaling. Fade-in uses independent circular ease-out. Unmaximize enters from
 above; normal opening, maximize and minimize-restore still enter from below.
 Close/minimize remain 120 ms. Maximize/unmaximize retain the old decorated
@@ -45,6 +45,11 @@ Pair blending allocates a bounded intermediate each active tick. Large windows
 can hit the shared snapshot limit and skip the effect; native GPU smoothness
 and deadline margin still need hardware testing. Package 13 and commit `a8e7920`
 retain the separately committed 20-pixel-only behavior for rollback.
+
+Close/minimize tails now occupy a per-workspace band above their matching window
+layer, so raising the next focused window cannot hide the exit animation. Higher
+window layers, popups, panels and lock surfaces retain their ordering; tails remain
+noninteractive and disappear with their workspace.
 
 Snapped windows have square corners, no outline or external resize border;
 native captions/buttons remain. Unsnap restores the floating borders.
@@ -179,7 +184,7 @@ session or pidfd checks. This case has an isolated logout regression test.
 
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst`
+- `packaging/arch-labwc/labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst`
 - `packaging/arch/wfde-0.1.0-16-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper

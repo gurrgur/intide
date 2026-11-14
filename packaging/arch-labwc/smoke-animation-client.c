@@ -14,6 +14,8 @@
 #include "xdg-shell-client-protocol.h"
 #include "foreign-client-protocol.h"
 
+static const char *client_app_id = "motion-smoke";
+static uint32_t custom_color;
 static struct wl_display *display;
 static struct wl_compositor *compositor;
 static struct wl_shm *shm;
@@ -39,7 +41,7 @@ static void paint(void) {
 	assert(pixels != MAP_FAILED);
 	for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
 		/* Distinct body + fixed-size square make geometric scaling visible. */
-		pixels[y*width+x] = x >= 20 && x < 60 && y >= 20 && y < 60 ? 0xffff0000 : (blue && width <= 600 ? 0xff0000cc : 0xff00cc00);
+		pixels[y*width+x] = x >= 20 && x < 60 && y >= 20 && y < 60 ? 0xffff0000 : custom_color ? custom_color : (blue && width <= 600 ? 0xff0000cc : 0xff00cc00);
 	}
 	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
 	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride, WL_SHM_FORMAT_ARGB8888);
@@ -69,7 +71,7 @@ static const struct xdg_toplevel_listener top_listener = {.configure = top_confi
 static void ping(void *data, struct xdg_wm_base *base, uint32_t value) { (void)data; xdg_wm_base_pong(base, value); }
 static const struct xdg_wm_base_listener wm_listener = {.ping = ping};
 static void title(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, const char *s) { (void)d; (void)h; (void)s; }
-static void app_id(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, const char *s) { (void)d; if (!strcmp(s, "motion-smoke")) handle = h; }
+static void app_id(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, const char *s) { (void)d; if (!strcmp(s, client_app_id)) handle = h; }
 static void output_enter(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o) { (void)d; (void)h; (void)o; }
 static void output_leave(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_output *o) { (void)d; (void)h; (void)o; }
 static void state(void *d, struct zwlr_foreign_toplevel_handle_v1 *h, struct wl_array *s) {
@@ -105,13 +107,20 @@ static void global(void *d, struct wl_registry *registry, uint32_t name, const c
 static void global_remove(void *d, struct wl_registry *registry, uint32_t name) { (void)d; (void)registry; (void)name; }
 static const struct wl_registry_listener registry_listener = {.global = global, .global_remove = global_remove};
 int main(void) {
+	const char *id = getenv("WFDE_TEST_APP_ID"), *color = getenv("WFDE_TEST_COLOR");
+	if (id) client_app_id = id;
+	if (color) {
+		char *end; unsigned long value = strtoul(color, &end, 16);
+		assert(!*end && value <= 0xffffff);
+		custom_color = 0xff000000 | value;
+	}
 	display = wl_display_connect(NULL); assert(display);
 	struct wl_registry *registry = wl_display_get_registry(display); wl_registry_add_listener(registry, &registry_listener, NULL);
 	assert(wl_display_roundtrip(display) >= 0 && compositor && shm && wm && seat);
 	surface = wl_compositor_create_surface(compositor);
 	xdg = xdg_wm_base_get_xdg_surface(wm, surface); xdg_surface_add_listener(xdg, &surface_listener, NULL);
 	toplevel = xdg_surface_get_toplevel(xdg); xdg_toplevel_add_listener(toplevel, &top_listener, NULL);
-	xdg_toplevel_set_app_id(toplevel, "motion-smoke"); xdg_toplevel_set_title(toplevel, "Motion smoke"); wl_surface_commit(surface);
+	xdg_toplevel_set_app_id(toplevel, client_app_id); xdg_toplevel_set_title(toplevel, "Motion smoke"); wl_surface_commit(surface);
 	struct pollfd fds[] = {{wl_display_get_fd(display), POLLIN, 0}, {STDIN_FILENO, POLLIN, 0}};
 	for (;;) {
 		while (wl_display_prepare_read(display) != 0) if (wl_display_dispatch_pending(display) < 0) return 1;

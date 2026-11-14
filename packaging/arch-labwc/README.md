@@ -15,9 +15,9 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-14`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-15`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Focused window animations (pkgrel 8–14)
+## Focused window animations (pkgrel 8–15)
 
 `0005-window-animations.patch` stays on pinned 0.20.2, without PR 3767,
 transform-node/scaling dependencies, new shaders or geometric resize interpolation.
@@ -83,6 +83,46 @@ objects and one small handle per live animated view are not included in target b
 These are fallback caps, not promises that 4K windows will animate at every scale.
 Vulkan, non-8-bit outputs, HDR/wide-gamut sources or outputs, oversized groups
 and allocation/import failures use normal rendering immediately, **never silent SDR truncation**.
+
+### Pkgrel 15 exiting-tail stacking
+
+`0006-exit-stacking.patch` fixes close/minimize visuals being covered when normal
+focus handling raises the newly activated window. The old snapshot used to remain
+as a sibling immediately above its original window; raising another view put that
+view above the tail. The real pkg14 baseline fails both overlap-pixel checks.
+
+Each workspace now has an exit-only band immediately above each matching window
+layer, below the next window layer. Only close/minimize tails move into that band,
+with world coordinates preserved. Workspace visibility/destruction and all existing
+popup/panel/security ordering remain inherited; there is no global always-on-top
+layer, focus delay, client geometry change or raise hook. Bands/ghosts have no view
+descriptor or foreign-toplevel identity and stay input-transparent/pointer-free after
+view destruction. Opening/max/unmax pair behavior is unchanged. Multiple tails keep
+creation order inside their own workspace/window layer and expire normally.
+
+New `smoke-exit-stacking.py` uses multiple real overlapping clients, close/min focus
+raises, a higher always-on-top window, a second workspace and rapid multi-closes.
+The protocol helper accepts private-test app IDs/colours; default motion profile and
+fixed 40 px red marker are unchanged. Included `test-window-exit.c` checks all three
+window layers, higher security-tree boundary, coordinates, input and workspace lifetime.
+
+Clean isolated stage: `/tmp/wfde-exit-pkg15.NDIrKP/` (not installed). Five Meson checks
+and rounded geometry pass without warnings. New exit and existing motion protocol
+smokes pass Pixman/GLES2 against the actual package binary; 640 pair-reference cases
+remain passing. Strict `-Werror` ASan/UBSan suite, Pixman focused LSan and GLES2
+ASan/UBSan pass (`/tmp/wfde-exit15.KOvWH8/asan-*.log`, driver LSan off on GLES2).
+Independent focused 0006 review found no findings. Metadata/dependencies/extraction/
+stripped-build checks pass. Archives 1–14, exact 0001–0005/test-repaint, source pins
+and scheduler 0 remain unchanged. Baseline failing screenshots/log:
+`/tmp/wfde-exit-baseline14-final/` and `/tmp/wfde-exit-baseline14-final.log`.
+
+```text
+ca7c11a391d73c6fbc340a41212a669858bd16c9c66677c53d76212764295f8a  labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst
+```
+
+Native-frame/192-AA renderer proof is reused from pkg14: renderer/AA code is unchanged
+in this stage. This stage does **not** include the separate shadow-corner repair.
+No install/live setting or native hardware performance/sync certification performed.
 
 ### Pkgrel 14 true crossfade (experimental)
 
@@ -366,8 +406,8 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.

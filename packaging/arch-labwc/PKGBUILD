@@ -1,7 +1,7 @@
 # Pinned labwc 0.20.2 + native frames, AA, borderless snap and focused motion.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=14
+pkgrel=15
 pkgdesc='labwc with native WFDE frames, AA corners, focused window motion and opt-in late repaint'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -25,7 +25,8 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0002-late-repaint.patch' 'test-repaint.c'
         '0003-antialiased-corners.patch' 'test-antialiased-corners.c'
         '0004-snapped-borders.patch' 'test-snapped-borders.c'
-        '0005-window-animations.patch' 'test-window-animation.c' 'test-window-crossfade.c')
+        '0005-window-animations.patch' 'test-window-animation.c' 'test-window-crossfade.c'
+        '0006-exit-stacking.patch' 'test-window-exit.c')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -38,8 +39,10 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'a4e3d6083667299e89b150c05f746d7a0058ca8f4c15a901fc648283b4a778af'
             '2275cca44b6fb3612f7b159546fcde23e59645b3c28bc6f5e7bcf379b94c56c0'
             '18c1e7654c9a6b44b1b8cf5bee5b2952dbe975888c80c1230d065a5a6ab8f142'
-            '1f1e19c889bf54e1a3b271f01cd1b4632b8a1f1c5a0711a3c135caa517940f22'
-            'b207e75b209357a7b1c23d8393ec7dc1f1ac86b96c0b3140947b360ddd35004c')
+            '85b22b555d4efec3adf72efe51c3e094acf180021cc25417f36f229ba090d151'
+            'b207e75b209357a7b1c23d8393ec7dc1f1ac86b96c0b3140947b360ddd35004c'
+            '516e8d034674e397b408f98121179041cdd3ea8dcd1b0b38a6e75a5b3affaa7e'
+            '4716b66644f7433b54383917d325e7c91056feecb067da1167a8ce937a8dac3a')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -49,12 +52,14 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0003-antialiased-corners.patch
   patch -d "labwc-${_labwc}" -Np1 < 0004-snapped-borders.patch
   patch -d "labwc-${_labwc}" -Np1 < 0005-window-animations.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0006-exit-stacking.patch
   cp test-scene-clip.c "labwc-${_labwc}/t/wfde-scene-clip.c"
   cp test-repaint.c "labwc-${_labwc}/t/wfde-repaint.c"
   cp test-antialiased-corners.c "labwc-${_labwc}/t/wfde-antialiased-corners.c"
   cp test-snapped-borders.c "labwc-${_labwc}/t/wfde-snapped-borders.c"
   cp test-window-animation.c "labwc-${_labwc}/t/wfde-window-animation.c"
   cp test-window-crossfade.c "labwc-${_labwc}/t/wfde-window-crossfade.c"
+  cp test-window-exit.c "labwc-${_labwc}/t/wfde-window-exit.c"
 }
 
 build() {

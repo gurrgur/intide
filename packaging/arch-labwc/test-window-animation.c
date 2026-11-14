@@ -20,6 +20,7 @@
 #include "output.h"
 #include "view.h"
 #include "window-animation.h"
+#include "workspaces.h"
 
 #define WIDTH 240
 #define HEIGHT 180
@@ -147,6 +148,7 @@ static void dispatch_for(int milliseconds) {
 	} while (motion_elapsed_ms(&start, &now) < milliseconds);
 }
 #include "wfde-window-crossfade.c"
+#include "wfde-window-exit.c"
 static struct wlr_scene_node *pair_incoming(struct view *view, struct wlr_scene_node *old) {
 	struct wlr_scene_node *node;
 	wl_list_for_each(node, &view->scene_tree->node.parent->children, link) {
@@ -180,6 +182,7 @@ int __wrap_main(void) {
 	aa_snapshot(output.scene_output);
 	pair_reference_matrix(backend, server.renderer, server.allocator);
 	pair_resource_cap(wo);
+	exit_band_checks(&output);
 	struct view *view = calloc(1, sizeof(*view)); assert(view);
 	view->mapped = true; view->output = &output;
 	view->current = view->pending = (struct wlr_box){30, 30, 100, 60};
