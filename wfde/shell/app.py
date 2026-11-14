@@ -1,5 +1,6 @@
 """wfde shell entry point: taskbars, flyouts, notifications, tray, OSD."""
 
+import logging
 import os
 import signal
 import sys
@@ -68,7 +69,10 @@ class Shell:
         self.tracker.connect("action", lambda t, a: self.action(a))
 
         from wfde.services.nightlight import NightLight
-        NightLight.get().apply()
+        try:
+            NightLight.get().apply()
+        except Exception:
+            logging.getLogger(__name__).exception("wfde: night light startup failed")
         from wfde.shell.idle import Idle
         self.idle = Idle()
         from wfde.services.bluetooth import Bluetooth

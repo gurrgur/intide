@@ -64,8 +64,7 @@ class NightLight(GObject.Object):
                 f.write("\n".join(lines) + "\n")
             argv = ["gammastep", "-c", conf]
         try:
-            self.pid, *_ = GLib.spawn_async(argv, flags=GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD
-                                            | GLib.SpawnFlags.STDOUT_TO_DEV_NULL)
+            self.pid, *_ = GLib.spawn_async(argv, flags=GLib.SpawnFlags.SEARCH_PATH | GLib.SpawnFlags.DO_NOT_REAP_CHILD)
             GLib.child_watch_add(GLib.PRIORITY_DEFAULT, self.pid, self._on_exit)
         except GLib.Error as e:
             print(f"wfde: gammastep: {e.message}")

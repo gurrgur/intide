@@ -2,7 +2,7 @@
 # Needs the patched labwc first:          cd packaging/arch-labwc && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=41
+pkgrel=42
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT')
