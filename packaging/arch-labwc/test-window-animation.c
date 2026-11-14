@@ -96,9 +96,9 @@ static void aa_snapshot(struct wlr_scene_output *output) {
 }
 static void clock_check(void) {
 	float alpha; int offset;
-	motion_sample(0, true, false, &alpha, &offset); assert(alpha == 0 && offset == 40);
+	motion_sample(0, true, false, &alpha, &offset); assert(alpha == 0 && offset == 27);
 	motion_sample(250, true, false, &alpha, &offset); assert(alpha == 1 && offset == 0);
-	motion_sample(0, true, true, &alpha, &offset); assert(alpha == 0 && offset == -40);
+	motion_sample(0, true, true, &alpha, &offset); assert(alpha == 0 && offset == -27);
 	motion_sample(250, true, true, &alpha, &offset); assert(alpha == 1 && offset == 0);
 	motion_sample(125, true, false, &alpha, &offset);
 	assert(fabs(alpha - .8660254) < .00001 && offset == 1);
@@ -109,12 +109,14 @@ static void clock_check(void) {
 		for (int upward = 0; upward <= 1; upward++) {
 			motion_sample(outside[i], true, upward, &alpha, &offset);
 			assert(alpha == (outside[i] < 0 ? 0 : 1));
-			assert(offset == (outside[i] < 0 ? (upward ? -40 : 40) : 0));
+			assert(offset == (outside[i] < 0 ? (upward ? -27 : 27) : 0));
 		}
 	}
 	for (int ms = 0; ms <= 250; ms++) {
 		motion_sample(ms, true, false, &alpha, &offset);
-		assert(offset == lround(40 * (1 - motion_curve(ms / 250.0, true))));
+		assert(offset == lround(27 * (1 - motion_curve(ms / 250.0, true))));
+		motion_sample(ms, true, true, &alpha, &offset);
+		assert(offset == lround(-27 * (1 - motion_curve(ms / 250.0, true))));
 	}
 	motion_sample(0, false, true, &alpha, &offset); assert(alpha == 1 && offset == 0);
 	motion_sample(120, false, true, &alpha, &offset); assert(alpha == 0 && offset == -6);

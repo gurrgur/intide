@@ -31,8 +31,9 @@ pixel-centre policy. Separate capture trees may not reproduce these masks.
 
 ### Window motion and snapped frames
 
-Pkgrel 11 keeps the Start menu's 250 ms slide timing and distance without
-scaling, with an independent circular ease-out fade-in. Unmaximize enters from
+Pkgrel 12 keeps the 250 ms slide timing without scaling, reducing entrance
+travel to 27 logical pixels (about one-third less). Fade-in uses independent
+circular ease-out. Unmaximize enters from
 above; normal opening, maximize and minimize-restore still enter from below.
 Close/minimize remain 120 ms. Maximize/unmaximize retain the old decorated
 image until accepted new geometry arrives, then crossfade with the old image
@@ -171,7 +172,7 @@ session or pidfd checks. This case has an isolated logout regression test.
 
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-11-x86_64.pkg.tar.zst`
+- `packaging/arch-labwc/labwc-wfde-0.20.2-12-x86_64.pkg.tar.zst`
 - `packaging/arch/wfde-0.1.0-16-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
