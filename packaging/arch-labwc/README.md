@@ -15,7 +15,114 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-7`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-8`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Focused window animations (pkgrel 8)
+
+`0005-window-animations.patch` stays on pinned 0.20.2, without PR 3767,
+transform-node/scaling dependencies, new shaders or geometric resize interpolation.
+
+- Open/restore: **250 ms**, `cubic-bezier(0.1,0.9,0.2,1)`, translate Y
+  **+40 logical px → 0**, opacity **0 → 1** (the shell Flyout profile).
+- Close/minimize: **120 ms ease-out**, Y **0 → +6**, opacity **1 → 0**.
+- Maximize **and unmaximize**: capture the **old fully decorated geometry before
+  changing state**, hold it at opacity 1/Y 0 until final accepted geometry commits,
+  then start its 120 ms fade with Y **0 → −6** and the new live window's normal
+  250 ms opening profile from the same clock timestamp. Old geometry
+  is retained, never stretched. An unresponsive configure has a 500 ms visual-only
+  timeout restoring normal rendering; protocol state/configure/focus are not delayed.
+
+Frames, shadows, client/subsurfaces and 0003 AA are composed into one transparent
+ARGB8888 target, then faded once. Appearing content refreshes on subtree content/
+decoration damage, including same-size client-buffer damage; unchanged targets are
+cached. Old tails are immutable. There is no full-window producer work outside
+active animations, nor per-frame readback. A monotonic 8 ms timer samples the CSS
+curves; output repaint/presentation remains under the existing scheduler (default 0).
+
+Input deliberately remains at **actual committed geometry**, not the translated
+visual. The live window keeps normal focus, protocol state and hit testing throughout;
+all retained visuals are input-transparent and never direct-scanout. This avoids
+moving real geometry or passing events through a temporarily disabled live tree.
+Visual/input alignment can differ by up to 40 logical pixels during an opening effect.
+Detached ghosts retain no client/view/surface pointers. Output/renderer destruction,
+reversal, resource/import failure and disabling effects remove suppression and tails.
+
+The existing WFDE accessibility **Animation effects** preference
+(`org.gnome.desktop.interface enable-animations`) is respected, including changes
+during an effect. GIO is supplied by the already-required `glib2` package. If that
+schema is absent, standalone labwc still has this optional setting inside `<core>`:
+
+```xml
+<windowAnimations>no</windowAnimations>
+```
+
+Either setting can disable motion; compositor default is `yes`. No settings UI or
+live configuration was changed. Preference notifications are processed only at effect
+start/active ticks, not by a permanent polling timer.
+
+Snapshots negotiate renderable/sampleable modifiers and use producer timelines,
+client release points published after submission, and texture acquire waits. Targets
+are immutable rather than overwritten while the GPU may sample them. Bounds:
+4096 device pixels per side, 128 MiB of retained snapshot target storage globally,
+4096 sampled leaves per capture, 64 active effects; additional baseline AA/renderer
+objects and one small handle per live animated view are not included in target bytes.
+These are fallback caps, not promises that 4K windows will animate at every scale.
+Vulkan, non-8-bit outputs, HDR/wide-gamut sources or outputs, oversized groups
+and allocation/import failures use normal rendering immediately, **never silent SDR truncation**.
+
+### Motion checks and limits
+
+Clean isolated final build: `/tmp/wfde-motion-final.3MHdlD/` (no install).
+Five Meson tests, standalone rounded-geometry check, all three existing compositor
+smokes, 192 Pixman/GLES2 AA reference scenes (four scales × eight transforms ×
+three alpha cases × two renderers), and both new real protocol smokes pass.
+No build warnings were observed. Independent source review found two async-handoff
+issues in the initial candidate; both were fixed and focused rereview found no
+remaining findings. The final reviewed 0005 SHA-256 is
+`4d3fb5bfd024588c3840d10b29aaa6f58ea0a67728ec6f4b4872de2a81d95ee7`.
+
+```text
+af2d6fe4ee72ce878c1c6d3381595030fa05f4e2628cc72fff720f7042ce3fdd  labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst
+```
+
+Final archive extraction matches the smoke-tested package binary and the clean
+build after normal stripping; version/dependencies/private static-wlroots checks
+pass. Archives 2–7 and exact 0001/0002/0003/test-repaint inputs remain unchanged.
+The superseded initial pkg8 archive is retained only under
+`/tmp/wfde-motion-release.V1AxJs/`, not used as the final candidate.
+
+Mid/end protocol images/logs: `/tmp/wfde-motion-final.3MHdlD/motion-{pixman,gles2}/`;
+AA/shadow/half-opacity/retained-geometry renderer images: `visuals/{pixman,gles2}/`
+in that same build directory. The 192-scene matrix and baseline smokes are in
+`aa-smoke/` and `smokes/`. Strict/sanitizer build and logs:
+`/tmp/wfde-motion.8KV5BP/asan/`, `asan-reviewfix-*.log`.
+
+`test-window-animation.c` links production compositor objects. It checks the exact
+clock/easing/endpoints, single-composed alpha with overlapping translucent leaves,
+AA plus shadow pixels (no halo), retained old geometry/no scaling, unchanged-target
+reuse, same-size buffer damage, live input, reversal, async commit/timeout, reduced
+motion, output loss, sibling teardown and resource/colour fallback. Pixman and real
+GLES2/llvmpipe render/readback tests pass; strict `-Werror`, ASan/UBSan pass, and the
+focused Pixman test is also LSan-clean. Driver LSan is disabled for GLES2 checks.
+
+Optional protocol smoke (only an owned headless compositor/socket and test client):
+
+```sh
+python packaging/arch-labwc/smoke-window-animation.py \
+  --binary /path/to/labwc --output /tmp/motion-pixman
+# Add --renderer gles2 for the real software-GL path.
+```
+
+It covers map/live buffer refresh, minimize/restore, maximize/unmaximize, delayed
+configures exceeding 210 ms and accepted constrained sizes (1263 vs requested
+1280), rapid reversal, unmap/remap and destruction, checks a fixed-size marker
+never scales, records mid/end screenshots, rejects stale ghosts and verifies scheduler
+0 remains silent. Final-candidate baseline and AA matrix results are listed above.
+
+Untested: native GPU explicit-sync client stress, multi-output/fractional-scale motion
+on physical displays, sustained load, input-to-photon latency and hardware performance.
+Software-GL captures are correctness evidence, **not a GPU timing or latency claim**.
+The input-at-final-geometry policy is deliberate; native UX acceptance remains pending.
 
 ### pkgrel 7: snapped frames
 
@@ -47,8 +154,8 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-7-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-7-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.

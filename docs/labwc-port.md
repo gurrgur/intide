@@ -29,6 +29,20 @@ compositing only small corner tiles. Native SSD top corners remain unchanged.
 Vulkan, HDR and unsupported formats retain hard clipping; input retains its
 pixel-centre policy. Separate capture trees may not reproduce these masks.
 
+### Window motion and snapped frames
+
+Pkgrel 8 matches the Start menu's translate/fade profile without scaling:
+250 ms open/restore and 120 ms close/minimize. Maximize/unmaximize retain the
+old decorated image until accepted new geometry arrives, then crossfade with
+the old image moving upward. Live content refreshes during opening.
+
+Snapped windows have square corners, no outline or external resize border;
+native captions/buttons remain. Unsnap restores the floating borders.
+The existing **Animation effects** accessibility preference controls motion;
+`<core><windowAnimations>no</windowAnimations></core>` also disables it.
+Vulkan/HDR/unsupported targets skip motion safely. Input stays at committed
+geometry, so it can briefly differ from the translated visual during opening.
+
 See `packaging/arch-labwc/README.md` for source pins, patch names, package version
 and reproducible checks. Old `labwc-pr3767` package archives are historical build
 artifacts, not sources for the current package. Building does not install them.
@@ -155,7 +169,7 @@ session or pidfd checks. This case has an isolated logout regression test.
 
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst`
+- `packaging/arch-labwc/labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst`
 - `packaging/arch/wfde-0.1.0-16-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
@@ -163,10 +177,13 @@ install path was wrong. Labwc pkgrel 1 also had an XWayland outline-reload bug
 fixed in pkgrel 2. Earlier archives are retained locally, not recommended builds.
 Neither updated package was installed by this work.
 
-Compositor pkgrel 6 passed 192 isolated GL/Pixman reference scenes across four
-scales and eight output transforms, plus the existing corner/native-frame/XWayland
-smokes. Native SSD top pixels were unchanged. Corner passes add rendering work;
-physical GPU stress and the existing 2 ms experimental repaint budget need
+Compositor pkgrel 8 passed five Meson tests, 192 isolated GL/Pixman AA reference
+scenes across four scales and eight output transforms, and the existing
+corner/native-frame/XWayland smokes. New Pixman/GLES2 protocol tests cover window
+lifecycle, delayed/constrained configure replies and concurrent snapshot handoff;
+strict sanitizer checks passed. Native SSD top assets remain unchanged.
+Snapshots and corner passes add rendering work; native GPU stress, multi-output/
+fractional-scale motion and the existing 2 ms experimental repaint budget need
 separate hardware calibration. Scheduler code and default 0 remain unchanged.
 
 WFDE pkgrel 16 validation: 200 discovered tests (194 passed, 6 skipped), all

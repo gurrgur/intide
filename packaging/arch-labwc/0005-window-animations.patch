@@ -1,0 +1,992 @@
+--- a/docs/labwc-config.5.scd
++++ b/docs/labwc-config.5.scd
+@@ -174,6 +174,7 @@
+   <gap>0</gap>
+   <adaptiveSync>no</adaptiveSync>
+   <maxRenderTime>0</maxRenderTime>
++  <windowAnimations>yes</windowAnimations>
+   <allowTearing>no</allowTearing>
+   <autoEnableOutputs>yes</autoEnableOutputs>
+   <hdr>no</hdr>
+@@ -193,6 +194,12 @@
+ *<core><gap>*
+ 	The distance in pixels between windows and output edges when using
+ 	movement actions, for example MoveToEdge. Default is 0.
++
++*<core><windowAnimations>* [yes|no]
++	Enable focused translate/fade window animations, without resizing/scaling.
++	The desktop org.gnome.desktop.interface enable-animations preference also
++	disables these effects when its schema is installed. Disabling either setting
++	restores normal rendering and removes active visual tails. Default yes.
+ 
+ *<core><maxRenderTime>* [0..1000]
+ 	Constant render budget in integer milliseconds before the next predicted
+--- a/docs/rc.xml.all
++++ b/docs/rc.xml.all
+@@ -12,6 +12,7 @@
+     <gap>0</gap>
+     <adaptiveSync>no</adaptiveSync>
+     <maxRenderTime>0</maxRenderTime>
++    <windowAnimations>yes</windowAnimations>
+     <allowTearing>no</allowTearing>
+     <autoEnableOutputs>yes</autoEnableOutputs>
+     <hdr>no</hdr>
+--- /dev/null
++++ b/include/common/window-motion.h
+@@ -0,0 +1,37 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_WINDOW_MOTION_H
++#define LABWC_WINDOW_MOTION_H
++#include <math.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <time.h>
++
++/* Solve CSS cubic-bezier's x(t), then evaluate y(t), never y(progress). */
++static inline double motion_curve(double progress, bool opening) {
++	if (progress <= 0) return 0;
++	if (progress >= 1) return 1;
++	double x1 = opening ? .1 : 0, y1 = opening ? .9 : 0;
++	double x2 = opening ? .2 : .58, y2 = 1;
++	double low = 0, high = 1, t = progress;
++	for (int i = 0; i < 32; i++) {
++		t = (low + high) / 2;
++		double s = 1 - t;
++		double x = 3 * s * s * t * x1 + 3 * s * t * t * x2 + t * t * t;
++		if (x < progress) low = t; else high = t;
++	}
++	double s = 1 - t;
++	return 3 * s * s * t * y1 + 3 * s * t * t * y2 + t * t * t;
++}
++static inline double motion_elapsed_ms(const struct timespec *start, const struct timespec *now) {
++	/* Subtract in floating point to avoid signed time_t overflow on malformed clocks. */
++	double elapsed = ((double)now->tv_sec - (double)start->tv_sec) * 1000 +
++		((double)now->tv_nsec - start->tv_nsec) / 1000000;
++	return fmax(elapsed, 0);
++}
++static inline void motion_sample(double elapsed_ms, bool opening, bool upward,
++		float *opacity, int *offset_y) {
++	double value = motion_curve(elapsed_ms / (opening ? 250 : 120), opening);
++	*opacity = opening ? value : 1 - value;
++	*offset_y = lround(opening ? 40 * (1 - value) : (upward ? -6 : 6) * value);
++}
++#endif
+--- a/include/config/rcxml.h
++++ b/include/config/rcxml.h
+@@ -80,6 +80,7 @@
+ 	int gap;
+ 	enum adaptive_sync_mode adaptive_sync;
+ 	int max_render_time; /* milliseconds before predicted presentation; 0 disables */
++	bool window_animations; /* false: compositor reduced-motion path */
+ 	enum tearing_mode allow_tearing;
+ 	enum render_bit_depth target_render_depth;
+ 	bool auto_enable_outputs;
+--- a/include/view.h
++++ b/include/view.h
+@@ -137,6 +137,9 @@
+ };
+ 
+ struct view {
++	struct window_animation *animation;
++	struct wl_listener animation_unmap;
++	bool animation_unmap_connected;
+ 	enum view_type type;
+ 	const struct view_impl *impl;
+ 	struct wl_list link;
+--- /dev/null
++++ b/include/window-animation.h
+@@ -0,0 +1,12 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_WINDOW_ANIMATION_H
++#define LABWC_WINDOW_ANIMATION_H
++#include <stdbool.h>
++struct view;
++struct window_animation;
++void window_animation_open(struct view *view);
++void window_animation_close(struct view *view, bool unmap);
++void window_animation_maximize(struct view *view);
++void window_animation_geometry(struct view *view);
++void window_animation_finish(struct view *view);
++#endif
+--- a/meson.build
++++ b/meson.build
+@@ -69,6 +69,7 @@
+ drm = drm_full.partial_dependency(compile_args: true, includes: true)
+ xml2 = dependency('libxml-2.0')
+ glib = dependency('glib-2.0')
++gio = dependency('gio-2.0')
+ cairo = dependency('cairo')
+ pangocairo = dependency('pangocairo')
+ input = dependency('libinput', version: '>=1.26', required: wlroots.get_variable('have_libinput_backend') == 'true')
+@@ -167,6 +168,7 @@
+   xcb_icccm,
+   xml2,
+   glib,
++  gio,
+   cairo,
+   drm,
+   pangocairo,
+@@ -222,6 +224,12 @@
+   include_directories: [labwc_inc, include_directories('src/ssd')], dependencies: labwc_deps,
+   c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']))
+ 
++test('wfde-window-animation', executable('wfde-window-animation',
++  't/wfde-window-animation.c', objects: labwc_executable.extract_all_objects(recursive: true),
++  include_directories: labwc_inc, dependencies: labwc_deps,
++  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']),
++  env: ['GSETTINGS_BACKEND=memory'])
++
+ install_data('data/labwc.desktop', install_dir: get_option('datadir') / 'wayland-sessions')
+ 
+ install_data('data/labwc-portals.conf', install_dir: get_option('datadir') / 'xdg-desktop-portal')
+--- a/src/config/rcxml.c
++++ b/src/config/rcxml.c
+@@ -1156,6 +1156,8 @@
+ 		rc.gap = atoi(content);
+ 	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
+ 		set_adaptive_sync_mode(content, &rc.adaptive_sync);
++	} else if (!strcasecmp(nodename, "windowAnimations.core")) {
++		set_bool(content, &rc.window_animations);
+ 	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
+ 		if (!repaint_parse_budget(content, &rc.max_render_time)) {
+ 			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
+@@ -1540,6 +1542,7 @@
+ 	rc.gap = 0;
+ 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
+ 	rc.max_render_time = 0;
++	rc.window_animations = true;
+ 	rc.allow_tearing = LAB_TEARING_DISABLED;
+ 	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
+ 	rc.auto_enable_outputs = true;
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -30,6 +30,7 @@
+   'view.c',
+   'view-impl-common.c',
+   'window-rules.c',
++  'window-animation.c',
+   'workspaces.c',
+   'xdg.c',
+   'xdg-popup.c',
+--- a/src/view-impl-common.c
++++ b/src/view-impl-common.c
+@@ -6,6 +6,7 @@
+ #include "ssd.h"
+ #include "view.h"
+ #include "window-rules.h"
++#include "window-animation.h"
+ 
+ void
+ view_impl_map(struct view *view)
+@@ -39,6 +40,7 @@
+ 		}
+ 	}
+ 
++	window_animation_open(view);
+ 	wlr_log(WLR_DEBUG, "[map] identifier=%s, title=%s",
+ 		view->app_id, view->title);
+ }
+--- a/src/view.c
++++ b/src/view.c
+@@ -31,6 +31,7 @@
+ #include "ssd.h"
+ #include "theme.h"
+ #include "window-rules.h"
++#include "window-animation.h"
+ #include "wlr/util/log.h"
+ #include "workspaces.h"
+ 
+@@ -563,6 +564,7 @@
+ 	}
+ 	view_update_outputs(view);
+ 	ssd_update_geometry(view->ssd);
++	window_animation_geometry(view);
+ 	cursor_update_focus();
+ 	if (rc.resize_indicator && server.grabbed_view == view) {
+ 		resize_indicator_update(view);
+@@ -734,6 +736,7 @@
+ 		return;
+ 	}
+ 
++	if (minimized) window_animation_close(view, false);
+ 	if (view->impl->minimize) {
+ 		view->impl->minimize(view, minimized);
+ 	}
+@@ -741,6 +744,7 @@
+ 	view->minimized = minimized;
+ 	wl_signal_emit_mutable(&view->events.minimized, NULL);
+ 	view_update_visibility(view);
++	if (!minimized) window_animation_open(view);
+ 
+ 	/*
+ 	 * Need to focus a different view when:
+@@ -1425,6 +1429,7 @@
+ 		return;
+ 	}
+ 
++	window_animation_maximize(view);
+ 	bool store_natural_geometry = !in_interactive_move(view);
+ 	view_set_shade(view, false);
+ 
+@@ -1461,6 +1466,7 @@
+ 	} else {
+ 		view_apply_special_geometry(view);
+ 	}
++	window_animation_geometry(view);
+ }
+ 
+ void
+@@ -2515,6 +2521,8 @@
+ view_destroy(struct view *view)
+ {
+ 	assert(view);
++	if (view->mapped) window_animation_close(view, true);
++	window_animation_finish(view);
+ 
+ 	wl_signal_emit_mutable(&view->events.destroy, NULL);
+ 	snap_constraints_invalidate(view);
+--- /dev/null
++++ b/src/window-animation.c
+@@ -0,0 +1,321 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include <stdlib.h>
++#include <gio/gio.h>
++#include <wlr/types/wlr_scene.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/render/wlr_renderer.h>
++#include "common/window-motion.h"
++#include "config/rcxml.h"
++#include "labwc.h"
++#include "output.h"
++#include "view.h"
++#include "window-animation.h"
++
++/* No view/surface pointers: detached tails survive unmap and destruction. */
++static unsigned active_count;
++struct window_animation {
++	unsigned refs;
++	struct window_animation *old;
++	struct wl_event_source *timer;
++	struct wlr_scene_buffer *buffer;
++	struct wlr_scene_tree *live;
++	struct wlr_output *output;
++	struct wlr_renderer *renderer;
++	struct wl_listener live_destroy, buffer_destroy, output_destroy, renderer_destroy;
++	struct timespec start;
++	struct wlr_box geometry;
++	uint64_t revision;
++	float scale;
++	int x, y;
++	bool opening, upward, waiting, active, started;
++};
++
++static bool enabled(void) {
++	if (!rc.window_animations) return false;
++	/* Reuse WFDE/GTK's existing desktop accessibility preference. No schema
++	 * dependency: standalone labwc installations may omit GNOME schemas. */
++	GSettingsSchemaSource *source = g_settings_schema_source_get_default();
++	GSettingsSchema *schema = source ? g_settings_schema_source_lookup(source,
++		"org.gnome.desktop.interface", true) : NULL;
++	if (!schema) return true;
++	if (!g_settings_schema_has_key(schema, "enable-animations")) {
++		g_settings_schema_unref(schema);
++		return true;
++	}
++	/* Labwc has no GLib main loop; drain only pending preference notifications. */
++	for (int i = 0; i < 16 && g_main_context_pending(NULL); i++) {
++		g_main_context_iteration(NULL, false);
++	}
++	GSettings *settings = g_settings_new_full(schema, NULL, NULL);
++	bool value = g_settings_get_boolean(settings, "enable-animations");
++	g_object_unref(settings);
++	g_settings_schema_unref(schema);
++	return value;
++}
++
++static void unref(struct window_animation *animation) {
++	if (!--animation->refs) free(animation);
++}
++static void detach_live(struct window_animation *animation) {
++	if (animation->live) {
++		struct wlr_scene_node *node = &animation->live->node;
++		animation->live = NULL;
++		wl_list_remove(&animation->live_destroy.link);
++		wlr_scene_node_set_render_suppressed(node, false);
++	}
++}
++static void drop_buffer(struct window_animation *animation) {
++	if (animation->buffer) {
++		struct wlr_scene_node *node = &animation->buffer->node;
++		animation->buffer = NULL;
++		wl_list_remove(&animation->buffer_destroy.link);
++		wlr_scene_node_destroy(node);
++	}
++}
++static void end(struct window_animation *animation) {
++	if (!animation->active) return;
++	animation->active = false;
++	active_count--;
++	wl_event_source_remove(animation->timer);
++	animation->timer = NULL;
++	detach_live(animation);
++	drop_buffer(animation);
++	if (animation->output) {
++		wl_list_remove(&animation->output_destroy.link);
++		animation->output = NULL;
++	}
++	if (animation->renderer) {
++		wl_list_remove(&animation->renderer_destroy.link);
++		animation->renderer = NULL;
++	}
++	if (animation->old) {
++		end(animation->old);
++		unref(animation->old);
++		animation->old = NULL;
++	}
++	unref(animation); // timer ownership
++}
++static void live_destroy(struct wl_listener *listener, void *data) {
++	struct window_animation *animation = wl_container_of(listener, animation, live_destroy);
++	animation->live = NULL;
++	wl_list_remove(&animation->live_destroy.link);
++	end(animation);
++}
++static void buffer_destroy(struct wl_listener *listener, void *data) {
++	struct window_animation *animation = wl_container_of(listener, animation, buffer_destroy);
++	animation->buffer = NULL;
++	wl_list_remove(&animation->buffer_destroy.link);
++	end(animation);
++}
++static void output_destroy(struct wl_listener *listener, void *data) {
++	struct window_animation *animation = wl_container_of(listener, animation, output_destroy);
++	animation->output = NULL;
++	wl_list_remove(&animation->output_destroy.link);
++	end(animation);
++}
++
++static void renderer_destroy(struct wl_listener *listener, void *data) {
++	struct window_animation *animation = wl_container_of(listener, animation, renderer_destroy);
++	animation->renderer = NULL;
++	wl_list_remove(&animation->renderer_destroy.link);
++	end(animation);
++}
++
++static bool refresh(struct window_animation *animation) {
++	struct wlr_scene_tree *tree = animation->live;
++	struct wlr_scene_buffer *buffer = wlr_scene_tree_snapshot(tree,
++		tree->node.parent, animation->output, animation->scale);
++	if (!buffer) return false;
++	/* Insert directly above live content, below an already-retained old tail. */
++	wlr_scene_node_place_above(&buffer->node, &tree->node);
++	drop_buffer(animation);
++	animation->buffer = buffer;
++	animation->x = buffer->node.x;
++	animation->y = buffer->node.y;
++	animation->buffer_destroy.notify = buffer_destroy;
++	wl_signal_add(&buffer->node.events.destroy, &animation->buffer_destroy);
++	wlr_scene_node_set_render_suppressed(&tree->node, true);
++	animation->revision = tree->node.visual_revision;
++	return true;
++}
++static int tick(void *data) {
++	struct window_animation *animation = data;
++	if (!enabled() || !animation->output->enabled || animation->output->scale != animation->scale) {
++		end(animation);
++		return 0;
++	}
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	if (!animation->started) {
++		/* Map's surface-tree listeners have run before this event-loop boundary. */
++		if (!animation->live || !refresh(animation)) {
++			end(animation);
++			return 0;
++		}
++		clock_gettime(CLOCK_MONOTONIC, &now);
++		animation->start = now;
++		animation->started = true;
++		if (animation->old && animation->old->active) {
++			animation->old->start = now;
++			animation->old->waiting = false;
++		}
++	}
++	double elapsed = motion_elapsed_ms(&animation->start, &now);
++	if (animation->waiting) {
++		/* Hold OLD geometry unchanged until NEW geometry commits. Starting its
++		 * fade here would leave a blank window for slow asynchronous clients. */
++		if (elapsed >= 500 || wl_event_source_timer_update(animation->timer, 8) < 0) {
++			end(animation);
++		}
++		return 0;
++	}
++	if (elapsed >= (animation->opening ? 250 : 120)) {
++		end(animation);
++		return 0;
++	} else {
++		if (animation->opening && animation->live &&
++				animation->revision != animation->live->node.visual_revision &&
++				!refresh(animation)) {
++			end(animation);
++			return 0;
++		}
++		float opacity;
++		int offset;
++		motion_sample(elapsed, animation->opening, animation->upward, &opacity, &offset);
++		wlr_scene_buffer_set_opacity(animation->buffer, opacity);
++		wlr_scene_node_set_position(&animation->buffer->node, animation->x, animation->y + offset);
++	}
++	if (wl_event_source_timer_update(animation->timer, 8) < 0) end(animation);
++	return 0;
++}
++
++static void clear(struct view *view, bool preserve_tail) {
++	struct window_animation *animation = view->animation;
++	view->animation = NULL;
++	if (!animation) return;
++	detach_live(animation);
++	animation->waiting = false;
++	if (!preserve_tail || animation->opening) end(animation);
++	unref(animation); // view ownership
++}
++static struct window_animation *create(struct view *view, bool opening, bool upward) {
++	clear(view, false);
++	int x, y;
++	if (active_count >= 64 || !enabled() || !view->mapped || view->minimized ||
++			!output_is_usable(view->output) || view->fullscreen ||
++			!wlr_scene_node_coords(&view->scene_tree->node, &x, &y)) return NULL;
++	struct window_animation *animation = calloc(1, sizeof(*animation));
++	if (!animation) return NULL;
++	animation->refs = 2; // timer + live view's handle (not a pointer back to view)
++	animation->active = true;
++	active_count++;
++	animation->opening = opening;
++	animation->upward = upward;
++	animation->geometry = view->current;
++	animation->scale = view->output->wlr_output->scale;
++	animation->output = view->output->wlr_output;
++	animation->renderer = animation->output->renderer;
++	animation->renderer_destroy.notify = renderer_destroy;
++	wl_signal_add(&animation->renderer->events.destroy, &animation->renderer_destroy);
++	animation->output_destroy.notify = output_destroy;
++	wl_signal_add(&animation->output->events.destroy, &animation->output_destroy);
++	animation->live = view->scene_tree;
++	animation->live_destroy.notify = live_destroy;
++	wl_signal_add(&animation->live->node.events.destroy, &animation->live_destroy);
++	animation->timer = wl_event_loop_add_timer(server.wl_event_loop, tick, animation);
++	if (!animation->timer) {
++		/* end expects an installed timer. */
++		animation->active = false;
++		active_count--;
++		detach_live(animation);
++		wl_list_remove(&animation->output_destroy.link);
++		wl_list_remove(&animation->renderer_destroy.link);
++		free(animation);
++		return NULL;
++	}
++	view->animation = animation;
++	if (opening) wlr_scene_node_set_render_suppressed(&animation->live->node, true);
++	if (wl_event_source_timer_update(animation->timer, 1) < 0) {
++		clear(view, false);
++		return NULL;
++	}
++	return animation;
++}
++static void before_unmap(struct wl_listener *listener, void *data) {
++	struct view *view = wl_container_of(listener, view, animation_unmap);
++	/* Capture before subsurface-tree listeners hide their last committed buffers. */
++	window_animation_close(view, true);
++	wl_list_remove(&view->animation_unmap.link);
++	view->animation_unmap_connected = false;
++}
++void window_animation_open(struct view *view) {
++	if (view->surface && !view->animation_unmap_connected) {
++		view->animation_unmap.notify = before_unmap;
++		wl_list_insert(&view->surface->events.unmap.listener_list, &view->animation_unmap.link);
++		view->animation_unmap_connected = true;
++	}
++	if (view->animation && view->animation->active && view->animation->waiting) return;
++	create(view, true, false);
++}
++void window_animation_close(struct view *view, bool unmap) {
++	if (view->minimized) {
++		clear(view, true);
++		return;
++	}
++	struct window_animation *animation = create(view, false, false);
++	if (!animation) return;
++	if (!refresh(animation)) {
++		clear(view, false);
++		return;
++	}
++	clock_gettime(CLOCK_MONOTONIC, &animation->start);
++	animation->started = true;
++	/* Minimize/unmap visibility handles normal rendering immediately. */
++	detach_live(animation);
++	if (unmap) {
++		view->animation = NULL;
++		unref(animation);
++	}
++}
++void window_animation_maximize(struct view *view) {
++	struct window_animation *animation = create(view, false, true);
++	if (!animation) return;
++	if (!refresh(animation)) {
++		clear(view, false);
++		return;
++	}
++	clock_gettime(CLOCK_MONOTONIC, &animation->start);
++	animation->started = animation->waiting = true;
++}
++void window_animation_geometry(struct view *view) {
++	struct window_animation *animation = view->animation;
++	if (!animation || !animation->active) return;
++	if (animation->waiting) {
++		if (view->pending_configure_serial || !wlr_box_equal(&view->current, &view->pending)) return;
++		/* Retain the old tail through handoff, but cancel it too if producing
++		 * the new live visual fails or the transition is reversed. */
++		animation->refs++;
++		clear(view, true);
++		animation->waiting = true; // keep OLD held until NEW target is ready
++		window_animation_open(view);
++		if (view->animation) {
++			view->animation->old = animation;
++		} else {
++			end(animation);
++			unref(animation);
++		}
++	} else if (animation->opening && !animation->started) {
++		/* XDG map precedes the first committed dimensions in handle_commit. */
++		animation->geometry = view->current;
++	} else if (animation->opening && (!wlr_box_equal(&animation->geometry, &view->current) ||
++			view->fullscreen || !view->output || animation->output != view->output->wlr_output)) {
++		clear(view, false); // interactive geometry changes render normally
++	}
++}
++void window_animation_finish(struct view *view) {
++	if (view->animation_unmap_connected) {
++		wl_list_remove(&view->animation_unmap.link);
++		view->animation_unmap_connected = false;
++	}
++	clear(view, false);
++}
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -25,6 +25,7 @@
+ #include "view.h"
+ #include "view-impl-common.h"
+ #include "window-rules.h"
++#include "window-animation.h"
+ #include "workspaces.h"
+ 
+ #define LAB_XDG_SHELL_VERSION 6
+@@ -359,6 +360,9 @@
+ 			toplevel->scheduled.width = view->current.width;
+ 			toplevel->scheduled.height = view->current.height;
+ 		}
++		/* Accepted sizes can differ from the configure request. Handoff only
++		 * after pending geometry has been resynchronized to that commit. */
++		window_animation_geometry(view);
+ 	}
+ }
+ 
+--- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
++++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
+@@ -71,6 +71,9 @@
+ 	// Private subtree clip in node-local coordinates.
+ 	pixman_region32_t *clip_region;
+ 	struct scene_rounded *rounded_owner; // private frame/client corner group
++	bool render_suppressed; // private: rendering only, never hit testing
++	bool animation_snapshot; // private: never direct-scanout retained visuals
++	uint64_t visual_revision; // descendant damage/state changes
+ 
+ 	struct {
+ 		struct wl_signal destroy;
+@@ -398,6 +401,12 @@
+ void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
+ 	const pixman_region32_t *region);
+ 
++/* Private bounded SDR snapshot, including frame/AA/shadows. NULL on failure.
++ * No scene/client pointers retained; caller owns returned input-transparent node. */
++struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
++	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
++void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed);
++
+ /* Private SDR corner group; NULL frame disables. Input retains clip_region. */
+ void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
+ 	struct wlr_scene_tree *frame, int width, int height, int radius,
+--- a/subprojects/wlroots/types/scene/rounded.c
++++ b/subprojects/wlroots/types/scene/rounded.c
+@@ -434,7 +434,8 @@
+ 			if (entries[j].sampled_corner) {
+ 				struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(entries[j].node);
+ 				struct wlr_scene_output_sample_event event = {
+-					.output = data->output, .release_timeline = cache->timeline,
++					.output = data->snapshot && buffer->primary_output ? buffer->primary_output : data->output,
++					.release_timeline = cache->timeline,
+ 					.release_point = cache->raw_point[i],
+ 				};
+ 				wl_signal_emit_mutable(&buffer->events.output_sample, &event);
+--- /dev/null
++++ b/subprojects/wlroots/types/scene/snapshot.c
+@@ -0,0 +1,225 @@
++/* SPDX-License-Identifier: MIT
++ * Private animation snapshots. Same leaf sampling and AA producers as outputs. */
++#include <limits.h>
++#define SNAPSHOT_MAX_BYTES (128u * 1024u * 1024u)
++#define SNAPSHOT_MAX_SIDE 4096
++static size_t snapshot_bytes;
++struct snapshot_allocation {
++	struct wl_listener destroy;
++	size_t bytes;
++};
++static void snapshot_buffer_destroy(struct wl_listener *listener, void *data) {
++	struct snapshot_allocation *allocation = wl_container_of(listener, allocation, destroy);
++	snapshot_bytes -= allocation->bytes;
++	wl_list_remove(&allocation->destroy.link);
++	free(allocation);
++}
++
++void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed) {
++	if (node->render_suppressed == suppressed) {
++		return;
++	}
++	node->render_suppressed = suppressed;
++	scene_node_update(node, NULL);
++}
++
++static bool snapshot_input(struct wlr_scene_buffer *buffer, double *x, double *y) {
++	return false;
++}
++
++static bool snapshot_collect(struct wlr_scene_node *node, int x, int y,
++		struct wl_array *entries, pixman_region32_t *bounds) {
++	if (node->type == WLR_SCENE_NODE_TREE) {
++		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
++		struct wlr_scene_node *child;
++		/* Output lists run top-to-bottom; rendering runs backwards. */
++		wl_list_for_each_reverse(child, &tree->children, link) {
++			if (!child->enabled) continue;
++			int64_t cx = (int64_t)x + child->x, cy = (int64_t)y + child->y;
++			if (cx < INT_MIN || cx > INT_MAX || cy < INT_MIN || cy > INT_MAX ||
++					!snapshot_collect(child, cx, cy, entries, bounds)) {
++				return false;
++			}
++		}
++		return true;
++	}
++	if (scene_node_invisible(node)) {
++		return true;
++	}
++	if (entries->size / sizeof(struct render_list_entry) >= 4096) return false;
++	struct render_list_entry *entry = wl_array_add(entries, sizeof(*entry));
++	if (!entry) {
++		return false;
++	}
++	*entry = (struct render_list_entry){ .node = node, .x = x, .y = y };
++	int width, height;
++	scene_node_get_size(node, &width, &height);
++	if ((int64_t)x + width > INT_MAX || (int64_t)y + height > INT_MAX) return false;
++	pixman_region32_union_rect(bounds, bounds, x, y, width, height);
++	return true;
++}
++
++struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
++		struct wlr_scene_tree *parent, struct wlr_output *output, float scale) {
++	if (!output || !output->renderer || !output->allocator ||
++			!isfinite(scale) || scale <= 0) {
++		return NULL;
++	}
++	struct wl_array entries;
++	wl_array_init(&entries);
++	pixman_region32_t bounds;
++	pixman_region32_init(&bounds);
++	struct wlr_scene_buffer *result = NULL;
++	struct wlr_buffer *target = NULL;
++	struct wlr_scene_output capture = {
++		.output = output, .scene = scene_node_get_root(&tree->node), .in_point = 1,
++	};
++	wl_signal_init(&capture.events.destroy);
++	struct render_data data = {.output = &capture, .scale = scale, .snapshot = true};
++	struct wlr_output_state state;
++	wlr_output_state_init(&state);
++	int x, y;
++	wlr_scene_node_coords(&tree->node, &x, &y);
++	if (!snapshot_collect(&tree->node, x, y, &entries, &bounds) ||
++			!pixman_region32_not_empty(&bounds)) {
++		goto done;
++	}
++	struct render_list_entry *list = entries.data;
++	int len = entries.size / sizeof(*list);
++	/* Use the existing SDR gate, over the WHOLE decorated group, not only AA. */
++	struct scene_rounded group = {.node = &tree->node};
++	if (!rounded_sdr(&group, list, len, &state, output)) {
++		goto done;
++	}
++	for (int i = 0; i < len; i++) {
++		if (list[i].node->type == WLR_SCENE_NODE_BUFFER) {
++			struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(list[i].node);
++			if (!buffer->is_single_pixel_buffer && !scene_buffer_get_texture(buffer, output->renderer)) {
++				goto done;
++			}
++		}
++	}
++	pixman_box32_t *extents = pixman_region32_extents(&bounds);
++	int64_t logical_width = (int64_t)extents->x2 - extents->x1;
++	int64_t logical_height = (int64_t)extents->y2 - extents->y1;
++	if (logical_width > INT_MAX || logical_height > INT_MAX) goto done;
++	data.logical = (struct wlr_box){extents->x1, extents->y1, logical_width, logical_height};
++	double width = ceil(data.logical.width * scale), height = ceil(data.logical.height * scale);
++	if (width < 1 || height < 1 || width > SNAPSHOT_MAX_SIDE || height > SNAPSHOT_MAX_SIDE) {
++		goto done;
++	}
++	size_t bytes = (size_t)width * (size_t)height * 4;
++	if (bytes > SNAPSHOT_MAX_BYTES - snapshot_bytes) {
++		goto done;
++	}
++	const struct wlr_drm_format_set *render = wlr_renderer_get_render_formats(output->renderer);
++	const struct wlr_drm_format_set *sample = wlr_renderer_get_texture_formats(
++		output->renderer, output->allocator->buffer_caps);
++	const struct wlr_drm_format *rf = render ? wlr_drm_format_set_get(render, DRM_FORMAT_ARGB8888) : NULL;
++	const struct wlr_drm_format *sf = sample ? wlr_drm_format_set_get(sample, DRM_FORMAT_ARGB8888) : NULL;
++	struct wlr_drm_format format = {0};
++	if (!rf || !sf || !wlr_drm_format_intersect(&format, rf, sf)) {
++		goto done;
++	}
++	target = wlr_allocator_create_buffer(output->allocator, width, height, &format);
++	wlr_drm_format_finish(&format);
++	if (!target) {
++		goto done;
++	}
++	struct snapshot_allocation *allocation = calloc(1, sizeof(*allocation));
++	if (!allocation) {
++		goto done;
++	}
++	allocation->bytes = bytes;
++	snapshot_bytes += bytes;
++	allocation->destroy.notify = snapshot_buffer_destroy;
++	wl_signal_add(&target->events.destroy, &allocation->destroy);
++	if (output->renderer->features.timeline) {
++		capture.in_timeline = wlr_drm_syncobj_timeline_create(wlr_renderer_get_drm_fd(output->renderer));
++		if (!capture.in_timeline) {
++			goto done;
++		}
++	}
++	data.trans_width = width;
++	data.trans_height = height;
++	pixman_region32_init_rect(&data.damage, 0, 0, width, height);
++	/* All AA producers submit first: no nested GL render passes. */
++	rounded_prepare(list, len, &data, &state);
++	for (int i = 0; i < len; i++) {
++		struct scene_rounded *rounded = rounded_owner(list[i].node);
++		if (rounded && rounded_content(rounded, list[i].node)) {
++			struct rounded_cache *cache = rounded_cache_get(rounded, &capture);
++			if (!cache || !cache->ready) {
++				pixman_region32_fini(&data.damage);
++				goto done;
++			}
++		}
++	}
++	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(output->renderer, target,
++		&(struct wlr_buffer_pass_options){
++			.signal_timeline = capture.in_timeline, .signal_point = capture.in_point,
++		});
++	if (!pass) {
++		pixman_region32_fini(&data.damage);
++		goto done;
++	}
++	data.render_pass = pass;
++	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
++		.box = {.width = width, .height = height}, .color = {0},
++		.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
++	});
++	for (int i = len - 1; i >= 0; i--) {
++		list[i].sampled_corner = false;
++		struct scene_rounded *rounded = rounded_owner(list[i].node);
++		if (rounded && rounded_content(rounded, list[i].node)) {
++			rounded_render(rounded, &data);
++		}
++		scene_entry_render(&list[i], &data);
++	}
++	pixman_region32_fini(&data.damage);
++	if (!wlr_render_pass_submit(pass)) {
++		goto done;
++	}
++	/* Producer release points are published only after successful submission. */
++	for (int i = 0; i < len; i++) {
++		if (list[i].sampled_corner) {
++			struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(list[i].node);
++			struct wlr_scene_output_sample_event event = {
++				.output = buffer->primary_output ? buffer->primary_output : &capture,
++				.release_timeline = capture.in_timeline, .release_point = capture.in_point,
++			};
++			wl_signal_emit_mutable(&buffer->events.output_sample, &event);
++		}
++	}
++	result = wlr_scene_buffer_create(parent, NULL);
++	if (!result) {
++		goto done;
++	}
++	result->point_accepts_input = snapshot_input;
++	result->node.animation_snapshot = true;
++	wlr_scene_buffer_set_buffer_with_options(result, target,
++		&(struct wlr_scene_buffer_set_buffer_options){
++			.wait_timeline = capture.in_timeline, .wait_point = capture.in_point,
++		});
++	/* Import now, before the caller suppresses normal rendering. A failed
++	 * import must not leave an invisible live window behind an empty ghost. */
++	if (!scene_buffer_get_texture(result, output->renderer)) {
++		wlr_scene_node_destroy(&result->node);
++		result = NULL;
++		goto done;
++	}
++	wlr_scene_buffer_set_dest_size(result, data.logical.width, data.logical.height);
++	wlr_scene_buffer_set_filter_mode(result, WLR_SCALE_FILTER_NEAREST);
++	int px, py;
++	wlr_scene_node_coords(&parent->node, &px, &py);
++	wlr_scene_node_set_position(&result->node, data.logical.x - px, data.logical.y - py);
++ done:
++	/* Removes temporary AA caches even on allocation/pass failure. */
++	wl_signal_emit_mutable(&capture.events.destroy, NULL);
++	wlr_drm_syncobj_timeline_unref(capture.in_timeline);
++	wlr_output_state_finish(&state);
++	wlr_buffer_drop(target);
++	pixman_region32_fini(&bounds);
++	wl_array_release(&entries);
++	return result;
++}
+--- a/subprojects/wlroots/types/scene/wlr_scene.c
++++ b/subprojects/wlroots/types/scene/wlr_scene.c
+@@ -159,9 +159,9 @@
+ 			assert(node->parent);
+ 		}
+ 
+-		struct wlr_scene_node *child, *child_tmp;
+-		wl_list_for_each_safe(child, child_tmp,
+-				&scene_tree->children, link) {
++		/* A live-node destroy listener may also remove a retained sibling. */
++		while (!wl_list_empty(&scene_tree->children)) {
++			struct wlr_scene_node *child = wl_container_of(scene_tree->children.next, child, link);
+ 			wlr_scene_node_destroy(child);
+ 		}
+ 	}
+@@ -331,8 +331,21 @@
+ 	}
+ }
+ 
++static bool scene_render_suppressed(struct wlr_scene_node *node) {
++	for (; node; node = node->parent ? &node->parent->node : NULL) {
++		if (node->render_suppressed) {
++			return true;
++		}
++	}
++	return false;
++}
++
+ static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
+ 		pixman_region32_t *opaque) {
++	if (scene_render_suppressed(node)) {
++		pixman_region32_clear(opaque);
++		return;
++	}
+ 	scene_node_opaque_region_unclipped(node, x, y, opaque);
+ 	scene_node_clip_region(node, opaque, false);
+ 	rounded_opaque(node, opaque);
+@@ -382,7 +395,7 @@
+ 	struct wlr_render_pass *render_pass;
+ 	pixman_region32_t damage;
+ 	int tile_x, tile_y;
+-	bool raw_corner;
++	bool raw_corner, snapshot;
+ };
+ 
+ static void logical_to_buffer_coords(pixman_region32_t *region, const struct render_data *data,
+@@ -774,8 +787,15 @@
+  * when disabling the node. Note that reparenting the node could lead to the node
+  * being reparented to a disabled super tree.
+  */
++static void scene_node_mark_revision(struct wlr_scene_node *node) {
++	for (; node; node = node->parent ? &node->parent->node : NULL) {
++		node->visual_revision++;
++	}
++}
++
+ static void scene_node_update(struct wlr_scene_node *node,
+ 		pixman_region32_t *damage) {
++	scene_node_mark_revision(node);
+ 	struct wlr_scene *scene = scene_node_get_root(node);
+ 	if (damage) {
+ 		rounded_damage_region(node, damage);
+@@ -1041,6 +1061,11 @@
+ 		return;
+ 	}
+ 
++	/* Same-size buffer damage bypasses scene_node_update(). Frame-callback-only
++	 * commits with empty damage must keep the animation target cached. */
++	if (!options->damage || pixman_region32_not_empty(options->damage)) {
++		scene_node_mark_revision(&scene_buffer->node);
++	}
+ 	int lx, ly;
+ 	if (!wlr_scene_node_coords(&scene_buffer->node, &lx, &ly)) {
+ 		return;
+@@ -1547,7 +1572,15 @@
+ 
+ 	pixman_region32_t render_region;
+ 	pixman_region32_init(&render_region);
+-	pixman_region32_copy(&render_region, &node->visible);
++	if (data->snapshot) {
++		int width, height;
++		scene_node_get_size(node, &width, &height);
++		pixman_region32_union_rect(&render_region, &render_region,
++			entry->x, entry->y, width, height);
++		scene_node_clip_region(node, &render_region, false);
++	} else {
++		pixman_region32_copy(&render_region, &node->visible);
++	}
+ 	pixman_region32_translate(&render_region, -data->logical.x, -data->logical.y);
+ 	logical_to_buffer_coords(&render_region, data, true);
+ 	pixman_region32_intersect(&render_region, &render_region, &data->damage);
+@@ -1646,7 +1679,7 @@
+ 			.clip = &render_region,
+ 			.alpha = &scene_buffer->opacity,
+ 			.filter_mode = scene_buffer->filter_mode,
+-			.blend_mode = data->raw_corner || !data->output->scene->calculate_visibility ||
++			.blend_mode = data->snapshot || data->raw_corner || !data->output->scene->calculate_visibility ||
+ 					!pixman_region32_empty(&opaque) ?
+ 				WLR_RENDER_BLEND_MODE_PREMULTIPLIED : WLR_RENDER_BLEND_MODE_NONE,
+ 			.transfer_function = scene_buffer->transfer_function,
+@@ -1664,7 +1697,7 @@
+ 			.release_timeline = data->output->in_timeline,
+ 			.release_point = data->output->in_point,
+ 		};
+-		if (data->raw_corner) {
++		if (data->raw_corner || data->snapshot) {
+ 			entry->sampled_corner = true;
+ 		} else {
+ 			wl_signal_emit_mutable(&scene_buffer->events.output_sample, &sample_event);
+@@ -1686,6 +1719,8 @@
+ }
+ 
+ #include "rounded.c"
++static bool scene_node_invisible(struct wlr_scene_node *node);
++#include "snapshot.c"
+ 
+ static void scene_handle_linux_dmabuf_v1_destroy(struct wl_listener *listener,
+ 		void *data) {
+@@ -2036,7 +2071,7 @@
+ 		int lx, int ly, void *_data) {
+ 	struct render_list_constructor_data *data = _data;
+ 
+-	if (scene_node_invisible(node)) {
++	if (scene_node_invisible(node) || scene_render_suppressed(node)) {
+ 		return false;
+ 	}
+ 
+@@ -2170,7 +2205,7 @@
+ 	struct wlr_scene_output *scene_output = data->output;
+ 	struct wlr_scene_node *node = entry->node;
+ 
+-	if (!scene_output->scene->direct_scanout) {
++	if (!scene_output->scene->direct_scanout || node->animation_snapshot) {
+ 		return SCANOUT_INELIGIBLE;
+ 	}
+ 	for (struct wlr_scene_node *ancestor = node; ancestor;
