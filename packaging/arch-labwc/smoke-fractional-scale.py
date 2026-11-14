@@ -144,9 +144,9 @@ def stop(process):
             process.wait()
 
 
-def start(command, env, log_path):
+def start(command, env, log_path, stdin=None):
     sink = queue.Queue()
-    process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
+    process = subprocess.Popen(command, env=env, stdin=stdin, stdout=subprocess.PIPE,
                                stderr=subprocess.STDOUT, text=True, bufsize=1)
     def drain():
         with log_path.open('w') as log:

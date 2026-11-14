@@ -1,6 +1,7 @@
 /* Protocol checkerboard adapted from tests/fractional_scale.py. */
 #define _GNU_SOURCE
 #include <math.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,6 +26,7 @@ static struct wp_viewport *viewport;
 static struct xdg_surface *xsurface;
 static int width, height, configured, subsurface, ml, mt, mr, mb;
 static uint32_t scale120 = 120;
+static unsigned generation;
 
 static void global(void *d, struct wl_registry *r, uint32_t n, const char *i, uint32_t v) {
     if (!strcmp(i, "wl_compositor")) compositor = wl_registry_bind(r, n, &wl_compositor_interface, 4);
@@ -74,7 +76,7 @@ static void draw(void) {
     for (int y = 0; y < bh; ++y)
         for (int x = 0; x < bw; ++x)
             px[y * bw + x] = x < x0 || y < y0 || x >= x0 + cw || y >= y0 + ch ? 0 :
-                (((x + y) & 1) ? 0xfff0f0f0 : 0xff101010);
+                (((x + y + generation) & 1) ? 0xfff0f0f0 : 0xff101010);
     wp_viewport_set_destination(viewport, subsurface ? width : sw, subsurface ? height : sh);
     xdg_surface_set_window_geometry(xsurface, ml, mt, width, height);
     attach(content, b, bw, bh, px);
@@ -90,8 +92,8 @@ static void draw(void) {
         wl_surface_set_buffer_scale(surface, 2);
         attach(surface, b, sw * 2, sh * 2, px);
     }
-    printf("{\"scale120\":%u,\"logical\":[%d,%d],\"surface\":[%d,%d],\"buffer\":[%d,%d],\"source\":[%d,%d,%d,%d],\"margins\":[%d,%d,%d,%d],\"subsurface\":%d}\n",
-        scale120, width, height, sw, sh, bw, bh, x0, y0, cw, ch, ml, mt, mr, mb, subsurface);
+    printf("{\"scale120\":%u,\"logical\":[%d,%d],\"surface\":[%d,%d],\"buffer\":[%d,%d],\"source\":[%d,%d,%d,%d],\"margins\":[%d,%d,%d,%d],\"subsurface\":%d,\"generation\":%u}\n",
+        scale120, width, height, sw, sh, bw, bh, x0, y0, cw, ch, ml, mt, mr, mb, subsurface, generation);
     fflush(stdout);
 }
 static void preferred(void *d, struct wp_fractional_scale_v1 *f, uint32_t s) {
@@ -117,6 +119,13 @@ static void close_window(void *d, struct xdg_toplevel *t) { exit(0); }
 static const struct xdg_toplevel_listener top_listener = {top_configure, close_window};
 static void decoration_configure(void *d, struct zxdg_toplevel_decoration_v1 *o, uint32_t mode) {}
 static const struct zxdg_toplevel_decoration_v1_listener decoration_listener = {decoration_configure};
+
+static void frame_done(void *data, struct wl_callback *callback, uint32_t time) {
+    wl_callback_destroy(callback);
+    printf("{\"frame_generation\":%u,\"time_ms\":%u}\n", (unsigned)(uintptr_t)data, time);
+    fflush(stdout);
+}
+static const struct wl_callback_listener frame_listener = {frame_done};
 
 int main(int argc, char **argv) {
     if (argc != 5) return 2;
@@ -153,6 +162,26 @@ int main(int argc, char **argv) {
     zxdg_toplevel_decoration_v1_set_mode(dec, !strcmp(argv[4], "ssd") ?
         ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE : ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
     wl_surface_commit(surface);
-    while (wl_display_dispatch(display) >= 0) {}
-    return 1;
+    if (!getenv("CHECKER_COMMANDS")) {
+        while (wl_display_dispatch(display) >= 0) {}
+        return 1;
+    }
+    setvbuf(stdin, NULL, _IONBF, 0);
+    struct pollfd fds[] = {{wl_display_get_fd(display), POLLIN, 0}, {STDIN_FILENO, POLLIN, 0}};
+    while (wl_display_dispatch_pending(display) >= 0) {
+        wl_display_flush(display);
+        if (poll(fds, 2, -1) < 0) return 2;
+        if (fds[0].revents & POLLIN) if (wl_display_dispatch(display) < 0) return 2;
+        if (fds[1].revents & POLLIN) {
+            char command[32];
+            if (!fgets(command, sizeof(command), stdin)) break;
+            if (strcmp(command, "redraw\n")) return 2;
+            ++generation;
+            struct wl_callback *callback = wl_surface_frame(surface);
+            wl_callback_add_listener(callback, &frame_listener, (void *)(uintptr_t)generation);
+            draw();
+        }
+        if (fds[1].revents & POLLHUP) break;
+    }
+    return 0;
 }
