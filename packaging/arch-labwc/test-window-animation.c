@@ -101,9 +101,17 @@ static void clock_check(void) {
 	motion_sample(0, true, true, &alpha, &offset); assert(alpha == 0 && offset == -40);
 	motion_sample(250, true, true, &alpha, &offset); assert(alpha == 1 && offset == 0);
 	motion_sample(125, true, false, &alpha, &offset);
-	assert(fabs(alpha - .8254395) < .00001 && offset == 1);
+	assert(fabs(alpha - .8660254) < .00001 && offset == 1);
 	motion_sample(125, true, true, &alpha, &offset);
-	assert(fabs(alpha - .8254395) < .00001 && offset == -1);
+	assert(fabs(alpha - .8660254) < .00001 && offset == -1);
+	const double outside[] = {-250, -1, 251, 500};
+	for (size_t i = 0; i < sizeof(outside) / sizeof(outside[0]); i++) {
+		for (int upward = 0; upward <= 1; upward++) {
+			motion_sample(outside[i], true, upward, &alpha, &offset);
+			assert(alpha == (outside[i] < 0 ? 0 : 1));
+			assert(offset == (outside[i] < 0 ? (upward ? -40 : 40) : 0));
+		}
+	}
 	for (int ms = 0; ms <= 250; ms++) {
 		motion_sample(ms, true, false, &alpha, &offset);
 		assert(offset == lround(40 * (1 - motion_curve(ms / 250.0, true))));
@@ -117,12 +125,11 @@ static void clock_check(void) {
 	float previous_alpha = 0;
 	for (int i = 0; i <= 1000; i++) {
 		double value = motion_curve(i / 1000.0, true);
-		double gentle = motion_curve(i / 1000.0, false);
+		double p = i / 1000.0;
 		assert(value >= previous && value >= 0 && value <= 1); previous = value;
 		motion_sample(250 * i / 1000.0, true, false, &alpha, &offset);
 		assert(alpha >= previous_alpha && alpha >= 0 && alpha <= 1);
-		assert(alpha >= gentle - .0000001 && alpha <= value + .0000001);
-		assert(fabs(alpha - .5 * (value + gentle)) < .0000001);
+		assert(fabs(alpha - sqrt(p * (2 - p))) < .0000001);
 		previous_alpha = alpha;
 	}
 	struct timespec start = {2, 900000000}, now = {3, 100000000};

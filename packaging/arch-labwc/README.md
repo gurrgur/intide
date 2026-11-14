@@ -15,19 +15,19 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-10`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-11`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Focused window animations (pkgrel 8–10)
+## Focused window animations (pkgrel 8–11)
 
 `0005-window-animations.patch` stays on pinned 0.20.2, without PR 3767,
 transform-node/scaling dependencies, new shaders or geometric resize interpolation.
 
 - Open/minimize-restore/maximize incoming: **250 ms**, translation
   `cubic-bezier(0.1,0.9,0.2,1)`, Y **+40 logical px → 0** (unchanged Flyout motion).
-  Since pkgrel 10, opening opacity **0 → 1** averages the fast translation curve
-  and **ease-out** `cubic-bezier(0,0,0.58,1)` over the same 250 ms. Midpoint alpha
-  ≈0.8254395 lies between original pkg8 ≈0.966236 and gentler pkg9 ≈0.684643.
-  No duration, direction or translation-speed change.
+  Since pkgrel 11, opening opacity **0 → 1** uses **circular ease-out** over the
+  same 250 ms: `sqrt(p * (2 - p))`, with `p = clamp(elapsed_ms / 250, 0, 1)`.
+  Midpoint alpha ≈0.8660254, versus pkg10's blend ≈0.8254395 and original pkg8
+  ≈0.966236. No duration, direction or translation-speed change.
 - **Unmaximize incoming only** enters from **−40 logical px → 0** since pkgrel 9;
   restoring a minimized window (even one still maximized) continues entering below.
 - Close/minimize: **120 ms ease-out**, Y **0 → +6**, opacity **1 → 0**.
@@ -42,7 +42,7 @@ Frames, shadows, client/subsurfaces and 0003 AA are composed into one transparen
 ARGB8888 target, then faded once. Appearing content refreshes on subtree content/
 decoration damage, including same-size client-buffer damage; unchanged targets are
 cached. Old tails are immutable. There is no full-window producer work outside
-active animations, nor per-frame readback. A monotonic 8 ms timer samples the CSS
+active animations, nor per-frame readback. A monotonic 8 ms timer samples the animation
 curves; output repaint/presentation remains under the existing scheduler (default 0).
 
 Input deliberately remains at **actual committed geometry**, not the translated
@@ -75,6 +75,31 @@ objects and one small handle per live animated view are not included in target b
 These are fallback caps, not promises that 4K windows will animate at every scale.
 Vulkan, non-8-bit outputs, HDR/wide-gamut sources or outputs, oversized groups
 and allocation/import failures use normal rendering immediately, **never silent SDR truncation**.
+
+### Pkgrel 11 circular alpha refinement
+
+Only the opening-alpha scalar calculation changes to clamped circular ease-out.
+Close/minimize/OLD fades, translation, directions, timing, state and renderer/lifetime
+handling remain unchanged. Tests cover circle formula, midpoint/endpoints,
+outside-range clamping and 1001 monotonic 0..1 samples, with unchanged translation.
+Circular easing can cross the prior curves early; no all-progress ordering against
+old curves is claimed or asserted. Standard C `sqrt` uses the existing math dependency.
+
+Clean isolated build: `/tmp/wfde-motion-pkg11.DLlMcr/` (not installed). Five Meson
+tests and standalone rounded geometry pass with no build warnings. Focused production
+renderer/lifecycle tests and real motion protocol smokes pass Pixman and GLES2/llvmpipe
+using the clean package build/binary, including the unchanged 30 ms early-marker
+samples, incoming directions and delayed/constrained handoff. Archive extraction,
+stripped-build identity and metadata/dependency/private-wlroots checks pass.
+Archives 1–10 and exact 0001–0004/test-repaint inputs remain unchanged.
+
+```text
+d66e5ae4dd978ea970956c6968aee9c54dc322b226a3b14cf3b99b5cfb7ae333  labwc-wfde-0.20.2-11-x86_64.pkg.tar.zst
+```
+
+Logs and protocol screenshots are in that isolated directory. Unchanged pkg8 native/
+AA-matrix and GPU-lifetime review proof, plus pkg9 sanitizer proof, are reused—not
+rerun for this scalar alpha change. No new hardware performance or native sync claims.
 
 ### Pkgrel 10 alpha refinement
 
@@ -213,8 +238,8 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-10-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-10-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-wfde-0.20.2-11-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-wfde-0.20.2-11-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.

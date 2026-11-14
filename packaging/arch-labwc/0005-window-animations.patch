@@ -33,7 +33,7 @@
      <hdr>no</hdr>
 --- /dev/null
 +++ b/include/common/window-motion.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,38 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_WINDOW_MOTION_H
 +#define LABWC_WINDOW_MOTION_H
@@ -67,7 +67,8 @@
 +static inline void motion_sample(double elapsed_ms, bool opening, bool upward,
 +		float *opacity, int *offset_y) {
 +	double value = motion_curve(elapsed_ms / (opening ? 250 : 120), opening);
-+	*opacity = opening ? .5 * (value + motion_curve(elapsed_ms / 250, false)) : 1 - value;
++	double p = fmin(fmax(elapsed_ms / 250, 0), 1);
++	*opacity = opening ? sqrt(p * (2 - p)) : 1 - value;
 +	*offset_y = lround(opening ? (upward ? -40 : 40) * (1 - value) : (upward ? -6 : 6) * value);
 +}
 +#endif
