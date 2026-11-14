@@ -29,6 +29,25 @@ compositing only small corner tiles. Native SSD top corners remain unchanged.
 Vulkan, HDR and unsupported formats retain hard clipping; input retains its
 pixel-centre policy. Separate capture trees may not reproduce these masks.
 
+### Fractional geometry and physical outlines
+
+Pkgrel 17 extends bundled `wlr_scene` to preserve floating-point logical positions
+and extents until framebuffer projection. Native fractional-scale buffers no longer
+need resampling merely because a window moves. Client clipping, damage, input and
+animation snapshots follow that geometry; labwc retains fractional placement through
+resize/restore, single-axis maximize, unsnap resistance and output-layout changes.
+
+Compositor outlines use `floor(nominal_width * output_scale)` physical pixels:
+nominal 1px stays 1 physical pixel from 100% to below 200%, then becomes 2 pixels. SSD captions,
+outline-only CSD and rounded corners share physical boundaries. Client-owned CSD
+strokes and genuinely scaled client buffers can still require filtering.
+
+A private AMD-DCC-only asynchronous corner-composition submission boundary addresses
+an observed compressed-output blending issue. It adds no CPU wait or full repaint;
+its performance cost is unmeasured. See [implementation contract, regression commands
+and limits](labwc-fractional-scaling.md). No live profile or new setting is required;
+the separate 0007 shadow repair remains excluded.
+
 ### Client performance inspector
 
 Pkgrel 16 adds **Ctrl+Shift+I** / `PerformanceInspector`: one native Wayland,

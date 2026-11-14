@@ -68,6 +68,8 @@ default widget style in place and still applies the KDE palette.
 The compositor build pins stable labwc 0.20.2 and wlroots 0.20.2, with local
 rounding, decoration and outline patches. **The animation PR has been removed.**
 Private wlroots is statically linked; system shared wlroots is not replaced.
+See [fractional geometry and pixel-aligned outlines](docs/labwc-fractional-scaling.md)
+for the rendering contract and isolated regression commands.
 
 ```sh
 cd packaging/arch-labwc

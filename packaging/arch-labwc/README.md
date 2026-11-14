@@ -15,7 +15,49 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-16`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-17`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Fractional geometry and physical outlines (pkgrel 17)
+
+`0009-fractional-geometry.patch` extends the private scene graph with double-precision
+positions and extents, keeping fractional geometry until output-local framebuffer
+projection. Eligible client buffer/source-viewport sizes retain native pixel extents;
+real viewport scaling and differently scaled outputs still resample. Labwc preserves
+movement, restore, resize, maximize and output-layout position fractions; integer
+Wayland configure fields remain integers. Hit testing, damage, clipping, opaque
+coverage, animation snapshots and capture bounds use the corresponding geometry.
+
+Compositor borders use `floor(nominal_width * output_scale)` physical pixels. A nominal
+1px outline remains 1 physical pixel from 100% to below 200% and becomes 2 pixels at 200%. Full SSD,
+outline-only CSD, straight sections and rounded corner coverage share projected
+boundaries; logical resize targets and maximized/tiled suppression stay unchanged.
+Caption and client corners compose together rather than accumulating an alpha seam.
+Client-owned CSD strokes are not subject to this compositor-border rule.
+
+The patch includes a narrow AMD DCC workaround: the first damaged cached-corner draw
+in a group requests one asynchronous GLES submission boundary on an AMD DCC target.
+Linear, non-DCC, non-AMD and unrelated client draws do not incur it. No CPU wait,
+`glFinish`, global driver flag, output-linear allocation policy or full-output repaint
+is added. This addresses an observed compressed-target backdrop/blend coherency issue;
+it is **not** a proven compositor explicit-sync defect. Extra-submission performance
+has not been benchmarked, and the code marks its removal condition.
+
+Source pins, static-private wlroots packaging, scheduler defaults and inspector
+remain unchanged. The patch series is **0001–0006, then 0008 and 0009**; the separate
+unaccepted 0007 shadow repair stays excluded. No new user configuration is required.
+
+Final clean package validation passed 8/8 Meson tests, 2/2 inspector CTest checks,
+rounded geometry, standalone source portability and private-ABI/dependency audits.
+The actual extracted archive passed 360 Pixman + 360 AMD GLES stationary cases,
+60 near-2 cases, transformed-motion partial/full comparisons, native frames and
+Pixman/GLES animation/exit regressions. Three production-linked GLES matrices pass,
+including skipped-first-corner wait failure/recovery. All final static review findings
+were resolved. No installation, live configuration or desktop restart was performed.
+Physical-display/other-GPU/HDR/performance certification remains unclaimed.
+
+See [fractional scaling tests and limits](../../docs/labwc-fractional-scaling.md) for
+reproduction, the original failing baseline, archive hashes and final validation
+evidence (`/tmp/wfde-frac17.DuPP4H/v/REPORT.md`).
 
 ## Client performance inspector (pkgrel 16)
 
@@ -49,7 +91,7 @@ system SDL3 ≥3.4.20. All archives/local inputs are checksummed. The flat
 files and the guide; makepkg source archives dereference them. CMake downloads
 nothing. Dear ImGui/ImPlot and embedded-font notices install with the helper.
 
-The patch series remains explicitly **0001–0006, then 0008**: the separate,
+Pkgrel 16's patch series was explicitly **0001–0006, then 0008**: the separate,
 unaccepted `0007` shadow repair is not included. Source pins, private static wlroots,
 scheduler default `maxRenderTime=0`, existing motion profile and archives 1–15 remain
 unchanged. No adaptive scheduling policy is enabled.
