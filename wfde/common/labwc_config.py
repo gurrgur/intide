@@ -1,0 +1,445 @@
+"""Small Ini-compatible editor for the WFDE labwc profile.
+
+Writes preferences, not device acknowledgements. Unmapped Wayfire options fail
+explicitly. Existing XML bindings, rules and unrelated theme/environment keys stay.
+"""
+
+from copy import deepcopy
+import math
+import os
+from pathlib import Path
+import re
+import signal
+import tempfile
+import xml.etree.ElementTree as ET
+
+_PALETTE_ENTRY = "# wfde:palette "
+_OUTLINE_START = "wfde:outline:start"
+_OUTLINE_END = "wfde:outline:end"
+DEFAULT_OUTLINE_PATTERNS = (
+    "chromium", "google-chrome", "google-chrome-beta", "google-chrome-unstable",
+    "code", "com.microsoft.VSCode", "obsidian", "md.obsidian.Obsidian", "Zotero",
+    "*chrome-*", "*msedge-*", "*brave-*",
+)
+
+_ENV = {
+    "xkb_layout": "XKB_DEFAULT_LAYOUT", "xkb_variant": "XKB_DEFAULT_VARIANT",
+    "xkb_options": "XKB_DEFAULT_OPTIONS", "cursor_theme": "XCURSOR_THEME",
+    "cursor_size": "XCURSOR_SIZE",
+}
+_XML = {
+    ("input", "kb_repeat_rate"): "keyboard/repeatRate",
+    ("input", "kb_repeat_delay"): "keyboard/repeatDelay",
+    ("input", "kb_numlock_default_state"): "keyboard/numlock",
+    ("windeco", "shadows"): "theme/dropShadows",
+    ("labwc", "corner_radius"): "theme/cornerRadius",
+    ("labwc", "theme_name"): "theme/name",
+    ("labwc", "switcher_style"): "windowSwitcher/osd/@style",
+}
+_DEVICE = {
+    "left_handed_mode": ("non-touch", "leftHanded"),
+    "middle_emulation": ("non-touch", "middleEmulation"),
+    "mouse_cursor_speed": ("non-touch", "pointerSpeed"),
+    "mouse_accel_profile": ("non-touch", "accelProfile"),
+    "mouse_scroll_speed": ("non-touch", "scrollFactor"),
+    "mouse_natural_scroll": ("non-touch", "naturalScroll"),
+    "touchpad_cursor_speed": ("touchpad", "pointerSpeed"),
+    "touchpad_accel_profile": ("touchpad", "accelProfile"),
+    "touchpad_scroll_speed": ("touchpad", "scrollFactor"),
+    "natural_scroll": ("touchpad", "naturalScroll"),
+    "disable_touchpad_while_typing": ("touchpad", "disableWhileTyping"),
+    "disable_touchpad_while_mouse": ("touchpad", "sendEventsMode"),
+    "tap_to_click": ("touchpad", "tap"),
+    "tap_and_drag": ("touchpad", "tapAndDrag"),
+    "drag_lock": ("touchpad", "dragLock"),
+    "click_method": ("touchpad", "clickMethod"),
+    "scroll_method": ("touchpad", "scrollMethod"),
+    "3fg_drag": ("touchpad", "threeFingerDrag"),
+}
+_ENUM = {
+    "mouse_accel_profile": {"default": None, "adaptive": "adaptive", "flat": "flat"},
+    "touchpad_accel_profile": {"default": None, "adaptive": "adaptive", "flat": "flat"},
+    "click_method": {"default": None, "button-areas": "buttonAreas", "clickfinger": "clickfinger"},
+    "scroll_method": {"default": None, "two-finger": "twofinger", "edge": "edge", "none": "none"},
+    "3fg_drag": {"default": None, "3fg-drag-enabled-3fg": "3", "3fg-drag-enabled-4fg": "4",
+                 "3fg-drag-disabled": "no"},
+}
+_BOOL = {"left_handed_mode", "middle_emulation", "mouse_natural_scroll", "natural_scroll",
+         "disable_touchpad_while_typing", "disable_touchpad_while_mouse", "tap_to_click",
+         "tap_and_drag", "drag_lock", "kb_numlock_default_state", "shadows"}
+_THEME = {
+    "border_width": "border.width",
+    "active_border_color": "window.active.border.color",
+    "inactive_border_color": "window.inactive.border.color",
+    "active_title_color": "window.active.title.bg.color",
+    "inactive_title_color": "window.inactive.title.bg.color",
+    "active_text_color": "window.active.label.text.color",
+    "inactive_text_color": "window.inactive.label.text.color",
+    "active_button_color": "window.active.button.unpressed.image.color",
+    "inactive_button_color": "window.inactive.button.unpressed.image.color",
+    "osd_background_color": "osd.bg.color",
+    "osd_text_color": "osd.label.text.color",
+    "osd_border_color": "osd.border.color",
+    "switcher_selection_color": "osd.window-switcher.style-thumbnail.item.active.border.color",
+    "switcher_selection_background_color": "osd.window-switcher.style-thumbnail.item.active.bg.color",
+    "classic_selection_color": "osd.window-switcher.style-classic.item.active.border.color",
+    "classic_selection_background_color": "osd.window-switcher.style-classic.item.active.bg.color",
+}
+
+
+def config_dir():
+    from wfde import CONFIG_DIR
+    return Path(os.environ.get("WFDE_LABWC_CONFIG", os.path.join(CONFIG_DIR, "labwc")))
+
+
+def reconfigure():
+    """Never signal every compositor or report hardware acceptance."""
+    pid = os.environ.get("LABWC_PID", "")
+    if not pid.isdecimal() or int(pid) <= 1:
+        raise OSError("Preferences saved, but labwc was not reconfigured: LABWC_PID is unavailable")
+    try:
+        os.kill(int(pid), signal.SIGHUP)
+    except OSError as error:
+        raise OSError(f"Preferences saved, but labwc reconfigure failed: {error}") from error
+
+
+def _read(path):
+    if path.is_symlink():
+        raise ValueError(f"Refusing symlinked labwc configuration: {path}")
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def _atomic_write(path, data):
+    fd, temporary = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+class LabwcConfig:
+    def __init__(self, path=None):
+        self.directory = Path(path) if path is not None else config_dir()
+        self.path = self.directory / "rc.xml"
+        self.reload()
+
+    def reload(self):
+        self.original = {name: _read(self.directory / name)
+                         for name in ("rc.xml", "environment", "themerc-override")}
+        if self.original["rc.xml"] is None:
+            raise FileNotFoundError(f"Labwc profile not initialized: {self.path}")
+        parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
+        try:
+            self.root = ET.fromstring(self.original["rc.xml"], parser=parser)
+        except ET.ParseError as error:
+            raise ValueError(f"Invalid labwc rc.xml: {error}") from error
+        if self.root.tag != "labwc_config":
+            raise ValueError("Expected labwc_config root in rc.xml")
+        self.lines = {name: (self.original[name] or b"").decode("utf-8").splitlines()
+                      for name in ("environment", "themerc-override")}
+        self.dirty = set()
+
+    @staticmethod
+    def supports(section, key):
+        return ((section, key) in _XML or
+                (section == "input" and (key in _ENV or key in _DEVICE)) or
+                (section == "labwc" and key in _THEME))
+
+    def _outline_block(self):
+        for parent in self.root.findall("windowRules"):
+            start = end = None
+            for index, node in enumerate(parent):
+                if node.tag is ET.Comment and node.text.strip() == _OUTLINE_START:
+                    if start is not None:
+                        raise ValueError("Duplicate WFDE outline rule markers; repair rc.xml before editing")
+                    start = index
+                if node.tag is ET.Comment and node.text.strip() == _OUTLINE_END:
+                    if end is not None:
+                        raise ValueError("Duplicate WFDE outline rule markers; repair rc.xml before editing")
+                    end = index
+            if start is not None or end is not None:
+                if start is None or end is None or end <= start:
+                    raise ValueError("Invalid WFDE outline rule markers; repair rc.xml before editing")
+                for node in list(parent)[start + 1:end]:
+                    if (node.tag != "windowRule" or set(node.attrib) != {"identifier", "outlineFrame"}
+                            or node.get("outlineFrame") not in ("yes", "no") or len(node)):
+                        raise ValueError("Custom content inside WFDE outline block; move it outside before editing")
+                return parent, start, end
+        return None
+
+    def outline_rules(self):
+        """Ordered (native glob, enabled) pairs; unrelated user rules are never edited."""
+        block = self._outline_block()
+        if block is None:
+            return []
+        parent, start, end = block
+        return [(node.get("identifier"), node.get("outlineFrame") == "yes")
+                for node in list(parent)[start + 1:end]]
+
+    def set_outline_rules(self, rules):
+        from wfde.common.view_rules import validate_labwc_glob
+        rules = list(rules)
+        seen = set()
+        for pattern, enabled in rules:
+            validate_labwc_glob(pattern)
+            if type(enabled) is not bool or pattern.casefold() in seen:
+                raise ValueError("Outline rules need unique patterns and boolean enabled values")
+            seen.add(pattern.casefold())
+        block = self._outline_block()
+        if block is None:
+            parent = self.root.find("windowRules")
+            if parent is None:
+                parent = ET.SubElement(self.root, "windowRules")
+            start = len(parent)
+        else:
+            parent, start, end = block
+            for node in list(parent)[start:end + 1]:
+                parent.remove(node)
+        nodes = [ET.Comment(_OUTLINE_START)]
+        # Opt-outs follow broad enabled patterns, preserving per-app exclusions.
+        nodes += [ET.Element("windowRule", identifier=pattern, outlineFrame="yes" if enabled else "no")
+                  for pattern, enabled in sorted(rules, key=lambda item: not item[1])]
+        nodes.append(ET.Comment(_OUTLINE_END))
+        for offset, node in enumerate(nodes):
+            parent.insert(start + offset, node)
+        self.dirty.add("rc.xml")
+
+    def initialize_preferences(self):
+        """Fill missing WFDE defaults once, without replacing custom themes/rules/bindings."""
+        for section, key, value in (("labwc", "theme_name", "WFDE"),
+                                    ("windeco", "shadows", "true")):
+            if self.get(section, key) is None:
+                self.set(section, key, value)
+        theme = self.root.find("theme")
+        generic_font = any("place" not in node.attrib for node in theme.findall("font"))
+        if not generic_font:
+            for place, size in (("ActiveWindow", 9), ("InactiveWindow", 9), ("OnScreenDisplay", 10)):
+                if theme.find(f"font[@place='{place}']") is None:
+                    font = ET.SubElement(theme, "font", place=place)
+                    ET.SubElement(font, "name").text = "Segoe UI"
+                    ET.SubElement(font, "size").text = str(size)
+                    self.dirty.add("rc.xml")
+        if self.root.find("windowSwitcher") is None:
+            self.root.append(ET.fromstring('<windowSwitcher preview="no" outlines="no">'
+                '<osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T"/>'
+                '</windowSwitcher>'))
+            self.dirty.add("rc.xml")
+        if self._outline_block() is None:
+            external = self.root.findall("windowRules/windowRule[@outlineFrame]")
+            self.set_outline_rules([] if external else [(p, True) for p in DEFAULT_OUTLINE_PATTERNS])
+
+    def _node(self, section, key, create=False):
+        if section == "input" and key in _DEVICE:
+            category, child = _DEVICE[key]
+            parent = self.root.find(f"libinput/device[@category='{category}']")
+            if parent is None:
+                fallback = next((node for node in self.root.findall("libinput/device")
+                                 if node.get("category", "default") == "default"), None)
+                if create:
+                    libinput = self.root.find("libinput")
+                    if libinput is None:
+                        libinput = ET.SubElement(self.root, "libinput")
+                    # Explicit categories stop matching fallback; retain its other preferences.
+                    parent = deepcopy(fallback) if fallback is not None else ET.Element("device")
+                    parent.set("category", category)
+                    libinput.append(parent)
+                else:
+                    parent = fallback
+            if parent is None:
+                return None
+            node = parent.find(child)
+            if node is None and create:
+                node = ET.SubElement(parent, child)
+            return node
+        path = _XML[(section, key)].split("/")
+        if path[-1].startswith("@"):
+            path = path[:-1]
+        node = self.root
+        for tag in path:
+            child = node.find(tag)
+            if child is None:
+                if not create:
+                    return None
+                child = ET.SubElement(node, tag)
+            node = child
+        return node
+
+    def _line_key(self, section, key):
+        if section == "input" and key in _ENV:
+            return "environment", _ENV[key], "="
+        if section == "labwc" and key in _THEME:
+            return "themerc-override", _THEME[key], ":"
+        return None
+
+    def get(self, section, key, default=None):
+        if not self.supports(section, key):
+            return default
+        line_key = self._line_key(section, key)
+        if line_key:
+            name, field, delimiter = line_key
+            values = [line.split(delimiter, 1)[1].strip() for line in self.lines[name]
+                      if delimiter in line and line.split(delimiter, 1)[0].strip() == field]
+            return values[-1] if values else default
+        node = self._node(section, key)
+        attribute = _XML.get((section, key), "").rsplit("/", 1)[-1]
+        if attribute.startswith("@"):
+            return node.get(attribute[1:], default) if node is not None else default
+        if node is None or node.text is None:
+            return default
+        raw = node.text.strip()
+        if key == "3fg_drag" and raw.lower() == "yes":
+            return "3fg-drag-enabled-3fg"
+        if key in _ENUM:
+            return next((k for k, v in _ENUM[key].items() if v == raw), default)
+        if key == "disable_touchpad_while_mouse":
+            return "true" if raw == "disabledOnExternalMouse" else "false"
+        if key in _BOOL:
+            if raw.lower() == "timeout":  # Not equivalent to persistent drag lock.
+                return default
+            return "true" if raw.lower() in ("true", "yes", "on", "1") else "false"
+        return raw
+
+    def set(self, section, key, value):
+        if not self.supports(section, key):
+            raise NotImplementedError(f"{section}/{key} is unavailable with labwc")
+        value = str(value)
+        if any(c in value for c in "\n\r\x00"):
+            raise ValueError("Configuration values must be single-line text")
+        if key in _BOOL:
+            if value.lower() not in ("true", "false", "yes", "no", "on", "off", "1", "0"):
+                raise ValueError(f"Invalid boolean for {section}/{key}")
+            enabled = value.lower() in ("true", "yes", "on", "1")
+            if key == "disable_touchpad_while_mouse":
+                value = "disabledOnExternalMouse" if enabled else "yes"
+            elif key == "kb_numlock_default_state":
+                value = "on" if enabled else "off"
+            else:
+                value = "yes" if enabled else "no"
+        elif key == "switcher_style":
+            if value not in ("classic", "thumbnail"):
+                raise ValueError("Switcher style must be classic or thumbnail")
+        elif key in _ENUM:
+            if value not in _ENUM[key]:
+                raise ValueError(f"Invalid value for {section}/{key}: {value}")
+            value = _ENUM[key][value]
+            if value is None:
+                self.remove(section, key)
+                return
+        elif key in ("mouse_cursor_speed", "touchpad_cursor_speed", "mouse_scroll_speed", "touchpad_scroll_speed"):
+            number = float(value)
+            in_range = -1 <= number <= 1 if "cursor" in key else number > 0
+            if not math.isfinite(number) or not in_range:
+                raise ValueError(f"Invalid speed for {section}/{key}")
+        elif key in ("cursor_size", "kb_repeat_rate", "kb_repeat_delay", "corner_radius", "border_width"):
+            number = int(value)
+            if number < 0 or (key == "cursor_size" and number == 0):
+                raise ValueError(f"Invalid size/rate for {section}/{key}")
+            if key == "cursor_size" and not self.get("input", "cursor_theme"):
+                self.set("input", "cursor_theme", os.environ.get("XCURSOR_THEME") or "default")
+        elif section == "labwc" and key.endswith("_color"):
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?", value):
+                raise ValueError("Expected #rrggbb or #rrggbbaa color")
+        line_key = self._line_key(section, key)
+        if line_key:
+            name, field, delimiter = line_key
+            if name == "themerc-override":
+                self.lines[name] = [line for line in self.lines[name]
+                                    if not line.startswith(_PALETTE_ENTRY + field + ":")]
+            self.lines[name] = [line for line in self.lines[name]
+                                if line.split(delimiter, 1)[0].strip() != field]
+            self.lines[name].append(f"{field}{delimiter}{value}")
+            self.dirty.add(name)
+        else:
+            node = self._node(section, key, create=True)
+            attribute = _XML.get((section, key), "").rsplit("/", 1)[-1]
+            if attribute.startswith("@"):
+                node.set(attribute[1:], value)
+            else:
+                node.text = value
+            self.dirty.add("rc.xml")
+
+    def remove(self, section, key):
+        if not self.supports(section, key):
+            raise NotImplementedError(f"{section}/{key} is unavailable with labwc")
+        line_key = self._line_key(section, key)
+        if line_key:
+            name, field, delimiter = line_key
+            if name == "themerc-override":
+                self.lines[name] = [line for line in self.lines[name]
+                                    if not line.startswith(_PALETTE_ENTRY + field + ":")]
+            self.lines[name] = [line for line in self.lines[name]
+                                if line.split(delimiter, 1)[0].strip() != field]
+            self.dirty.add(name)
+        else:
+            node = self._node(section, key)
+            attribute = _XML.get((section, key), "").rsplit("/", 1)[-1]
+            if node is not None and attribute.startswith("@"):
+                node.attrib.pop(attribute[1:], None)
+                self.dirty.add("rc.xml")
+                return
+            if node is not None:
+                node = self._node(section, key, create=True)
+                for parent in self.root.iter():
+                    if node in list(parent):
+                        parent.remove(node)
+                        break
+                self.dirty.add("rc.xml")
+
+    def sync_palette(self, palette):
+        """Replace only marked, unchanged WFDE colors; unmarked overrides belong to users."""
+        desired = {}
+        for key, value in palette.items():
+            if (key not in _THEME or not key.endswith("_color") or not isinstance(value, str)
+                    or not re.fullmatch(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?", value)):
+                raise ValueError(f"Invalid palette entry: {key}")
+            desired[_THEME[key]] = value
+        original = self.lines["themerc-override"]
+        lines = []
+        index = 0
+        while index < len(original):
+            line = original[index]
+            if line.startswith(_PALETTE_ENTRY):
+                expected = line[len(_PALETTE_ENTRY):]
+                index += 1
+                if index < len(original) and original[index] == expected:
+                    index += 1
+                # An edited value loses ownership; its line is retained on the next pass.
+                continue
+            lines.append(line)
+            index += 1
+        user_fields = {line.split(":", 1)[0].strip() for line in lines
+                       if ":" in line and not line.lstrip().startswith("#")}
+        # Pre-marker generated colors are indistinguishable from user overrides: never guess.
+        for field, value in desired.items():
+            if field not in user_fields:
+                line = f"{field}:{value}"
+                lines.extend((_PALETTE_ENTRY + line, line))
+        if lines != original:
+            self.lines["themerc-override"] = lines
+            self.dirty.add("themerc-override")
+
+    def save(self, *, reload_compositor=True):
+        if not self.dirty:
+            return
+        # Check every source before writing, avoiding stale editors clobbering settings.
+        for name, original in self.original.items():
+            if _read(self.directory / name) != original:
+                raise OSError("Labwc configuration changed; reopen Settings and retry")
+        for name in sorted(self.dirty):
+            data = (ET.tostring(self.root, encoding="utf-8", xml_declaration=True) + b"\n"
+                    if name == "rc.xml" else ("\n".join(self.lines[name]) + "\n").encode("utf-8"))
+            try:
+                _atomic_write(self.directory / name, data)
+            except OSError as error:
+                raise OSError(f"Could not save all labwc preferences; reopen Settings: {error}") from error
+        self.reload()
+        if reload_compositor:
+            reconfigure()

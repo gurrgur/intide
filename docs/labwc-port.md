@@ -1,0 +1,196 @@
+# Experimental labwc port
+
+Branch: `experimental/labwc`. WFDE's GTK shell and Settings run on labwc using
+native Wayland window-management and output-management protocols.
+
+## Local compositor
+
+The local build uses pinned **labwc 0.20.2 and wlroots 0.20.2**, not the animation
+PR or experimental transform-node wlroots branch. The private wlroots build is
+statically linked; system wlroots libraries are not replaced.
+
+Local patches provide:
+
+- Rounded client-content clipping, curved borders and matching input bounds for
+  decorated floating windows. Maximized/tiled/fullscreen windows stay square.
+- Windows 11 caption metrics: 30px normal / 23px maximized titlebars, 46px-wide
+  button targets and independently centered 10px SVG glyphs.
+- Independent hover/pressed caption backgrounds, including the red Close button.
+- `outlineFrame="yes"` window rules for selected client-decorated apps: native
+  outline, shadow and rounded content without another titlebar. Genuine SSD
+  windows retain their full titlebar; rules can be changed live.
+
+Theme assets live in `data/labwc/themes/{WFDE,WFDE-Dark}/labwc/` and install under
+`/usr/share/themes/`. Light/dark mode follows GSettings; custom themes are kept.
+Segoe UI is requested when available; fontconfig supplies a fallback otherwise.
+Shadows use labwc's native size/color model, not windeco's exact blur/offset.
+Pkgrel 6 antialiases client corners and outlines on GLES2/Pixman SDR outputs,
+compositing only small corner tiles. Native SSD top corners remain unchanged.
+Vulkan, HDR and unsupported formats retain hard clipping; input retains its
+pixel-centre policy. Separate capture trees may not reproduce these masks.
+
+See `packaging/arch-labwc/README.md` for source pins, patch names, package version
+and reproducible checks. Old `labwc-pr3767` package archives are historical build
+artifacts, not sources for the current package. Building does not install them.
+
+### Upgrading earlier palette overrides
+
+Earlier experimental builds wrote unmarked entries into
+`~/.config/wfde/labwc/themerc-override` (or `$WFDE_LABWC_CONFIG/themerc-override`).
+They cannot be distinguished safely from intentional user overrides, so they are
+kept. An upgrade alone may therefore retain the old colors. New generated
+entries carry ownership markers; changing themes removes only unchanged owned
+entries, preserving user edits.
+
+To adopt the new palette, **copy the override file to a backup first**. Review
+and remove only confirmed legacy-generated palette entries, not the whole file:
+`window.{active,inactive}.{title.bg.color,border.color,label.text.color,button.unpressed.image.color}`,
+`osd.{bg.color,border.color,label.text.color}`, and
+`osd.window-switcher.style-{thumbnail,classic}.item.active.{border.color,bg.color}`.
+Keep intentional overrides, other settings and comments. Next WFDE login seeds
+marked defaults for WFDE/WFDE-Dark; custom themes get no generated palette.
+
+## Displays and kanshi
+
+WFDE owns `~/.config/wfde/labwc/outputs.kanshi`; it never changes
+`~/.config/kanshi/config`. The session starts a private managed kanshi instance
+through `wfde-kanshi.service` or the non-systemd session lifetime supervisor.
+Confirmed configurations are saved as profiles for their connected topology.
+
+Display previews must first stop and wait for that exact managed kanshi child,
+so its automatic profiles cannot fight the preview. Unrelated display managers
+must be stopped separately; WFDE never kills another kanshi instance. Output enumeration/test/apply
+uses native output management. An independent helper owns preview timeout and
+rolls back when the Settings client disconnects; Keep persists the accepted
+layout before automatic management resumes. Failed application/rollback must be
+reported, not treated as success. VRR is tested against the compositor/hardware;
+protocol support alone does not establish hardware acceptance.
+
+**Recovery limit:** this is not a compositor-owned atomic transaction. A killed
+watchdog/compositor, rejected rollback or partial compositor commits can prevent
+recovery. Keep a known-good session and recovery path available. If the watchdog
+fails, automatic profiles may remain paused rather than racing a pending revert.
+
+## Decorations, outlines and Alt+Tab
+
+Settings manages outline selection with explicit application IDs or supported
+glob patterns. Native matching is case-insensitive. Exact IDs escape glob
+metacharacters; unrelated labwc rules are preserved. A matching CSD app keeps its
+own titlebar; the compositor adds only the outline/corners/shadow. The outline
+picker API from Wayfire is not available; selection does not pretend to pick a
+window using unsupported IPC.
+
+Alt+Tab uses labwc's native thumbnail OSD, with a readable title, matched
+light/dark palette and accent selection. Preview/outline side effects are
+disabled by default. This is window switching, not WFDE's old Task View.
+
+## Session and configuration safety
+
+- Existing `~/.config/wfde/wayfire.ini` and `~/.config/labwc` are not overwritten.
+  WFDE uses `~/.config/wfde/labwc` and preserves existing bindings/preferences.
+- Shell preferences remain in `~/.config/wfde/shell.json`.
+- Environment overrides are parsed data, not executed scripts. Session-owned
+  `LABWC_*`, `WFDE_COMPOSITOR`, `WFDE_LABWC_CONFIG` and session identity variables
+  cannot be overridden through that file.
+- Systemd services are stopped after compositor exit. The non-systemd supervisor
+  owns its fallback process group and prevents shell restart after logout.
+- Building local packages does not install them or change the live compositor.
+  Installing the new package replaces stock labwc or the earlier PR package;
+  log out before switching compositor packages.
+
+## Taskbar hover window list
+
+Labwc uses a text-list fallback instead of compositor-rendered thumbnails. Hover
+an app icon for 300ms to open its window list; when a list is open, dwell on
+another app for 200ms to switch. A 400ms leave grace bridges the taskbar-to-list
+gap, and entering the list keeps it open. Passing across a neighboring icon does
+not switch immediately. Running-icon clicks retain their normal toggle/cycle
+behavior rather than opening or dismissing the list.
+
+Each row activates/restores that exact window; its separate Close button closes
+only that window. Titles/state and window additions/removals update while open.
+Short groups hug their contents; long titles and large groups are capped to
+monitor bounds and scroll as needed. Shrinking back to one row also shrinks the
+popup and resets scrolling; the native thumbnail limit does not truncate this list. Opening another flyout/context menu, dragging, unmapping the
+anchor/output or losing the backend cancels it. The ordinary non-grabbing GTK
+popup stays under session-lock surfaces; hovering does not steal keyboard focus.
+Wayfire's existing native preview path is retained when supported.
+
+## Remaining gaps
+
+- Compositor-rendered taskbar previews and Task View.
+- Per-window workspace metadata/control and geometry unavailable through the
+  foreign-toplevel protocol; current-desktop filtering does not invent them.
+- Old kinetic animations and custom Wayfire snapping controller (native labwc
+  switching/snapping remains available).
+- Fully atomic compositor-owned output transactions.
+
+### Caffeine
+
+Caffeine uses logind's **idle-only** inhibitor on labwc. WFDE's combined swayidle
+listener watches logind's `BlockInhibited` property and disables its automatic
+lock, screen-off and suspend timeouts while that inhibitor exists. Manual Lock
+and configured before-sleep handling remain active. The new package requires
+swayidle 1.9.1 or newer, whose behavior was checked against its source.
+
+No compositor patch, sleep inhibitor or lid-switch inhibitor is used. Turning
+Caffeine off, losing its inhibitor or exiting the shell releases the owned FD;
+settings and battery changes do not bypass an active inhibitor. WFDE starts
+swayidle with `-C /dev/null`, keeping unrelated swayidle config out of this
+managed session. Other independently running idle daemons are outside this
+control path.
+
+Inhibition does not undo commands already dispatched, unlock an existing lock
+screen, or unconditionally wake an already powered-off display. Manual sleep
+and lid-close policy are unchanged. Logind failure leaves Caffeine off with an
+error.
+
+Automatic screen power-off uses swayidle plus `wlopm`. Logout requires a verified
+inherited labwc PID/session identity; ad-hoc launches without `XDG_SESSION_ID`
+should exit their disposable compositor directly. The kernel's ` (deleted)`
+executable suffix after a package upgrade is accepted without dropping the UID,
+session or pidfd checks. This case has an isolated logout regression test.
+
+## Checks
+
+Updated artifacts:
+
+- `packaging/arch-labwc/labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst`
+- `packaging/arch/wfde-0.1.0-16-x86_64.pkg.tar.zst`
+
+Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
+install path was wrong. Labwc pkgrel 1 also had an XWayland outline-reload bug
+fixed in pkgrel 2. Earlier archives are retained locally, not recommended builds.
+Neither updated package was installed by this work.
+
+Compositor pkgrel 6 passed 192 isolated GL/Pixman reference scenes across four
+scales and eight output transforms, plus the existing corner/native-frame/XWayland
+smokes. Native SSD top pixels were unchanged. Corner passes add rendering work;
+physical GPU stress and the existing 2 ms experimental repaint budget need
+separate hardware calibration. Scheduler code and default 0 remain unchanged.
+
+WFDE pkgrel 16 validation: 200 discovered tests (194 passed, 6 skipped), all
+12 Meson tests, staged installation and the Arch package build passed. Private
+pointer and real-backend checks verified hover timing, live rows, bounded scrolling,
+exact-ID activation/close and list persistence during running-icon clicks. Real
+swayidle/private-logind smoke checks passed automatic inhibition, manual actions,
+config/battery restarts, FD-loss recovery and idle-only inhibitor requests.
+A private
+headless desktop smoke rendered all 24 Settings pages and Start, then moved a
+synthetic output from x=0 to x=80 and reverted it to x=0 through the native
+watchdog with a real managed kanshi process. The saved profile was unchanged.
+Native Alt+Tab was exercised with a private virtual keyboard in both themes;
+thumbnail/title/selection rendering was verified and window geometry stayed unchanged.
+
+Use private/headless compositors, config directories and D-Bus sessions. Never
+run output-changing checks against the live desktop. Unit tests and headless
+Pixman rendering do not establish physical GPU, multi-monitor, physical fractional-scale display,
+all real-world XWayland application behavior, real-device acceptance or live logout behavior.
+
+Relevant upstream references:
+
+- [Configuration](https://labwc.github.io/labwc-config.5.html)
+- [Actions](https://labwc.github.io/labwc-actions.5.html)
+- [Theme](https://labwc.github.io/labwc-theme.5.html)
+- [Kanshi configuration](https://man.archlinux.org/man/kanshi.5.en)
+- [Kanshi controls](https://man.archlinux.org/man/kanshictl.1.en)

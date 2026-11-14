@@ -12,8 +12,17 @@ from wfde.services import caffeine
 
 class CaffeineTest(unittest.TestCase):
     def setUp(self):
+        p = patch.dict(os.environ, {"WFDE_COMPOSITOR": "wayfire"})
+        p.start()
+        self.addCleanup(p.stop)
+        p = patch.object(caffeine.Wayfire, "get")
+        ipc = p.start()
+        ipc.return_value.supports.return_value = True
+        self.addCleanup(p.stop)
         self.service = Caffeine()
         self.addCleanup(self.service.close)
+        self.real_add_watch = GLib.io_add_watch
+        self.real_source_remove = GLib.source_remove
         self.sock = Mock()
         self.sock.fileno.return_value = 42
         for target, value in (("socket.socket", self.sock), ("_socket_path", "/fake"),
@@ -67,6 +76,17 @@ class CaffeineTest(unittest.TestCase):
         self.service.set_enabled(False)
         self.service.close()
 
+    def test_labwc_logind_failure_never_enables(self):
+        self.service._labwc = True
+        self.test_logind_failure_never_enables()
+
+    def test_fd_setup_failure_rolls_back(self):
+        self.service._labwc = True
+        with patch.object(caffeine.os, "set_inheritable", side_effect=OSError("fd setup failed")):
+            self.service.set_enabled(True)
+        self.assert_released()
+        self.assertIn("fd setup failed", self.service.error)
+
     def test_logind_failure_never_enables(self):
         self.bus.call_with_unix_fd_list_sync.side_effect = GLib.Error("denied")
         self.service.set_enabled(True)
@@ -107,6 +127,51 @@ class CaffeineTest(unittest.TestCase):
         self.assert_released()
         self.assertIn("connection lost", self.service.error)
         self.assertEqual(changed.call_count, 2)
+
+    def test_labwc_uses_only_watched_logind_fd(self):
+        with patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc"}):
+            self.service = Caffeine()
+        with patch.object(caffeine.Wayfire, "get", side_effect=AssertionError("no IPC")):
+            self.service.set_enabled(True)
+        self.assertTrue(self.service.enabled)
+        self.assertIsNone(self.service._socket)
+        self.assertEqual(len(self.service._watches), 1)
+        self.assertFalse(os.get_inheritable(self.write_fd))
+        self.sock.connect.assert_not_called()
+        self.service.set_enabled(True)
+        self.bus.call_with_unix_fd_list_sync.assert_called_once()
+        self.assertEqual(self.bus.call_with_unix_fd_list_sync.call_args.args[4].unpack(),
+                         ("idle", "wfde", "Caffeine", "block"))
+        self.service.set_enabled(False)
+        self.assert_released()
+
+    def test_labwc_watch_failure_rolls_back(self):
+        self.service._labwc = True
+        with patch.object(caffeine.GLib, "io_add_watch", side_effect=GLib.Error("watch failed")):
+            self.service.set_enabled(True)
+        self.assert_released()
+        self.assertIn("watch failed", self.service.error)
+
+    def test_second_watch_failure_removes_first(self):
+        with patch.object(caffeine.GLib, "io_add_watch", side_effect=[11, GLib.Error("watch failed")]), \
+                patch.object(caffeine.GLib, "source_remove") as remove:
+            self.service.set_enabled(True)
+        remove.assert_called_once_with(11)
+        self.assert_released()
+
+    def test_labwc_real_fd_loss_releases(self):
+        self.service._labwc = True
+        with patch.object(caffeine.GLib, "io_add_watch", side_effect=self.real_add_watch), \
+                patch.object(caffeine.GLib, "source_remove", side_effect=self.real_source_remove):
+            self.service.set_enabled(True)
+            # Replace the read end without invalidating the fixture's cleanup descriptor.
+            with open("/dev/null") as null:
+                os.dup2(null.fileno(), self.read_fd)
+            context = GLib.MainContext.default()
+            while context.pending():
+                context.iteration(False)
+        self.assert_released()
+        self.assertIn("connection lost", self.service.error)
 
     def test_shutdown_releases(self):
         self.service.set_enabled(True)

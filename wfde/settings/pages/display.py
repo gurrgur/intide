@@ -1,6 +1,7 @@
 """Display settings: arrangement, resolution, refresh rate, scale,
 orientation, adaptive sync. Previewed through verified native output IPC;
-persisted only after confirmation, with compositor-side timeout rollback."""
+persisted only after confirmation. Labwc uses an independent rollback watchdog;
+Wayfire uses compositor-owned rollback."""
 
 import json
 import math
@@ -9,7 +10,7 @@ import subprocess
 
 from gi.repository import Adw, Gdk, GLib, Gtk
 
-from wfde.common.ini import WayfireIni
+from wfde.common.ini import WayfireIni, is_labwc
 from wfde.common.ipc import IPCError, Wayfire
 from wfde.settings import widgets as W
 
@@ -93,6 +94,12 @@ class Output:
 
 
 def read_outputs():
+    if is_labwc():
+        from wfde.common.display_backend import query
+        try:
+            return [Output(d) for d in query()]
+        except (IPCError, OSError, ValueError, KeyError, TypeError):
+            return None
     client = Wayfire(timeout=5)
     try:
         reply = client.call("wfde/list-outputs", retry=False)
@@ -113,6 +120,8 @@ def read_outputs():
 
 
 def write_outputs(outputs, ini=None):
+    if is_labwc():
+        raise NotImplementedError("Use LabwcPreview to persist confirmed labwc output profiles")
     ini = ini if ini is not None else WayfireIni()
     for o in outputs:
         sec = f"output:{o.name}"
@@ -142,9 +151,11 @@ def output_request(o):
 
 
 class DisplayPreview:
-    """One native transaction; never fall back to lossy output-management conversion."""
+    """Wayfire compositor-owned transaction; labwc uses its separate watchdog backend."""
 
     def __init__(self, outputs, profile_outputs=None):
+        if is_labwc():
+            raise NotImplementedError("Use LabwcPreview for watchdog-managed labwc display previews")
         self.outputs = outputs
         self.profile_outputs = profile_outputs if profile_outputs is not None else outputs
         self.ipc = Wayfire(timeout=5)
@@ -379,8 +390,15 @@ class DisplayPage(Adw.PreferencesPage):
         if not self.outputs:
             g = W.group(self)
             g.add(W.row(Adw.ActionRow, "Can't read display information",
-                                subtitle="The updated wfde plugin or wlr-randr is needed to list monitors."))
+                                subtitle=("Native output-management helper is needed to list monitors."
+                                          if is_labwc() else "The updated wfde plugin or wlr-randr is needed to list monitors.")))
             return
+        if is_labwc():
+            W.group(self, "Preview safety",
+                    "A separate watchdog restores settings if Settings closes or confirmation expires. "
+                    "Compositor crashes, watchdog termination or hardware rollback failures cannot be recovered automatically. "
+                    "Other display managers must be stopped. "
+                    "Confirmed layouts are saved for each connected display combination.")
         self._saved = [o.snapshot() for o in self.outputs]
 
         g = W.group(self, "Arrangement", "Drag displays to rearrange them. Select a display to change its settings.")
@@ -465,8 +483,12 @@ class DisplayPage(Adw.PreferencesPage):
         self.orient.set_selected(next((i for i, (t, _) in enumerate(TRANSFORMS) if t == o.transform), 0))
         self.vrr.set_active(o.vrr)
         self.vrr.set_sensitive(o.vrr_available)
-        self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
-                              "Adaptive sync is unavailable on this display")
+        if is_labwc():
+            self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
+                                  "Compositor does not expose adaptive-sync control")
+        else:
+            self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
+                                  "Adaptive sync is unavailable on this display")
         self.hdr.set_active(o.hdr)
         self.hdr.set_sensitive(o.hdr_available)
         self.hdr.set_subtitle("10-bit output for HDR video; other apps are tone-mapped to it"
@@ -553,11 +575,17 @@ class DisplayPage(Adw.PreferencesPage):
         changed = [o for o, saved in zip(self.outputs, self._saved) if o.snapshot() != saved]
         if not changed:
             return
-        preview = DisplayPreview(changed, self.outputs)
+        preview = None
         try:
+            if is_labwc():
+                from wfde.common.display_backend import LabwcPreview
+                preview = LabwcPreview(self.outputs, [output_request(o) for o in current])
+            else:
+                preview = DisplayPreview(changed, self.outputs)
             preview.call("apply")
         except (IPCError, OSError, ValueError) as error:
-            preview.close()
+            if preview is not None:
+                preview.close()
             self._error(str(error))
             return
         self._pending = True
@@ -575,7 +603,8 @@ class DisplayPage(Adw.PreferencesPage):
                 preview.call("keep")
                 self._saved = [o.snapshot() for o in self.outputs]
                 try:
-                    preview.save_profile()
+                    if hasattr(preview, "save_profile"):
+                        preview.save_profile()
                 except (OSError, ValueError, KeyError, TypeError) as failure:
                     # Hardware is already confirmed; do not attempt an impossible rollback.
                     self._error(f"Display settings kept, but the layout profile could not be saved: {failure}")

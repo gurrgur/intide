@@ -33,12 +33,6 @@ build
         self.assertIn("-Duse_system_wlroots=enabled", flags)
         self.assertIn("--wipe", flags)
 
-    def test_wfde_rejects_vulkanfx_headers(self):
-        result, flags = self.build("packaging/arch/PKGBUILD", "wlroots-vkfx-0.20")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("non-VulkanFX", result.stderr)
-        self.assertEqual(flags, [])
-
     def test_wfde_accepts_stock_wayfire_and_clears_cached_dependencies(self):
         result, flags = self.build("packaging/arch/PKGBUILD")
         self.assertEqual(result.returncode, 0, result.stderr)

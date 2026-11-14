@@ -1,18 +1,17 @@
 # Builds wfde from this source checkout:  cd packaging/arch && makepkg -si
-# Needs the patched Wayfire first:        cd packaging/arch-wayfire && makepkg -si
+# Needs the patched labwc first:          cd packaging/arch-labwc && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=39
-pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
+pkgrel=40
+pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('wayfire-wfde>=0.11.0-12' 'python' 'python-gobject' 'dbus' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
-         'gdk-pixbuf2' 'graphene' 'libnm' 'networkmanager' 'bluez' 'upower'
-         'libwireplumber' 'wireplumber' 'pipewire'
+depends=('labwc-wfde=0.20.2' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+         'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
-         'gsettings-desktop-schemas' 'wlr-randr' 'swayidle' 'gtklock' 'polkit-gnome'
+         'gsettings-desktop-schemas' 'wlr-randr' 'wlopm' 'kanshi' 'swayidle>=1.9.1' 'gtklock' 'polkit-gnome'
          'grim' 'slurp' 'wl-clipboard' 'libnotify' 'xorg-xwayland'
-         'cairo' 'pango' 'librsvg' 'glib2' 'qt6-base>=6.12' 'union>=6.8')
+         'cairo' 'pango' 'librsvg' 'glib2' 'json-c' 'wayland' 'qt6-base>=6.12' 'union>=6.8')
 optdepends=('power-profiles-daemon: power mode in quick settings'
             'gammastep: night light'
             'playerctl: media controls in quick settings'
@@ -21,18 +20,14 @@ optdepends=('power-profiles-daemon: power mode in quick settings'
             'network-manager-applet: advanced network settings (nm-connection-editor)'
             'gnome-keyring: secrets portal'
             'qt5-wayland: Qt 5 apps as native Wayland clients')
-makedepends=('meson' 'ninja' 'glm' 'wayland' 'wayland-protocols')
+makedepends=('meson' 'ninja' 'wayland')
 
 build() {
-  if pkg-config --print-requires wayfire | grep -q '^wlroots-vkfx-'; then
-    error 'Build/install non-VulkanFX wayfire-wfde>=0.11.0-12 first'
-    return 1
-  fi
   # LTO writes large temporary files; keep them next to the build instead of
   # in /tmp, which is often a small (quota-limited) tmpfs.
   mkdir -p "$srcdir/tmp"
   export TMPDIR="$srcdir/tmp"
-  arch-meson "$startdir/../.." build --wipe
+  arch-meson "$startdir/../.." build --wipe -Dplugin=false
   meson compile -C build
 }
 

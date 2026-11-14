@@ -57,6 +57,7 @@ def set_dark(dark):
     elif icons.startswith("breeze"):
         s.set_string("icon-theme", "breeze-dark" if dark else "breeze")
     _sync_settings_ini(s.get_string("gtk-theme"), s.get_string("icon-theme"))
+    _sync_labwc(dark)
 
 
 def _sync_settings_ini(gtk_theme, icon_theme):
@@ -89,7 +90,64 @@ def accent():
     return "blue"
 
 
+def _sync_labwc(dark, *, reload_compositor=True):
+    from wfde.common.ini import is_labwc
+    from wfde.common.labwc_config import LabwcConfig
+    if not is_labwc():
+        return
+    ini = LabwcConfig()
+    ini.initialize_preferences()
+    if ini.get("labwc", "theme_name") in ("WFDE", "WFDE-Dark"):
+        ini.set("labwc", "theme_name", "WFDE-Dark" if dark else "WFDE")
+        ini.sync_palette(labwc_palette(dark, accent()))
+    else:
+        ini.sync_palette({})
+    ini.save(reload_compositor=reload_compositor)
+
+
+def labwc_palette(dark, accent_name="blue"):
+    """Windeco Win11 colors; accent highlights native Alt+Tab, not every caption."""
+    active, inactive = ("#202020", "#2b2b2b") if dark else ("#ffffff", "#f3f3f3")
+    text = "#ffffff" if dark else "#000000"
+    return {
+        "active_title_color": active, "inactive_title_color": inactive,
+        "active_border_color": "#5a5a5ac0" if dark else "#2626265c",
+        "inactive_border_color": "#545454b4" if dark else "#36363655",
+        "active_text_color": text, "inactive_text_color": text + "66",
+        "active_button_color": text, "inactive_button_color": text + "66",
+        "osd_background_color": inactive, "osd_text_color": text,
+        "osd_border_color": "#545454" if dark else "#d0d0d0",
+        "switcher_selection_color": ACCENT_HEX.get(accent_name, ACCENT_HEX["blue"]),
+        "switcher_selection_background_color": text + "1a",
+        "classic_selection_color": ACCENT_HEX.get(accent_name, ACCENT_HEX["blue"]),
+        "classic_selection_background_color": text + "1a",
+    }
+
+
+def initialize_labwc_palette():
+    """Read existing GSettings before compositor startup; no GTK or reload signal."""
+    _sync_labwc(is_dark(), reload_compositor=False)
+
+
 def set_accent(name):
+    if name not in ACCENT_HEX:
+        raise ValueError(f"Unknown accent: {name}")
     s = _settings()
     if "accent-color" in s.props.settings_schema.list_keys():
         s.set_string("accent-color", name)
+    _sync_labwc(is_dark())
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="Synchronize the labwc startup palette from GSettings")
+    parser.add_argument("action", choices=("init-labwc",))
+    parser.parse_args()
+    try:
+        initialize_labwc_palette()
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"WFDE labwc palette initialization failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

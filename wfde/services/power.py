@@ -2,6 +2,8 @@
 actions (logind)."""
 
 import os
+from pathlib import Path
+import signal
 
 from gi.repository import Gio, GLib, GObject
 
@@ -165,4 +167,25 @@ def lock():
 
 def logout():
     from wfde.common.ipc import Wayfire
-    Wayfire.get().try_call("wfde/exit")
+    ipc = Wayfire.get()
+    if ipc.supports("exit"):
+        ipc.try_call("wfde/exit")
+        return
+    # Pin the inherited process before checking identity; never target a recycled PID.
+    raw_pid = os.environ.get("LABWC_PID", "")
+    session = os.environ.get("XDG_SESSION_ID")
+    if not raw_pid.isdecimal() or int(raw_pid) <= 1 or not session:
+        raise RuntimeError("Cannot verify labwc session for logout")
+    pid = int(raw_pid)
+    fd = os.pidfd_open(pid)
+    try:
+        proc = Path(f"/proc/{pid}")
+        env = (proc / "environ").read_bytes().split(b"\0")
+        # The kernel appends " (deleted)" when an upgrade replaces the running binary.
+        if (proc.stat().st_uid != os.getuid() or
+                (proc / "exe").readlink().name.removesuffix(" (deleted)") != "labwc" or
+                f"XDG_SESSION_ID={session}".encode() not in env):
+            raise RuntimeError("LABWC_PID does not identify this user's labwc session")
+        signal.pidfd_send_signal(fd, signal.SIGTERM)
+    finally:
+        os.close(fd)

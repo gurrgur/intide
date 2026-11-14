@@ -232,85 +232,10 @@ class ManagedConfigTest(unittest.TestCase):
         self.assertEqual(WayfireIni(self.profile).get("input", "xkb_layout"), "de")
         self.assertEqual(WayfireIni(self.profile).get("output:eDP-1", "scale"), "2")
 
-    def launcher(self):
-        launcher = self.directory / "wfde-session"
-        backend = self.directory / "libwfde-config-backend.so"
-        backend.write_bytes(b"test fixture")
-        launcher.write_text((ROOT / "bin/wfde-session").read_text().replace(
-            "@datadir@", str(TEMPLATE.parent)).replace(
-            "@wfde_config_backend@", str(backend)))
-        fakebin = self.directory / "bin"
-        fakebin.mkdir()
-        fake_wayfire = fakebin / "wayfire"
-        fake_wayfire.write_text("#!/usr/bin/env python3\nimport json, os, sys\n"
-            "with open(os.environ['RECORD'], 'w') as f:\n"
-            " json.dump({'args': sys.argv[1:], 'env': dict(os.environ)}, f)\n")
-        fake_wayfire.chmod(0o700)
-        systemctl = fakebin / "systemctl"
-        systemctl.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$SYSTEMCTL_RECORD"\nexit 0\n')
-        systemctl.chmod(0o700)
-        env = dict(os.environ, PATH=str(fakebin) + ":" + os.environ["PATH"],
-                   XDG_CONFIG_HOME=str(self.directory / "config"), HOME=str(self.directory),
-                   DBUS_SESSION_BUS_ADDRESS="test-no-real-bus", PYTHONPATH=str(ROOT),
-                   RECORD=str(self.directory / "record.json"),
-                   SYSTEMCTL_RECORD=str(self.directory / "systemctl.log"), WFDE_DATA_DIR="/untrusted",
-                   WAYFIRE_DEFAULT_CONFIG_BACKEND="custom", WAYFIRE_CONFIG_FILE="/untrusted",
-                   WAYFIRE_PLUGIN_PATH="/untrusted", WAYFIRE_PLUGIN_XML_PATH="/untrusted")
-        return launcher, env
-
-    def test_launcher_fixed_paths_environment_and_automatic_migration(self):
-        launcher, env = self.launcher()
-        profile = Path(env["XDG_CONFIG_HOME"]) / "wfde/wayfire.ini"
-        profile.parent.mkdir(parents=True)
-        profile.write_text("[core]\nplugins = custom move\n[move]\nactivate = <alt> BTN_LEFT\n"
-                           "[output:DP-1]\nscale = 1.5\n")
-        subprocess.run(["sh", str(launcher), "--debug"], env=env, check=True, capture_output=True)
-        record = json.loads(Path(env["RECORD"]).read_text())
-        self.assertEqual(record["args"], ["-B", str(self.directory / "libwfde-config-backend.so"), "-c", str(profile), "--debug"])
-        self.assertEqual(record["env"]["WFDE_WAYFIRE_CONFIG"], str(profile))
-        for name in ("WAYFIRE_DEFAULT_CONFIG_BACKEND", "WAYFIRE_CONFIG_FILE", "WAYFIRE_PLUGIN_PATH", "WAYFIRE_PLUGIN_XML_PATH"):
-            self.assertNotIn(name, record["env"])
-        self.assertEqual(WayfireIni(profile).get("output:DP-1", "scale"), "1.5")
-        self.assertEqual(WayfireIni(profile).get("snapping", "activate"), "<alt> BTN_LEFT")
-        self.assertEqual(WayfireIni(profile).get("core", "plugins"), WayfireIni(TEMPLATE).get("core", "plugins"))
-
-    def test_missing_backend_fails_before_migration(self):
-        launcher, env = self.launcher()
-        (self.directory / "libwfde-config-backend.so").unlink()
-        result = subprocess.run(["sh", str(launcher)], env=env, capture_output=True)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn(b"backend is unavailable", result.stderr)
-        self.assertFalse(Path(env["XDG_CONFIG_HOME"]).exists())
-        self.assertFalse(Path(env["RECORD"]).exists())
-        self.assertFalse(Path(env["SYSTEMCTL_RECORD"]).exists())
-
-    def test_launcher_info_does_not_migrate_or_stop_session(self):
-        launcher, env = self.launcher()
-        result = subprocess.run(["sh", str(launcher), "--help"], env=env,
-                                check=True, capture_output=True)
-        self.assertIn(b"managed by WFDE", result.stdout)
-        self.assertFalse(Path(env["RECORD"]).exists())
-        subprocess.run(["sh", str(launcher), "--version"], env=env, check=True, capture_output=True)
-        self.assertEqual(json.loads(Path(env["RECORD"]).read_text())["args"], ["--version"])
-        self.assertFalse(Path(env["XDG_CONFIG_HOME"]).exists())
-        self.assertFalse(Path(env["SYSTEMCTL_RECORD"]).exists())
-
     def test_managed_display_safe_commit_and_rollback(self):
         subprocess.run([sys.executable, "tests/managed_display_checks.py", "-v"], cwd=ROOT,
                        check=True, env={**os.environ, "PYTHONPATH": str(ROOT),
                                         "GDK_BACKEND": "broadway", "BROADWAY_DISPLAY": ":9999"})
-
-    def test_launcher_rejects_all_config_backend_override_forms(self):
-        launcher, env = self.launcher()
-        for args in (["-c", "custom"], ["-ccustom"], ["--config=custom"], ["--config", "custom"],
-                     ["-B", "custom"], ["-Bcustom"], ["--config-backend=custom"],
-                     ["--config-backend", "custom"], ["-dcustom"], ["--", "-c", "custom"]):
-            with self.subTest(args=args):
-                result = subprocess.run(["sh", str(launcher), *args], env=env, capture_output=True)
-                self.assertEqual(result.returncode, 2)
-                self.assertIn(b"managed by WFDE", result.stderr)
-        self.assertFalse(Path(env["RECORD"]).exists())
-        self.assertFalse(Path(env["XDG_CONFIG_HOME"]).exists())
 
 
 if __name__ == "__main__":

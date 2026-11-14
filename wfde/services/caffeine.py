@@ -1,4 +1,4 @@
-"""Temporary idle-only inhibition, owned by this process's socket and logind FD."""
+"""Temporary idle-only inhibition through logind and, on Wayfire, its socket."""
 
 import json
 import os
@@ -7,7 +7,7 @@ import struct
 
 from gi.repository import Gio, GLib, GObject
 
-from wfde.common.ipc import IPCError, _pack, _recv_exact, _socket_path
+from wfde.common.ipc import IPCError, Wayfire, _pack, _recv_exact, _socket_path
 
 
 class Caffeine(GObject.Object):
@@ -15,6 +15,7 @@ class Caffeine(GObject.Object):
 
     def __init__(self):
         super().__init__()
+        self._labwc = os.environ.get("WFDE_COMPOSITOR") == "labwc"
         self._socket = None
         self._fd = None
         self._watches = []
@@ -22,7 +23,7 @@ class Caffeine(GObject.Object):
 
     @property
     def enabled(self):
-        return self._socket is not None and self._fd is not None
+        return self._fd is not None and bool(self._watches) and (self._labwc or self._socket is not None)
 
     def _acquire_logind(self):
         bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
@@ -39,19 +40,15 @@ class Caffeine(GObject.Object):
         self.error = None
         if on:
             try:
+                if not self._labwc and not Wayfire.get().supports("inhibit-idle"):
+                    raise IPCError("native screen idle inhibition is unsupported by this backend")
                 self._acquire_logind()
-                self._socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                self._socket.settimeout(2)
-                self._socket.connect(_socket_path())
-                self._socket.sendall(_pack({"method": "wfde/inhibit-idle", "data": {"enabled": True}}))
-                (size,) = struct.unpack("<I", _recv_exact(self._socket, 4))
-                if size > 65536:
-                    raise IPCError("Invalid inhibitor reply")
-                reply = json.loads(_recv_exact(self._socket, size))
-                if not isinstance(reply, dict) or reply.get("result") != "ok":
-                    raise IPCError("Wayfire idle inhibitor unavailable; updated wfde plugin required")
-                self._socket.setblocking(False)
-                for fd in (self._socket.fileno(), self._fd):
+                if not self._labwc:
+                    self._acquire_wayfire()
+                handles = [self._fd]
+                if self._socket is not None:
+                    handles.append(self._socket.fileno())
+                for fd in handles:
                     self._watches.append(GLib.io_add_watch(
                         fd, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                         self._lost))
@@ -61,6 +58,19 @@ class Caffeine(GObject.Object):
         else:
             self._release()
         self.emit("changed")
+
+    def _acquire_wayfire(self):
+        self._socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self._socket.settimeout(2)
+        self._socket.connect(_socket_path())
+        self._socket.sendall(_pack({"method": "wfde/inhibit-idle", "data": {"enabled": True}}))
+        (size,) = struct.unpack("<I", _recv_exact(self._socket, 4))
+        if size > 65536:
+            raise IPCError("Invalid inhibitor reply")
+        reply = json.loads(_recv_exact(self._socket, size))
+        if not isinstance(reply, dict) or reply.get("result") != "ok":
+            raise IPCError("Wayfire idle inhibitor unavailable; updated wfde plugin required")
+        self._socket.setblocking(False)
 
     def _lost(self, *_):
         self._release()

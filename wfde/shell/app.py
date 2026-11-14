@@ -50,7 +50,7 @@ class Shell:
         from wfde.shell.startmenu import StartMenu
         from wfde.services.caffeine import Caffeine
         self.caffeine = Caffeine()
-        app.connect("shutdown", lambda *_: self.caffeine.close())
+        app.connect("shutdown", self._shutdown)
         self.start = StartMenu(app, (self._is_taskbar_pinned, self._pin_taskbar))
         self.quick = QuickSettings(app, self.caffeine)
         self.calendar = CalendarFlyout(app)
@@ -87,6 +87,11 @@ class Shell:
             print("wfde-shell: could not start Qt theme sync", file=sys.stderr)
             traceback.print_exc()
         return GLib.SOURCE_REMOVE
+
+    def _shutdown(self, *_):
+        if hasattr(self, "idle"):
+            self.idle.stop()
+        self.caffeine.close()
 
     # ---- css / icons -------------------------------------------------------------
 
@@ -141,8 +146,9 @@ class Shell:
         return False
 
     def focused_taskbar(self):
-        """Taskbar on the output Wayfire considers focused."""
-        o = Wayfire.get().try_call("window-rules/get-focused-output")
+        """Use compositor focus when known; otherwise the first/default monitor."""
+        ipc = Wayfire.get()
+        o = ipc.try_call("window-rules/get-focused-output") if ipc.supports("focused-output") else None
         name = (o or {}).get("info", {}).get("name") if isinstance(o, dict) else None
         for mon, tb in self.taskbars.items():
             if tb.connector == name:
@@ -188,7 +194,9 @@ class Shell:
             self.run.popup(tb.monitor, "left")
 
     def show_desktop(self):
-        Wayfire.get().try_call("wfde/show-desktop")
+        ipc = Wayfire.get()
+        if ipc.supports("show-desktop"):
+            ipc.try_call("wfde/show-desktop")
 
     def taskbar_menu(self, taskbar, x, y):
         menu = Gio.Menu()
@@ -385,7 +393,7 @@ def main():
     # and crash them at startup.
     strip_layer_shell_preload()
     if not Wayfire.get().available:
-        print("wfde-shell: WAYFIRE_SOCKET is not set; window buttons will not work.", file=sys.stderr)
+        print("wfde-shell: compositor backend unavailable; window buttons will not work.", file=sys.stderr)
 
     if Gdk.Display.get_default() is None:
         print("wfde-shell: cannot connect to the Wayland compositor", file=sys.stderr)

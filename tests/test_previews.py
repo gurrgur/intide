@@ -412,5 +412,151 @@ class PreviewTests(unittest.TestCase):
         self.assertGreaterEqual(client.close.call_count, 1)
 
 
+class Clock:
+    def __init__(self):
+        self.now = 0
+        self.next_id = 0
+        self.sources = {}
+
+    def timeout_add(self, delay, callback):
+        self.next_id += 1
+        self.sources[self.next_id] = (self.now + delay, callback)
+        return self.next_id
+
+    def source_remove(self, source):
+        self.sources.pop(source, None)
+
+    def advance(self, elapsed):
+        end = self.now + elapsed
+        while self.sources:
+            source = min(self.sources, key=lambda s: self.sources[s][0])
+            at, callback = self.sources[source]
+            if at > end:
+                break
+            self.sources.pop(source)
+            self.now = at
+            callback()
+        self.now = end
+
+
+class WindowListHoverTests(unittest.TestCase):
+    def setUp(self):
+        from wfde.shell.windowlist import WindowList
+        self.timer = Clock()
+        ipc = Mock()
+        ipc.supports.return_value = False
+        self.ipc = ipc
+        with patch("wfde.shell.previews.Wayfire.get", return_value=ipc), \
+                patch("wfde.shell.previews.Gio.Application.get_default", return_value=None), \
+                patch("wfde.shell.previews.PreviewTransport") as transport:
+            self.manager = PreviewManager(timer=self.timer)
+            transport.assert_not_called()
+        self.popup = WindowList(self.manager)
+        self.popup.show = Mock(side_effect=lambda b: self.popup._stop_leave())
+        self.popup.update = Mock()
+        self.manager.popup = self.popup
+        self.button = self.button_with(["epoch:1"])
+        flyout = patch.dict("sys.modules", {"wfde.shell.surface": SimpleNamespace(
+            FlyoutManager=SimpleNamespace(current=None))})
+        flyout.start()
+        self.addCleanup(flyout.stop)
+        self.addCleanup(self.manager.shutdown)
+
+    def button_with(self, ids):
+        b = Mock()
+        b.group.windows = [SimpleNamespace(id=i) for i in ids]
+        b.tasklist.preview_data.return_value = {"ids": ids}
+        return b
+
+    def open(self):
+        self.manager.enter(self.button)
+        self.timer.advance(299)
+        self.popup.show.assert_not_called()
+        self.timer.advance(1)
+        self.assertTrue(self.manager.sent)
+
+    def test_initial_delay_grace_bridge_and_popup_hover(self):
+        self.open()
+        self.manager.leave(self.button)
+        self.timer.advance(399)
+        self.assertTrue(self.manager.sent)
+        self.popup.enter()
+        self.timer.advance(1000)
+        self.assertTrue(self.manager.sent)
+        self.popup.leave()
+        self.timer.advance(400)
+        self.assertFalse(self.manager.sent)
+        self.assertIsNone(self.manager.button)
+
+    def test_crossing_neighbour_keeps_owner_and_popup_cancels_dwell(self):
+        self.open()
+        other = self.button_with(["epoch:2"])
+        self.manager.leave(self.button)
+        self.manager.enter(other)
+        self.timer.advance(100)
+        self.manager.leave(other)
+        self.popup.enter()
+        self.timer.advance(1000)
+        self.assertIs(self.manager.button, self.button)
+        self.manager.enter(other)
+        self.timer.advance(199)
+        self.assertIs(self.manager.button, self.button)
+        self.timer.advance(1)
+        self.assertIs(self.manager.button, other)
+
+    def test_empty_dwell_dismisses_and_next_hover_delays(self):
+        self.open()
+        empty = self.button_with([])
+        self.manager.leave(self.button)
+        self.manager.enter(empty)
+        self.timer.advance(199)
+        self.assertTrue(self.manager.sent)
+        self.timer.advance(1)
+        self.assertFalse(self.manager.sent)
+        self.assertIsNone(self.manager.button)
+        self.popup.show.reset_mock()
+        self.manager.enter(self.button)
+        self.timer.advance(299)
+        self.popup.show.assert_not_called()
+        self.timer.advance(1)
+        self.popup.show.assert_called_once_with(self.button)
+
+    def test_text_list_has_no_native_cap_and_always_reconciles_metadata(self):
+        self.button = self.button_with([f"epoch:{i}" for i in range(100)])
+        self.open()
+        self.manager.reconcile()
+        self.popup.update.assert_called_once()
+        self.button.group.windows.clear()
+        self.manager.reconcile()
+        self.assertFalse(self.manager.sent)
+
+    def test_disconnect_and_popup_unmap_cancel_without_resurrection(self):
+        self.open()
+        disconnected = next(c.args[1] for c in self.ipc.connect.call_args_list
+                            if c.args[0] == "disconnected")
+        disconnected()
+        self.timer.advance(1000)
+        self.assertFalse(self.manager.sent)
+        self.popup.show.reset_mock()
+        self.open()
+        pop = Mock()
+        self.popup.popover = pop
+        self.popup._unmapped(pop)
+        self.timer.advance(1000)
+        self.assertFalse(self.manager.sent)
+        self.assertIsNone(self.manager.hovered)
+        self.assertEqual(self.timer.sources, {})
+
+    def test_cancellation_clears_both_timers_without_resurrection(self):
+        self.open()
+        self.manager.leave(self.button)
+        self.manager.enter(self.button_with(["epoch:2"]))
+        self.manager.cancel()
+        self.assertEqual(self.timer.sources, {})
+        self.timer.advance(2000)
+        self.assertIsNone(self.manager.button)
+        self.assertFalse(self.manager.sent)
+
+
 if __name__ == "__main__":
     unittest.main()

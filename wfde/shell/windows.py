@@ -1,12 +1,12 @@
-"""Model of the open windows, fed by Wayfire IPC events."""
+"""Model of open windows, fed by compositor backend events."""
 
 from gi.repository import GLib, GObject
 
-from wfde.common.ipc import Wayfire
+from wfde.common.ipc import IPCError, Wayfire
 
 
 class Window:
-    __slots__ = ("id", "app_id", "title", "minimized", "activated", "output", "geometry",
+    __slots__ = ("id", "app_id", "title", "minimized", "activated", "output", "outputs", "geometry",
                  "parent", "pid", "fullscreen", "sticky", "order", "focus_ts")
 
     def __init__(self, v, order):
@@ -20,6 +20,7 @@ class Window:
         self.minimized = bool(v.get("minimized"))
         self.activated = bool(v.get("activated"))
         self.output = v.get("output-name")
+        self.outputs = frozenset(v.get("output-names", [self.output] if self.output else []))
         self.geometry = v.get("geometry") or {}
         self.parent = v.get("parent", -1)
         self.pid = v.get("pid")
@@ -61,11 +62,17 @@ class WindowTracker(GObject.Object):
         if not self.ipc.available:
             return
         self.ipc.connect("event", self._on_event)
+        self.ipc.connect("disconnected", self._on_disconnected)
         self.reload()
         try:
             self.ipc.watch()
-        except OSError as e:
-            print(f"wfde: cannot watch wayfire events: {e}")
+        except (IPCError, OSError) as e:
+            print(f"wfde: cannot watch compositor events: {e}")
+
+    def _on_disconnected(self, *_):
+        self.windows.clear()
+        self.outputs.clear()
+        self._changed()
 
     def reload(self):
         self.outputs = {o["name"]: o for o in self.ipc.list_outputs()}
@@ -126,12 +133,12 @@ class WindowTracker(GObject.Object):
                     self.windows[vid] = Window(v, self._order)
                     self._changed()
                 return
-            before = (w.app_id, w.title, w.minimized, w.activated, w.output, w.fullscreen,
+            before = (w.app_id, w.title, w.minimized, w.activated, w.outputs, w.fullscreen,
                       self.on_current_workspace(w))
             w.update(v)
             if name == "view-focused":
                 w.activated = True
-            after = (w.app_id, w.title, w.minimized, w.activated, w.output, w.fullscreen,
+            after = (w.app_id, w.title, w.minimized, w.activated, w.outputs, w.fullscreen,
                      self.on_current_workspace(w))
             if before != after:
                 self._changed()
@@ -142,7 +149,13 @@ class WindowTracker(GObject.Object):
 
     # ---- queries ---------------------------------------------------------
 
+    def on_output(self, w, name):
+        return not self.ipc.supports("output-membership") or name in w.outputs
+
     def on_current_workspace(self, w):
+        if not (self.ipc.supports("workspace-membership") and
+                self.ipc.supports("window-geometry")):
+            return True
         if w.sticky:
             return True
         o = self.outputs.get(w.output)
@@ -179,5 +192,5 @@ class WindowTracker(GObject.Object):
         self.ipc.try_call("window-rules/close-view", {"id": w.id})
 
     def set_hints(self, hints):
-        if hints:
+        if hints and self.ipc.supports("minimize-hints"):
             self.ipc.try_call("wfde/set-minimize-hints", {"hints": hints})

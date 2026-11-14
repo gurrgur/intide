@@ -105,9 +105,21 @@ class WayfireIni:
             f.write("\n".join(self.lines) + "\n")
 
 
+def is_labwc():
+    return os.environ.get("WFDE_COMPOSITOR") == "labwc"
+
+
+def compositor_config(path=None):
+    """Select the session's editor; explicit WayfireIni remains available for migration."""
+    if is_labwc():
+        from wfde.common.labwc_config import LabwcConfig
+        return LabwcConfig(path)
+    return WayfireIni(path)
+
+
 def set_options(options, path=None):
     """Set {"section/key": value} in one write."""
-    ini = WayfireIni(path)
+    ini = compositor_config(path)
     for full, value in options.items():
         section, key = full.split("/", 1)
         ini.set(section, key, value)

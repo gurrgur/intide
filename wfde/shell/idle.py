@@ -10,6 +10,7 @@ after resume."""
 import os
 import shutil
 import signal
+import shlex
 import subprocess
 
 from gi.repository import Gio, GLib
@@ -147,7 +148,16 @@ class Idle:
             return
         p = self.cfg["power"]
         locker = self.locker
-        argv = ["swayidle", "-w"]
+        argv = ["swayidle", "-C", "/dev/null", "-w"]
+        # Legacy Wayfire owns DPMS; labwc needs the output-power protocol client.
+        if os.environ.get("WFDE_COMPOSITOR") == "labwc" and p.get("screen_off_after"):
+            helper = shutil.which("wlopm")
+            if helper:
+                helper = shlex.quote(helper)
+                argv += ["timeout", str(int(p["screen_off_after"])),
+                         f"{helper} --off '*'", "resume", f"{helper} --on '*'"]
+            else:
+                print("wfde: wlopm not found; idle screen power-off disabled (no safe output-power helper)")
         if p.get("lock_after"):
             argv += ["timeout", str(int(p["lock_after"])), "loginctl lock-session"]
         suspend = p.get("suspend_after_battery") if self.power.on_battery else p.get("suspend_after")

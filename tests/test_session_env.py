@@ -48,18 +48,22 @@ EMPTY=
             (tmp / "backend").touch()
             launcher = (ROOT / "bin/wfde-session").read_text()
             for token, value in {"wfde_config_backend": "backend", "qt6_plugindir": "plugins",
-                                 "union_styledir": "styles", "datadir": "data"}.items():
+                                 "union_styledir": "styles", "datadir": "data", "libexecdir": "libexec"}.items():
                 launcher = launcher.replace(f"@{token}@", str(tmp / value))
             (tmp / "wfde-session").write_text(launcher)
             commands = {
-                "python3": f'#!/bin/sh\nif [ "$2" = wfde.common.session_env ]; then exec "{sys.executable}" "$@"; fi\n',
-                "wayfire": '#!/bin/sh\nprintf "<%s> <%s> <%s>\\n" "$QT_STYLE_OVERRIDE" "$UNION_STYLE_NAME" "$QT_QUICK_CONTROLS_STYLE"\n',
+                "python3": f'#!/bin/sh\nif [ "$2" = wfde.common.session_env ]; then exec "{sys.executable}" "$@"; fi\n'
+                           f'if [ "$1" = "{tmp}/libexec/wfde-session-lifetime.py" ]; then '
+                           'printf "<%s> <%s> <%s>\\n" "$QT_STYLE_OVERRIDE" "$UNION_STYLE_NAME" "$QT_QUICK_CONTROLS_STYLE"; fi\n',
                 "systemctl": "#!/bin/sh\nexit 0\n",
             }
             for name, script in commands.items():
                 (tmp / name).write_text(script)
                 (tmp / name).chmod(0o755)
             (tmp / "wfde").mkdir()
+            (tmp / "data/labwc").mkdir(parents=True)
+            for name in ("rc.xml", "autostart"):
+                (tmp / "data/labwc" / name).touch()
             (tmp / "wfde/environment").write_text("QT_STYLE_OVERRIDE=fusion\nUNION_STYLE_NAME=breeze\n"
                                                    "QT_QUICK_CONTROLS_STYLE=Basic\n")
             env = {"PATH": f"{tmp}:/usr/bin:/bin", "PYTHONPATH": str(ROOT), "DBUS_SESSION_BUS_ADDRESS": "unused",
@@ -79,6 +83,12 @@ EMPTY=
             self.assertEqual(run(), "<union> <wfde-win11> <org.kde.union>")
             (tmp / "plugins/styles/libwfde-union.so").touch()
             self.assertEqual(run(), "<wfde-union> <wfde-win11> <org.kde.union>")
+
+    def test_refuses_labwc_session_policy(self):
+        names = ["WFDE_COMPOSITOR", "WFDE_LABWC_CONFIG", "LABWC_PID", "LABWC_CONFIG_DIR", "XDG_SESSION_ID"]
+        variables, warnings = E.parse("\n".join(f"{name}=override" for name in names), {})
+        self.assertEqual(variables, [])
+        self.assertEqual(len(warnings), len(names))
 
     def test_shell_round_trip_never_executes(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,6 +1,6 @@
 """Session environment variables from ~/.config/wfde/environment.
 
-wfde-session loads the file before starting Wayfire, so the variables reach the
+wfde-session loads the file before starting the compositor, so the variables reach the
 compositor (e.g. WLR_RENDERER=vulkan) and, through wfde-session-start, the
 session services and the apps started from the shell.
 
@@ -27,10 +27,11 @@ _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*$")
 _VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 
 # The session sets these, or they select WFDE's policy; overriding them breaks the session.
-RESERVED = {"WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
-            "WFDE_WAYFIRE_CONFIG", "WFDE_SESSION_VARS", "WAYFIRE_SOCKET",
+RESERVED = {"WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "XDG_SESSION_ID", "DBUS_SESSION_BUS_ADDRESS",
+            "WFDE_WAYFIRE_CONFIG", "WFDE_LABWC_CONFIG", "WFDE_COMPOSITOR",
+            "WFDE_SESSION_VARS", "WAYFIRE_SOCKET",
             "QT_STYLE_OVERRIDE", "UNION_STYLE_NAME", "QT_QUICK_CONTROLS_STYLE"}
-RESERVED_PREFIXES = ("WAYFIRE_",)
+RESERVED_PREFIXES = ("WAYFIRE_", "LABWC_")
 
 
 def _reserved(name):

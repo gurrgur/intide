@@ -11,6 +11,7 @@ from wfde import VERSION
 from wfde.common.config import Config
 from wfde.settings import widgets as W
 from wfde.settings.widgets import ConfigKey, IniKey
+from wfde.common.ini import is_labwc
 
 # ---- night light (shown on the Display page) ----------------------------------------
 
@@ -226,7 +227,8 @@ def power():
         W.combo_row(g, "Power mode", ProfileKey(), [(x, labels.get(x, x)) for x in pw.available_profiles])
 
     g = W.group(p, "Screen and sleep")
-    W.combo_row(g, "Turn off my screen after", _DpmsKey(), W.TIMEOUTS)
+    W.combo_row(g, "Turn off my screen after",
+                ConfigKey("power.screen_off_after") if is_labwc() else _DpmsKey(), W.TIMEOUTS)
     W.combo_row(g, "Lock after", ConfigKey("power.lock_after"), W.TIMEOUTS)
     W.combo_row(g, "Put my device to sleep after" + (" (plugged in)" if pw.has_battery else ""),
                 ConfigKey("power.suspend_after"), W.TIMEOUTS)
@@ -243,6 +245,15 @@ def power():
 
 def multitasking():
     p = W.page()
+    if is_labwc():
+        switcher = W.group(p, "Alt+Tab", "Labwc's native window switcher; no WFDE overview or Task view API.")
+        W.combo_row(switcher, "Show windows as", IniKey("labwc/switcher_style", str, "classic"),
+                    [("thumbnail", "Compact preview grid"), ("classic", "Icon and title list")])
+        W.group(p, "Labwc window management",
+                "Wayfire snapping/plugin and gesture controls are unavailable. "
+                "Native Super+arrow snapping and Super+Ctrl+arrow desktop bindings remain active. "
+                "Configure native behavior in the labwc rc.xml profile.")
+        return p
     g = W.group(p, "Snap windows")
     W.switch_row(g, "Snap windows", IniKey("snapping/enable_snap", bool, True),
                  subtitle="Drag a window to a screen edge or corner to snap it")
@@ -327,6 +338,8 @@ def _gpus():
 
 
 def _wayfire_version():
+    if is_labwc():
+        return "labwc"
     try:
         import subprocess
         out = subprocess.run(["wayfire", "--version"], capture_output=True, text=True, timeout=3).stdout

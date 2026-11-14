@@ -7,7 +7,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from wfde.common.config import Config
-from wfde.common.ini import WayfireIni
+from wfde.common.ini import compositor_config
 
 
 def page(title=None, icon=None):
@@ -92,6 +92,8 @@ def info_row(g, title, value, selectable=True):
 class Binding:
     """get()/set(value)/watch(callback) over one stored setting."""
 
+    available = True
+
     def get(self):
         raise NotImplementedError
 
@@ -118,15 +120,20 @@ class ConfigKey(Binding):
 
 
 class IniKey(Binding):
-    """An option in wayfire.ini, e.g. IniKey("input/natural_scroll", bool)."""
+    """A compositor preference, e.g. IniKey("input/natural_scroll", bool)."""
 
     def __init__(self, option, kind=str, default=None):
         self.section, self.key = option.split("/", 1)
         self.kind = kind
         self.default = default
 
+    @property
+    def available(self):
+        ini = compositor_config()
+        return not hasattr(ini, "supports") or ini.supports(self.section, self.key)
+
     def get(self):
-        raw = WayfireIni().get(self.section, self.key)
+        raw = compositor_config().get(self.section, self.key)
         if raw is None:
             return self.default
         try:
@@ -137,7 +144,7 @@ class IniKey(Binding):
             return self.default
 
     def set(self, value):
-        ini = WayfireIni()
+        ini = compositor_config()
         if self.kind is bool:
             value = "true" if value else "false"
         elif self.kind is float:
@@ -174,16 +181,34 @@ class GSetting(Binding):
 
 # ---- rows ---------------------------------------------------------------------
 
+def _availability(r, binding):
+    if not binding.available:
+        r.set_sensitive(False)
+        r.set_subtitle("Unavailable with this compositor")
+
+
+def _save(binding, value, widget):
+    try:
+        binding.set(value)
+        return True
+    except (OSError, ValueError, NotImplementedError) as error:
+        toast(widget, str(error))
+        return False
+
+
 def switch_row(g, title, binding, subtitle=None, on_change=None):
     r = row(Adw.SwitchRow, title, subtitle=subtitle or "")
     r._binding = binding  # keep watchers (GSettings objects) alive with the row
+    _availability(r, binding)
     r.set_active(bool(binding.get()))
     busy = [False]
 
     def changed(*_):
-        if busy[0]:
+        if busy[0] or r.get_active() == bool(binding.get()):
             return
-        binding.set(r.get_active())
+        if not _save(binding, r.get_active(), r):
+            refresh()
+            return
         if on_change:
             on_change(r.get_active())
     r.connect("notify::active", changed)
@@ -201,6 +226,7 @@ def combo_row(g, title, binding, options, subtitle=None, on_change=None):
     """options: list of (value, label)."""
     r = row(Adw.ComboRow, title, subtitle=subtitle or "")
     r._binding = binding
+    _availability(r, binding)
     r.set_model(Gtk.StringList.new([label for _, label in options]))
     values = [v for v, _ in options]
     busy = [False]
@@ -216,8 +242,10 @@ def combo_row(g, title, binding, options, subtitle=None, on_change=None):
         if busy[0]:
             return
         i = r.get_selected()
-        if 0 <= i < len(values):
-            binding.set(values[i])
+        if 0 <= i < len(values) and values[i] != binding.get():
+            if not _save(binding, values[i], r):
+                refresh()
+                return
             if on_change:
                 on_change(values[i])
     r.connect("notify::selected", changed)
@@ -228,6 +256,7 @@ def combo_row(g, title, binding, options, subtitle=None, on_change=None):
 
 def scale_row(g, title, binding, lo, hi, step, subtitle=None, marks=None, fmt=None, digits=0, debounce=150):
     r = row(Adw.ActionRow, title, subtitle=subtitle or "")
+    _availability(r, binding)
     sc = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, step)
     sc.set_size_request(260, -1)
     sc.set_valign(Gtk.Align.CENTER)
@@ -244,12 +273,18 @@ def scale_row(g, title, binding, lo, hi, step, subtitle=None, marks=None, fmt=No
 
     def commit():
         pending[0] = 0
-        binding.set(round(sc.get_value(), 6) if digits else int(round(sc.get_value())))
+        if not _save(binding, round(sc.get_value(), 6) if digits else int(round(sc.get_value())), r):
+            v = binding.get()
+            sc.set_value(v if v is not None else lo)
         return False
 
     def changed(*_):
         if pending[0]:
             GLib.source_remove(pending[0])
+            pending[0] = 0
+        v = binding.get()
+        if sc.get_value() == min(hi, max(lo, v if v is not None else lo)):
+            return
         pending[0] = GLib.timeout_add(debounce, commit)
     sc.connect("value-changed", changed)
     r.add_suffix(sc)
@@ -265,7 +300,16 @@ def spin_row(g, title, binding, lo, hi, step, subtitle=None):
         r.set_subtitle(subtitle)
     v = binding.get()
     r.set_value(v if v is not None else lo)
-    r.connect("notify::value", lambda *_: binding.set(int(r.get_value())))
+    _availability(r, binding)
+
+    def changed(*_):
+        v = binding.get()
+        if r.get_value() == min(hi, max(lo, v if v is not None else lo)):
+            return
+        if not _save(binding, int(r.get_value()), r):
+            v = binding.get()
+            r.set_value(v if v is not None else lo)
+    r.connect("notify::value", changed)
     g.add(r)
     return r
 
@@ -273,7 +317,8 @@ def spin_row(g, title, binding, lo, hi, step, subtitle=None):
 def entry_row(g, title, binding, apply_on="apply"):
     r = row(Adw.EntryRow, title, show_apply_button=True)
     r.set_text(binding.get() or "")
-    r.connect("apply", lambda *_: binding.set(r.get_text()))
+    _availability(r, binding)
+    r.connect("apply", lambda *_: _save(binding, r.get_text(), r))
     g.add(r)
     return r
 

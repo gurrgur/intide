@@ -1,0 +1,3 @@
+#!/bin/sh
+# labwc runs this after creating its Wayland and WFDE IPC sockets.
+exec @libexecdir@/wfde-session-start

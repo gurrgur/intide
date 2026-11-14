@@ -233,7 +233,7 @@ class TaskList(Gtk.Box):
         cur_ws = self.cfg["taskbar.current_workspace_only"]
         out = []
         for w in sorted(self.tracker.windows.values(), key=lambda w: w.order):
-            if own and w.output != self.taskbar.connector:
+            if own and not self.tracker.on_output(w, self.taskbar.connector):
                 continue
             if cur_ws and not self.tracker.on_current_workspace(w):
                 continue
@@ -296,7 +296,7 @@ class TaskList(Gtk.Box):
     # ---- minimize targets ----------------------------------------------
 
     def schedule_hints(self):
-        if not self._hint_id:
+        if self.tracker.ipc.supports("minimize-hints") and not self._hint_id:
             self._hint_id = GLib.timeout_add(120, self._send_hints)
 
     def _send_hints(self):
@@ -314,7 +314,7 @@ class TaskList(Gtk.Box):
             if not ok:
                 continue
             for w in b.group.windows:
-                if self.cfg["taskbar.buttons_on"] == "all" and w.output != self.taskbar.connector:
+                if self.cfg["taskbar.buttons_on"] == "all" and not self.tracker.on_output(w, self.taskbar.connector):
                     continue
                 hints.append({"id": w.id, "x": math.floor(r.origin.x), "y": math.floor(oy + r.origin.y),
                               "width": math.ceil(r.size.width), "height": math.ceil(r.size.height)})

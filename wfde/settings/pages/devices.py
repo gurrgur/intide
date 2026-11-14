@@ -8,6 +8,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from wfde.settings import widgets as W
 from wfde.settings.widgets import IniKey
+from wfde.common.ini import is_labwc
 
 
 def bluetooth():
@@ -90,7 +91,8 @@ def bluetooth():
 
 def mouse():
     p = W.page()
-    g = W.group(p)
+    g = W.group(p, description=("Saved labwc preferences; device support and acceptance are not verified."
+                                if is_labwc() else None))
     W.combo_row(g, "Primary mouse button", IniKey("input/left_handed_mode", bool, False),
                 [(False, "Left"), (True, "Right")])
     W.scale_row(g, "Mouse pointer speed", IniKey("input/mouse_cursor_speed", float, 0.0), -1, 1, 0.05,
@@ -109,7 +111,8 @@ def mouse():
 
 def touchpad():
     p = W.page()
-    g = W.group(p)
+    g = W.group(p, description=("Saved labwc preferences; device support and acceptance are not verified."
+                                if is_labwc() else None))
     W.switch_row(g, "Disable touchpad while typing", IniKey("input/disable_touchpad_while_typing", bool, False))
     W.switch_row(g, "Disable touchpad when a mouse is connected",
                  IniKey("input/disable_touchpad_while_mouse", bool, False))
@@ -138,6 +141,9 @@ def touchpad():
     W.combo_row(g4, "Three-finger drag", IniKey("input/3fg_drag", str, "default"),
                 [("default", "Device default"), ("3fg-drag-enabled-3fg", "Drag with three fingers"),
                  ("3fg-drag-enabled-4fg", "Drag with four fingers"), ("3fg-drag-disabled", "Off")])
+    if is_labwc():
+        g4.set_description("Wayfire overview and workspace swipe controls are unavailable.")
+        return p
     g4.add(W.row(Adw.ActionRow, "Three-finger swipe up / down", subtitle="Task view (overview) / close it"))
     g4.add(W.row(Adw.ActionRow, "Three-finger swipe left / right", subtitle="Switch desktops"))
     return p
@@ -178,7 +184,9 @@ def keyboard():
     p = W.page()
     layouts = _xkb_layouts()
     desc = {(l, v): d for l, v, d in layouts}
-    g = W.group(p, "Keyboard layouts", "The first layout is the default. Switch with the shortcut below.")
+    g = W.group(p, "Keyboard layouts", "The first layout is the default. Switch with the shortcut below."
+                + (" Labwc preferences are saved and reconfigure is requested; hardware acceptance is not verified."
+                   if is_labwc() else ""))
     rows = []
 
     def current():
@@ -189,8 +197,11 @@ def keyboard():
 
     def save(pairs):
         from wfde.common.ini import set_options
-        set_options({"input/xkb_layout": ",".join(l for l, _ in pairs),
-                     "input/xkb_variant": ",".join(v for _, v in pairs)})
+        try:
+            set_options({"input/xkb_layout": ",".join(l for l, _ in pairs),
+                         "input/xkb_variant": ",".join(v for _, v in pairs)})
+        except (OSError, ValueError, NotImplementedError) as error:
+            W.toast(p, str(error))
         refresh()
 
     def refresh():
@@ -257,11 +268,12 @@ def keyboard():
     W.combo_row(g2, "Compose key", OptKey("compose:"),
                 [("", "None"), ("compose:ralt", "Right Alt"), ("compose:rctrl", "Right Ctrl"),
                  ("compose:menu", "Menu"), ("compose:caps", "Caps Lock")])
-    W.scale_row(g2, "Repeat delay", IniKey("input/kb_repeat_delay", int, 400), 150, 1000, 10,
+    W.scale_row(g2, "Repeat delay", IniKey("input/kb_repeat_delay", int, 600 if is_labwc() else 400), 150, 1000, 10,
                 fmt=lambda v: f"{int(v)} ms")
-    W.scale_row(g2, "Repeat rate", IniKey("input/kb_repeat_rate", int, 40), 5, 80, 1,
+    W.scale_row(g2, "Repeat rate", IniKey("input/kb_repeat_rate", int, 25 if is_labwc() else 40), 5, 80, 1,
                 fmt=lambda v: f"{int(v)}/s")
-    W.switch_row(g2, "Num Lock on at sign-in", IniKey("input/kb_numlock_default_state", bool, False))
+    W.switch_row(g2, "Num Lock on at sign-in", IniKey("input/kb_numlock_default_state", bool, False),
+                 subtitle="Applies to newly recognized keyboards" if is_labwc() else None)
     test = W.row(Adw.EntryRow, "Type here to test")
     g2.add(test)
     g3 = W.group(p, "Shortcuts")

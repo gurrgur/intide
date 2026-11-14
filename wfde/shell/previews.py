@@ -1,4 +1,4 @@
-"""One compositor-owned hover/click preview across taskbars."""
+"""One hover preview across taskbars: native cards or a GTK window list."""
 
 from collections import deque
 import threading
@@ -77,7 +77,9 @@ class PreviewManager:
         return cls._instance
 
     def __init__(self, transport=None, timer=GLib):
-        self.transport = transport or PreviewTransport()
+        self.native = transport is not None or Wayfire.get().supports("task-preview")
+        self.transport = transport or (PreviewTransport() if self.native else None)
+        self.popup = None
         self.timer = timer
         self.button = None
         self.hovered = None
@@ -87,7 +89,8 @@ class PreviewManager:
         self.generation = 0
         self.sent = False
         self.data = None
-        self.transport.missed = self._missed
+        if self.transport is not None:
+            self.transport.missed = self._missed
         if transport is None:
             Wayfire.get().connect("disconnected", lambda *_: self.cancel())
             app = Gio.Application.get_default()
@@ -96,7 +99,18 @@ class PreviewManager:
 
     def _send(self, action, **data):
         self.generation += 1
-        self.transport.send(dict(action=action, generation=self.generation, **data))
+        if self.native:
+            self.transport.send(dict(action=action, generation=self.generation, **data))
+        elif action in ("show", "retarget", "toggle"):
+            if self.popup is None:
+                from wfde.shell.windowlist import WindowList
+                self.popup = WindowList(self)
+            self.popup.show(self.button)
+        elif self.popup is not None:
+            if action == "leave":
+                self.popup.leave_button()
+            else:
+                self.popup.close()
 
     def _stop_timer(self):
         if self.source:
@@ -106,7 +120,7 @@ class PreviewManager:
 
     def enter(self, button):
         self._stop_timer()
-        if len(button.group.windows) > 64:
+        if self.native and len(button.group.windows) > 64:
             self.cancel()
             return
         from wfde.shell.surface import FlyoutManager
@@ -132,6 +146,8 @@ class PreviewManager:
         if not button.group.windows:
             if self.sent:
                 self._send("dismiss")  # Ordinary hover dismissal, not forced cancellation.
+                if not self.native:
+                    self.sent = False
             self.button = None
             self.data = None
             return
@@ -164,7 +180,8 @@ class PreviewManager:
         self.source = 0
         action = action or ("retarget" if self.sent else "show")
         button = self.button
-        if button is None or not button.get_mapped() or not 1 <= len(button.group.windows) <= 64:
+        if (button is None or not button.get_mapped() or not button.group.windows
+                or (self.native and len(button.group.windows) > 64)):
             self.cancel()
             return False
         data = button.tasklist.preview_data(button)
@@ -178,6 +195,14 @@ class PreviewManager:
         return False
 
     def reconcile(self):
+        if not self.native:
+            if self.button and self.sent:
+                if not self.button.get_mapped() or not self.button.group.windows:
+                    self.cancel()
+                else:
+                    # GTK owns removals and title/state changes, unlike native cards.
+                    self.popup.update()
+            return
         if self.button and self.sent:
             data = self.button.tasklist.preview_data(self.button)
             if data == self.data:
@@ -226,4 +251,5 @@ class PreviewManager:
 
     def shutdown(self):
         self.cancel()
-        self.transport.close()
+        if self.transport is not None:
+            self.transport.close()

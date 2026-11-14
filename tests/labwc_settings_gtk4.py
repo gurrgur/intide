@@ -1,0 +1,146 @@
+"""Run in isolated GTK4/Broadway process, never a real compositor session."""
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gtk
+
+from wfde.common.ini import set_options
+from wfde.common import theme
+from wfde.settings import widgets as W
+from wfde.settings.pages import devices, display, outline, personalization, system
+
+
+def descendants(widget):
+    yield widget
+    child = widget.get_first_child()
+    while child:
+        yield from descendants(child)
+        child = child.get_next_sibling()
+
+
+class LabwcSettingsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        Adw.init()
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.rc = Path(self.directory.name) / "rc.xml"
+        self.rc.write_text('<labwc_config><keyboard><default/></keyboard><mouse><default/></mouse></labwc_config>')
+        self.environment = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc",
+                          "WFDE_LABWC_CONFIG": self.directory.name, "LABWC_PID": "12345"})
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+        self.kill = patch("wfde.common.labwc_config.os.kill").start()
+        self.addCleanup(patch.stopall)
+
+    def test_input_widgets_and_unavailable_bindings(self):
+        for builder in (devices.mouse, devices.touchpad, devices.keyboard, personalization.themes):
+            page = builder()
+            self.assertIsInstance(page, Adw.PreferencesPage)
+        page = W.page()
+        group = W.group(page)
+        row = W.switch_row(group, "Wayfire plugin", W.IniKey("overview/invert", bool, False))
+        self.assertFalse(row.get_sensitive())
+        self.assertIn("Unavailable", row.get_subtitle())
+        row = W.switch_row(group, "Tap", W.IniKey("input/tap_to_click", bool, False))
+        row.set_active(True)
+        self.assertIn("<tap>yes</tap>", self.rc.read_text())
+        self.kill.assert_called_once()
+
+    def test_keyboard_defaults_follow_selected_compositor(self):
+        legacy = Path(self.directory.name) / "wayfire.ini"
+        legacy.write_text("[input]\n")
+        for compositor, delay, rate in (("labwc", 600, 25), ("wayfire", 400, 40)):
+            with self.subTest(compositor=compositor), patch.dict(os.environ, {
+                    "WFDE_COMPOSITOR": compositor, "WFDE_WAYFIRE_CONFIG": str(legacy)}):
+                page = devices.keyboard()
+                rows = {w.get_title(): w for w in descendants(page) if isinstance(w, Adw.ActionRow)}
+                for title, expected in (("Repeat delay", delay), ("Repeat rate", rate)):
+                    scale = next(w for w in descendants(rows[title]) if isinstance(w, Gtk.Scale))
+                    self.assertEqual(scale.get_value(), expected)
+        self.kill.assert_not_called()
+
+    def test_numeric_controls_restore_persisted_values_after_save_failure(self):
+        set_options({"input/mouse_cursor_speed": 0.2, "labwc/border_width": 3})
+        original = self.rc.read_bytes()
+        self.kill.reset_mock()
+        page = W.page()
+        group = W.group(page)
+        scale_row = W.scale_row(group, "Speed", W.IniKey("input/mouse_cursor_speed", float, 0),
+                                -1, 1, 0.05, digits=2)
+        scale = next(w for w in descendants(scale_row) if isinstance(w, Gtk.Scale))
+        spin = W.spin_row(group, "Border", W.IniKey("labwc/border_width", int, 1), 0, 10, 1)
+        with patch.object(W.IniKey, "set", side_effect=OSError("disk full")) as save, \
+                patch.object(W, "toast") as toast, patch.object(W.GLib, "timeout_add", return_value=1) as timer:
+            scale.set_value(0.7)
+            timer.assert_called_once()
+            self.assertFalse(timer.call_args.args[1]())
+            self.assertAlmostEqual(scale.get_value(), 0.2)
+            # Restoring the value must not schedule another write.
+            timer.assert_called_once()
+            spin.set_value(6)
+            self.assertEqual(spin.get_value(), 3)
+            self.assertEqual(save.call_count, 2)
+            self.assertEqual(toast.call_count, 2)
+        self.assertEqual(self.rc.read_bytes(), original)
+        self.assertEqual((Path(self.directory.name) / "themerc-override").read_text(), "border.width:3\n")
+        self.kill.assert_not_called()
+
+    def test_outline_and_multitasking_do_not_touch_backend(self):
+        with patch.object(outline.Wayfire, "get", side_effect=AssertionError("no picker IPC")):
+            for builder in (outline.build, system.multitasking):
+                page = builder()
+                self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow, Adw.EntryRow))
+                                    for w in descendants(page)))
+        self.kill.assert_not_called()
+
+    def test_managed_display_enumeration_no_wayfire_ipc(self):
+        output = display.Output({"name": "DP-1", "modes": [
+            {"width": 2560, "height": 1440, "refresh": 60, "current": True}]})
+        with patch.object(display, "read_outputs", return_value=[output]) as enumerate_outputs, \
+                patch.object(display, "Wayfire", side_effect=AssertionError("no display IPC")), \
+                patch.object(system, "night_light_group"):
+            page = display.DisplayPage()
+            enumerate_outputs.assert_called_once()
+            self.assertTrue(hasattr(page, "apply_btn"))
+            self.assertTrue(hasattr(page, "arr"))
+            self.assertFalse(page.apply_btn.get_sensitive())
+            self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow)) for w in descendants(page)))
+            with self.assertRaises(NotImplementedError):
+                display.DisplayPreview([output])
+            with self.assertRaises(NotImplementedError):
+                display.write_outputs([output])
+        self.kill.assert_not_called()
+
+    def test_theme_updates_labwc_palette(self):
+        with patch.object(theme, "accent", return_value="red"):
+            theme._sync_labwc(True)
+        override = (Path(self.directory.name) / "themerc-override").read_text()
+        self.assertIn("window.active.border.color:#5a5a5ac0", override)
+        self.assertIn("window.active.title.bg.color:#202020", override)
+        self.assertIn("osd.window-switcher.style-thumbnail.item.active.border.color:#e62d42", override)
+        self.assertIn("osd.window-switcher.style-classic.item.active.border.color:#e62d42", override)
+        self.assertIn("window.active.label.text.color:#ffffff", override)
+        self.kill.assert_called_once()
+
+    def test_failed_write_is_reported_not_silent_success(self):
+        page = W.page()
+        group = W.group(page)
+        row = W.switch_row(group, "Tap", W.IniKey("input/tap_to_click", bool, False))
+        with patch.object(W.IniKey, "set", side_effect=OSError("disk full")), patch.object(W, "toast") as toast:
+            row.set_active(True)
+        toast.assert_called_once_with(row, "disk full")
+        self.assertFalse(row.get_active())
+        self.kill.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -213,8 +213,9 @@ class Taskbar(Gtk.Window):
 
     def _apply_config(self):
         t = self.cfg["taskbar"]
-        self.taskview.set_visible(t["task_view"])
-        self.show_desktop.set_visible(t["show_desktop"])
+        ipc = Wayfire.get()
+        self.taskview.set_visible(t["task_view"] and ipc.supports("taskview"))
+        self.show_desktop.set_visible(t["show_desktop"] and ipc.supports("show-desktop"))
         # Windows 10: everything on the left. Windows 11: icons centered.
         if self.left.get_parent() is not None:
             if self.bar.get_start_widget() is self.left:

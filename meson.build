@@ -1,4 +1,4 @@
-project('wfde', 'cpp',
+project('wfde', 'c', 'cpp',
     version: '0.1.0',
     license: 'MIT',
     meson_version: '>=0.60.0',
@@ -12,6 +12,16 @@ pkgdatadir  = datadir / 'wfde'
 
 fs = import('fs')
 python = import('python').find_installation('python3')
+subdir('native')
+subdir('native/display')
+
+test_env = environment()
+test_env.set('PYTHONPATH', meson.project_source_root())
+foreach check : ['labwc_backend', 'shell_capabilities', 'session_env', 'labwc_session', 'session_lifetime', 'caffeine', 'windowlist',
+                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui']
+    test(check, python, args: [meson.project_source_root() / 'tests' / ('test_' + check + '.py')],
+         env: test_env, timeout: 120)
+endforeach
 
 if get_option('plugin')
     subdir('plugin')
@@ -65,6 +75,7 @@ conf.set('qt6_plugindir', qt6_plugindir)
 conf.set('pkgdatadir', pkgdatadir)
 conf.set('libexecdir', libexecdir)
 conf.set('polkit_agent', get_option('polkit_agent'))
+conf.set('python', python.full_path())
 conf.set('wfde_config_backend', '')
 if get_option('plugin')
     conf.set('wfde_config_backend', plugindir / 'libwfde-config-backend.so')
@@ -89,6 +100,7 @@ if get_option('plugin')
 endif
 install_data('bin/wfde-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
 install_data('session/wfde-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
+install_data('session/wfde-session-lifetime.py', install_dir: libexecdir)
 
 # Data
 install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'data/settings.css',
@@ -100,8 +112,14 @@ install_subdir('data/caption-icons', install_dir: pkgdatadir)
 install_data('data/color-schemes/WFDELight.colors', 'data/color-schemes/WFDEDark.colors',
              install_dir: datadir / 'color-schemes')
 install_subdir('data/union/styles/wfde-win11', install_dir: datadir / 'union' / 'styles')
-configure_file(input: 'data/wayfire.ini', output: 'wayfire.ini', configuration: conf,
-               install: true, install_dir: pkgdatadir)
+if get_option('plugin')
+    configure_file(input: 'data/wayfire.ini', output: 'wayfire.ini', configuration: conf,
+                   install: true, install_dir: pkgdatadir)
+endif
+install_subdir('data/labwc/themes', install_dir: datadir)
+install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
+configure_file(input: 'data/labwc/autostart', output: 'autostart', configuration: conf,
+               install: true, install_dir: pkgdatadir / 'labwc', install_mode: 'rw-r--r--')
 install_data('data/org.wfde.Settings.desktop', install_dir: datadir / 'applications')
 
 # Session
@@ -112,7 +130,7 @@ if unitdir == ''
     unitdir = prefix / 'lib' / 'systemd' / 'user'
 endif
 install_data('session/systemd/wfde-session.target', install_dir: unitdir)
-foreach unit : ['wfde-shell.service', 'wfde-polkit-agent.service']
+foreach unit : ['wfde-shell.service', 'wfde-polkit-agent.service', 'wfde-kanshi.service']
     configure_file(input: 'session/systemd' / unit, output: unit,
                    configuration: conf, install: true, install_dir: unitdir)
 endforeach

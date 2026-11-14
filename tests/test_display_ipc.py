@@ -3,7 +3,7 @@ import struct
 import unittest
 from unittest.mock import Mock, patch
 
-from wfde.common.ipc import IPCError, Wayfire
+from wfde.common.ipc import IPCError, WayfireIPC as Wayfire
 
 
 class DisplayIPCTest(unittest.TestCase):

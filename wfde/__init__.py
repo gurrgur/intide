@@ -1,4 +1,4 @@
-"""wfde — a Windows 10/11 style desktop environment on Wayfire."""
+"""wfde — a Windows 10/11 style desktop environment; experimental labwc port."""
 
 import os
 
