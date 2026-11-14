@@ -67,7 +67,7 @@
 +static inline void motion_sample(double elapsed_ms, bool opening, bool upward,
 +		float *opacity, int *offset_y) {
 +	double value = motion_curve(elapsed_ms / (opening ? 250 : 120), opening);
-+	*opacity = opening ? motion_curve(elapsed_ms / 250, false) : 1 - value;
++	*opacity = opening ? .5 * (value + motion_curve(elapsed_ms / 250, false)) : 1 - value;
 +	*offset_y = lround(opening ? (upward ? -40 : 40) * (1 - value) : (upward ? -6 : 6) * value);
 +}
 +#endif

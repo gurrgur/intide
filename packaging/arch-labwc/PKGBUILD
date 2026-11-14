@@ -1,7 +1,7 @@
 # Pinned labwc 0.20.2 + native frames, AA, borderless snap and focused motion.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=9
+pkgrel=10
 pkgdesc='labwc with native WFDE frames, AA corners, focused window motion and opt-in late repaint'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -37,8 +37,8 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'ef5a8f210c855f40a6cf11a6b397716f79b1039ccfe8cc0ad261678f09e8c6a3'
             'a4e3d6083667299e89b150c05f746d7a0058ca8f4c15a901fc648283b4a778af'
             '2275cca44b6fb3612f7b159546fcde23e59645b3c28bc6f5e7bcf379b94c56c0'
-            'c8654bc945c15935b3212369e36a7a9dcc9e2ffe714b23e906b061b985f72ce0'
-            '41416744b49c9bb52424a1e097587873c61c998d91ad2bc4a19e20b3dabfe703')
+            'd997ff760e3fbdfe8471ab6c5685db7f2b0de87e5651eef08338b53a63d7e91f'
+            '91d7b51140025dcc55e087522137d37f5e288c85072182c743daf38847f73121')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
