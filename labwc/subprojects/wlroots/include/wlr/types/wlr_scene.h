@@ -85,6 +85,7 @@ struct wlr_scene_node {
 	bool animation_snapshot; // private: never direct-scanout retained visuals
 	float snapshot_scale; // private immutable snapshot provenance
 	uint64_t visual_revision; // descendant damage/state changes
+	uint64_t local_position_revision; // own translations, included in visual_revision
 
 	struct {
 		struct wl_signal destroy;

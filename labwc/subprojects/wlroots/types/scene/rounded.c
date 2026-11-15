@@ -602,8 +602,17 @@ static uint64_t rounded_signature_mix(uint64_t hash, uint64_t value) {
 static uint64_t rounded_content_signature(struct scene_rounded *rounded,
 		struct render_list_entry *entries, int len, const struct render_data *data,
 		struct wlr_box inner) {
-	uint64_t hash = rounded_signature_mix(1, rounded->node->visual_revision);
-	if (rounded->extra) hash = rounded_signature_mix(hash, rounded->extra->visual_revision);
+	/* Own translation leaves local content intact; descendant moves still count. */
+	uint64_t hash = rounded_signature_mix(1,
+		rounded->node->visual_revision - rounded->node->local_position_revision);
+	if (rounded->extra) hash = rounded_signature_mix(hash,
+		rounded->extra->visual_revision - rounded->extra->local_position_revision);
+	pixman_region32_t corners;
+	pixman_region32_init(&corners);
+	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+		struct wlr_box tile = rounded_tile_box(rounded, i, data);
+		pixman_region32_union_rect(&corners, &corners, tile.x, tile.y, tile.width, tile.height);
+	}
 	for (int i = 0; i < len; i++) {
 		struct wlr_scene_node *node = entries[i].node;
 		if (!rounded_content(rounded, node)) continue;
@@ -612,7 +621,34 @@ static uint64_t rounded_content_signature(struct scene_rounded *rounded,
 		hash = rounded_signature_mix(hash, (uintptr_t)node);
 		hash = rounded_signature_mix(hash, (uint32_t)(box.x - inner.x) | (uint64_t)(uint32_t)(box.y - inner.y) << 32);
 		hash = rounded_signature_mix(hash, (uint32_t)box.width | (uint64_t)(uint32_t)box.height << 32);
+		/* Stationary ancestor clips or occluders can change raw pixels on a move. */
+		if (node->frame_shape && node->frame_ring) {
+			int b = floor(node->frame_border * data->scale);
+			box.x -= b; box.y -= b;
+			box.width += 2 * b; box.height += 2 * b;
+		}
+		struct wlr_box origin = inner;
+		wlr_box_transform(&origin, &origin, wlr_output_transform_invert(data->transform),
+			data->trans_width, data->trans_height);
+		wlr_box_transform(&box, &box, wlr_output_transform_invert(data->transform),
+			data->trans_width, data->trans_height);
+		pixman_region32_t clip;
+		pixman_region32_init(&clip);
+		scene_entry_clip(&entries[i], data, &clip);
+		pixman_region32_intersect(&clip, &clip, &corners);
+		pixman_region32_intersect_rect(&clip, &clip,
+			box.x - data->tile_x, box.y - data->tile_y, box.width, box.height);
+		pixman_region32_translate(&clip, data->tile_x - origin.x, data->tile_y - origin.y);
+		int count;
+		pixman_box32_t *rects = pixman_region32_rectangles(&clip, &count);
+		hash = rounded_signature_mix(hash, count);
+		for (int j = 0; j < count; j++) {
+			hash = rounded_signature_mix(hash, (uint32_t)rects[j].x1 | (uint64_t)(uint32_t)rects[j].y1 << 32);
+			hash = rounded_signature_mix(hash, (uint32_t)rects[j].x2 | (uint64_t)(uint32_t)rects[j].y2 << 32);
+		}
+		pixman_region32_fini(&clip);
 	}
+	pixman_region32_fini(&corners);
 	return hash ? hash : 1;
 }
 

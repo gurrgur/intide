@@ -166,29 +166,70 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 	size_t reused = 0, passes, fresh_passes;
 	double x = 40, y = 30;
 	int cw = w;
-	for (int step = 0; step < 40; step++) {
+	for (int step = 0; step < 56; step++) {
 		/* Fractional, integral and backwards motion, sometimes no motion at all. */
 		static const double dx[] = {.37, 1, -.625, 0, 2.125, .5, -1, .875};
-		x += dx[step % 8]; y += dx[(step + 3) % 8] * .7;
-		wlr_scene_node_set_position(&window->node, x, y);
-		if (step % 7 == 3) {
+		if (step < 40) {
+			x += dx[step % 8]; y += dx[(step + 3) % 8] * .7;
+			wlr_scene_node_set_position(&window->node, x, y);
+		} else {
+			x += .375; y += .625;
+			/* Move the rounded root itself, not only its parent. Keep sibling
+			 * decorations aligned, including negative/offscreen translations. */
+			if (step == 40) {
+				wlr_scene_node_set_position(&window->node, 0, 0);
+				reshape(content, frame, shadow ? shadow_tree : NULL, &material,
+					stroke, client, w, h, 10, four);
+				x = 40; y = 30;
+			} else if (step == 48) {
+				x = -4.375; y = -3.625;
+			}
+			if (step >= 52) {
+				/* A fixed ancestor clip cuts a different part of the left corners. */
+				if (step == 52) {
+					pixman_region32_t clip;
+					pixman_region32_init_rect(&clip, 45, 0, 300, 200);
+					wlr_scene_tree_set_clip_region(window, &clip);
+					pixman_region32_fini(&clip);
+				}
+				x = 40 + step % 2; y = 30;
+			}
+			uint64_t revision = content->node.visual_revision;
+			uint64_t position = content->node.local_position_revision;
+			bool moved = content->node.x != x || content->node.y != y;
+			wlr_scene_node_set_position(&content->node, x, y);
+			assert(content->node.visual_revision == revision + moved);
+			assert(content->node.local_position_revision == position + moved);
+			wlr_scene_node_set_position(&frame->node, x, y);
+			wlr_scene_node_set_position(&shadow_tree->node, x, y);
+			if (step == 46) wlr_scene_node_set_position(&child->node, 5, 4);
+		}
+		if (step < 40 && step % 7 == 3) {
 			/* Same-size buffer swap: pixel damage only, no geometry change. */
 			pixman_region32_t damage;
 			pixman_region32_init_rect(&damage, 0, 0, buffers[0]->width, buffers[0]->height);
 			wlr_scene_buffer_set_buffer_with_damage(client, buffers[step % 2], &damage);
 			pixman_region32_fini(&damage);
 		}
-		if (step % 9 == 4 || step % 13 == 6) {
+		if (step < 40 && (step % 9 == 4 || step % 13 == 6)) {
 			/* Interactive resize, then a radius change at an unchanged size. */
 			if (step % 9 == 4) cw = w + (step % 2 ? 3 : -2);
 			int radius = step % 13 == 6 ? 11 + step % 2 : 10;
 			reshape(content, frame, shadow ? shadow_tree : NULL, &material, stroke, client,
 				cw, h, radius, four);
 		}
-		if (step % 11 == 5) {
+		if (step < 40 && step % 11 == 5) {
 			wlr_scene_node_set_position(&child->node, 2 + step % 3, 3 + step % 2);
 		}
 		uint32_t *cached = capture(so, &passes);
+		if (step > 40) {
+			/* Relative child motion must invalidate; root-only motion must not. */
+			if (!(step == 46 || step >= 52 ? passes > 0 : passes == 0)) {
+				fprintf(stderr, "unexpected passes scale=%g transform=%d four=%d shadow=%d step=%d passes=%zu\n",
+					scale, transform, four, shadow, step, passes);
+				abort();
+			}
+		}
 		struct wlr_scene_output *fso = wlr_scene_output_create(scene, fresh_output);
 		assert(fso);
 		uint32_t *fresh = capture(fso, &fresh_passes);

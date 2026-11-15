@@ -1407,6 +1407,7 @@ void wlr_scene_node_set_position(struct wlr_scene_node *node, double x, double y
 
 	node->x = x;
 	node->y = y;
+	node->local_position_revision++;
 	scene_node_update(node, NULL);
 }
 
@@ -1668,6 +1669,22 @@ static void scene_render_clip(struct wlr_scene_node *node, double nx, double ny,
 	}
 }
 
+static void scene_entry_clip(struct render_list_entry *entry,
+		const struct render_data *data, pixman_region32_t *region) {
+	struct wlr_scene_node *node = entry->node;
+	if (data->snapshot) {
+		struct wlr_box bounds = geometry_bounds(scene_node_cover(node, entry->x, entry->y), false);
+		pixman_region32_union_rect(region, region,
+			bounds.x, bounds.y, bounds.width, bounds.height);
+		scene_node_clip_region(node, region, false, false);
+	} else {
+		pixman_region32_copy(region, &node->visible);
+	}
+	pixman_region32_translate(region, -data->logical.x, -data->logical.y);
+	logical_to_buffer_coords(region, data, true);
+	scene_render_clip(node, entry->x, entry->y, data, region, false);
+}
+
 static void scene_entry_render(struct render_list_entry *entry, const struct render_data *data) {
 	struct wlr_scene_node *node = entry->node;
 	if (node->frame_shape && !data->frame_masked && !(data->raw_corner && !node->frame_ring)) {
@@ -1714,17 +1731,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 
 	pixman_region32_t render_region;
 	pixman_region32_init(&render_region);
-	if (data->snapshot) {
-		struct wlr_box bounds = geometry_bounds(scene_node_cover(node, entry->x, entry->y), false);
-		pixman_region32_union_rect(&render_region, &render_region,
-			bounds.x, bounds.y, bounds.width, bounds.height);
-		scene_node_clip_region(node, &render_region, false, false);
-	} else {
-		pixman_region32_copy(&render_region, &node->visible);
-	}
-	pixman_region32_translate(&render_region, -data->logical.x, -data->logical.y);
-	logical_to_buffer_coords(&render_region, data, true);
-	scene_render_clip(node, entry->x, entry->y, data, &render_region, false);
+	scene_entry_clip(entry, data, &render_region);
 	pixman_region32_intersect(&render_region, &render_region, &data->damage);
 	if (!data->raw_corner) {
 		rounded_render_clip(node, data, &render_region);
