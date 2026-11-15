@@ -1,0 +1,2820 @@
+--- a/include/perfetto-trace.h
++++ b/include/perfetto-trace.h
+@@ -0,0 +1,7 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_PERFETTO_TRACE_H
++#define LABWC_PERFETTO_TRACE_H
++struct wl_display;
++void labwc_perfetto_init(struct wl_display *display);
++void labwc_perfetto_finish(void);
++#endif
+--- a/meson.build
++++ b/meson.build
+@@ -1,11 +1,12 @@
+ project(
+   'labwc',
+-  'c',
++  'c', 'cpp',
+   version: '0.20.2',
+   license: 'GPL-2.0-only',
+   meson_version: '>=0.59.0',
+   default_options: [
+     'c_std=c11',
++    'cpp_std=c++17',
+     'warning_level=2',
+   ],
+ )
+@@ -155,11 +156,14 @@
+   conf_data.set('HAVE_NLS', 0)
+ endif
+ 
++perfetto_dep = subproject('perfetto-c').get_variable('perfetto_dep')
++perfetto_private = subproject('wlroots').get_variable('wlr_inc')
+ labwc_inc = include_directories('include')
+ 
+ subdir('protocols')
+ 
+ labwc_deps = [
++  perfetto_dep,
+   server_protos,
+   wayland_server,
+   wlroots,
+@@ -206,6 +210,15 @@
+   't/wfde-fractional-scene.c', dependencies: [wlroots, math],
+   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+ 
++test('wfde-perfetto-observer', executable('wfde-perfetto-observer',
++  ['t/wfde-perfetto-observer.c', 't/wfde-perfetto-readiness.c', 't/wfde-perfetto-input.c'],
++  dependencies: [wlroots, wayland_server, dependency('wayland-client'), drm],
++  include_directories: perfetto_private, c_args: ['-UNDEBUG', '-DWLR_PRIVATE='],
++  link_args: ['-Wl,--wrap=wlr_drm_syncobj_timeline_check',
++    '-Wl,--wrap=wlr_drm_syncobj_timeline_ref', '-Wl,--wrap=wlr_drm_syncobj_timeline_unref',
++    '-Wl,--wrap=wlr_drm_syncobj_timeline_waiter_init', '-Wl,--wrap=wlr_drm_syncobj_timeline_waiter_finish',
++    '-Wl,--wrap=dmabuf_check_sync_file_import_export', '-Wl,--wrap=dmabuf_export_sync_file', '-Wl,--wrap=ioctl']))
++
+ test('wfde-repaint', executable('wfde-repaint', 't/wfde-repaint.c',
+   include_directories: labwc_inc, c_args: ['-UNDEBUG']))
+ 
+@@ -217,11 +230,16 @@
+ labwc_executable = executable(
+   meson.project_name(),
+   labwc_sources,
+-  include_directories: [labwc_inc],
++  include_directories: [labwc_inc, perfetto_private],
+   dependencies: labwc_deps,
+   install: true,
+   link_args: link_args,
+ )
++
++test('wfde-perfetto-lifecycle', executable('wfde-perfetto-lifecycle',
++  't/wfde-perfetto-lifecycle.c', objects: labwc_executable.extract_all_objects(recursive: true),
++  include_directories: [labwc_inc, perfetto_private], dependencies: labwc_deps,
++  c_args: ['-UNDEBUG'], link_args: link_args + ['-Wl,--wrap=main']))
+ 
+ test('wfde-snapped-borders', executable('wfde-snapped-borders',
+   't/wfde-snapped-borders.c', objects: labwc_executable.extract_all_objects(recursive: true),
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -1,4 +1,5 @@
+ labwc_sources = files(
++  'perfetto-trace.c',
+   'action.c',
+   'buffer.c',
+   'debug.c',
+--- a/src/perfetto-trace.c
++++ b/src/perfetto-trace.c
+@@ -0,0 +1,485 @@
++/* SPDX-License-Identifier: GPL-2.0-only
++ * Private/local SDK linkage only: Apache-2.0 SDK grants no GPLv2 distribution exception. */
++#define _GNU_SOURCE
++#include <assert.h>
++#include <ctype.h>
++#include <errno.h>
++#include <inttypes.h>
++#include <stdio.h>
++#include <stdatomic.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <wayland-server-core.h>
++#include "perfetto_c.h"
++#include "perfetto-trace.h"
++#include "util/wfde_trace.h"
++
++#define CATEGORIES(C) C(labwc_category, "labwc", "Compositor observations")
++PERFETTO_TE_CATEGORIES_DEFINE(CATEGORIES)
++#define ENTITY_CAP 4096
++struct entity {
++	const void *key;
++	enum wfde_trace_kind kind;
++	uint64_t id, source_surface_id, source_entity_id;
++	struct entity *parent;
++	struct wl_list children, link;
++	struct PerfettoTeRegisteredTrack track;
++	struct wl_listener destroy;
++	pid_t pid, view_pid;
++	char app_id[97], role[49];
++	bool used, tracked, occupied;
++};
++static struct entity entities[ENTITY_CAP];
++static struct entity root, cpu;
++static struct wl_listener client_created;
++static uint64_t losses;
++static bool initialized, sdk_initialized;
++static atomic_uint_fast64_t capture_generation;
++/* Pinned v59.1 categories use an8-bit active-instance mask. */
++static atomic_uint_fast64_t instance_generations[WFDE_TRACE_CAPTURE_INSTANCES];
++
++static struct entity *find(enum wfde_trace_kind kind, const void *key) {
++	if (!key) {
++		return NULL;
++	}
++	size_t start = ((uintptr_t)key >> 4) % ENTITY_CAP;
++	for (size_t n = 0; n < ENTITY_CAP; n++) {
++		struct entity *e = &entities[(start + n) % ENTITY_CAP];
++		if (!e->occupied) { return NULL; }
++		if (e->used && e->key == key && e->kind == kind) {
++			return e;
++		}
++	}
++	return NULL;
++}
++
++static struct entity *find_related(const void *key) {
++	if (!key) { return NULL; }
++	size_t start = ((uintptr_t)key >> 4) % ENTITY_CAP;
++	for (size_t i = 0; i < ENTITY_CAP; i++) {
++		struct entity *e = &entities[(start + i) % ENTITY_CAP];
++		if (!e->occupied) { return NULL; }
++		if (e->used && e->key == key) { return e; }
++	}
++	return NULL;
++}
++
++static uint64_t new_id(void) {
++	uint64_t id = wfde_trace_next_id();
++	if (id && (PerfettoTeProcessTrackUuid() ^ (UINT64_C(1) << 63 | id)) == 0) {
++		id = wfde_trace_next_id();
++	}
++	return id;
++}
++
++static bool has_track(enum wfde_trace_kind kind) {
++	return kind == WFDE_CLIENT || kind == WFDE_SURFACE || kind == WFDE_OUTPUT;
++}
++
++static void descriptor(struct entity *e) {
++	if (e->tracked) {
++		return;
++	}
++	if (e->parent) {
++		descriptor(e->parent);
++	}
++	char name[64];
++	const char *kind = e == &root ? "compositor" : e == &cpu ? "labwc" : e->kind == WFDE_CLIENT ? "client" :
++		e->kind == WFDE_SURFACE ? "surface" : "output";
++	snprintf(name, sizeof(name), "%s #%" PRIu64, kind, e->id);
++	/* Set effective UUID independently: named-track parent XOR can collide. */
++	uint64_t uuid = PerfettoTeProcessTrackUuid() ^ (UINT64_C(1) << 63 | e->id);
++	struct PerfettoPbMsgWriter writer;
++	struct PerfettoHeapBuffer *buffer = PerfettoHeapBufferCreate(&writer);
++	struct perfetto_protos_TrackDescriptor desc;
++	PerfettoPbMsgInit(&desc.msg, &writer);
++	perfetto_protos_TrackDescriptor_set_uuid(&desc, uuid);
++	if (e->parent) {
++		perfetto_protos_TrackDescriptor_set_parent_uuid(&desc, e->parent->track.impl.uuid);
++	}
++	perfetto_protos_TrackDescriptor_set_cstr_name(&desc, name);
++	PerfettoTeRegisteredTrackFillImpl(&e->track, buffer, &writer, uuid);
++	e->tracked = true;
++}
++
++static struct entity *track_entity(struct entity *e) {
++	while (e && e != &root && !has_track(e->kind)) {
++		e = e->parent;
++	}
++	return e && e != &root ? e : &cpu;
++}
++
++static void ll_uint(struct perfetto_protos_TrackEvent *event, const char *name, uint64_t value) {
++	struct perfetto_protos_DebugAnnotation arg;
++	perfetto_protos_TrackEvent_begin_debug_annotations(event, &arg);
++	perfetto_protos_DebugAnnotation_set_cstr_name(&arg, name);
++	perfetto_protos_DebugAnnotation_set_uint_value(&arg, value);
++	perfetto_protos_TrackEvent_end_debug_annotations(event, &arg);
++}
++static void ll_string(struct perfetto_protos_TrackEvent *event, const char *name, const char *value) {
++	struct perfetto_protos_DebugAnnotation arg;
++	perfetto_protos_TrackEvent_begin_debug_annotations(event, &arg);
++	perfetto_protos_DebugAnnotation_set_cstr_name(&arg, name);
++	perfetto_protos_DebugAnnotation_set_cstr_string_value(&arg, value);
++	perfetto_protos_TrackEvent_end_debug_annotations(event, &arg);
++}
++static void ll_descriptor(struct PerfettoTeLlIterator *it, struct entity *e) {
++	if (e->parent) { ll_descriptor(it, e->parent); }
++	if (!PerfettoTeLlTrackSeen(it->impl.incr, e->track.impl.uuid)) {
++		struct PerfettoDsRootTracePacket packet;
++		PerfettoTeLlPacketBegin(it, &packet);
++		PerfettoPbMsgAppendType2Field(&packet.msg.msg,
++			perfetto_protos_TracePacket_track_descriptor_field_number,
++			e->track.impl.descriptor, e->track.impl.descriptor_size);
++		PerfettoTeLlPacketEnd(it, &packet);
++	}
++}
++static void emit_bound(struct entity *track, struct entity *e, struct entity *client,
++		const struct wfde_trace_record *r, const char *app_id, const char *role, pid_t view_pid) {
++	struct PerfettoTeTimestamp timestamp = PerfettoTeGetTimestamp();
++	struct PerfettoTeLlIterator it = PerfettoTeLlBeginSlowPath(&labwc_category, timestamp);
++	for (; it.impl.ds.tracer; PerfettoTeLlNext(&labwc_category, timestamp, &it)) {
++		unsigned index = it.impl.ds.inst_id;
++		if (index >= WFDE_TRACE_CAPTURE_INSTANCES) { continue; }
++		uint64_t origin = r->capture ? r->capture->instances[index] : r->capture_generation;
++		if (!origin || atomic_load_explicit(&instance_generations[index], memory_order_acquire) != origin) { continue; }
++		/* Iterator owns the instance's tracer: a later restart cannot retarget this packet. */
++		ll_descriptor(&it, track);
++		struct PerfettoDsRootTracePacket packet;
++		PerfettoTeLlPacketBegin(&it, &packet);
++		PerfettoTeLlWriteTimestamp(&packet.msg, &timestamp);
++		perfetto_protos_TracePacket_set_sequence_flags(&packet.msg,
++			perfetto_protos_TracePacket_SEQ_NEEDS_INCREMENTAL_STATE);
++		struct perfetto_protos_TrackEvent event;
++		perfetto_protos_TracePacket_begin_track_event(&packet.msg, &event);
++		perfetto_protos_TrackEvent_set_type(&event, PERFETTO_TE_TYPE_INSTANT);
++		perfetto_protos_TrackEvent_set_track_uuid(&event, track->track.impl.uuid);
++		perfetto_protos_TrackEvent_set_cstr_name(&event, r->name);
++		perfetto_protos_TrackEvent_set_cstr_categories(&event, "labwc");
++		ll_uint(&event, "entity_id", e ? e->id : 0);
++		ll_uint(&event, "surface_id", e && e->kind == WFDE_SURFACE ? e->id : 0);
++		ll_uint(&event, "client_id", client ? client->id : 0);
++		ll_uint(&event, "pid", client ? client->pid : 0);
++		ll_uint(&event, "view_reported_pid", view_pid);
++		ll_string(&event, "app_id", app_id); ll_string(&event, "role", role);
++		ll_uint(&event, "operation_id", r->operation); ll_uint(&event, "native_sequence", r->sequence);
++		ll_uint(&event, "value", r->value); ll_uint(&event, "flags", r->flags);
++		ll_uint(&event, "capture_generation", origin);
++		ll_uint(&event, "capture_instance_id", index);
++		ll_uint(&event, "observer_loss", losses);
++		perfetto_protos_TracePacket_end_track_event(&packet.msg, &event);
++		PerfettoTeLlPacketEnd(&it, &packet);
++	}
++}
++
++static void emit(struct entity *e, const struct wfde_trace_record *r) {
++	if (!PERFETTO_TE_IS_CATEGORY_ENABLED(labwc_category)) {
++		return;
++	}
++	struct entity *t = track_entity(e);
++	descriptor(t);
++	struct entity *client = e;
++	while (client && client->kind != WFDE_CLIENT) {
++		client = client->parent;
++	}
++	struct entity *surface = e;
++	while (surface && surface->kind != WFDE_SURFACE) { surface = surface->parent; }
++	struct entity *metadata = surface ? surface : e;
++	const char *app_id = e && *e->app_id ? e->app_id : metadata && *metadata->app_id ?
++		metadata->app_id : client ? client->app_id : "";
++	const char *role = metadata ? metadata->role : "";
++	pid_t view_pid = e && e->view_pid ? e->view_pid : metadata ? metadata->view_pid : 0;
++	if (r->capture_bound) { emit_bound(t, e, client, r, app_id, role, view_pid); return; }
++	struct entity *related = find_related(r->related);
++	struct entity *buffer = find(WFDE_BUFFER, r->buffer);
++	/* Full parent chain is re-emitted by SDK after every incremental reset. */
++	struct PerfettoTeRegisteredTrack *a = &root.track, *b = &root.track;
++	if (t->parent && t->parent != &root) {
++		b = &t->parent->track;
++	}
++#define EVENT_ARGS \
++	PERFETTO_TE_NESTED_TRACKS(PERFETTO_TE_NESTED_TRACK_REGISTERED(a), \
++		PERFETTO_TE_NESTED_TRACK_REGISTERED(b), \
++		PERFETTO_TE_NESTED_TRACK_REGISTERED(&t->track)), \
++	PERFETTO_TE_ARG_UINT64("entity_id", e ? e->id : 0), \
++	PERFETTO_TE_ARG_UINT64("surface_id", surface ? surface->id : 0), \
++	PERFETTO_TE_ARG_UINT64("client_id", client ? client->id : 0), \
++	PERFETTO_TE_ARG_UINT64("pid", client ? client->pid : 0), \
++	PERFETTO_TE_ARG_UINT64("view_reported_pid", view_pid), \
++	PERFETTO_TE_ARG_STRING("app_id", app_id), \
++	PERFETTO_TE_ARG_STRING("role", role), \
++	PERFETTO_TE_ARG_STRING("association", r->kind == WFDE_CALLBACK ? \
++		(r->action == WFDE_CREATE ? "next_commit_sequence_observation" : \
++		 r->operation ? "current_state_at_dispatch_observation" : "none") : "observed_operation"), \
++	PERFETTO_TE_ARG_UINT64("operation_id", r->operation), \
++	PERFETTO_TE_ARG_UINT64("native_sequence", r->sequence), \
++	PERFETTO_TE_ARG_UINT64("output_commit_seq_observed", r->output_sequence), \
++	PERFETTO_TE_ARG_UINT64("related_id", related ? related->id : 0), \
++	PERFETTO_TE_ARG_UINT64("buffer_id", buffer ? buffer->id : 0), \
++	PERFETTO_TE_ARG_UINT64("render_pass_id", r->render_pass_id), \
++	PERFETTO_TE_ARG_UINT64("value", r->value), \
++	PERFETTO_TE_ARG_UINT64("flags", r->flags), \
++	PERFETTO_TE_ARG_UINT64("source_timestamp_ns", r->source_timestamp_ns), \
++	PERFETTO_TE_ARG_UINT64("source_clock_id", r->source_clock_id), \
++	PERFETTO_TE_ARG_UINT64("source_time_msec32", r->source_time_msec32), \
++	PERFETTO_TE_ARG_BOOL("source_time_valid", r->source_time_valid), \
++	PERFETTO_TE_ARG_UINT64("source_surface_id", e ? e->source_surface_id : 0), \
++	PERFETTO_TE_ARG_UINT64("source_entity_id", e ? e->source_entity_id : 0), \
++	PERFETTO_TE_ARG_UINT64("related_source_entity_id", related ? related->source_entity_id : 0), \
++	PERFETTO_TE_ARG_UINT64("related_source_surface_id", related ? related->source_surface_id : 0), \
++	PERFETTO_TE_ARG_UINT64("capture_generation", r->capture_generation), \
++	PERFETTO_TE_ARG_UINT64("observer_loss", losses)
++	if (r->action == WFDE_BEGIN) {
++		PERFETTO_TE(labwc_category, PERFETTO_TE_SLICE_BEGIN(r->name), EVENT_ARGS);
++	} else if (r->action == WFDE_END) {
++		PERFETTO_TE(labwc_category, PERFETTO_TE_SLICE_END(), EVENT_ARGS);
++	} else if (r->flow && r->flow_end) {
++		PERFETTO_TE(labwc_category, PERFETTO_TE_INSTANT(r->name), EVENT_ARGS,
++			PERFETTO_TE_TERMINATING_FLOW(PerfettoTeProcessScopedFlow(r->flow)));
++	} else if (r->flow) {
++		PERFETTO_TE(labwc_category, PERFETTO_TE_INSTANT(r->name), EVENT_ARGS,
++			PERFETTO_TE_FLOW(PerfettoTeProcessScopedFlow(r->flow)));
++	} else {
++		PERFETTO_TE(labwc_category, PERFETTO_TE_INSTANT(r->name), EVENT_ARGS);
++	}
++#undef EVENT_ARGS
++}
++
++static void remove_entity(struct entity *e) {
++	while (!wl_list_empty(&e->children)) {
++		struct entity *child = wl_container_of(e->children.next, child, link);
++		struct wfde_trace_record cancel = {.name = "entity_cancelled", .action = WFDE_DESTROY};
++		emit(child, &cancel);
++		remove_entity(child);
++	}
++	wl_list_remove(&e->link);
++	if (e->tracked) {
++		PerfettoTeRegisteredTrackUnregister(&e->track);
++	}
++	if (e->kind == WFDE_CLIENT) {
++		wl_list_remove(&e->destroy.link);
++	}
++	memset(e, 0, sizeof(*e));
++	e->occupied = true;
++}
++
++static void lost_record(enum wfde_trace_kind kind, const char *reason) {
++	losses++;
++	struct wfde_trace_record record = {.kind = WFDE_LABWC, .name = reason,
++		.value = ENTITY_CAP, .flags = kind};
++	emit(&root, &record);
++}
++
++static void observe(const struct wfde_trace_record *r) {
++	if (r->action != WFDE_CREATE && r->action != WFDE_DESTROY && !r->text &&
++		!(r->kind == WFDE_VIEW && (r->parent || strcmp(r->name, "view_surface_association") == 0)) &&
++		!PERFETTO_TE_IS_CATEGORY_ENABLED(labwc_category)) { return; }
++	struct entity *e = find(r->kind, r->object);
++	if (r->action == WFDE_CREATE && !e) {
++		if ((r->kind == WFDE_SURFACE || r->kind == WFDE_FEEDBACK) && !find(WFDE_CLIENT, r->parent)) {
++			lost_record(r->kind, "observer_parent_unknown"); return;
++		}
++		if (r->kind == WFDE_CALLBACK && !find(WFDE_SURFACE, r->parent)) {
++			lost_record(r->kind, "observer_parent_unknown"); return;
++		}
++		size_t start = ((uintptr_t)r->object >> 4) % ENTITY_CAP;
++		for (size_t i = 0; i < ENTITY_CAP; i++) {
++			struct entity *slot = &entities[(start + i) % ENTITY_CAP];
++			if (!slot->used) {
++				e = slot;
++				*e = (struct entity){.key = r->object, .kind = r->kind,
++					.used = true, .occupied = true, .id = new_id(), .parent = &root};
++				if (r->parent) {
++					enum wfde_trace_kind parent_kind = r->kind == WFDE_SURFACE || r->kind == WFDE_FEEDBACK ? WFDE_CLIENT : WFDE_SURFACE;
++					struct entity *p = find(parent_kind, r->parent);
++					if (p) { e->parent = p; }
++				}
++				struct entity *source = find_related(r->related);
++				e->source_entity_id = source ? source->id : 0;
++				while (source && source->kind != WFDE_SURFACE) { source = source->parent; }
++				e->source_surface_id = source ? source->id : 0;
++				wl_list_init(&e->children);
++				wl_list_insert(&e->parent->children, &e->link);
++				break;
++			}
++		}
++		if (!e || !e->id) {
++			if (e) { wl_list_remove(&e->link); e->used = false; }
++			lost_record(r->kind, "observer_entity_overflow_or_id_exhausted");
++			return;
++		}
++	}
++	if (!e && r->kind != WFDE_LABWC) {
++		/* Done callback's resource destructor is not a second cancellation. */
++		if (r->action != WFDE_DESTROY) { lost_record(r->kind, "observer_entity_unknown"); }
++		return;
++	}
++	if (e && r->kind == WFDE_CLIENT && r->action == WFDE_CREATE) {
++		e->pid = r->value;
++	}
++	if (e && r->kind == WFDE_VIEW && (r->parent || strcmp(r->name, "view_surface_association") == 0)) {
++		struct entity *p = find(WFDE_SURFACE, r->parent);
++		if (!p) { p = &root; }
++		if (p != e->parent) {
++			wl_list_remove(&e->link);
++			e->parent = p;
++			wl_list_insert(&p->children, &e->link);
++		}
++		if (strcmp(r->name, "view_surface_association") == 0) {
++			e->view_pid = r->value;
++			e->source_surface_id = p == &root ? 0 : p->id;
++			if (p != &root) { p->view_pid = e->view_pid; }
++		}
++	}
++	if (r->text && e && strcmp(r->name, "surface_role") == 0) {
++		snprintf(e->role, sizeof(e->role), "%.48s", r->text);
++	}
++	if (r->text && e && strstr(r->name, "app_id")) {
++		struct entity *c = e;
++		if (c) {
++			size_t n = strnlen(r->text, sizeof(c->app_id) - 1);
++			for (size_t i = 0; i < n; i++) {
++				unsigned char ch = r->text[i];
++				c->app_id[i] = (ch < 128 && (isalnum(ch) || ch == '.' || ch == '_' || ch == '-')) ? ch : '_';
++			}
++			c->app_id[n] = 0;
++		}
++	}
++	emit(e ? e : &root, r);
++	if (r->action == WFDE_DESTROY && e) { remove_entity(e); }
++}
++
++static void client_destroyed(struct wl_listener *listener, void *data) {
++	struct entity *e = wl_container_of(listener, e, destroy);
++	WFDE_TRACE(WFDE_CLIENT, WFDE_DESTROY, e->key, NULL, NULL, "client_disconnect", 0, 0, 0, 0);
++}
++static void client_connected(struct wl_listener *listener, void *data) {
++	pid_t pid; uid_t uid; gid_t gid;
++	wl_client_get_credentials(data, &pid, &uid, &gid);
++	WFDE_TRACE(WFDE_CLIENT, WFDE_CREATE, data, NULL, NULL, "client_connect", 0, 0, pid > 0 ? pid : 0, 0);
++	struct entity *e = find(WFDE_CLIENT, data);
++	if (!e) { return; }
++	e->destroy.notify = client_destroyed;
++	/* Keep ancestry until resource destroy/callback-cancel hooks have run. */
++	wl_client_add_destroy_late_listener(data, &e->destroy);
++}
++
++static void capture_changed(struct PerfettoTeCategoryImpl *category,
++		PerfettoDsInstanceIndex index, bool created, bool changed, void *data) {
++	uint64_t epoch = atomic_fetch_add_explicit(&capture_generation, 1, memory_order_acq_rel) + 1;
++	if (index < WFDE_TRACE_CAPTURE_INSTANCES) { atomic_store_explicit(&instance_generations[index], created ? epoch : 0, memory_order_release); }
++}
++static void capture_snapshot(struct wfde_trace_capture *capture) {
++	for (unsigned i = 0; i < WFDE_TRACE_CAPTURE_INSTANCES; i++) {
++		capture->instances[i] = atomic_load_explicit(&instance_generations[i], memory_order_acquire);
++	}
++}
++static bool capture_active(const struct wfde_trace_capture *capture) {
++	for (unsigned i = 0; i < WFDE_TRACE_CAPTURE_INSTANCES; i++) {
++		if (capture->instances[i] && atomic_load_explicit(&instance_generations[i], memory_order_acquire) == capture->instances[i]) { return true; }
++	}
++	return false;
++}
++static uint64_t generation(void) {
++	uint64_t latest = 0;
++	for (unsigned i = 0; i < WFDE_TRACE_CAPTURE_INSTANCES; i++) {
++		uint64_t epoch = atomic_load_explicit(&instance_generations[i], memory_order_acquire);
++		if (epoch > latest) { latest = epoch; }
++	}
++	return latest; /* Stopping an overlapping capture must not invalidate survivors. */
++}
++static bool capture_enabled(void) {
++	return PERFETTO_TE_IS_CATEGORY_ENABLED(labwc_category);
++}
++
++static bool safe_runtime(const char *runtime) {
++	if (!runtime || runtime[0] != '/' || strlen(runtime) >= 4096) { return false; }
++	char *canonical = realpath(runtime, NULL);
++	bool same = canonical && strcmp(canonical, runtime) == 0;
++	free(canonical);
++	if (!same) { return false; }
++	char path[4096];
++	strcpy(path, runtime);
++	struct stat st;
++	for (size_t i = 1; ; i++) {
++		if (path[i] && path[i] != '/') { continue; }
++		char separator = path[i]; path[i] = 0;
++		if (lstat(path, &st) || !S_ISDIR(st.st_mode) ||
++			(st.st_uid != 0 && st.st_uid != getuid()) ||
++			((st.st_mode & 022) && !(st.st_mode & S_ISVTX))) { return false; }
++		path[i] = separator;
++		if (!separator) { break; }
++	}
++	return st.st_uid == getuid() && !(st.st_mode & 077);
++}
++
++void labwc_perfetto_init(struct wl_display *display) {
++	if (initialized) { return; }
++	const char *socket = getenv("PERFETTO_PRODUCER_SOCK_NAME");
++	if (!socket) {
++		const char *runtime = getenv("XDG_RUNTIME_DIR");
++		struct stat st;
++		if (!safe_runtime(runtime)) {
++			return; /* Never connect to SDK's unsafe shared default. */
++		}
++		char path[4096];
++		int n = snprintf(path, sizeof(path), "%s/wfde-perfetto/producer", runtime);
++		if (n < 0 || (size_t)n >= sizeof(path)) { return; }
++		char directory[4096];
++		n = snprintf(directory, sizeof(directory), "%s/wfde-perfetto", runtime);
++		if (n < 0 || (size_t)n >= sizeof(directory)) { return; }
++		if (lstat(directory, &st) == 0) {
++			if (!S_ISDIR(st.st_mode) || st.st_uid != getuid() || (st.st_mode & 077)) { return; }
++		} else if (errno != ENOENT) { return; }
++		if (lstat(path, &st) == 0) {
++			if (!S_ISSOCK(st.st_mode) || st.st_uid != getuid()) { return; }
++		} else if (errno != ENOENT) { return; }
++		if (setenv("PERFETTO_PRODUCER_SOCK_NAME", path, 0)) {
++			return;
++		}
++	} else if (!*socket) { return; }
++	if (!sdk_initialized) {
++		struct PerfettoProducerInitArgs args = PERFETTO_PRODUCER_INIT_ARGS_INIT();
++		args.backends = PERFETTO_BACKEND_SYSTEM;
++		PerfettoProducerInit(args);
++		PerfettoTeInit();
++		PERFETTO_TE_REGISTER_CATEGORIES(CATEGORIES);
++		PerfettoTeCategorySetCallback(&labwc_category, capture_changed, NULL);
++		sdk_initialized = true;
++	}
++	root.id = new_id();
++	root.kind = WFDE_LABWC;
++	wl_list_init(&root.children);
++	cpu = (struct entity){.id = new_id(), .kind = WFDE_LABWC, .parent = &root};
++	descriptor(&root);
++	descriptor(&cpu);
++	wfde_trace_observer = observe;
++	wfde_trace_is_enabled = capture_enabled;
++	wfde_trace_generation = generation;
++	wfde_trace_capture_snapshot = capture_snapshot;
++	wfde_trace_capture_active = capture_active;
++	client_created.notify = client_connected;
++	wl_display_add_client_created_listener(display, &client_created);
++	initialized = true;
++}
++
++void labwc_perfetto_finish(void) {
++	if (!initialized) { return; }
++	wfde_trace_readiness_finish();
++	wfde_trace_is_enabled = NULL;
++	wfde_trace_generation = NULL;
++	wfde_trace_capture_snapshot = NULL;
++	wfde_trace_capture_active = NULL;
++	wl_list_remove(&client_created.link);
++	for (size_t i = 0; i < ENTITY_CAP; i++) {
++		if (entities[i].used) { remove_entity(&entities[i]); }
++	}
++	wfde_trace_observer = NULL;
++	PerfettoTeRegisteredTrackUnregister(&cpu.track);
++	PerfettoTeRegisteredTrackUnregister(&root.track);
++	root = (struct entity){0};
++	cpu = (struct entity){0};
++	initialized = false;
++}
+--- a/src/server.c
++++ b/src/server.c
+@@ -484,6 +484,8 @@
+ 		request, view->capture.source);
+ }
+ 
++#include "perfetto-trace.h"
++
+ void
+ server_init(void)
+ {
+@@ -520,6 +522,8 @@
+ 	 * for a reproducer involving xclip and wl-paste | head -c 1.
+ 	 */
+ 	signal(SIGPIPE, SIG_IGN);
++	/* SDK threads must inherit Wayland's blocked termination/reload signals. */
++	labwc_perfetto_init(server.wl_display);
+ 
+ 	/*
+ 	 * The backend is a feature which abstracts the underlying input and
+@@ -926,5 +930,6 @@
+ 	workspaces_destroy();
+ 	wlr_scene_node_destroy(&server.scene->tree.node);
+ 
++	labwc_perfetto_finish();
+ 	wl_display_destroy(server.wl_display);
+ }
+--- a/src/view.c
++++ b/src/view.c
+@@ -2352,6 +2352,8 @@
+ 	wl_signal_emit_mutable(&view->events.new_title, NULL);
+ }
+ 
++#include "util/wfde_trace.h"
++
+ void
+ view_set_app_id(struct view *view, const char *app_id)
+ {
+@@ -2364,6 +2366,12 @@
+ 		return;
+ 	}
+ 	xstrdup_replace(view->app_id, app_id);
++	wfde_trace((struct wfde_trace_record){.kind = WFDE_VIEW, .object = view,
++		.parent = view->surface, .name = "view_app_id", .text = app_id});
++	if (view->surface) {
++		wfde_trace((struct wfde_trace_record){.kind = WFDE_SURFACE, .object = view->surface,
++			.name = "surface_app_id", .text = app_id});
++	}
+ 
+ 	wl_signal_emit_mutable(&view->events.new_app_id, NULL);
+ }
+@@ -2524,6 +2532,7 @@
+ view_init(struct view *view)
+ {
+ 	assert(view);
++	WFDE_TRACE(WFDE_VIEW, WFDE_CREATE, view, view->surface, NULL, "view_create", 0, 0, 0, 0);
+ 
+ 	wl_signal_init(&view->events.new_app_id);
+ 	wl_signal_init(&view->events.new_title);
+@@ -2633,6 +2642,7 @@
+ 
+ 	/* Remove view from server.views */
+ 	wl_list_remove(&view->link);
++	WFDE_TRACE(WFDE_VIEW, WFDE_DESTROY, view, NULL, NULL, "view_destroy", 0, 0, 0, 0);
+ 	free(view);
+ 
+ 	cursor_update_focus();
+--- a/src/window-animation.c
++++ b/src/window-animation.c
+@@ -54,8 +54,13 @@
+ 	return value;
+ }
+ 
++#include "util/wfde_trace.h"
++
+ static void unref(struct window_animation *animation) {
+-	if (!--animation->refs) free(animation);
++	if (!--animation->refs) {
++		WFDE_TRACE(WFDE_ANIMATION, WFDE_DESTROY, animation, NULL, NULL, "animation_destroy", 0, 0, 0, 0);
++		free(animation);
++	}
+ }
+ static void detach_live(struct window_animation *animation) {
+ 	if (animation->live) {
+@@ -176,8 +181,11 @@
+ 	wlr_scene_node_set_enabled(&old->buffer->node, false);
+ 	return true;
+ }
+-static int tick(void *data) {
++static int tick_observed(void *data) {
+ 	struct window_animation *animation = data;
++	struct wlr_scene_buffer *snapshot = animation->pair ? animation->pair : animation->buffer;
++	WFDE_TRACE(WFDE_ANIMATION, WFDE_EVENT, animation, NULL, snapshot ? snapshot->buffer : NULL,
++		"animation_tick_state", 0, animation->revision, animation->waiting, animation->opening);
+ 	if (!enabled() || !animation->output->enabled || animation->output->scale != animation->scale) {
+ 		end(animation);
+ 		return 0;
+@@ -239,6 +247,14 @@
+ 	}
+ 	if (wl_event_source_timer_update(animation->timer, 8) < 0) end(animation);
+ 	return 0;
++}
++
++static int tick(void *data) {
++	uint64_t operation = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_LABWC, WFDE_BEGIN, NULL, NULL, data, "animation_tick_cpu", operation, 0, 0, 0);
++	int result = tick_observed(data);
++	WFDE_TRACE(WFDE_LABWC, WFDE_END, NULL, NULL, NULL, "animation_tick_cpu", operation, 0, 0, 0);
++	return result;
+ }
+ 
+ static void clear(struct view *view, bool preserve_tail) {
+@@ -287,6 +303,7 @@
+ 		return NULL;
+ 	}
+ 	view->animation = animation;
++	WFDE_TRACE(WFDE_ANIMATION, WFDE_CREATE, animation, NULL, view, "animation_create", 0, 0, opening, upward);
+ 	if (opening) wlr_scene_node_set_render_suppressed(&animation->live->node, true);
+ 	if (wl_event_source_timer_update(animation->timer, 1) < 0) {
+ 		clear(view, false);
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-only
++#include "util/wfde_trace.h"
+ 
+ #include <assert.h>
+ #include <wlr/types/wlr_cursor.h>
+@@ -1082,6 +1083,8 @@
+ 
+ 	/* In support of xdg popups and IME popup */
+ 	view->surface = xdg_surface->surface;
++	pid_t trace_pid = view->impl->get_pid(view);
++	WFDE_TRACE(WFDE_VIEW, WFDE_EVENT, view, view->surface, NULL, "view_surface_association", 0, 0, trace_pid > 0 ? trace_pid : 0, 0);
+ 	view->surface->data = tree;
+ 
+ 	mappable_connect(&view->mappable, xdg_surface->surface,
+--- a/src/xwayland.c
++++ b/src/xwayland.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #define _POSIX_C_SOURCE 200809L
++#include "util/wfde_trace.h"
+ #include "xwayland.h"
+ #include <assert.h>
+ #include <stdlib.h>
+@@ -746,6 +747,8 @@
+ 		wl_list_remove(&view->commit.link);
+ 	}
+ 	view->surface = surface;
++	pid_t trace_pid = view->impl->get_pid(view);
++	WFDE_TRACE(WFDE_VIEW, WFDE_EVENT, view, surface, NULL, "view_surface_association", 0, 0, trace_pid > 0 ? trace_pid : 0, 0);
+ 	if (surface) {
+ 		/* Connect wlr_surface event listeners */
+ 		mappable_connect(&view->mappable, surface,
+--- a/subprojects/perfetto-c/meson.build
++++ b/subprojects/perfetto-c/meson.build
+@@ -0,0 +1,8 @@
++project('perfetto-c', 'c', 'cpp', version: '59.1', license: 'Apache-2.0',
++  default_options: ['cpp_std=c++17', 'warning_level=0'])
++# Preserve the SDK's documented C/C++ atomic ABI, not cross-language LTO types.
++perfetto_sdk = static_library('wfde-perfetto-sdk', 'perfetto_c.cc',
++  cpp_args: ['-fno-lto'], override_options: ['b_lto=false'],
++  dependencies: dependency('threads'), install: false)
++perfetto_dep = declare_dependency(link_with: perfetto_sdk,
++  include_directories: include_directories('.'), dependencies: dependency('threads'))
+--- a/subprojects/wlroots/include/util/wfde_trace.h
++++ b/subprojects/wlroots/include/util/wfde_trace.h
+@@ -0,0 +1,66 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef UTIL_WFDE_TRACE_H
++#define UTIL_WFDE_TRACE_H
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++/* Private synchronous observation boundary: pointers are lookup keys only.
++ * Observer must not retain record/string storage or change compositor state. */
++enum wfde_trace_kind { WFDE_LABWC, WFDE_CLIENT, WFDE_SURFACE, WFDE_CALLBACK,
++	WFDE_BUFFER, WFDE_OUTPUT, WFDE_VIEW, WFDE_ANIMATION, WFDE_SNAPSHOT, WFDE_FEEDBACK };
++enum wfde_trace_action { WFDE_EVENT, WFDE_CREATE, WFDE_DESTROY, WFDE_BEGIN, WFDE_END };
++#define WFDE_TRACE_CAPTURE_INSTANCES 8
++struct wfde_trace_capture {
++	uint64_t instances[WFDE_TRACE_CAPTURE_INSTANCES];
++};
++struct wfde_trace_record {
++	enum wfde_trace_kind kind;
++	enum wfde_trace_action action;
++	const void *object, *parent, *related, *buffer;
++	const char *name, *text;
++	const struct wfde_trace_capture *capture; /* Borrowed only for synchronous emission. */
++	uint64_t operation, sequence, value, flags, flow, source_timestamp_ns, output_sequence, render_pass_id, capture_generation;
++	uint32_t source_clock_id, source_time_msec32;
++	bool flow_end, source_time_valid, capture_bound;
++};
++extern void (*wfde_trace_observer)(const struct wfde_trace_record *);
++extern bool (*wfde_trace_is_enabled)(void);
++extern uint64_t (*wfde_trace_generation)(void);
++extern void (*wfde_trace_capture_snapshot)(struct wfde_trace_capture *);
++extern bool (*wfde_trace_capture_active)(const struct wfde_trace_capture *);
++struct wlr_surface;
++struct wlr_buffer;
++struct wlr_drm_syncobj_timeline;
++void wfde_trace_explicit(struct wlr_surface *, struct wlr_drm_syncobj_timeline *, uint64_t);
++void wfde_trace_buffer(struct wlr_surface *, struct wlr_buffer *);
++void wfde_trace_readiness_finish(void);
++uint64_t wfde_trace_next_id(void);
++static inline void wfde_trace(const struct wfde_trace_record record) {
++	if (wfde_trace_observer) {
++		wfde_trace_observer(&record);
++	}
++}
++struct wl_client;
++/* Protocol input time has an undefined base and wraps at32bits; do not backdate. */
++static inline void wfde_trace_input(struct wlr_surface *surface, struct wl_client *client,
++		const char *name, uint32_t time, bool has_time) {
++	if (wfde_trace_is_enabled && wfde_trace_is_enabled()) {
++		wfde_trace((struct wfde_trace_record){.kind = surface ? WFDE_SURFACE : WFDE_CLIENT,
++			.object = surface ? (const void *)surface : client, .name = name,
++			.source_time_msec32 = time, .source_time_valid = has_time});
++	}
++}
++static inline void wfde_trace_focus(struct wlr_surface *surface, struct wlr_surface *old,
++		const char *set_name, const char *clear_name) {
++	if ((surface || old) && wfde_trace_is_enabled && wfde_trace_is_enabled()) {
++		wfde_trace((struct wfde_trace_record){.kind = WFDE_SURFACE,
++			.object = surface ? surface : old, .related = surface ? old : NULL,
++			.name = surface ? set_name : clear_name});
++	}
++}
++#define WFDE_TRACE(K, A, O, P, R, N, ID, SEQ, V, F) \
++	wfde_trace((struct wfde_trace_record){.kind = K, .action = A, \
++		.object = O, .parent = P, .related = R, .name = N, \
++		.operation = ID, .sequence = SEQ, .value = V, .flags = F})
++#endif
+--- a/subprojects/wlroots/include/wlr/render/interface.h
++++ b/subprojects/wlroots/include/wlr/render/interface.h
+@@ -49,6 +49,7 @@
+ 	const struct wlr_texture_impl *impl, uint32_t width, uint32_t height);
+ 
+ struct wlr_render_pass {
++	uint64_t wfde_pass_id;
+ 	const struct wlr_render_pass_impl *impl;
+ };
+ 
+--- a/subprojects/wlroots/include/wlr/types/wlr_compositor.h
++++ b/subprojects/wlroots/include/wlr/types/wlr_compositor.h
+@@ -33,6 +33,7 @@
+ };
+ 
+ struct wlr_surface_state {
++	uint64_t wfde_commit_id; /* Private observation identity, not protocol serial. */
+ 	uint32_t committed; // enum wlr_surface_state_field
+ 	// Sequence number of the surface state. Incremented on each commit, may
+ 	// overflow.
+--- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
++++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
+@@ -172,6 +172,9 @@
+ };
+ 
+ struct wlr_scene_output_sample_event {
++	uint64_t wfde_pass_id;
++	uint32_t wfde_producer; /* 0 output, 1 snapshot, 2 rounded producer. */
++	struct wlr_output *wfde_producer_output;
+ 	struct wlr_scene_output *output;
+ 	bool direct_scanout;
+ 	struct wlr_drm_syncobj_timeline *release_timeline;
+--- a/subprojects/wlroots/meson.build
++++ b/subprojects/wlroots/meson.build
+@@ -146,10 +146,16 @@
+ 
+ wlr_inc = include_directories('include')
+ 
++# Keep kernel calls interposable in the production-linked boundary tests.
++wfde_readiness = static_library('wfde-readiness', 'util/wfde_trace_readiness.c',
++	dependencies: wlr_deps, include_directories: wlr_inc,
++	c_args: ['-fno-lto'], override_options: ['b_lto=false'], install: false)
++
+ symbols_file = 'wlroots.syms'
+ symbols_flag = '-Wl,--version-script,@0@/@1@'.format(meson.current_source_dir(), symbols_file)
+ lib_wlr = library(
+ 	versioned_name, wlr_files,
++	link_whole: wfde_readiness,
+ 	dependencies: wlr_deps,
+ 	include_directories: [wlr_inc],
+ 	install: true,
+--- a/subprojects/wlroots/render/pass.c
++++ b/subprojects/wlroots/render/pass.c
+@@ -1,17 +1,25 @@
+ #include <assert.h>
+ #include <string.h>
+ #include <wlr/render/interface.h>
++#include "util/wfde_trace.h"
+ 
+ void wlr_render_pass_init(struct wlr_render_pass *render_pass,
+ 		const struct wlr_render_pass_impl *impl) {
+ 	assert(impl->submit && impl->add_texture && impl->add_rect);
+ 	*render_pass = (struct wlr_render_pass){
+ 		.impl = impl,
++		.wfde_pass_id = wfde_trace_next_id(),
+ 	};
++	WFDE_TRACE(WFDE_LABWC, WFDE_EVENT, NULL, NULL, NULL, "render_pass_begin_observed", render_pass->wfde_pass_id, 0, 0, 0);
+ }
+ 
+ bool wlr_render_pass_submit(struct wlr_render_pass *render_pass) {
+-	return render_pass->impl->submit(render_pass);
++	uint64_t id = render_pass->wfde_pass_id; /* Backend may free pass in submit. */
++	WFDE_TRACE(WFDE_LABWC, WFDE_BEGIN, NULL, NULL, NULL, "render_submit_cpu", id, 0, 0, 0);
++	bool ok = render_pass->impl->submit(render_pass);
++	WFDE_TRACE(WFDE_LABWC, WFDE_END, NULL, NULL, NULL, "render_submit_cpu", id, 0, ok, 0);
++	WFDE_TRACE(WFDE_LABWC, WFDE_EVENT, NULL, NULL, NULL, "render_submit_result", id, 0, ok, 0);
++	return ok;
+ }
+ 
+ void wlr_render_pass_add_texture(struct wlr_render_pass *render_pass,
+--- a/subprojects/wlroots/render/wlr_renderer.c
++++ b/subprojects/wlroots/render/wlr_renderer.c
+@@ -5,6 +5,7 @@
+ #include <unistd.h>
+ #include <wlr/backend.h>
+ #include <wlr/render/interface.h>
++#include "util/wfde_trace.h"
+ #include <wlr/render/pixman.h>
+ #include <wlr/render/wlr_renderer.h>
+ #include <wlr/types/wlr_drm.h>
+@@ -311,7 +312,12 @@
+ 		options = &default_options;
+ 	}
+ 
+-	return renderer->impl->begin_buffer_pass(renderer, buffer, options);
++	uint64_t attempt = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_LABWC, WFDE_BEGIN, NULL, NULL, buffer, "render_pass_prepare_cpu", attempt, 0, 0, 0);
++	struct wlr_render_pass *pass = renderer->impl->begin_buffer_pass(renderer, buffer, options);
++	WFDE_TRACE(WFDE_LABWC, WFDE_END, NULL, NULL, buffer, "render_pass_prepare_cpu", attempt, 0, pass != NULL, 0);
++	WFDE_TRACE(WFDE_LABWC, WFDE_EVENT, NULL, NULL, buffer, "render_pass_target", pass ? pass->wfde_pass_id : 0, 0, pass != NULL, 0);
++	return pass;
+ }
+ 
+ struct wlr_render_timer *wlr_render_timer_create(struct wlr_renderer *renderer) {
+--- a/subprojects/wlroots/types/buffer/buffer.c
++++ b/subprojects/wlroots/types/buffer/buffer.c
+@@ -4,6 +4,7 @@
+ #include <wlr/interfaces/wlr_buffer.h>
+ #include "render/pixel_format.h"
+ #include "types/wlr_buffer.h"
++#include "util/wfde_trace.h"
+ 
+ void wlr_buffer_init(struct wlr_buffer *buffer,
+ 		const struct wlr_buffer_impl *impl, int width, int height) {
+@@ -22,9 +23,11 @@
+ 	wl_signal_init(&buffer->events.release);
+ 
+ 	wlr_addon_set_init(&buffer->addons);
++	WFDE_TRACE(WFDE_BUFFER, WFDE_CREATE, buffer, NULL, NULL, "buffer_create", 0, 0, width, height);
+ }
+ 
+ void wlr_buffer_finish(struct wlr_buffer *buffer) {
++	WFDE_TRACE(WFDE_BUFFER, WFDE_DESTROY, buffer, NULL, NULL, "buffer_destroy", 0, 0, 0, 0);
+ 	wl_signal_emit_mutable(&buffer->events.destroy, NULL);
+ 	wlr_addon_set_finish(&buffer->addons);
+ 
+@@ -66,6 +69,7 @@
+ 	buffer->n_locks--;
+ 
+ 	if (buffer->n_locks == 0) {
++		WFDE_TRACE(WFDE_BUFFER, WFDE_EVENT, buffer, NULL, NULL, "buffer_release_observed", 0, 0, 0, 0);
+ 		wl_signal_emit_mutable(&buffer->events.release, NULL);
+ 	}
+ 
+--- a/subprojects/wlroots/types/buffer/client.c
++++ b/subprojects/wlroots/types/buffer/client.c
+@@ -4,6 +4,7 @@
+ #include <wlr/render/wlr_renderer.h>
+ #include <wlr/util/log.h>
+ #include "types/wlr_buffer.h"
++#include "util/wfde_trace.h"
+ 
+ static const struct wlr_buffer_impl client_buffer_impl;
+ 
+@@ -119,6 +120,7 @@
+ 		texture->width, texture->height);
+ 	client_buffer->source = buffer;
+ 	client_buffer->texture = texture;
++	WFDE_TRACE(WFDE_BUFFER, WFDE_EVENT, &client_buffer->base, NULL, buffer, "client_buffer_import_source", 0, 0, 0, 0);
+ 
+ 	wl_signal_add(&buffer->events.destroy, &client_buffer->source_destroy);
+ 	client_buffer->source_destroy.notify = client_buffer_handle_source_destroy;
+@@ -143,5 +145,7 @@
+ 		return false;
+ 	}
+ 
+-	return wlr_texture_update_from_buffer(client_buffer->texture, next, damage);
++	bool ok = wlr_texture_update_from_buffer(client_buffer->texture, next, damage);
++	WFDE_TRACE(WFDE_BUFFER, WFDE_EVENT, &client_buffer->base, NULL, next, "client_buffer_damage_upload_source", 0, 0, ok, 0);
++	return ok;
+ }
+--- a/subprojects/wlroots/types/output/output.c
++++ b/subprojects/wlroots/types/output/output.c
+@@ -339,6 +339,8 @@
+ 	}
+ }
+ 
++#include "util/wfde_trace.h"
++
+ void wlr_output_init(struct wlr_output *output, struct wlr_backend *backend,
+ 		const struct wlr_output_impl *impl, struct wl_event_loop *event_loop,
+ 		const struct wlr_output_state *state) {
+@@ -386,9 +388,11 @@
+ 	if (state) {
+ 		output_apply_state(output, state);
+ 	}
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_CREATE, output, NULL, NULL, "output_create", 0, output->commit_seq, 0, 0);
+ }
+ 
+ void wlr_output_finish(struct wlr_output *output) {
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_DESTROY, output, NULL, NULL, "output_destroy", 0, output->commit_seq, 0, 0);
+ 	wl_signal_emit_mutable(&output->events.destroy, output);
+ 	wlr_addon_set_finish(&output->addons);
+ 
+@@ -790,7 +794,7 @@
+ 	wl_signal_emit_mutable(&output->events.commit, &event);
+ }
+ 
+-bool wlr_output_commit_state(struct wlr_output *output,
++static bool output_commit_state_observed(struct wlr_output *output,
+ 		const struct wlr_output_state *state) {
+ 	uint32_t unchanged = output_compare_state(output, state);
+ 
+@@ -830,10 +834,23 @@
+ 	return true;
+ }
+ 
++bool wlr_output_commit_state(struct wlr_output *output,
++		const struct wlr_output_state *state) {
++	uint64_t attempt = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_BEGIN, output, NULL, NULL, "output_commit_cpu", attempt, output->commit_seq, state->committed, 0);
++	bool ok = output_commit_state_observed(output, state);
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_END, output, NULL, NULL, "output_commit_cpu", attempt, output->commit_seq, ok, 0);
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_EVENT, output, NULL, NULL, "output_commit_result", attempt, output->commit_seq, ok, 0);
++	return ok;
++}
++
+ void wlr_output_send_frame(struct wlr_output *output) {
+ 	output->frame_pending = false;
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_EVENT, output, NULL, NULL, "output_frame", 0, output->commit_seq, output->enabled, 0);
+ 	if (output->enabled) {
++		WFDE_TRACE(WFDE_LABWC, WFDE_BEGIN, NULL, NULL, output, "dispatch_output_frame_cpu", 0, output->commit_seq, 0, 0);
+ 		wl_signal_emit_mutable(&output->events.frame, output);
++		WFDE_TRACE(WFDE_LABWC, WFDE_END, NULL, NULL, output, "dispatch_output_frame_cpu", 0, output->commit_seq, 0, 0);
+ 	}
+ }
+ 
+@@ -846,6 +863,7 @@
+ }
+ 
+ void wlr_output_schedule_frame(struct wlr_output *output) {
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_EVENT, output, NULL, NULL, "output_schedule", 0, output->commit_seq, output->frame_pending, output->idle_frame != NULL);
+ 	// Make sure the compositor commits a new frame. This is necessary to make
+ 	// clients which ask for frame callbacks without submitting a new buffer
+ 	// work.
+@@ -874,6 +892,13 @@
+ 		}
+ 	}
+ 
++	wfde_trace((struct wfde_trace_record){.kind = WFDE_OUTPUT, .object = output,
++		.name = event->presented ? "output_present_observed" : "output_discard_observed",
++		.sequence = event->commit_seq, .value = event->refresh, .flags = event->flags,
++		.source_timestamp_ns = (uint64_t)event->when.tv_sec * 1000000000 + event->when.tv_nsec,
++		.source_clock_id = CLOCK_MONOTONIC});
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_EVENT, output, NULL, NULL, "output_present_clock_metadata",
++		0, event->commit_seq, CLOCK_MONOTONIC, event->seq);
+ 	wl_signal_emit_mutable(&output->events.present, event);
+ }
+ 
+--- a/subprojects/wlroots/types/scene/rounded.c
++++ b/subprojects/wlroots/types/scene/rounded.c
+@@ -465,7 +465,9 @@
+ 	return pixman_region32_contains_rectangle(&data->damage, &box) != PIXMAN_REGION_OUT;
+ }
+ 
+-static bool rounded_produce(struct rounded_cache *cache, struct render_list_entry *entries,
++#include "util/wfde_trace.h"
++
++static bool rounded_produce_observed(struct rounded_cache *cache, struct render_list_entry *entries,
+ 		int len, const struct render_data *data) {
+ 	struct scene_rounded *rounded = cache->rounded;
+ 	struct wlr_renderer *renderer = data->output->output->renderer;
+@@ -503,6 +505,7 @@
+ 			}
+ 		}
+ 		pixman_region32_fini(&raw.damage);
++		uint64_t raw_pass_id = pass->wfde_pass_id;
+ 		if (!wlr_render_pass_submit(pass)) {
+ 			return false;
+ 		}
+@@ -512,6 +515,8 @@
+ 			if (entries[j].sampled_corner) {
+ 				struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(entries[j].node);
+ 				struct wlr_scene_output_sample_event event = {
++					.wfde_pass_id = raw_pass_id, .wfde_producer = 2,
++					.wfde_producer_output = data->output->output,
+ 					.output = data->snapshot && buffer->primary_output ? buffer->primary_output : data->output,
+ 					.release_timeline = cache->timeline,
+ 					.release_point = cache->raw_point[i],
+@@ -559,6 +564,15 @@
+ 		}
+ 	}
+ 	return true;
++}
++
++static bool rounded_produce(struct rounded_cache *cache, struct render_list_entry *entries,
++		int len, const struct render_data *data) {
++	uint64_t operation = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_LABWC, WFDE_BEGIN, NULL, NULL, data->output->output, "rounded_producer_cpu", operation, 0, 0, 0);
++	bool ok = rounded_produce_observed(cache, entries, len, data);
++	WFDE_TRACE(WFDE_LABWC, WFDE_END, NULL, NULL, data->output->output, "rounded_producer_cpu", operation, 0, ok, 0);
++	return ok;
+ }
+ 
+ static bool rounded_prepare(struct render_list_entry *entries, int len,
+--- a/subprojects/wlroots/types/scene/snapshot.c
++++ b/subprojects/wlroots/types/scene/snapshot.c
+@@ -1,6 +1,7 @@
+ /* SPDX-License-Identifier: MIT
+  * Private animation snapshots. Same leaf sampling and AA producers as outputs. */
+ #include <limits.h>
++#include "util/wfde_trace.h"
+ #define SNAPSHOT_MAX_BYTES (128u * 1024u * 1024u)
+ #define SNAPSHOT_MAX_SIDE 4096
+ static size_t snapshot_bytes;
+@@ -10,6 +11,7 @@
+ };
+ static void snapshot_buffer_destroy(struct wl_listener *listener, void *data) {
+ 	struct snapshot_allocation *allocation = wl_container_of(listener, allocation, destroy);
++	WFDE_TRACE(WFDE_SNAPSHOT, WFDE_DESTROY, allocation, NULL, NULL, "snapshot_destroy", 0, 0, allocation->bytes, 0);
+ 	snapshot_bytes -= allocation->bytes;
+ 	wl_list_remove(&allocation->destroy.link);
+ 	free(allocation);
+@@ -50,6 +52,7 @@
+ 	snapshot_bytes += bytes;
+ 	allocation->destroy.notify = snapshot_buffer_destroy;
+ 	wl_signal_add(&target->events.destroy, &allocation->destroy);
++	WFDE_TRACE(WFDE_SNAPSHOT, WFDE_CREATE, allocation, NULL, target, "snapshot_allocate", 0, 0, bytes, snapshot_bytes);
+ 	return target;
+ }
+ 
+@@ -118,7 +121,7 @@
+ 	return true;
+ }
+ 
+-struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
++static struct wlr_scene_buffer *scene_tree_snapshot_observed(struct wlr_scene_tree *tree,
+ 		struct wlr_scene_tree *parent, struct wlr_output *output, float scale) {
+ 	if (!output || !output->renderer || !output->allocator ||
+ 			!isfinite(scale) || scale <= 0) {
+@@ -218,6 +221,7 @@
+ 		scene_entry_render(&list[i], &data);
+ 	}
+ 	pixman_region32_fini(&data.damage);
++	uint64_t pass_id = pass->wfde_pass_id;
+ 	if (!wlr_render_pass_submit(pass)) {
+ 		goto done;
+ 	}
+@@ -226,6 +230,7 @@
+ 		if (list[i].sampled_corner) {
+ 			struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(list[i].node);
+ 			struct wlr_scene_output_sample_event event = {
++				.wfde_pass_id = pass_id, .wfde_producer = 1, .wfde_producer_output = output,
+ 				.output = buffer->primary_output ? buffer->primary_output : &capture,
+ 				.release_timeline = capture.in_timeline, .release_point = capture.in_point,
+ 			};
+@@ -241,6 +246,16 @@
+ 	wlr_buffer_drop(target);
+ 	pixman_region32_fini(&bounds);
+ 	wl_array_release(&entries);
++	return result;
++}
++
++struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
++		struct wlr_scene_tree *parent, struct wlr_output *output, float scale) {
++	uint64_t operation = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_LABWC, WFDE_BEGIN, NULL, NULL, output, "snapshot_capture_cpu", operation, 0, 0, 0);
++	struct wlr_scene_buffer *result = scene_tree_snapshot_observed(tree, parent, output, scale);
++	WFDE_TRACE(WFDE_LABWC, WFDE_END, NULL, NULL, output, "snapshot_capture_cpu", operation, 0, result != NULL, 0);
++	WFDE_TRACE(WFDE_LABWC, WFDE_EVENT, NULL, NULL, result ? result->buffer : NULL, "snapshot_capture_result", operation, 0, result != NULL, 0);
+ 	return result;
+ }
+ 
+@@ -256,7 +271,7 @@
+ 		source->color_encoding == WLR_COLOR_ENCODING_NONE && source->color_range == WLR_COLOR_RANGE_NONE;
+ }
+ 
+-struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
++static struct wlr_scene_buffer *scene_buffer_snapshot_pair_observed(struct wlr_scene_buffer *old,
+ 		struct wlr_scene_buffer *new, struct wlr_scene_tree *parent,
+ 		struct wlr_output *output, float scale, float t) {
+ 	if (!output || !output->renderer || !output->allocator || !isfinite(scale) || scale <= 0 ||
+@@ -332,3 +347,16 @@
+ 	wlr_buffer_drop(target);
+ 	return result;
+ }
++
++struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
++		struct wlr_scene_buffer *new, struct wlr_scene_tree *parent,
++		struct wlr_output *output, float scale, float t) {
++	uint64_t operation = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_LABWC, WFDE_BEGIN, NULL, NULL, output, "snapshot_pair_cpu", operation, 0, 0, 0);
++	WFDE_TRACE(WFDE_LABWC, WFDE_EVENT, NULL, NULL, old ? old->buffer : NULL, "snapshot_pair_old_source", operation, 0, 0, 0);
++	WFDE_TRACE(WFDE_LABWC, WFDE_EVENT, NULL, NULL, new ? new->buffer : NULL, "snapshot_pair_new_source", operation, 0, 0, 0);
++	struct wlr_scene_buffer *result = scene_buffer_snapshot_pair_observed(old, new, parent, output, scale, t);
++	WFDE_TRACE(WFDE_LABWC, WFDE_END, NULL, NULL, output, "snapshot_pair_cpu", operation, 0, result != NULL, 0);
++	WFDE_TRACE(WFDE_LABWC, WFDE_EVENT, NULL, NULL, result ? result->buffer : NULL, "snapshot_pair_result", operation, 0, result != NULL, 0);
++	return result;
++}
+--- a/subprojects/wlroots/types/scene/surface.c
++++ b/subprojects/wlroots/types/scene/surface.c
+@@ -155,12 +155,31 @@
+ 	}
+ }
+ 
++#include "util/wfde_trace.h"
++
+ static void handle_scene_buffer_output_sample(
+ 		struct wl_listener *listener, void *data) {
+ 	struct wlr_scene_surface *surface =
+ 		wl_container_of(listener, surface, output_sample);
+ 	const struct wlr_scene_output_sample_event *event = data;
+ 	struct wlr_output *output = event->output->output;
++	if (wfde_trace_is_enabled && wfde_trace_is_enabled()) {
++		struct wlr_output *trace_output = event->wfde_producer_output ? event->wfde_producer_output : output;
++		uint64_t edge = wfde_trace_next_id();
++		struct wfde_trace_record record = {.kind = WFDE_SURFACE, .object = surface->surface,
++			.related = trace_output, .name = "render_sample_source_observation",
++			.operation = surface->surface->current.wfde_commit_id,
++			.sequence = surface->surface->current.seq,
++			.value = event->direct_scanout, .flow = edge, .flags = event->wfde_producer,
++			.output_sequence = trace_output->commit_seq, .render_pass_id = event->wfde_pass_id,
++			.buffer = surface->surface->buffer ? &surface->surface->buffer->base : NULL};
++		wfde_trace(record);
++		record.kind = WFDE_OUTPUT; record.object = trace_output; record.related = surface->surface;
++		record.name = event->wfde_producer == 1 ? "snapshot_source_sample_attempt" :
++			event->wfde_producer == 2 ? "rounded_source_sample_attempt" : "render_sample_attempt";
++		record.flow_end = true;
++		wfde_trace(record);
++	}
+ 	if (get_surface_frame_pacing_output(surface->surface) != output) {
+ 		return;
+ 	}
+@@ -174,8 +193,13 @@
+ 	struct wlr_linux_drm_syncobj_surface_v1_state *syncobj_surface_state =
+ 		wlr_linux_drm_syncobj_v1_get_surface_state(surface->surface);
+ 	if (syncobj_surface_state != NULL && event->release_timeline != NULL) {
+-		wlr_linux_drm_syncobj_v1_state_add_release_point(syncobj_surface_state,
++		bool release_ok = wlr_linux_drm_syncobj_v1_state_add_release_point(syncobj_surface_state,
+ 			event->release_timeline, event->release_point, output->event_loop);
++		wfde_trace((struct wfde_trace_record){.kind = WFDE_SURFACE, .object = surface->surface,
++			.related = output, .name = release_ok ? "sample_release_dependency_add_ok" : "sample_release_dependency_add_error",
++			.operation = surface->surface->current.wfde_commit_id,
++			.sequence = surface->surface->current.seq, .value = event->release_point,
++			.flags = event->wfde_producer, .render_pass_id = event->wfde_pass_id});
+ 	}
+ }
+ 
+@@ -373,6 +397,11 @@
+ 	int lx, ly;
+ 	bool enabled = wlr_scene_node_coords(&scene_buffer->node, &lx, &ly);
+ 	struct wlr_output *output = get_surface_frame_pacing_output(surface->surface);
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface->surface, NULL, output,
++		"surface_scene_visibility_observed", surface->surface->current.wfde_commit_id,
++		surface->surface->current.seq, enabled,
++		(!pixman_region32_empty(&scene_buffer->node.visible) ? 1 : 0) |
++		(!wl_list_empty(&surface->surface->current.frame_callback_list) ? 2 : 0));
+ 	if (!wl_list_empty(&surface->surface->current.frame_callback_list) && output && enabled) {
+ 		wlr_output_schedule_frame(output);
+ 	}
+--- a/subprojects/wlroots/types/scene/wlr_scene.c
++++ b/subprojects/wlroots/types/scene/wlr_scene.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include <wlr/render/interface.h>
+ #include <stdlib.h>
+ #include <drm_fourcc.h>
+ #include <wlr/render/allocator.h>
+@@ -1835,6 +1836,7 @@
+ 		});
+ 
+ 		struct wlr_scene_output_sample_event sample_event = {
++			.wfde_pass_id = data->render_pass->wfde_pass_id,
+ 			.output = data->output,
+ 			.direct_scanout = false,
+ 			.release_timeline = data->output->in_timeline,
+@@ -2600,7 +2602,9 @@
+ 	return result;
+ }
+ 
+-bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
++#include "util/wfde_trace.h"
++
++static bool scene_output_build_state_observed(struct wlr_scene_output *scene_output,
+ 		struct wlr_output_state *state, const struct wlr_scene_output_state_options *options) {
+ 	struct wlr_scene_output_state_options default_options = {0};
+ 	if (!options) {
+@@ -2827,6 +2831,7 @@
+ 		return false;
+ 	}
+ 
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_EVENT, output, NULL, NULL, "output_render_pass_association", render_pass->wfde_pass_id, output->commit_seq, 0, 0);
+ 	render_data.render_pass = render_pass;
+ 
+ 	pixman_region32_t background;
+@@ -2942,6 +2947,16 @@
+ 	}
+ 
+ 	return true;
++}
++
++bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
++		struct wlr_output_state *state, const struct wlr_scene_output_state_options *options) {
++	uint64_t attempt = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_BEGIN, scene_output->output, NULL, NULL, "output_build_cpu", attempt, scene_output->output->commit_seq, 0, 0);
++	bool ok = scene_output_build_state_observed(scene_output, state, options);
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_END, scene_output->output, NULL, NULL, "output_build_cpu", attempt, scene_output->output->commit_seq, ok, 0);
++	WFDE_TRACE(WFDE_OUTPUT, WFDE_EVENT, scene_output->output, NULL, NULL, "output_build_result", attempt, scene_output->output->commit_seq, ok, 0);
++	return ok;
+ }
+ 
+ int64_t wlr_scene_timer_get_duration_ns(struct wlr_scene_timer *timer) {
+--- a/subprojects/wlroots/types/seat/wlr_seat_keyboard.c
++++ b/subprojects/wlroots/types/seat/wlr_seat_keyboard.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include "util/wfde_trace.h"
+ #include <fcntl.h>
+ #include <stdlib.h>
+ #include <time.h>
+@@ -79,6 +80,8 @@
+ 		}
+ 
+ 		wl_keyboard_send_key(resource, serial, time, key, state);
++		wfde_trace_input(wlr_seat->keyboard_state.focused_surface, client->client,
++			"keyboard_key_dispatch", time, true);
+ 	}
+ }
+ 
+@@ -216,6 +219,8 @@
+ 				modifiers->depressed, modifiers->latched,
+ 				modifiers->locked, modifiers->group);
+ 		}
++		wfde_trace_input(seat->keyboard_state.focused_surface, client->client,
++			"keyboard_modifiers_dispatch", 0, false);
+ 	}
+ }
+ 
+@@ -228,6 +233,7 @@
+ 			continue;
+ 		}
+ 		wl_keyboard_send_leave(resource, serial, surface->resource);
++		wfde_trace_input(surface, seat_client->client, "keyboard_leave_dispatch", 0, false);
+ 	}
+ }
+ 
+@@ -269,6 +275,7 @@
+ 				continue;
+ 			}
+ 			wl_keyboard_send_enter(resource, serial, surface->resource, &keys);
++			wfde_trace_input(surface, client->client, "keyboard_enter_dispatch", 0, false);
+ 		}
+ 	}
+ 
+@@ -284,6 +291,7 @@
+ 
+ 	seat->keyboard_state.focused_client = client;
+ 	seat->keyboard_state.focused_surface = surface;
++	wfde_trace_focus(surface, focused_surface, "keyboard_focus_set", "keyboard_focus_clear");
+ 
+ 	if (client != NULL) {
+ 		// tell new client about any modifier change last,
+@@ -369,6 +377,7 @@
+ 		}
+ 
+ 		wl_keyboard_send_keymap(resource, format, fd, size);
++		wfde_trace_input(NULL, client->client, "keyboard_keymap_dispatch", 0, false);
+ 	}
+ 
+ 	if (devnull >= 0) {
+@@ -392,6 +401,7 @@
+ 				WL_KEYBOARD_REPEAT_INFO_SINCE_VERSION) {
+ 			wl_keyboard_send_repeat_info(resource,
+ 				keyboard->repeat_info.rate, keyboard->repeat_info.delay);
++			wfde_trace_input(NULL, client->client, "keyboard_repeat_info_dispatch", 0, false);
+ 		}
+ 	}
+ }
+@@ -451,6 +461,7 @@
+ 				}
+ 				wl_keyboard_send_enter(resource, serial,
+ 						focused_surface->resource, &keys);
++				wfde_trace_input(focused_surface, focused_client->client, "keyboard_enter_dispatch", 0, false);
+ 			}
+ 		}
+ 
+--- a/subprojects/wlroots/types/seat/wlr_seat_pointer.c
++++ b/subprojects/wlroots/types/seat/wlr_seat_pointer.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include "util/wfde_trace.h"
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
+@@ -57,6 +58,8 @@
+ 	if (wl_resource_get_version(resource) >=
+ 			WL_POINTER_FRAME_SINCE_VERSION) {
+ 		wl_pointer_send_frame(resource);
++		/* Frame batches can straddle leave/enter; recipient client only. */
++		wfde_trace_input(NULL, wl_resource_get_client(resource), "pointer_frame_dispatch", 0, false);
+ 	}
+ }
+ 
+@@ -152,6 +155,7 @@
+ 		}
+ 
+ 		wl_pointer_send_leave(resource, serial, surface->resource);
++		wfde_trace_input(surface, seat_client->client, "pointer_leave_dispatch", 0, false);
+ 		pointer_send_frame(resource);
+ 	}
+ }
+@@ -190,6 +194,7 @@
+ 
+ 			wl_pointer_send_enter(resource, serial, surface->resource,
+ 				wl_fixed_from_double(sx), wl_fixed_from_double(sy));
++			wfde_trace_input(surface, client->client, "pointer_enter_dispatch", 0, false);
+ 			pointer_send_frame(resource);
+ 		}
+ 	}
+@@ -206,6 +211,7 @@
+ 
+ 	wlr_seat->pointer_state.focused_client = client;
+ 	wlr_seat->pointer_state.focused_surface = surface;
++	wfde_trace_focus(surface, focused_surface, "pointer_focus_set", "pointer_focus_clear");
+ 	if (surface != NULL) {
+ 		wlr_seat_pointer_warp(wlr_seat, sx, sy);
+ 	} else {
+@@ -252,6 +258,7 @@
+ 			}
+ 
+ 			wl_pointer_send_motion(resource, time, sx_fixed, sy_fixed);
++			wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_motion_dispatch", time, true);
+ 		}
+ 	}
+ 
+@@ -273,6 +280,7 @@
+ 		}
+ 
+ 		wl_pointer_send_button(resource, serial, time, button, state);
++		wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_button_dispatch", time, true);
+ 	}
+ 	return serial;
+ }
+@@ -359,35 +367,43 @@
+ 
+ 		if (send_source && version >= WL_POINTER_AXIS_SOURCE_SINCE_VERSION) {
+ 			wl_pointer_send_axis_source(resource, source);
++			wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_source_dispatch", time, true);
+ 		}
+ 		if (value) {
+ 			if (version >= WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION) {
+ 				wl_pointer_send_axis_relative_direction(resource,
+ 					orientation, relative_direction);
++				wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_relative_direction_dispatch", time, true);
+ 			}
+ 			if (value_discrete) {
+ 				if (version >= WL_POINTER_AXIS_VALUE120_SINCE_VERSION) {
+ 					// High resolution discrete scrolling
+ 					wl_pointer_send_axis_value120(resource, orientation,
+ 						value_discrete);
++					wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_value120_dispatch", time, true);
+ 					wl_pointer_send_axis(resource, time, orientation,
+ 						wl_fixed_from_double(value));
++					wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_dispatch", time, true);
+ 				} else {
+ 					// Low resolution discrete scrolling
+ 					if (version >= WL_POINTER_AXIS_DISCRETE_SINCE_VERSION) {
+ 						wl_pointer_send_axis_discrete(resource, orientation,
+ 							low_res_value_discrete);
++						wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_discrete_dispatch", time, true);
+ 					}
+ 					wl_pointer_send_axis(resource, time, orientation,
+ 						wl_fixed_from_double(low_res_value));
++					wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_dispatch", time, true);
+ 				}
+ 			} else {
+ 				// Continuous scrolling
+ 				wl_pointer_send_axis(resource, time, orientation,
+ 					wl_fixed_from_double(value));
++				wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_dispatch", time, true);
+ 			}
+ 		} else if (version >= WL_POINTER_AXIS_STOP_SINCE_VERSION) {
+ 			wl_pointer_send_axis_stop(resource, time, orientation);
++			wfde_trace_input(wlr_seat->pointer_state.focused_surface, client->client, "pointer_axis_stop_dispatch", time, true);
+ 		}
+ 	}
+ }
+@@ -577,6 +593,7 @@
+ 
+ 				wl_pointer_send_enter(resource, serial, focused_surface->resource,
+ 					wl_fixed_from_double(sx), wl_fixed_from_double(sy));
++				wfde_trace_input(focused_surface, focused_client->client, "pointer_enter_dispatch", 0, false);
+ 				pointer_send_frame(resource);
+ 			}
+ 		}
+--- a/subprojects/wlroots/types/wlr_compositor.c
++++ b/subprojects/wlroots/types/wlr_compositor.c
+@@ -53,6 +53,8 @@
+ 	set_pending_buffer_resource(surface, NULL);
+ }
+ 
++#include "util/wfde_trace.h"
++
+ static void surface_handle_destroy(struct wl_client *client,
+ 		struct wl_resource *resource) {
+ 	struct wlr_surface *surface = wlr_surface_from_resource(resource);
+@@ -78,6 +80,7 @@
+ 		return;
+ 	}
+ 
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "attach_request", 0, surface->pending.seq, buffer_resource != NULL, buffer_resource ? wl_resource_get_id(buffer_resource) : 0);
+ 	surface->pending.committed |= WLR_SURFACE_STATE_BUFFER;
+ 	set_pending_buffer_resource(surface, buffer_resource);
+ 
+@@ -95,6 +98,7 @@
+ 	if (width < 0 || height < 0) {
+ 		return;
+ 	}
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "damage_request", 0, surface->pending.seq, 0, 0);
+ 	surface->pending.committed |= WLR_SURFACE_STATE_SURFACE_DAMAGE;
+ 	pixman_region32_union_rect(&surface->pending.surface_damage,
+ 		&surface->pending.surface_damage,
+@@ -102,6 +106,9 @@
+ }
+ 
+ static void callback_handle_resource_destroy(struct wl_resource *resource) {
++	if (wl_resource_get_user_data(resource) == NULL) {
++		WFDE_TRACE(WFDE_CALLBACK, WFDE_DESTROY, resource, NULL, NULL, "callback_cancel", 0, 0, 0, 0);
++	}
+ 	wl_list_remove(wl_resource_get_link(resource));
+ }
+ 
+@@ -115,6 +122,7 @@
+ 		wl_resource_post_no_memory(resource);
+ 		return;
+ 	}
++	WFDE_TRACE(WFDE_CALLBACK, WFDE_CREATE, callback_resource, surface, NULL, "callback_request", 0, surface->pending.seq, callback, 0);
+ 	wl_resource_set_implementation(callback_resource, NULL, NULL,
+ 		callback_handle_resource_destroy);
+ 
+@@ -320,6 +328,7 @@
+  */
+ static void surface_state_move(struct wlr_surface_state *state,
+ 		struct wlr_surface_state *next, struct wlr_surface *surface) {
++	state->wfde_commit_id = next->wfde_commit_id;
+ 	state->width = next->width;
+ 	state->height = next->height;
+ 	state->buffer_width = next->buffer_width;
+@@ -410,6 +419,7 @@
+ 		if (surface->buffer != NULL) {
+ 			wlr_buffer_unlock(&surface->buffer->base);
+ 		}
++		WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "buffer_detach_applied", surface->current.wfde_commit_id, surface->current.seq, 0, 0);
+ 		surface->buffer = NULL;
+ 		surface->opaque = false;
+ 		return;
+@@ -420,6 +430,7 @@
+ 	if (surface->buffer != NULL) {
+ 		if (wlr_client_buffer_apply_damage(surface->buffer,
+ 				surface->current.buffer, &surface->buffer_damage)) {
++			WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, surface->current.buffer, "buffer_import_reused", surface->current.wfde_commit_id, surface->current.seq, 1, 0);
+ 			wlr_buffer_unlock(surface->current.buffer);
+ 			surface->current.buffer = NULL;
+ 			return;
+@@ -427,12 +438,14 @@
+ 	}
+ 
+ 	if (surface->compositor->renderer == NULL) {
++		WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, surface->current.buffer, "buffer_import_unknown_no_renderer", surface->current.wfde_commit_id, surface->current.seq, 0, 0);
+ 		return;
+ 	}
+ 
+ 	struct wlr_client_buffer *buffer = wlr_client_buffer_create(
+ 			surface->current.buffer, surface->compositor->renderer);
+ 
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, surface->current.buffer, "buffer_import_result", surface->current.wfde_commit_id, surface->current.seq, buffer != NULL, 0);
+ 	if (buffer == NULL) {
+ 		wlr_log(WLR_ERROR, "Failed to upload buffer");
+ 		return;
+@@ -494,6 +507,7 @@
+ 
+ 	surface_state_move(cached, &surface->pending, surface);
+ 
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "commit_deferred", cached->wfde_commit_id, cached->seq, cached->cached_state_locks, 0);
+ 	wl_list_insert(surface->cached.prev, &cached->cached_state_link);
+ 
+ 	surface->pending.seq++;
+@@ -511,6 +525,7 @@
+ static void surface_commit_state(struct wlr_surface *surface,
+ 		struct wlr_surface_state *next) {
+ 	assert(next->cached_state_locks == 0);
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, next->buffer, "commit_apply_begin", next->wfde_commit_id, next->seq, next->committed, 0);
+ 
+ 	bool invalid_buffer = next->committed & WLR_SURFACE_STATE_BUFFER;
+ 
+@@ -529,6 +544,9 @@
+ 	surface->previous.buffer_height = surface->current.buffer_height;
+ 
+ 	surface_state_move(&surface->current, next, surface);
++	if (invalid_buffer && surface->current.buffer) {
++		wfde_trace_buffer(surface, surface->current.buffer);
++	}
+ 	surface_update_damage(&surface->buffer_damage, &surface->current);
+ 
+ 	if (invalid_buffer) {
+@@ -564,6 +582,8 @@
+ 	}
+ 
+ 	wl_signal_emit_mutable(&surface->events.commit, surface);
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, surface->buffer ? &surface->buffer->base : NULL,
++		"commit_applied", surface->current.wfde_commit_id, surface->current.seq, surface->current.committed, 0);
+ 
+ 	// Release the buffer after emitting the commit event, so that listeners can
+ 	// access it. Don't leave the buffer locked so that wl_shm buffers can be
+@@ -576,6 +596,8 @@
+ 		struct wl_resource *resource) {
+ 	struct wlr_surface *surface = wlr_surface_from_resource(resource);
+ 	surface->handling_commit = true;
++	surface->pending.wfde_commit_id = wfde_trace_next_id();
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "commit_received", surface->pending.wfde_commit_id, surface->pending.seq, surface->pending.committed, 0);
+ 
+ 	surface_finalize_pending(surface);
+ 
+@@ -588,8 +610,10 @@
+ 
+ 	surface->handling_commit = false;
+ 	if (surface->pending_rejected) {
+-		return;
+-	}
++		WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "commit_rejected", surface->pending.wfde_commit_id, surface->pending.seq, 0, 0);
++		return;
++	}
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "commit_accepted", surface->pending.wfde_commit_id, surface->pending.seq, 0, 0);
+ 
+ 	if (surface->pending.cached_state_locks > 0 || !wl_list_empty(&surface->cached)) {
+ 		surface_cache_pending(surface);
+@@ -631,6 +655,7 @@
+ 	if (width < 0 || height < 0) {
+ 		return;
+ 	}
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "damage_buffer_request", 0, surface->pending.seq, 0, 0);
+ 	surface->pending.committed |= WLR_SURFACE_STATE_BUFFER_DAMAGE;
+ 	pixman_region32_union_rect(&surface->pending.buffer_damage,
+ 		&surface->pending.buffer_damage,
+@@ -762,6 +787,7 @@
+ 		surface_output_destroy(surface_output);
+ 	}
+ 
++	WFDE_TRACE(WFDE_SURFACE, WFDE_DESTROY, surface, NULL, NULL, "surface_destroy", 0, 0, 0, 0);
+ 	free(surface);
+ }
+ 
+@@ -810,6 +836,7 @@
+ 	surface->pending_buffer_resource_destroy.notify = pending_buffer_resource_handle_destroy;
+ 	wl_list_init(&surface->pending_buffer_resource_destroy.link);
+ 
++	WFDE_TRACE(WFDE_SURFACE, WFDE_CREATE, surface, client, NULL, "surface_create", 0, 0, id, 0);
+ 	return surface;
+ }
+ 
+@@ -834,6 +861,7 @@
+ 	}
+ 	assert(wlr_surface_has_buffer(surface));
+ 	surface->mapped = true;
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "surface_map", surface->current.wfde_commit_id, surface->current.seq, 0, 0);
+ 
+ 	struct wlr_subsurface *subsurface;
+ 	wl_list_for_each(subsurface, &surface->current.subsurfaces_below, current.link) {
+@@ -856,6 +884,7 @@
+ 		return;
+ 	}
+ 	surface->mapped = false;
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "surface_unmap", surface->current.wfde_commit_id, surface->current.seq, 0, 0);
+ 	wl_signal_emit_mutable(&surface->events.unmap, NULL);
+ 	if (surface->role != NULL && surface->role->unmap != NULL &&
+ 			(surface->role_resource != NULL || surface->role->no_object)) {
+@@ -883,6 +912,8 @@
+ 
+ 	wl_resource_post_error_vargs(resource, code, msg, args);
+ 	surface->pending_rejected = true;
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, NULL, "commit_validation_rejected",
++		surface->pending.wfde_commit_id, surface->pending.seq, code, wl_resource_get_id(resource));
+ 
+ 	va_end(args);
+ }
+@@ -908,6 +939,8 @@
+ 	}
+ 
+ 	surface->role = role;
++	wfde_trace((struct wfde_trace_record){.kind = WFDE_SURFACE, .object = surface,
++		.name = "surface_role", .text = role->name});
+ 	return true;
+ }
+ 
+@@ -1133,6 +1166,9 @@
+ 	struct wl_resource *resource, *tmp;
+ 	wl_resource_for_each_safe(resource, tmp,
+ 			&surface->current.frame_callback_list) {
++		WFDE_TRACE(WFDE_CALLBACK, WFDE_DESTROY, resource, NULL, surface, "callback_done_dispatch", surface->current.wfde_commit_id, surface->current.seq, timespec_to_msec(when), 0);
++		/* Callback resources have no protocol implementation/user data. */
++		wl_resource_set_user_data(resource, resource); /* Done, not cancellation. */
+ 		wl_callback_send_done(resource, timespec_to_msec(when));
+ 		wl_resource_destroy(resource);
+ 	}
+--- a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
++++ b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
+@@ -13,6 +13,7 @@
+ #include "config.h"
+ #include "linux-drm-syncobj-v1-protocol.h"
+ #include "render/drm_syncobj_merger.h"
++#include "util/wfde_trace.h"
+ 
+ #define LINUX_DRM_SYNCOBJ_V1_VERSION 1
+ 
+@@ -312,6 +313,9 @@
+ 		return;
+ 	}
+ 
++	if (surface->pending.acquire_timeline != NULL) {
++		wfde_trace_explicit(surface->surface, surface->pending.acquire_timeline, surface->pending.acquire_point);
++	}
+ 	if (surface->pending.acquire_timeline != NULL && !lock_surface_commit(
+ 			surface, surface->pending.acquire_timeline, surface->pending.acquire_point)) {
+ 		wl_resource_post_no_memory(surface->resource);
+--- a/subprojects/wlroots/types/wlr_presentation_time.c
++++ b/subprojects/wlroots/types/wlr_presentation_time.c
+@@ -6,6 +6,7 @@
+ #include <wlr/types/wlr_presentation_time.h>
+ #include <wlr/util/addon.h>
+ #include "presentation-time-protocol.h"
++#include "util/wfde_trace.h"
+ 
+ #define PRESENTATION_VERSION 2
+ 
+@@ -21,6 +22,7 @@
+ };
+ 
+ static void feedback_handle_resource_destroy(struct wl_resource *resource) {
++	WFDE_TRACE(WFDE_FEEDBACK, WFDE_DESTROY, resource, NULL, NULL, "presentation_feedback_resource_destroy", 0, 0, 0, 0);
+ 	wl_list_remove(wl_resource_get_link(resource));
+ }
+ 
+@@ -40,6 +42,11 @@
+ 	uint32_t tv_sec_lo = event->tv_sec & 0xFFFFFFFF;
+ 	uint32_t seq_hi = event->seq >> 32;
+ 	uint32_t seq_lo = event->seq & 0xFFFFFFFF;
++	wfde_trace((struct wfde_trace_record){.kind = WFDE_FEEDBACK, .object = feedback_resource,
++		.related = event->output, .name = "presentation_feedback_presented_dispatch",
++		.sequence = event->seq, .value = event->refresh, .flags = event->flags,
++		.source_timestamp_ns = event->tv_sec * 1000000000 + event->tv_nsec,
++		.source_clock_id = CLOCK_MONOTONIC});
+ 	wp_presentation_feedback_send_presented(feedback_resource,
+ 		tv_sec_hi, tv_sec_lo, event->tv_nsec, event->refresh,
+ 		seq_hi, seq_lo, event->flags);
+@@ -49,6 +56,7 @@
+ 
+ static void feedback_resource_send_discarded(
+ 		struct wl_resource *feedback_resource) {
++	WFDE_TRACE(WFDE_FEEDBACK, WFDE_EVENT, feedback_resource, NULL, NULL, "presentation_feedback_discarded_dispatch", 0, 0, 0, 0);
+ 	wp_presentation_feedback_send_discarded(feedback_resource);
+ 	wl_resource_destroy(feedback_resource);
+ }
+@@ -133,6 +141,7 @@
+ 		wl_client_post_no_memory(client);
+ 		return;
+ 	}
++	WFDE_TRACE(WFDE_FEEDBACK, WFDE_CREATE, resource, client, surface, "presentation_feedback_request", 0, surface->pending.seq, id, 0);
+ 	wl_resource_set_implementation(resource, NULL, feedback,
+ 		feedback_handle_resource_destroy);
+ 
+--- a/subprojects/wlroots/types/wlr_subcompositor.c
++++ b/subprojects/wlroots/types/wlr_subcompositor.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include "util/wfde_trace.h"
+ #include <stdlib.h>
+ #include <wayland-server-core.h>
+ #include <wlr/types/wlr_compositor.h>
+@@ -377,6 +378,7 @@
+ 
+ 	// link parent
+ 	subsurface->parent = parent;
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, parent, "subsurface_relationship_created", 0, 0, 0, 0);
+ 	wl_signal_add(&parent->events.destroy, &subsurface->parent_destroy);
+ 	subsurface->parent_destroy.notify = subsurface_handle_parent_destroy;
+ 
+--- a/subprojects/wlroots/types/xdg_shell/wlr_xdg_surface.c
++++ b/subprojects/wlroots/types/xdg_shell/wlr_xdg_surface.c
+@@ -60,6 +60,8 @@
+ 	}
+ }
+ 
++#include "util/wfde_trace.h"
++
+ static void xdg_surface_handle_ack_configure(struct wl_client *client,
+ 		struct wl_resource *resource, uint32_t serial) {
+ 	struct wlr_xdg_surface *surface = wlr_xdg_surface_from_resource(resource);
+@@ -74,6 +76,7 @@
+ 		return;
+ 	}
+ 
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface->surface, NULL, NULL, "xdg_ack_configure_request", 0, serial, 0, 0);
+ 	// First find the ack'ed configure
+ 	bool found = false;
+ 	struct wlr_xdg_surface_configure *configure, *tmp;
+@@ -117,6 +120,7 @@
+ 	}
+ 
+ 	surface->configured = true;
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface->surface, NULL, NULL, "xdg_ack_configure_received_valid", 0, serial, 0, 0);
+ 	surface->pending.configure_serial = serial;
+ 
+ 	wl_signal_emit_mutable(&surface->events.ack_configure, configure);
+@@ -158,6 +162,7 @@
+ 
+ 	wl_signal_emit_mutable(&surface->events.configure, configure);
+ 
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface->surface, NULL, NULL, "xdg_configure_sent", 0, configure->serial, 0, 0);
+ 	xdg_surface_send_configure(surface->resource, configure->serial);
+ }
+ 
+@@ -175,6 +180,7 @@
+ 			wl_client_post_no_memory(surface->client->client);
+ 		}
+ 	}
++	WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface->surface, NULL, NULL, "xdg_configure_scheduled", 0, surface->scheduled_serial, 0, 0);
+ 	return surface->scheduled_serial;
+ }
+ 
+--- a/subprojects/wlroots/util/meson.build
++++ b/subprojects/wlroots/util/meson.build
+@@ -17,4 +17,5 @@
+ 	'transform.c',
+ 	'utf8.c',
+ 	'version.c',
++	'wfde_trace.c',
+ )
+--- a/subprojects/wlroots/util/wfde_trace.c
++++ b/subprojects/wlroots/util/wfde_trace.c
+@@ -0,0 +1,13 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdint.h>
++#include "util/wfde_trace.h"
++void (*wfde_trace_observer)(const struct wfde_trace_record *);
++bool (*wfde_trace_is_enabled)(void);
++uint64_t (*wfde_trace_generation)(void);
++void (*wfde_trace_capture_snapshot)(struct wfde_trace_capture *);
++bool (*wfde_trace_capture_active)(const struct wfde_trace_capture *);
++uint64_t wfde_trace_next_id(void) {
++	/* Compositor event-loop only; never recycle an identity after exhaustion. */
++	static uint64_t next;
++	return next == (UINT64_MAX >> 1) ? 0 : ++next;
++}
+--- a/subprojects/wlroots/util/wfde_trace_readiness.c
++++ b/subprojects/wlroots/util/wfde_trace_readiness.c
+@@ -0,0 +1,218 @@
++/* SPDX-License-Identifier: MIT */
++#include <errno.h>
++#include <linux/sync_file.h>
++#include <poll.h>
++#include <stdlib.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++#include <wayland-server-core.h>
++#include <wlr/render/drm_syncobj.h>
++#include <wlr/types/wlr_buffer.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_linux_drm_syncobj_v1.h>
++#include <xf86drm.h>
++#include "render/dmabuf.h"
++#include "util/wfde_trace.h"
++
++#define WATCH_CAP 64
++struct readiness {
++	bool used, explicit, available, waiter_initialized;
++	struct wlr_surface *surface;
++	uint64_t operation, sequence, point, generation;
++	struct wfde_trace_capture capture;
++	struct wl_listener destroy;
++	struct wl_event_source *timer;
++	struct wlr_drm_syncobj_timeline *timeline;
++	struct wlr_drm_syncobj_timeline_waiter waiter;
++	int fds[WLR_DMABUF_MAX_PLANES];
++	struct wl_event_source *sources[WLR_DMABUF_MAX_PLANES];
++	size_t count;
++};
++static struct readiness watches[WATCH_CAP];
++static bool enabled(void) {
++	return wfde_trace_is_enabled && wfde_trace_is_enabled();
++}
++static uint64_t generation(void) {
++	return wfde_trace_generation ? wfde_trace_generation() : 0;
++}
++static void snapshot(struct wfde_trace_capture *capture) {
++	*capture = (struct wfde_trace_capture){0};
++	if (wfde_trace_capture_snapshot) { wfde_trace_capture_snapshot(capture); }
++	else { capture->instances[0] = generation(); }
++}
++static bool active(const struct readiness *w) {
++	return enabled() && (wfde_trace_capture_active ? wfde_trace_capture_active(&w->capture) : w->generation == generation());
++}
++static void note(struct readiness *w, const char *name) {
++	/* The adapter targets the originating SDK instance, even across this call. */
++	wfde_trace((struct wfde_trace_record){.kind = WFDE_SURFACE, .object = w->surface,
++		.name = active(w) ? name : "producer_readiness_cancelled_capture_boundary",
++		.operation = w->operation, .sequence = w->sequence, .value = w->point,
++		.flags = w->available, .capture_bound = true, .capture_generation = w->generation,
++		.capture = &w->capture});
++}
++static void finish(struct readiness *w) {
++	if (w->waiter_initialized) { wlr_drm_syncobj_timeline_waiter_finish(&w->waiter); }
++	if (w->timer) { wl_event_source_remove(w->timer); }
++	for (size_t i = 0; i < w->count; i++) {
++		if (w->sources[i]) { wl_event_source_remove(w->sources[i]); }
++		if (w->fds[i] >= 0) { close(w->fds[i]); }
++	}
++	wlr_drm_syncobj_timeline_unref(w->timeline);
++	wl_list_remove(&w->destroy.link);
++	*w = (struct readiness){0};
++}
++static void destroyed(struct wl_listener *listener, void *data) {
++	struct readiness *w = wl_container_of(listener, w, destroy);
++	note(w, "producer_readiness_cancelled_surface_destroy");
++	finish(w);
++}
++static int timer(void *data) {
++	struct readiness *w = data;
++	if (!active(w)) {
++		note(w, "producer_readiness_cancelled_capture_boundary");
++		finish(w);
++	} else { wl_event_source_timer_update(w->timer, 100); }
++	return 0;
++}
++static struct readiness *reserve(struct wlr_surface *surface, uint64_t operation, uint32_t sequence) {
++	for (size_t i = 0; i < WATCH_CAP; i++) {
++		struct readiness *w = &watches[i];
++		if (w->used && !active(w)) {
++			note(w, "producer_readiness_cancelled_capture_boundary"); finish(w);
++		}
++		if (w->used) { continue; }
++		*w = (struct readiness){.used = true, .surface = surface,
++			.operation = operation, .sequence = sequence, .generation = generation()};
++		snapshot(&w->capture);
++		w->destroy.notify = destroyed;
++		wl_signal_add(&surface->events.destroy, &w->destroy);
++		struct wl_event_loop *loop = wl_display_get_event_loop(
++			wl_client_get_display(wl_resource_get_client(surface->resource)));
++		w->timer = wl_event_loop_add_timer(loop, timer, w);
++		if (!w->timer) {
++			note(w, "producer_readiness_error_timer");
++			finish(w);
++			return NULL;
++		}
++		wl_event_source_timer_update(w->timer, 100);
++		return w;
++	}
++	struct wfde_trace_capture capture;
++	snapshot(&capture);
++	wfde_trace((struct wfde_trace_record){.kind = WFDE_SURFACE, .object = surface,
++		.capture = &capture, .name = "producer_readiness_overflow", .operation = operation, .sequence = sequence,
++		.value = WATCH_CAP, .capture_bound = true, .capture_generation = generation()});
++	return NULL;
++}
++static void explicit_ready(struct wlr_drm_syncobj_timeline_waiter *waiter) {
++	struct readiness *w = wl_container_of(waiter, w, waiter);
++	if (!active(w)) {
++		note(w, "producer_readiness_cancelled_capture_boundary"); finish(w); return;
++	}
++	bool ready = false;
++	bool ok = wlr_drm_syncobj_timeline_check(w->timeline, w->point,
++		w->available ? DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE : DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT, &ready);
++	/* Existing waiter callback also fires on error/hangup; re-check, never infer. */
++	note(w, !ok ? "producer_readiness_error" : !ready ? "producer_readiness_unknown_notification" :
++		w->available ? "acquire_fence_available_observed" : "acquire_signaled_observed");
++	finish(w);
++}
++void wfde_trace_explicit(struct wlr_surface *surface,
++		struct wlr_drm_syncobj_timeline *timeline, uint64_t point) {
++	if (!enabled()) { return; }
++	for (int available = 1; available >= 0; available--) {
++		struct readiness *w = reserve(surface, surface->pending.wfde_commit_id, surface->pending.seq);
++		if (!w) { continue; }
++		w->explicit = true;
++		w->available = available;
++		w->point = point;
++		w->timeline = wlr_drm_syncobj_timeline_ref(timeline);
++		bool ready = false;
++		bool ok = wlr_drm_syncobj_timeline_check(timeline, point,
++			available ? DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE : DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT, &ready);
++		if (!ok || ready) {
++			note(w, !ok ? "producer_readiness_error" : available ? "acquire_fence_available_observed" : "acquire_signaled_observed");
++			finish(w);
++			continue;
++		}
++		struct wl_event_loop *loop = wl_display_get_event_loop(
++			wl_client_get_display(wl_resource_get_client(surface->resource)));
++		/* EVENTFD ioctl uses zero for signaled, not WAIT_FOR_SUBMIT. */
++		if (!wlr_drm_syncobj_timeline_waiter_init(&w->waiter, timeline, point,
++				available ? DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE : 0, loop, explicit_ready)) {
++			note(w, "producer_readiness_error_waiter");
++			finish(w);
++		} else {
++			w->waiter_initialized = true;
++			note(w, available ? "acquire_fence_unavailable_observed" : "acquire_unsignaled_observed");
++		}
++	}
++}
++static int implicit_ready(int fd, uint32_t mask, void *data) {
++	struct readiness *w = data;
++	if (!active(w)) {
++		note(w, "producer_readiness_cancelled_capture_boundary"); finish(w); return 0;
++	}
++	bool all = true;
++	for (size_t i = 0; i < w->count; i++) {
++		struct pollfd p = {.fd = w->fds[i], .events = POLLIN};
++		int result = poll(&p, 1, 0); /* observation only: never waits */
++		if (result < 0 || (p.revents & (POLLERR | POLLHUP | POLLNVAL))) {
++			note(w, "implicit_readiness_error"); finish(w); return 0;
++		}
++		if (!(p.revents & POLLIN)) { all = false; continue; }
++		struct sync_file_info info = {0};
++		if (ioctl(p.fd, SYNC_IOC_FILE_INFO, &info) < 0 || info.status < 0) {
++			note(w, "implicit_readiness_error"); finish(w); return 0;
++		}
++		if (info.status == 0) { all = false; }
++		/* Do not spin on a ready plane while another plane is pending. */
++		if (info.status > 0 && w->sources[i]) {
++			wl_event_source_remove(w->sources[i]); w->sources[i] = NULL;
++		}
++	}
++	if (all) { note(w, "implicit_fence_snapshot_signaled_observed"); finish(w); }
++	return 0;
++}
++void wfde_trace_buffer(struct wlr_surface *surface, struct wlr_buffer *buffer) {
++	if (!enabled() || !buffer) { return; }
++	const struct wlr_linux_drm_syncobj_surface_v1_state *sync =
++		wlr_linux_drm_syncobj_v1_get_surface_state(surface);
++	if (sync && sync->acquire_timeline) { return; }
++	struct wlr_shm_attributes shm;
++	if (wlr_buffer_get_shm(buffer, &shm)) {
++		WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, buffer,
++			"producer_readiness_not_applicable_shm", surface->current.wfde_commit_id,
++			surface->current.seq, 0, 0);
++		return;
++	}
++	struct wlr_dmabuf_attributes dmabuf;
++	if (!wlr_buffer_get_dmabuf(buffer, &dmabuf) || !dmabuf_check_sync_file_import_export()) {
++		WFDE_TRACE(WFDE_SURFACE, WFDE_EVENT, surface, NULL, buffer,
++			"producer_readiness_unknown_buffer", surface->current.wfde_commit_id,
++			surface->current.seq, 0, 0);
++		return;
++	}
++	struct readiness *w = reserve(surface, surface->current.wfde_commit_id, surface->current.seq);
++	if (!w) { return; }
++	struct wl_event_loop *loop = wl_display_get_event_loop(
++		wl_client_get_display(wl_resource_get_client(surface->resource)));
++	if (dmabuf.n_planes < 1 || dmabuf.n_planes > WLR_DMABUF_MAX_PLANES) {
++		note(w, "implicit_readiness_error_planes"); finish(w); return;
++	}
++	for (int i = 0; i < dmabuf.n_planes; i++) {
++		int fd = dmabuf_export_sync_file(dmabuf.fd[i], DMA_BUF_SYNC_READ);
++		if (fd < 0) { note(w, "implicit_readiness_error_export"); finish(w); return; }
++		w->fds[w->count++] = fd;
++		w->sources[i] = wl_event_loop_add_fd(loop, fd, WL_EVENT_READABLE, implicit_ready, w);
++		if (!w->sources[i]) { note(w, "implicit_readiness_error_watcher"); finish(w); return; }
++	}
++	note(w, "implicit_fence_snapshot_observed");
++	implicit_ready(-1, 0, w);
++}
++void wfde_trace_readiness_finish(void) {
++	for (size_t i = 0; i < WATCH_CAP; i++) {
++		if (watches[i].used) { note(&watches[i], "producer_readiness_cancelled_shutdown"); finish(&watches[i]); }
++	}
++}
+--- a/t/wfde-perfetto-input.c
++++ b/t/wfde-perfetto-input.c
+@@ -0,0 +1,99 @@
++/* Actual private wl_seat delivery; no input backend or host device. */
++#include <assert.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <string.h>
++#include <unistd.h>
++#include <wayland-client.h>
++#include <wlr/types/wlr_keyboard.h>
++#include <wlr/types/wlr_seat.h>
++#include "util/wfde_trace.h"
++void wfde_input_global(struct wl_registry *, uint32_t, const char *, uint32_t);
++void wfde_input_test(struct wlr_seat *, struct wlr_surface *, struct wlr_surface *,
++	void (*)(void), unsigned (*)(const char *), const struct wfde_trace_record *(*)(const char *));
++static struct wl_seat *seat_proxy;
++static struct wl_keyboard *keyboard_proxy;
++static struct wl_pointer *pointer_proxy;
++static unsigned keys, motions, buttons, keyboard_enters, pointer_enters;
++static void keymap(void *d, struct wl_keyboard *k, uint32_t f, int32_t fd, uint32_t size) { close(fd); }
++static void keyboard_enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *array) { keyboard_enters++; }
++static void keyboard_leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) {}
++static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t time, uint32_t code, uint32_t state) { keys++; }
++static void modifiers(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t dep, uint32_t lat, uint32_t lock, uint32_t group) {}
++static void repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) {}
++static const struct wl_keyboard_listener keyboard_listener = {.keymap = keymap, .enter = keyboard_enter,
++	.leave = keyboard_leave, .key = key, .modifiers = modifiers, .repeat_info = repeat};
++static void pointer_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s, wl_fixed_t x, wl_fixed_t y) { pointer_enters++; }
++static void pointer_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_surface *s) {}
++static void motion(void *d, struct wl_pointer *p, uint32_t time, wl_fixed_t x, wl_fixed_t y) { motions++; }
++static void button(void *d, struct wl_pointer *p, uint32_t serial, uint32_t time, uint32_t code, uint32_t state) { buttons++; }
++static void axis(void *d, struct wl_pointer *p, uint32_t time, uint32_t orientation, wl_fixed_t value) {}
++static void frame(void *d, struct wl_pointer *p) {}
++static void axis_source(void *d, struct wl_pointer *p, uint32_t source) {}
++static void axis_stop(void *d, struct wl_pointer *p, uint32_t time, uint32_t orientation) {}
++static void axis_discrete(void *d, struct wl_pointer *p, uint32_t orientation, int32_t value) {}
++static void axis_direction(void *d, struct wl_pointer *p, uint32_t orientation, uint32_t direction) {}
++static const struct wl_pointer_listener pointer_listener = {.enter = pointer_enter, .leave = pointer_leave,
++	.motion = motion, .button = button, .axis = axis, .frame = frame, .axis_source = axis_source,
++	.axis_stop = axis_stop, .axis_discrete = axis_discrete, .axis_value120 = axis_discrete,
++	.axis_relative_direction = axis_direction};
++static void capabilities(void *data, struct wl_seat *seat, uint32_t caps) {
++	if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !keyboard_proxy) {
++		keyboard_proxy = wl_seat_get_keyboard(seat); wl_keyboard_add_listener(keyboard_proxy, &keyboard_listener, NULL);
++	}
++	if ((caps & WL_SEAT_CAPABILITY_POINTER) && !pointer_proxy) {
++		pointer_proxy = wl_seat_get_pointer(seat); wl_pointer_add_listener(pointer_proxy, &pointer_listener, NULL);
++	}
++}
++static void seat_name(void *d, struct wl_seat *s, const char *name) {}
++static const struct wl_seat_listener seat_listener = {.capabilities = capabilities, .name = seat_name};
++void wfde_input_global(struct wl_registry *registry, uint32_t name, const char *interface, uint32_t version) {
++	if (!strcmp(interface, "wl_seat")) {
++		seat_proxy = wl_registry_bind(registry, name, &wl_seat_interface, version < 9 ? version : 9);
++		wl_seat_add_listener(seat_proxy, &seat_listener, NULL);
++	}
++}
++static bool disabled(void) { return false; }
++void wfde_input_test(struct wlr_seat *seat, struct wlr_surface *a, struct wlr_surface *b,
++		void (*pump)(void), unsigned (*events)(const char *), const struct wfde_trace_record *(*last)(const char *)) {
++	assert(keyboard_proxy && pointer_proxy);
++	wlr_seat_keyboard_enter(seat, a, NULL, 0, NULL);
++	wlr_seat_pointer_enter(seat, a, 1.5, 2.5);
++	wlr_seat_keyboard_send_key(seat, 123, 30, WL_KEYBOARD_KEY_STATE_PRESSED);
++	struct wlr_keyboard_modifiers mods = {.depressed = 1};
++	wlr_seat_keyboard_send_modifiers(seat, &mods);
++	wlr_seat_pointer_send_motion(seat, 124, 3.5, 4.5);
++	wlr_seat_pointer_send_motion(seat, 124, 3.5, 4.5); /* Suppressed by real seat, no fake trace dispatch. */
++	wlr_seat_pointer_send_button(seat, 125, 272, WL_POINTER_BUTTON_STATE_PRESSED);
++	wlr_seat_pointer_send_axis(seat, 126, WL_POINTER_AXIS_VERTICAL_SCROLL, 1.5, 120,
++		WL_POINTER_AXIS_SOURCE_WHEEL, WL_POINTER_AXIS_RELATIVE_DIRECTION_IDENTICAL);
++	wlr_seat_pointer_send_frame(seat);
++	pump();
++	assert(keys == 1 && motions == 1 && buttons == 1 && keyboard_enters == 1 && pointer_enters == 1);
++	assert(events("keyboard_key_dispatch") == keys && events("pointer_motion_dispatch") == motions);
++	assert(events("pointer_button_dispatch") == buttons && events("pointer_axis_dispatch") == 1);
++	const struct wfde_trace_record *r = last("keyboard_key_dispatch");
++	assert(r->object == a && r->source_time_valid && r->source_time_msec32 == 123);
++	assert(!r->source_clock_id && !r->source_timestamp_ns && !r->value && !r->flags && !r->operation && !r->sequence);
++	wlr_seat_keyboard_enter(seat, b, NULL, 0, NULL);
++	wlr_seat_pointer_enter(seat, b, 9.0, 10.0);
++	assert(last("keyboard_focus_set")->object == b && last("keyboard_focus_set")->related == a);
++	assert(last("pointer_focus_set")->object == b && last("pointer_focus_set")->related == a);
++	wlr_seat_keyboard_clear_focus(seat); wlr_seat_pointer_clear_focus(seat);
++	wlr_seat_keyboard_send_key(seat, 127, 31, WL_KEYBOARD_KEY_STATE_PRESSED);
++	wlr_seat_pointer_send_motion(seat, 128, 50, 60);
++	pump();
++	assert(keys == 1 && motions == 1 && keyboard_enters == 2 && pointer_enters == 2);
++	assert(events("keyboard_key_dispatch") == 1 && events("pointer_motion_dispatch") == 1);
++	bool (*saved)(void) = wfde_trace_is_enabled;
++	wfde_trace_is_enabled = disabled;
++	wlr_seat_keyboard_enter(seat, a, NULL, 0, NULL); wlr_seat_pointer_enter(seat, a, 1, 2);
++	wlr_seat_keyboard_send_key(seat, 129, 32, WL_KEYBOARD_KEY_STATE_PRESSED);
++	wlr_seat_pointer_send_motion(seat, 130, 70, 80);
++	pump();
++	assert(keys == 2 && motions == 2 && events("keyboard_key_dispatch") == 1 && events("pointer_motion_dispatch") == 1);
++	wfde_trace_is_enabled = saved;
++	wlr_seat_keyboard_clear_focus(seat); wlr_seat_pointer_clear_focus(seat);
++	wl_keyboard_release(keyboard_proxy); wl_pointer_release(pointer_proxy); wl_seat_release(seat_proxy);
++	pump();
++}
+--- a/t/wfde-perfetto-lifecycle.c
++++ b/t/wfde-perfetto-lifecycle.c
+@@ -0,0 +1,118 @@
++/* Link the real adapter, not a duplicate collector; no daemon/display socket. */
++#define _GNU_SOURCE
++#include <assert.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/wait.h>
++#include <unistd.h>
++#include <wayland-server-core.h>
++#include "perfetto-trace.h"
++#include "perfetto_c.h"
++extern struct PerfettoTeCategory labwc_category;
++#include "util/wfde_trace.h"
++
++int __wrap_main(int argc, char **argv);
++/* Test-only native SDK epoch probe, controlled by private smoke stdin. Not a GPU event. */
++static int capture_probe(void) {
++	struct wl_display *display = wl_display_create(); assert(display);
++	labwc_perfetto_init(display); assert(wfde_trace_observer && wfde_trace_generation);
++	int pair[2]; assert(!socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair));
++	struct wl_client *client = wl_client_create(display, pair[0]); assert(client);
++	int key;
++	WFDE_TRACE(WFDE_SURFACE, WFDE_CREATE, &key, client, NULL, "probe_surface", 0, 0, 0, 0);
++	uint64_t origin = 0;
++	struct wfde_trace_capture original_capture = {0};
++	puts("READY"); fflush(stdout);
++	char command;
++	while (read(STDIN_FILENO, &command, 1) == 1 && command != 'q') {
++		if (command == 'g') {
++			printf("%d %llu\n", wfde_trace_is_enabled(), (unsigned long long)wfde_trace_generation());
++		} else if (command == 'b' || command == 'n' || command == 'l') {
++			uint64_t epoch = command == 'l' ? origin : wfde_trace_generation();
++			assert(epoch && wfde_trace_is_enabled());
++			struct wfde_trace_capture current_capture;
++			wfde_trace_capture_snapshot(&current_capture);
++			if (command == 'b') { origin = epoch; original_capture = current_capture; }
++			wfde_trace((struct wfde_trace_record){.kind = WFDE_SURFACE, .object = &key,
++				.name = command == 'b' ? "probe_initial" : command == 'l' ?
++				"probe_late_completion" : "probe_current_completion",
++				.capture_bound = true, .capture_generation = epoch,
++				.capture = command == 'l' ? &original_capture : &current_capture});
++			printf("%llu\n", (unsigned long long)epoch);
++		} else { assert(!"bad probe command"); }
++		fflush(stdout);
++	}
++	wl_client_destroy(client); close(pair[1]);
++	labwc_perfetto_finish(); wl_display_destroy(display);
++	return 0;
++}
++int __wrap_main(int argc, char **argv) {
++	if (argc == 2 && !strcmp(argv[1], "--capture-probe")) { return capture_probe(); }
++	struct wl_display *display = wl_display_create();
++	assert(display);
++	unsetenv("PERFETTO_PRODUCER_SOCK_NAME"); unsetenv("XDG_RUNTIME_DIR");
++	labwc_perfetto_init(display);
++	assert(!wfde_trace_observer && !wfde_trace_is_enabled);
++	setenv("XDG_RUNTIME_DIR", "/tmp", 1);
++	labwc_perfetto_init(display);
++	assert(!wfde_trace_observer);
++	char directory[] = "/tmp/wfde-trace-lifecycle.XXXXXX";
++	assert(mkdtemp(directory));
++	char nested[512]; snprintf(nested, sizeof(nested), "%s/runtime", directory);
++	assert(!mkdir(nested, 0700) && !chmod(directory, 0777));
++	setenv("XDG_RUNTIME_DIR", nested, 1);
++	labwc_perfetto_init(display);
++	assert(!wfde_trace_observer); /* Private leaf below unsafe ancestor is insufficient. */
++	assert(!chmod(directory, 0700) && !rmdir(nested));
++	pid_t forked = fork(); assert(forked >= 0);
++	if (forked == 0) {
++		char override[512]; snprintf(override, sizeof(override), "%s/explicit-producer", directory);
++		setenv("XDG_RUNTIME_DIR", "/tmp", 1);
++		setenv("PERFETTO_PRODUCER_SOCK_NAME", override, 1);
++		labwc_perfetto_init(display);
++		assert(wfde_trace_observer && !strcmp(getenv("PERFETTO_PRODUCER_SOCK_NAME"), override));
++		labwc_perfetto_finish(); _exit(0);
++	}
++	int status; assert(waitpid(forked, &status, 0) == forked && WIFEXITED(status) && WEXITSTATUS(status) == 0);
++	char child[512]; snprintf(child, sizeof(child), "%s/wfde-perfetto", directory);
++	assert(!symlink("/tmp", child));
++	setenv("XDG_RUNTIME_DIR", directory, 1);
++	labwc_perfetto_init(display);
++	assert(!wfde_trace_observer); /* Never follow a default producer directory symlink. */
++	assert(!unlink(child));
++	labwc_perfetto_init(display);
++	assert(wfde_trace_observer && wfde_trace_is_enabled && !wfde_trace_is_enabled());
++	char expected[512]; snprintf(expected, sizeof(expected), "%s/wfde-perfetto/producer", directory);
++	assert(!strcmp(getenv("PERFETTO_PRODUCER_SOCK_NAME"), expected));
++	int pair[2]; assert(!socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair));
++	struct wl_client *client = wl_client_create(display, pair[0]); assert(client);
++	static int objects[5000], callbacks[5000];
++	uint64_t before = wfde_trace_next_id();
++	for (unsigned i = 0; i < 5000; i++) {
++		WFDE_TRACE(WFDE_SURFACE, WFDE_CREATE, &objects[i], client, NULL, "surface_create", 0, 0, i, 0);
++		WFDE_TRACE(WFDE_CALLBACK, WFDE_CREATE, &callbacks[i], &objects[i], NULL, "callback_request", 0, 1, i, 0);
++	}
++	assert(wfde_trace_next_id() > before + 4095); /* Global bounded registry exhausted without recycling IDs. */
++	wl_client_destroy(client); /* All retained descendants/parent links must clean once. */
++	close(pair[1]);
++	/* Exercise pointer reuse after cap cleanup and across kind domains. */
++	for (unsigned i = 0; i < 100; i++) {
++		WFDE_TRACE(WFDE_OUTPUT, WFDE_CREATE, &objects[0], NULL, NULL, "output_create", 0, 0, 0, 0);
++		WFDE_TRACE(WFDE_OUTPUT, WFDE_DESTROY, &objects[0], NULL, NULL, "output_destroy", 0, 0, 0, 0);
++	}
++	struct PerfettoTeCategoryImpl *category = labwc_category.impl;
++	labwc_perfetto_finish();
++	assert(!wfde_trace_observer && !wfde_trace_is_enabled && !wfde_trace_generation);
++	assert(!wfde_trace_capture_snapshot && !wfde_trace_capture_active);
++	labwc_perfetto_init(display);
++	assert(wfde_trace_observer && labwc_category.impl == category);
++	labwc_perfetto_finish();
++	assert(!wfde_trace_observer && labwc_category.impl == category);
++	wl_display_destroy(display);
++	assert(!rmdir(directory));
++	puts("production native adapter disabled/runtime/cap/churn/teardown: OK");
++	return 0;
++}
+--- a/t/wfde-perfetto-observer.c
++++ b/t/wfde-perfetto-observer.c
+@@ -0,0 +1,283 @@
++/* Exercise production hooks through real Wayland requests and pixman rendering. */
++#define _GNU_SOURCE
++#include <assert.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/mman.h>
++#include <sys/socket.h>
++#include <time.h>
++#include <unistd.h>
++#include <wayland-client.h>
++#include <wayland-server-core.h>
++#include <wlr/backend/headless.h>
++#include <wlr/render/allocator.h>
++#include <wlr/render/pixman.h>
++#include <wlr/render/interface.h>
++#include <wlr/interfaces/wlr_output.h>
++#include <wlr/render/wlr_renderer.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_scene.h>
++#include <wlr/types/wlr_shm.h>
++#include <wlr/types/wlr_seat.h>
++#include <wlr/types/wlr_subcompositor.h>
++#include "util/wfde_trace.h"
++
++void wfde_readiness_test(struct wlr_surface *surface);
++void wfde_input_global(struct wl_registry *, uint32_t, const char *, uint32_t);
++void wfde_input_test(struct wlr_seat *, struct wlr_surface *, struct wlr_surface *,
++	void (*)(void), unsigned (*)(const char *), const struct wfde_trace_record *(*)(const char *));
++static struct wl_display *server_display, *client_display;
++static struct wl_compositor *client_compositor;
++static struct wl_subcompositor *client_subcompositor;
++static struct wl_shm *client_shm;
++static struct wlr_surface *surfaces[4], *rejected_surface;
++static unsigned surface_count, callback_done, count;
++static struct wfde_trace_record records[4096];
++static uint64_t epoch = 1;
++static bool enabled(void) { return true; }
++static uint64_t generation(void) { return epoch; }
++static void observe(const struct wfde_trace_record *record) {
++	assert(count < 4096);
++	records[count++] = *record;
++}
++static unsigned events(const char *name) {
++	unsigned n = 0;
++	for (unsigned i = 0; i < count; i++) { n += !strcmp(records[i].name, name); }
++	return n;
++}
++static const struct wfde_trace_record *last_event(const char *name) {
++	for (unsigned i = count; i > 0; i--) { if (!strcmp(records[i - 1].name, name)) { return &records[i - 1]; } }
++	assert(!"missing event"); return NULL;
++}
++static bool fail_submit(struct wlr_render_pass *pass) { memset(pass, 0, sizeof(*pass)); return false; }
++static void unused_texture(struct wlr_render_pass *pass, const struct wlr_render_texture_options *options) { assert(false); }
++static void unused_rect(struct wlr_render_pass *pass, const struct wlr_render_rect_options *options) { assert(false); }
++static bool fail_output(struct wlr_output *output, const struct wlr_output_state *state) { return false; }
++static void sync_done(void *data, struct wl_callback *callback, uint32_t serial) {
++	*(bool *)data = true;
++	wl_callback_destroy(callback);
++}
++static const struct wl_callback_listener sync_listener = {.done = sync_done};
++static void pump(void) {
++	bool done = false;
++	struct wl_callback *sync = wl_display_sync(client_display);
++	wl_callback_add_listener(sync, &sync_listener, &done);
++	assert(wl_display_flush(client_display) >= 0);
++	for (int n = 0; !done && n < 20; n++) {
++		assert(wl_event_loop_dispatch(wl_display_get_event_loop(server_display), 0) >= 0);
++		wl_display_flush_clients(server_display);
++		assert(wl_display_dispatch(client_display) >= 0);
++	}
++	assert(done);
++}
++static void reject_commit(struct wl_listener *listener, void *data) {
++	wl_list_remove(&listener->link);
++	wlr_surface_reject_pending(rejected_surface, rejected_surface->resource,
++		WL_SURFACE_ERROR_INVALID_SIZE, "wfde observer rejection fixture");
++}
++static void new_surface(struct wl_listener *listener, void *data) {
++	assert(surface_count < 4);
++	surfaces[surface_count++] = data;
++}
++static void global(void *data, struct wl_registry *registry, uint32_t name,
++		const char *interface, uint32_t version) {
++	wfde_input_global(registry, name, interface, version);
++	if (!strcmp(interface, "wl_compositor")) {
++		client_compositor = wl_registry_bind(registry, name, &wl_compositor_interface, 4);
++	} else if (!strcmp(interface, "wl_shm")) {
++		client_shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
++	} else if (!strcmp(interface, "wl_subcompositor")) {
++		client_subcompositor = wl_registry_bind(registry, name, &wl_subcompositor_interface, 1);
++	}
++}
++static void global_remove(void *data, struct wl_registry *registry, uint32_t name) {}
++static const struct wl_registry_listener registry_listener = {.global = global, .global_remove = global_remove};
++static void frame_done(void *data, struct wl_callback *callback, uint32_t time) {
++	callback_done++;
++	wl_callback_destroy(callback);
++}
++static const struct wl_callback_listener frame_listener = {.done = frame_done};
++
++int main(void) {
++	wfde_trace_observer = observe;
++	wfde_trace_is_enabled = enabled;
++	wfde_trace_generation = generation;
++	server_display = wl_display_create();
++	assert(server_display);
++	struct wlr_renderer *renderer = wlr_pixman_renderer_create();
++	assert(renderer);
++	struct wlr_compositor *compositor = wlr_compositor_create(server_display, 6, renderer);
++	assert(compositor && wlr_shm_create_with_renderer(server_display, 2, renderer));
++	assert(wlr_subcompositor_create(server_display));
++	struct wlr_seat *seat = wlr_seat_create(server_display, "wfde-trace-fixture");
++	assert(seat);
++	wlr_seat_set_capabilities(seat, WL_SEAT_CAPABILITY_KEYBOARD | WL_SEAT_CAPABILITY_POINTER);
++	struct wl_listener surface_listener = {.notify = new_surface};
++	wl_signal_add(&compositor->events.new_surface, &surface_listener);
++	int pair[2];
++	assert(!socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair));
++	assert(wl_client_create(server_display, pair[0]));
++	client_display = wl_display_connect_to_fd(pair[1]);
++	assert(client_display);
++	struct wl_registry *registry = wl_display_get_registry(client_display);
++	wl_registry_add_listener(registry, &registry_listener, NULL);
++	pump(); pump();
++	assert(client_compositor && client_shm && client_subcompositor);
++	struct wl_surface *a = wl_compositor_create_surface(client_compositor);
++	struct wl_surface *b = wl_compositor_create_surface(client_compositor);
++	pump();
++	assert(surface_count == 2 && events("surface_create") == 2);
++	wfde_input_test(seat, surfaces[0], surfaces[1], pump, events, last_event);
++	for (unsigned i = 0; i < count; i++) {
++		if (!strncmp(records[i].name, "keyboard_", 9) || !strncmp(records[i].name, "pointer_", 8)) {
++			assert(!records[i].value && !records[i].flags && !records[i].operation && !records[i].sequence);
++			assert(!records[i].buffer && !records[i].source_clock_id && !records[i].source_timestamp_ns);
++		}
++	}
++	uint32_t locked = wlr_surface_lock_pending(surfaces[0]);
++	struct wl_callback *callback = wl_surface_frame(a);
++	wl_callback_add_listener(callback, &frame_listener, NULL);
++	wl_surface_commit(a);
++	pump();
++	assert(events("callback_request") == 1 && events("commit_deferred") == 1);
++	assert(events("commit_applied") == 0);
++	wlr_surface_unlock_cached(surfaces[0], locked);
++	assert(events("commit_applied") == 1);
++	struct timespec now = {.tv_sec = 1};
++	wlr_surface_send_frame_done(surfaces[0], &now);
++	pump();
++	assert(callback_done == 1 && events("callback_done_dispatch") == 1);
++	assert(events("callback_cancel") == 0); /* Done resource destruction is not cancellation. */
++
++	/* Real synchronized subsurface cache, then parent applies both states. */
++	struct wl_subsurface *sub = wl_subcompositor_get_subsurface(client_subcompositor, b, a);
++	wl_surface_commit(b);
++	pump();
++	unsigned applied = events("commit_applied");
++	wl_surface_commit(a);
++	pump();
++	assert(events("commit_applied") >= applied + 2);
++	assert(events("subsurface_relationship_created") == 1);
++
++	int fd = memfd_create("wfde-observer-shm", MFD_CLOEXEC);
++	assert(fd >= 0 && !ftruncate(fd, 32 * 32 * 4));
++	struct wl_shm_pool *pool = wl_shm_create_pool(client_shm, fd, 32 * 32 * 4);
++	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, 32, 32, 128, WL_SHM_FORMAT_ARGB8888);
++	wl_shm_pool_destroy(pool); close(fd);
++	wl_surface_attach(a, buffer, 0, 0);
++	wl_surface_damage_buffer(a, 0, 0, 32, 32);
++	wl_surface_commit(a);
++	pump();
++	assert(events("producer_readiness_not_applicable_shm") == 1);
++	assert(events("buffer_import_result") >= 1);
++
++	struct wlr_backend *backend = wlr_headless_backend_create(wl_display_get_event_loop(server_display));
++	assert(backend);
++	struct wlr_allocator *allocator = wlr_allocator_autocreate(backend, renderer);
++	assert(allocator && wlr_backend_start(backend));
++	struct wlr_scene *scene = wlr_scene_create();
++	assert(scene && wlr_scene_surface_create(&scene->tree, surfaces[0]));
++	for (int i = 0; i < 2; i++) {
++		struct wlr_output *output = wlr_headless_add_output(backend, 64, 64);
++		assert(output && wlr_output_init_render(output, allocator, renderer));
++		struct wlr_output_state state;
++		wlr_output_state_init(&state);
++		wlr_output_state_set_enabled(&state, true);
++		wlr_output_state_set_custom_mode(&state, 64, 64, 60000);
++		assert(wlr_output_commit_state(output, &state));
++		wlr_output_state_finish(&state);
++		struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
++		assert(so);
++		scene->direct_scanout = i == 0; /* Cover scanout (no pass) and compositor rendering. */
++		wlr_output_state_init(&state);
++		assert(wlr_scene_output_build_state(so, &state, NULL));
++		assert(wlr_output_commit_state(output, &state));
++		wlr_output_state_finish(&state);
++	}
++	assert(events("output_create") == 2 && events("output_build_result") == 2);
++	assert(events("render_sample_attempt") == 2);
++	assert(events("render_submit_result") == 3);
++	unsigned edges = 0;
++	uint64_t previous_edge = 0;
++	const void *previous_output = NULL;
++	for (unsigned i = 0; i < count; i++) {
++		if (records[i].flow && !records[i].flow_end) {
++			assert(i + 1 < count && records[i + 1].flow == records[i].flow && records[i + 1].flow_end);
++			assert(records[i].flow > previous_edge && records[i].object == surfaces[0]);
++			assert(records[i].operation == surfaces[0]->current.wfde_commit_id);
++			assert(records[i].buffer == &surfaces[0]->buffer->base);
++			assert(records[i].value ? records[i].render_pass_id == 0 : records[i].render_pass_id != 0);
++			assert(records[i + 1].kind == WFDE_OUTPUT && records[i + 1].related == surfaces[0]);
++			assert(records[i + 1].object != previous_output);
++			previous_edge = records[i].flow; previous_output = records[i + 1].object;
++			edges++;
++		}
++	}
++	assert(edges == 2);
++	const struct wlr_render_pass_impl pass_impl = {.submit = fail_submit, .add_texture = unused_texture, .add_rect = unused_rect};
++	struct wlr_render_pass pass;
++	wlr_render_pass_init(&pass, &pass_impl);
++	uint64_t pass_id = pass.wfde_pass_id;
++	assert(!wlr_render_pass_submit(&pass));
++	assert(last_event("render_submit_result")->value == 0 && last_event("render_submit_result")->operation == pass_id);
++	const struct wlr_output_impl output_impl = {.commit = fail_output};
++	struct wlr_output failed_output;
++	wlr_output_init(&failed_output, backend, &output_impl, wl_display_get_event_loop(server_display), NULL);
++	struct wlr_output_state failed_state;
++	wlr_output_state_init(&failed_state);
++	assert(!wlr_output_commit_state(&failed_output, &failed_state));
++	assert(last_event("output_commit_result")->value == 0);
++	wlr_output_state_finish(&failed_state); wlr_output_finish(&failed_output);
++	wlr_scene_node_destroy(&scene->tree.node);
++	wlr_backend_destroy(backend);
++	wlr_allocator_destroy(allocator);
++
++	wfde_readiness_test(surfaces[0]);
++
++	/* Pending callback cancellation, no done; surface teardown owns cleanup. */
++	callback = wl_surface_frame(a);
++	wl_callback_add_listener(callback, &frame_listener, NULL);
++	wl_subsurface_destroy(sub);
++	wl_surface_destroy(b);
++	wl_surface_destroy(a);
++	pump();
++	assert(events("surface_destroy") == 2 && events("callback_cancel") == 1);
++	assert(events("buffer_release_observed") >= 1);
++	/* Real validation rejection after client_commit listeners, not guessed acceptance. */
++	struct wl_surface *c = wl_compositor_create_surface(client_compositor);
++	pump(); assert(surface_count == 3);
++	wlr_compositor_set_renderer(compositor, NULL);
++	wl_surface_attach(c, buffer, 0, 0); wl_surface_commit(c); pump();
++	assert(events("buffer_import_unknown_no_renderer") == 1);
++	wlr_compositor_set_renderer(compositor, renderer);
++	rejected_surface = surfaces[2];
++	struct wl_listener reject_listener = {.notify = reject_commit};
++	wl_signal_add(&rejected_surface->events.client_commit, &reject_listener);
++	wl_surface_commit(c);
++	assert(wl_display_flush(client_display) >= 0);
++	assert(wl_event_loop_dispatch(wl_display_get_event_loop(server_display), 0) >= 0);
++	wl_display_flush_clients(server_display);
++	assert(events("commit_validation_rejected") == 1 && events("commit_rejected") == 1);
++	assert(wl_display_dispatch(client_display) < 0);
++	wl_proxy_destroy((struct wl_proxy *)c);
++
++	wl_callback_destroy(callback);
++	wl_buffer_destroy(buffer);
++	wl_registry_destroy(registry);
++	wl_subcompositor_destroy(client_subcompositor);
++	wl_compositor_destroy(client_compositor);
++	wl_shm_destroy(client_shm);
++	wl_display_disconnect(client_display);
++	wl_display_destroy_clients(server_display);
++	wl_list_remove(&surface_listener.link);
++	wfde_trace_readiness_finish();
++	wlr_seat_destroy(seat);
++	wlr_renderer_destroy(renderer);
++	wl_display_destroy(server_display);
++	wfde_trace_observer = NULL;
++	puts("production observer lifecycle/cache/SHM/multi-output/flows: OK");
++	return 0;
++}
+--- a/t/wfde-perfetto-readiness.c
++++ b/t/wfde-perfetto-readiness.c
+@@ -0,0 +1,248 @@
++/* Production readiness code, deterministic DRM/kernel boundary substitutes. */
++#define _GNU_SOURCE
++#include <assert.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <linux/sync_file.h>
++#include <stdarg.h>
++#include <stdio.h>
++#include <string.h>
++#include <sys/eventfd.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++#include <wayland-server-core.h>
++#include <wlr/interfaces/wlr_buffer.h>
++#include <wlr/render/drm_syncobj.h>
++#include <wlr/types/wlr_compositor.h>
++#include <xf86drm.h>
++#include "util/wfde_trace.h"
++
++void wfde_readiness_test(struct wlr_surface *surface);
++static bool available, signaled, check_error, init_error, export_error, ioctl_error;
++static int sync_status = 1, references, fail_after = -1, planes = 2;
++static bool dmabuf_supported = true, export_hangup, restart_in_check, restart_in_ioctl;
++static bool last_bound;
++static uint64_t last_origin;
++static uint64_t epoch = 100;
++static uint64_t instances[WFDE_TRACE_CAPTURE_INSTANCES];
++static unsigned initialized, finished, exported, messages, available_events, signal_events, unknown_events, error_events, overflow_events, cancelled_events;
++static uint64_t last_operation, last_sequence;
++struct waiter { struct wlr_drm_syncobj_timeline_waiter *waiter; uint32_t flags; bool active; };
++static struct waiter waiters[256];
++static int exports[256];
++
++bool __wrap_wlr_drm_syncobj_timeline_check(struct wlr_drm_syncobj_timeline *, uint64_t, uint32_t, bool *);
++struct wlr_drm_syncobj_timeline *__wrap_wlr_drm_syncobj_timeline_ref(struct wlr_drm_syncobj_timeline *);
++void __wrap_wlr_drm_syncobj_timeline_unref(struct wlr_drm_syncobj_timeline *);
++bool __wrap_wlr_drm_syncobj_timeline_waiter_init(struct wlr_drm_syncobj_timeline_waiter *, struct wlr_drm_syncobj_timeline *, uint64_t, uint32_t, struct wl_event_loop *, void (*)(struct wlr_drm_syncobj_timeline_waiter *));
++void __wrap_wlr_drm_syncobj_timeline_waiter_finish(struct wlr_drm_syncobj_timeline_waiter *);
++bool __wrap_dmabuf_check_sync_file_import_export(void);
++int __wrap_dmabuf_export_sync_file(int, uint32_t);
++int __wrap_ioctl(int, unsigned long, ...);
++int __real_ioctl(int, unsigned long, ...);
++
++bool __wrap_wlr_drm_syncobj_timeline_check(struct wlr_drm_syncobj_timeline *timeline,
++		uint64_t point, uint32_t flags, bool *ready) {
++	assert(flags == DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE || flags == DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT);
++	if (restart_in_check) { instances[0] = ++epoch; restart_in_check = false; }
++	*ready = flags == DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE ? available : signaled;
++	return !check_error;
++}
++struct wlr_drm_syncobj_timeline *__wrap_wlr_drm_syncobj_timeline_ref(struct wlr_drm_syncobj_timeline *timeline) {
++	if (timeline) { references++; }
++	return timeline;
++}
++void __wrap_wlr_drm_syncobj_timeline_unref(struct wlr_drm_syncobj_timeline *timeline) {
++	if (timeline) { assert(references > 0); references--; }
++}
++bool __wrap_wlr_drm_syncobj_timeline_waiter_init(struct wlr_drm_syncobj_timeline_waiter *waiter,
++		struct wlr_drm_syncobj_timeline *timeline, uint64_t point, uint32_t flags,
++		struct wl_event_loop *loop, void (*callback)(struct wlr_drm_syncobj_timeline_waiter *)) {
++	assert(flags == DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE || flags == 0);
++	if (init_error) { return false; }
++	assert(initialized < 256);
++	waiter->callback = callback;
++	waiters[initialized++] = (struct waiter){.waiter = waiter, .flags = flags, .active = true};
++	return true;
++}
++void __wrap_wlr_drm_syncobj_timeline_waiter_finish(struct wlr_drm_syncobj_timeline_waiter *waiter) {
++	for (unsigned i = 0; i < initialized; i++) {
++		if (waiters[i].active && waiters[i].waiter == waiter) {
++			waiters[i].active = false; finished++; return;
++		}
++	}
++	assert(!"double/uninitialized waiter finish");
++}
++bool __wrap_dmabuf_check_sync_file_import_export(void) { return dmabuf_supported; }
++int __wrap_dmabuf_export_sync_file(int fd, uint32_t flags) {
++	if (export_error || (int)exported == fail_after) { errno = EINVAL; return -1; }
++	assert(exported < 256);
++	int owned;
++	if (export_hangup) {
++		int pipe_fds[2]; assert(!pipe2(pipe_fds, O_CLOEXEC | O_NONBLOCK));
++		close(pipe_fds[1]); owned = pipe_fds[0];
++	} else { owned = eventfd(signaled ? 1 : 0, EFD_CLOEXEC | EFD_NONBLOCK); }
++	assert(owned >= 0);
++	exports[exported++] = owned;
++	return owned;
++}
++int __wrap_ioctl(int fd, unsigned long request, ...) {
++	va_list ap; va_start(ap, request); void *arg = va_arg(ap, void *); va_end(ap);
++	if (request != SYNC_IOC_FILE_INFO) { return __real_ioctl(fd, request, arg); }
++	if (ioctl_error) { errno = EIO; return -1; }
++	if (restart_in_ioctl) { instances[0] = ++epoch; restart_in_ioctl = false; }
++	((struct sync_file_info *)arg)->status = sync_status;
++	return 0;
++}
++static bool enabled(void) { return true; }
++static uint64_t generation(void) { return epoch; }
++static void snapshot(struct wfde_trace_capture *capture) { memcpy(capture->instances, instances, sizeof(instances)); }
++static bool active(const struct wfde_trace_capture *capture) {
++	for (unsigned i = 0; i < WFDE_TRACE_CAPTURE_INSTANCES; i++) {
++		if (capture->instances[i] && capture->instances[i] == instances[i]) { return true; }
++	}
++	return false;
++}
++static void observe(const struct wfde_trace_record *r) {
++	messages++;
++	available_events += !strcmp(r->name, "acquire_fence_available_observed");
++	signal_events += !strcmp(r->name, "acquire_signaled_observed") || !strcmp(r->name, "implicit_fence_snapshot_signaled_observed");
++	unknown_events += strstr(r->name, "unknown") != NULL;
++	error_events += strstr(r->name, "error") != NULL;
++	overflow_events += strstr(r->name, "overflow") != NULL;
++	cancelled_events += strstr(r->name, "cancelled") != NULL;
++	last_operation = r->operation; last_sequence = r->sequence;
++	last_bound = r->capture_bound; last_origin = r->capture ? r->capture->instances[0] : r->capture_generation;
++}
++static void fire(unsigned index) {
++	assert(index < initialized && waiters[index].active);
++	waiters[index].waiter->callback(waiters[index].waiter);
++}
++static bool get_dmabuf(struct wlr_buffer *buffer, struct wlr_dmabuf_attributes *attrs) {
++	*attrs = (struct wlr_dmabuf_attributes){.n_planes = planes, .fd = {-1, -1, -1, -1}};
++	return true;
++}
++static void destroy_buffer(struct wlr_buffer *buffer) {}
++static const struct wlr_buffer_impl buffer_impl = {.destroy = destroy_buffer, .get_dmabuf = get_dmabuf};
++static void closed_exports(void) {
++	for (unsigned i = 0; i < exported; i++) { assert(fcntl(exports[i], F_GETFD) < 0 && errno == EBADF); }
++	exported = 0;
++}
++void wfde_readiness_test(struct wlr_surface *surface) {
++	struct wlr_surface local = {.resource = surface->resource};
++	wl_signal_init(&local.events.destroy);
++	wlr_addon_set_init(&local.addons);
++	local.pending.seq = 22; local.current.seq = 11;
++	surface = &local;
++	void (*saved_observer)(const struct wfde_trace_record *) = wfde_trace_observer;
++	bool (*saved_enabled)(void) = wfde_trace_is_enabled;
++	uint64_t (*saved_generation)(void) = wfde_trace_generation;
++	void (*saved_snapshot)(struct wfde_trace_capture *) = wfde_trace_capture_snapshot;
++	bool (*saved_active)(const struct wfde_trace_capture *) = wfde_trace_capture_active;
++	wfde_trace_observer = observe; wfde_trace_is_enabled = enabled; wfde_trace_generation = generation;
++	instances[0] = epoch;
++	wfde_trace_capture_snapshot = snapshot; wfde_trace_capture_active = active;
++	struct wlr_drm_syncobj_timeline timeline = {0};
++	wfde_trace_explicit(surface, &timeline, 7);
++	assert(initialized == 2 && references == 2 && signal_events == 0 && available_events == 0);
++	available = true; fire(0);
++	assert(available_events == 1 && signal_events == 0 && references == 1);
++	signaled = true; fire(1);
++	assert(signal_events == 1 && references == 0 && finished == 2);
++	available = signaled = false;
++	unsigned n = initialized;
++	wfde_trace_explicit(surface, &timeline, 8);
++	fire(n); fire(n + 1); /* Error/spurious notification is not successful readiness. */
++	assert(unknown_events == 2 && signal_events == 1 && available_events == 1 && references == 0);
++	check_error = true;
++	wfde_trace_explicit(surface, &timeline, 9);
++	assert(error_events == 2 && references == 0);
++	check_error = false; init_error = true;
++	wfde_trace_explicit(surface, &timeline, 10);
++	assert(error_events == 4 && references == 0);
++	init_error = false;
++	for (unsigned i = 0; i < 33; i++) { wfde_trace_explicit(surface, &timeline, 11 + i); }
++	assert(references == 64 && overflow_events == 2);
++	instances[0] = ++epoch; /* Rapid stop/restart, without the cleanup timer running. */
++	fire(initialized - 1);
++	assert(cancelled_events == 1 && references == 63 && signal_events == 1);
++	wfde_trace_readiness_finish();
++	assert(references == 0 && initialized == finished);
++
++	struct wlr_buffer buffer;
++	wlr_buffer_init(&buffer, &buffer_impl, 32, 32);
++	uint64_t old_current = surface->current.wfde_commit_id;
++	uint64_t old_pending = surface->pending.wfde_commit_id;
++	surface->current.wfde_commit_id = 111; surface->pending.wfde_commit_id = 222;
++	unsigned before = signal_events;
++	wfde_trace_buffer(surface, &buffer);
++	assert(exported == 2 && buffer.n_locks == 0 && signal_events == before);
++	uint64_t one = 1;
++	assert(write(exports[0], &one, sizeof(one)) == sizeof(one));
++	struct wl_event_loop *loop = wl_display_get_event_loop(wl_client_get_display(wl_resource_get_client(surface->resource)));
++	assert(wl_event_loop_dispatch(loop, 0) >= 0 && signal_events == before);
++	assert(write(exports[1], &one, sizeof(one)) == sizeof(one));
++	assert(wl_event_loop_dispatch(loop, 0) >= 0 && signal_events == before + 1);
++	assert(last_operation == 111 && buffer.n_locks == 0);
++	closed_exports();
++	signaled = true; ioctl_error = true;
++	wfde_trace_buffer(surface, &buffer);
++	assert(error_events == 5 && signal_events == before + 1); closed_exports();
++	ioctl_error = false; sync_status = -EIO;
++	wfde_trace_buffer(surface, &buffer);
++	assert(error_events == 6 && signal_events == before + 1); closed_exports();
++	sync_status = 1; export_error = true;
++	wfde_trace_buffer(surface, &buffer);
++	assert(error_events == 7 && exported == 0 && last_operation == 111 && last_sequence == 11);
++	export_error = false; fail_after = 1;
++	wfde_trace_buffer(surface, &buffer);
++	assert(error_events == 8 && exported == 1); closed_exports();
++	fail_after = -1; dmabuf_supported = false;
++	wfde_trace_buffer(surface, &buffer);
++	assert(unknown_events == 3 && exported == 0);
++	dmabuf_supported = true; planes = 5;
++	wfde_trace_buffer(surface, &buffer);
++	assert(error_events == 9 && exported == 0);
++	planes = 2; export_hangup = true;
++	wfde_trace_buffer(surface, &buffer);
++	assert(error_events == 10); closed_exports();
++	export_hangup = false;
++	planes = 4; signaled = false;
++	for (unsigned i = 0; i < 65; i++) { wfde_trace_buffer(surface, &buffer); }
++	assert(exported == 256 && overflow_events == 3 && last_operation == 111 && last_sequence == 11);
++	/* Real surface-destroy signal must close all256owned descriptors. */
++	wl_signal_emit_mutable(&surface->events.destroy, surface);
++	closed_exports();
++	assert(cancelled_events >= 128 && buffer.n_locks == 0);
++	wfde_trace_readiness_finish();
++	/* Restart INSIDE the kernel status check, after callback's entry guard. */
++	available = signaled = false;
++	unsigned start = initialized, old_signals = signal_events, old_available = available_events;
++	wfde_trace_explicit(surface, &timeline, 99);
++	available = true; restart_in_check = true;
++	fire(start); fire(start + 1);
++	assert(signal_events == old_signals && available_events == old_available && references == 0);
++	assert(last_bound && last_origin < epoch && initialized == finished);
++	/* Same concurrent boundary during an implicit sync-file status ioctl. */
++	planes = 2; signaled = true; restart_in_ioctl = true;
++	wfde_trace_buffer(surface, &buffer);
++	assert(signal_events == old_signals && last_bound && last_origin < epoch);
++	closed_exports();
++	/* An unrelated overlapping capture starts/stops; original watcher must survive. */
++	available = signaled = false;
++	start = initialized;
++	wfde_trace_explicit(surface, &timeline, 100);
++	instances[1] = ++epoch;
++	instances[1] = 0; epoch++;
++	available = true; fire(start);
++	signaled = true; fire(start + 1);
++	assert(available_events == old_available + 1 && signal_events == old_signals + 1 && references == 0);
++	/* A new watcher while only the surviving instance remains also works. */
++	wfde_trace_explicit(surface, &timeline, 101);
++	assert(available_events == old_available + 2 && signal_events == old_signals + 2 && references == 0);
++	wlr_buffer_finish(&buffer);
++	surface->current.wfde_commit_id = old_current; surface->pending.wfde_commit_id = old_pending;
++	wfde_trace_observer = saved_observer; wfde_trace_is_enabled = saved_enabled; wfde_trace_generation = saved_generation;
++	wfde_trace_capture_snapshot = saved_snapshot; wfde_trace_capture_active = saved_active;
++	puts("production readiness delayed available/signaled/error/cap/cleanup: OK");
++}

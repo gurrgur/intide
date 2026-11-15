@@ -1,24 +1,27 @@
-# Pinned labwc 0.20.2 + WFDE frames, fractional geometry and motion.
+# Private local profiling build: GPL-2.0-only labwc + Apache-2.0 Perfetto SDK.
+# Linked binaries are not offered for redistribution under these licenses.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=18
-pkgdesc='labwc with pixel-aligned WFDE frames, fractional geometry and window motion'
+pkgrel=19
+pkgdesc='labwc with WFDE frames, fractional geometry and private Perfetto profiling'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
-license=('GPL-2.0-only' 'MIT')
+license=('GPL-2.0-only' 'MIT' 'Apache-2.0')
 provides=("labwc=${pkgver}")
 conflicts=('labwc' 'labwc-pr3767')
 depends=('cairo' 'glib2' 'glibc' 'libinput>=1.26' 'libpng' 'librsvg' 'libsfdo>=0.1.3'
          'libxcb' 'libxkbcommon' 'libxml2' 'pango' 'pixman' 'seatd' 'wayland'
          'libdrm' 'libdisplay-info' 'libliftoff' 'lcms2' 'mesa' 'libglvnd'
          'systemd-libs' 'vulkan-icd-loader' 'xcb-util-errors' 'xcb-util-wm'
-         'xcb-util-renderutil' 'xcb-util-image' 'ttf-font')
+         'xcb-util-renderutil' 'xcb-util-image' 'ttf-font' 'gcc-libs')
 makedepends=('meson' 'ninja' 'pkgconf' 'wayland-protocols>=1.39' 'xorg-xwayland'
              'vulkan-headers' 'glslang' 'hwdata' 'gettext')
-optdepends=('xorg-xwayland: X11 application support' 'bemenu: default Alt+F3 launcher')
+optdepends=('xorg-xwayland: X11 application support' 'bemenu: default Alt+F3 launcher'
+            'perfetto>=59.1: private trace recording and analysis tools')
 options=('!debug')
 _labwc=97f28877a343e062f3178d201f0248cd9c2610cf
 _wlroots=d783533489e1f75d6886c2ab5c5960090ef268f8
+_perfetto=59.1
 source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/${_labwc}"
         "wlroots-${_wlroots}.tar.gz::https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${_wlroots}/wlroots-${_wlroots}.tar.gz"
         '0001-native-frames.patch' 'test-rounded-bottom.c' 'test-scene-clip.c'
@@ -27,7 +30,9 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0004-snapped-borders.patch' 'test-snapped-borders.c'
         '0005-window-animations.patch' 'test-window-animation.c' 'test-window-crossfade.c'
         '0006-exit-stacking.patch' 'test-window-exit.c'
-        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c')
+        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c'
+        "perfetto-c-sdk-${_perfetto}.zip::https://github.com/google/perfetto/releases/download/v${_perfetto}/perfetto-c-sdk-src.zip"
+        '0010-perfetto-tracing.patch')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -46,11 +51,15 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             '4716b66644f7433b54383917d325e7c91056feecb067da1167a8ce937a8dac3a'
             '98d90fd10e806d37f33337adbe21442987a3b66cb54b9a4b28ec135578a4c7b4'
             'baa027d4d10820e45038b4b133f5ce73dedc5ac1d52f1f27e56737237590c0eb'
-            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a')
+            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a'
+            '28d497a5b01c7517b2084c4b4768a1fdbbac587242775af50f5219936056361f'
+            '1780b29ccbd64e16dcf86d2fb228e15b0f21aff233034e5a2b0c92355ea9f5d6')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
   cp -a "wlroots-${_wlroots}/." "labwc-${_labwc}/subprojects/wlroots/"
+  mkdir -p "labwc-${_labwc}/subprojects/perfetto-c"
+  cp perfetto_c.h perfetto_c.cc LICENSE "labwc-${_labwc}/subprojects/perfetto-c/"
   patch -d "labwc-${_labwc}" -Np1 < 0001-native-frames.patch
   patch -d "labwc-${_labwc}" -Np1 < 0002-late-repaint.patch
   patch -d "labwc-${_labwc}" -Np1 < 0003-antialiased-corners.patch
@@ -59,6 +68,7 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0006-exit-stacking.patch
   # 0007 is the separate, unaccepted shadow repair; never include it implicitly.
   patch -d "labwc-${_labwc}" -Np1 < 0009-fractional-geometry.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0010-perfetto-tracing.patch
   cp test-fractional-scene.c "labwc-${_labwc}/t/wfde-fractional-scene.c"
   cp test-fractional-ssd.c "labwc-${_labwc}/t/wfde-fractional-ssd.c"
   cp test-scene-clip.c "labwc-${_labwc}/t/wfde-scene-clip.c"
@@ -90,4 +100,5 @@ package() {
   # No wlroots shared library/headers: the patched scene ABI remains private.
   DESTDIR="$pkgdir" meson install -C build --no-rebuild --skip-subprojects
   install -Dm644 "wlroots-${_wlroots}/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/wlroots-LICENSE"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/perfetto-LICENSE"
 }
