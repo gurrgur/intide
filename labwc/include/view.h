@@ -508,6 +508,8 @@ void view_move_resize_fractional(struct view *view, struct wlr_box geometry,
 	double offset_x, double offset_y);
 void view_moved(struct view *view);
 void view_minimize(struct view *view, bool minimized);
+/* Restore a minimized view without window_animation_open(). */
+void view_restore_without_animation(struct view *view);
 bool view_compute_centered_position(struct view *view,
 	const struct wlr_box *ref, int w, int h, int *x, int *y);
 struct wlr_box view_get_fallback_natural_geometry(struct view *view);

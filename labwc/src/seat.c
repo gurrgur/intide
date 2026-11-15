@@ -778,6 +778,29 @@ seat_reconfigure(void)
 	}
 }
 
+static void seat_focus(struct seat *seat, struct wlr_surface *surface,
+	bool replace_exclusive_layer, bool is_lock_surface);
+
+void
+seat_focus_view_during_overview(struct seat *seat, struct view *view)
+{
+	if (!view || !view->surface) {
+		return;
+	}
+	seat_focus(seat, view->surface, /*replace_exclusive_layer*/ false,
+		/*is_lock_surface*/ false);
+	if (seat->wlr_seat->keyboard_state.focused_surface != view->surface) {
+		return;
+	}
+	if (view != server.active_view) {
+		if (server.active_view) {
+			view_set_activated(server.active_view, false);
+		}
+		view_set_activated(view, true);
+		server.active_view = view;
+	}
+}
+
 void
 seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface)
 {

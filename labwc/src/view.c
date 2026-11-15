@@ -743,14 +743,14 @@ view_adjust_size(struct view *view, int *w, int *h)
 }
 
 static void
-_minimize(struct view *view, bool minimized, bool *need_refocus)
+_minimize(struct view *view, bool minimized, bool *need_refocus, bool animate)
 {
 	assert(view);
 	if (view->minimized == minimized) {
 		return;
 	}
 
-	if (minimized) window_animation_close(view, false);
+	if (minimized && animate) window_animation_close(view, false);
 	if (view->impl->minimize) {
 		view->impl->minimize(view, minimized);
 	}
@@ -759,7 +759,7 @@ _minimize(struct view *view, bool minimized, bool *need_refocus)
 	wl_signal_emit_mutable(&view->events.minimized, NULL);
 	overview_view_changed(view);
 	view_update_visibility(view);
-	if (!minimized) window_animation_open(view);
+	if (!minimized && animate) window_animation_open(view);
 
 	/*
 	 * Need to focus a different view when:
@@ -780,7 +780,8 @@ view_append_children(struct view *view, struct wl_array *children)
 }
 
 static void
-minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
+minimize_sub_views(struct view *view, bool minimized, bool *need_refocus,
+		bool animate)
 {
 	struct view **child;
 	struct wl_array children;
@@ -788,8 +789,8 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
 	wl_array_init(&children);
 	view_append_children(view, &children);
 	wl_array_for_each(child, &children) {
-		_minimize(*child, minimized, need_refocus);
-		minimize_sub_views(*child, minimized, need_refocus);
+		_minimize(*child, minimized, need_refocus, animate);
+		minimize_sub_views(*child, minimized, need_refocus, animate);
 	}
 	wl_array_release(&children);
 }
@@ -817,8 +818,8 @@ view_minimize(struct view *view, bool minimized)
 	 * 'open file' dialog), so it saves trying to unmap them twice
 	 */
 	struct view *root = view_get_root(view);
-	_minimize(root, minimized, &need_refocus);
-	minimize_sub_views(root, minimized, &need_refocus);
+	_minimize(root, minimized, &need_refocus, true);
+	minimize_sub_views(root, minimized, &need_refocus, true);
 
 	/*
 	 * Update focus only at the end to avoid repeated focus changes.
@@ -830,6 +831,22 @@ view_minimize(struct view *view, bool minimized)
 		} else {
 			desktop_focus_view(view, /* raise */ true);
 		}
+	}
+}
+
+/* Restore from a compositor-owned surface (overview) without the regular
+ * minimize/open animation: the caller owns the visual transition. */
+void
+view_restore_without_animation(struct view *view)
+{
+	assert(view);
+	bool need_refocus = false;
+	window_animation_finish(view);
+	struct view *root = view_get_root(view);
+	_minimize(root, false, &need_refocus, false);
+	minimize_sub_views(root, false, &need_refocus, false);
+	if (need_refocus) {
+		desktop_focus_view(view, /* raise */ true);
 	}
 }
 

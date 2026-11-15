@@ -400,6 +400,8 @@ void seat_finish(void);
 void seat_reconfigure(void);
 void seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface);
 void seat_focus_surface(struct seat *seat, struct wlr_surface *surface);
+/* Focus a view for the modal overview; updates activation despite the grab. */
+void seat_focus_view_during_overview(struct seat *seat, struct view *view);
 
 void seat_pointer_end_grab(struct seat *seat, struct wlr_surface *surface);
 

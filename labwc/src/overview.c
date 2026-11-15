@@ -167,6 +167,7 @@ static struct {
 
 	struct workspace *workspace_at_open;
 	bool focus_at_open; /* a surface had keyboard focus when we opened */
+	bool activated; /* selected view already raised/focused */
 	struct view *activate; /* pending activation at close */
 	struct view *selected;
 	struct view *pressed;
@@ -196,6 +197,7 @@ static struct {
 
 static void finalize(bool restore_focus);
 static void schedule(void);
+static bool animating(void);
 
 /* ---------------------------------------------------------------------- */
 /* Small helpers                                                           */
@@ -939,6 +941,8 @@ refresh(bool atomic)
 	}
 
 	double factor = budget_factor();
+	/* Snapshot passes during motion steal the frame budget on GLES2. */
+	bool motion = animating() || state.gesture.active || state.drag.dragging;
 	wl_list_for_each(item, &state.items, link) {
 		if (!item_on_screen(item)) {
 			continue;
@@ -955,7 +959,7 @@ refresh(bool atomic)
 		}
 		go_live();
 		/* Content updates are capped; motion stays at output frame rate. */
-		if (item->captured && !force && !state.content_due) {
+		if (item->captured && !force && (!state.content_due || motion)) {
 			continue;
 		}
 		struct rect old_frame = item->frame;
@@ -1260,6 +1264,9 @@ apply(void)
 	place_rect(state.base, full);
 
 	double radius = card_radius() * pc;
+	/* Reshaping rounded caches every frame makes the scale animation drop
+	 * frames on GLES2; corners return when the card size settles. */
+	bool round_cards = !state.progress.running && !state.gesture.active;
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
 		struct rect rect = card_rect(i, p, pos);
@@ -1281,8 +1288,9 @@ apply(void)
 		/* Real antialiased corner mask (same SDR corner group as frames).
 		 * Below one logical pixel the group is disabled (square card). */
 		int ir = (int)lround(radius);
-		wlr_scene_tree_set_rounded(card->tree, ir >= 1 && w > 2 * ir && h > 2 * ir
-			? card->frame : NULL, w, h, ir, 0, true, card_fill);
+		wlr_scene_tree_set_rounded(card->tree,
+			round_cards && ir >= 1 && w > 2 * ir && h > 2 * ir
+				? card->frame : NULL, w, h, ir, 0, true, card_fill);
 		for (int k = 0; k < 2; k++) {
 			if (!card->wallpaper[k]) {
 				continue;
@@ -1597,6 +1605,7 @@ teardown(void)
 	state.last_content_ms = 0;
 	state.live_until_ms = 0;
 	state.frame_phase_valid = false;
+	state.activated = false;
 	if (state.wlr_output) {
 		wl_list_remove(&state.output_destroy.link);
 		state.wlr_output = NULL;
@@ -1625,6 +1634,7 @@ finalize(bool restore_focus)
 	struct view *activate = state.activate;
 	struct workspace *at_open = state.workspace_at_open;
 	bool focus_at_open = state.focus_at_open;
+	bool activated = state.activated;
 	state.activate = NULL;
 	teardown();
 
@@ -1633,7 +1643,11 @@ finalize(bool restore_focus)
 	if (server.input_mode != LAB_INPUT_STATE_OVERVIEW) {
 		return;
 	}
-	if (activate && !locked) {
+	if (activated && !locked) {
+		/* Activation already raised/focused the selection at close start. */
+		seat_focus_override_end(seat, /*restore_focus*/ false);
+		cursor_update_focus();
+	} else if (activate && !locked) {
 		seat_focus_override_end(seat, /*restore_focus*/ false);
 		if (activate->workspace && activate->workspace != server.workspaces.current) {
 			workspaces_switch_to(activate->workspace, /*update_focus*/ false);
@@ -1707,6 +1721,7 @@ start(struct output *output)
 	state.content_due = true;
 	state.live_until_ms = 0;
 	state.frame_phase_valid = false;
+	state.activated = false;
 	end_drag();
 
 	state.stage = lab_wlr_scene_tree_create(&server.scene->tree);
@@ -1749,13 +1764,29 @@ start(struct output *output)
 		return false;
 	}
 	wlr_scene_node_set_enabled(&state.stage->node, true);
-
 	state.focus_at_open = server.seat.wlr_seat->keyboard_state.focused_surface != NULL;
 	seat_focus_override_begin(&server.seat, LAB_INPUT_STATE_OVERVIEW, LAB_CURSOR_DEFAULT);
 	apply();
 	go_live();
 	schedule();
 	return true;
+}
+
+/* Selection is a commitment: raise/unminimize/focus now so the exit
+ * animation reveals an already-active window. */
+static void
+activate_now(struct view *view)
+{
+	if (!view || state.activated) {
+		return;
+	}
+	state.activated = true;
+	if (view->minimized) {
+		view_restore_without_animation(view);
+	}
+	desktop_focus_view(view, /* raise */ true);
+	struct view *focus = view_get_modal_dialog(view);
+	seat_focus_view_during_overview(&server.seat, focus ? focus : view);
 }
 
 static void
@@ -1774,6 +1805,9 @@ close_overview(struct view *activate, double duration_ms)
 		if (index >= 0) {
 			anim_start(&state.pos, index, duration_ms);
 		}
+	}
+	if (activate) {
+		activate_now(activate);
 	}
 	anim_start(&state.progress, 0, duration_ms);
 	schedule();
@@ -1805,6 +1839,10 @@ overview_open(struct output *output)
 	}
 	if (state.active) {
 		if (!state.target_open && !state.gesture.active && output == state.output) {
+			/* A selected window has already committed the close. */
+			if (state.activated) {
+				return false;
+			}
 			/* Reverse a running close. */
 			state.target_open = true;
 			state.activate = NULL;

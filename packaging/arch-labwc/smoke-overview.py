@@ -380,6 +380,10 @@ def activation(s):
     background = image.getpixel((round(640*s.scale), round(100*s.scale)))
     box = pattern(image, RED, opacity=.5, background=background)
     s.click(*[v/s.scale for v in center(box)])
+    # Activation is committed at close start, not after the exit animation.
+    current = s.stats(red)
+    require(current['active'] and not current['minimized'],
+            f'minimized activation waited for the overview exit: {current}')
     s.expect('activated', lambda im: require(pattern(im, RED) == original, 'activation did not restore original geometry'))
     current = s.stats(red)
     require(current['active'] and not current['minimized'], f'click did not restore/focus minimized view: {current}')
