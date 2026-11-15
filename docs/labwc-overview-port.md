@@ -62,11 +62,9 @@ capped at 60 Hz for one or two visible windows and at 30 Hz as more windows are
 shown; cards outside one screen of look-ahead keep their last proxy until they
 are about to become visible. Content snapshots are skipped while opening,
 closing, dragging or gesturing. Repeating an unchanged rounded-shape update no
-longer damages the scene, so an idle overview does not repaint. Card corners are
-square while the card size is changing and return when it settles, avoiding
-per-frame rounded-cache reshaping on GLES2. While cards move, a quarter-scale
-copy of the wallpaper replaces the full-resolution card wallpaper; the crisp copy
-returns when the row settles.
+longer damages the scene, so an idle overview does not repaint. Card corners
+remain rounded during animation and gestures; wallpapers stay at full capture
+resolution throughout motion.
 
 Snapshot support is limited to the fork's **SDR Pixman/GLES2 paths**. HDR,
 Vulkan and unsupported formats refuse entry rather than hide windows or pretend

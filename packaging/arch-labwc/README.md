@@ -39,8 +39,8 @@ and repeating an unchanged rounded shape no longer damages the scene. Content
 snapshots and client frame callbacks are capped at 60 Hz for one or two visible
 windows and 30 Hz for larger sets; off-screen cards keep their last proxy until
 they are within one screen of the viewport. Content snapshots pause during
-opening/closing/dragging, and card corners stay square while the card size
-changes so GLES2 does not reshape rounded caches every frame. In a private
+opening/closing/dragging. The historical pkgrel 26 build kept card corners square
+while the card size changed; that visual shortcut is reverted in the fork. In a private
 2880x1800@120 Hz Pixman benchmark with six clients on a square-corner test theme,
 overview idle CPU fell from 16.5% to 0.0-0.5% of one core; one 120 fps live
 client cost 10.5% and six cost 26.4% (down from 37%). A hardware-GLES2 run with
@@ -51,9 +51,9 @@ Selecting a window commits activation immediately: its desktop is switched, it
 is raised/focused, and a minimized window is restored without the regular
 minimize animation while the overview exit animation runs.
 
-While a card row slides, each card uses a quarter-scale motion copy of its
-wallpaper; the full-resolution copy returns when the row settles. Frame callbacks
-pause with content snapshots during motion. In a hardware-GLES2
+The historical pkgrel 27 build used a quarter-scale motion copy of each card's
+wallpaper while the row slid; that visual shortcut is reverted in the fork.
+Frame callbacks pause with content snapshots during motion. In a hardware-GLES2
 2880x1800@120 Hz switch benchmark, full-resolution wallpapers produced 18-22 ms
 output frames; the motion copy runs at about 10 ms, close to the no-wallpaper
 baseline.
