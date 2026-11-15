@@ -231,19 +231,18 @@ unverified; see [overview validation and limits](labwc-overview-port.md).
 Solid-backdrop follow-up (compositor pkgrel 24): 12/12 compositor Meson tests
 pass, the regenerated overview patch applies cleanly to a clean source extraction,
 the package builds, and the stripped package binary passes all 18 Pixman overview
-smoke cases. GLES2 was not re-run (no DRM render node was available during this
-check). No packages were installed.
+smoke cases. GLES2 was not re-run at that check (no DRM render node was available).
+No packages were installed.
 
 Efficient-overview follow-up (compositor pkgrel 25): 12/12 compositor Meson tests
 pass, the regenerated overview patch applies cleanly to a clean source extraction,
-the package builds, and the stripped package binary passes all 18 Pixman overview
-smoke cases. An idle overview now stops repainting, motion is paced to the
-output's fractional refresh, and live-preview snapshots scale from 60 Hz to 30 Hz
-with the number of visible windows. In a private 2880x1800@120 Hz Pixman
-benchmark with six clients on a square-corner test theme, overview idle CPU fell
-from 16.5% to 0.0-0.5% of one core; one 120 fps live client cost 10.5% and six cost 26.4% (down from 37%).
-GLES2 was not re-run (no DRM render node was available). No packages were
-installed.
+the package builds, and the stripped package binary passes all 18 Pixman and all
+18 GLES2 overview smoke cases. An idle overview now stops repainting, motion is
+paced to the output's fractional refresh, and live-preview snapshots scale from
+60 Hz to 30 Hz with the number of visible windows. In a private 2880x1800@120 Hz
+Pixman benchmark with six clients on a square-corner test theme, overview idle
+CPU fell from 16.5% to 0.0-0.5% of one core; one 120 fps live client cost 10.5%
+and six cost 26.4% (down from 37%). No packages were installed.
 
 Updated artifacts:
 

@@ -165,12 +165,11 @@ Efficient-overview follow-up (compositor pkgrel 25): motion is paced to the
 output's fractional refresh, idle ticks back off, unchanged rounded shapes are
 no-ops, off-screen cards are not captured, and content snapshots scale from
 60 Hz to 30 Hz with the number of visible windows. In a private 2880x1800@120 Hz
-Pixman benchmark with six clients on a square-corner test theme, overview idle CPU
-fell from 16.5% to 0.0-0.5% of one core; one 120 fps live client cost 10.5% and six cost 26.4%, down from
-37%. The regenerated patch applies cleanly to a clean source extraction, 12/12
-compositor Meson tests pass, the package builds, and its stripped binary passes
-18/18 Pixman smoke cases. GLES2 was not re-run because no DRM render node was
-available.
+Pixman benchmark with six clients on a square-corner test theme, overview idle
+CPU fell from 16.5% to 0.0-0.5% of one core; one 120 fps live client cost 10.5%
+and six cost 26.4%, down from 37%. The regenerated patch applies cleanly to a
+clean source extraction, 12/12 compositor Meson tests pass, the package builds,
+and its stripped binary passes 18/18 Pixman and 18/18 GLES2 smoke cases.
 
 Physical touchpad/tablet feel, real GPU explicit-sync/deadline margin, HDR/Vulkan
 support and all real-world XWayland applications are not established by headless

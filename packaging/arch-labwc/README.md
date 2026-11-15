@@ -50,14 +50,14 @@ checks cover shared proxy pixels/ownership/downsample/rounded no-op/budget and
 real two-client pointer-gesture protocol routing after focus changes.
 
 The staged, stripped pkgrel 25 package binary passes the full isolated overview
-smoke matrix on Pixman: **18/18**, including modal input, live updates,
-minimized activation, desktop DND/cancellation, lock, output destruction,
-capability/policy changes, rounded cards/highlights, focus destruction/moves,
-fractional/rotated outputs and negative-origin adjacent-output clipping. GLES2
-was not re-run here because no DRM render node was available; the pkgrel 23
-build passed 18/18 on GLES2 before the backdrop change.
+smoke matrix: **18/18 on Pixman and 18/18 on GLES2**, including modal input, live
+updates, minimized activation, desktop DND/cancellation, lock, output
+destruction, capability/policy changes, rounded cards/highlights, focus
+destruction/moves, fractional/rotated outputs and negative-origin adjacent-output
+clipping. The GLES2 run uses the AMD render node.
 Local-only, gitignored artifacts: `dev/share/overview-validation/overview-p3w3j_h9`
-(pkgrel 25 package, Pixman) and `overview-f2bpt3rs` (fork binary, Pixman).
+(pkgrel 25 package, Pixman), `overview-o7a1_fgk` (pkgrel 25 package, GLES2) and
+`overview-f2bpt3rs` (fork binary, Pixman).
 Proxy pixel checks also pass GLES2 and Pixman
 Valgrind (zero reported errors/lost allocations); gesture/touch handler checks
 pass ASan/UBSan. The real WFDE helper negotiates and toggles against a private
