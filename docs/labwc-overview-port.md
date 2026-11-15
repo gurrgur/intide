@@ -64,7 +64,9 @@ are about to become visible. Content snapshots are skipped while opening,
 closing, dragging or gesturing. Repeating an unchanged rounded-shape update no
 longer damages the scene, so an idle overview does not repaint. Card corners are
 square while the card size is changing and return when it settles, avoiding
-per-frame rounded-cache reshaping on GLES2.
+per-frame rounded-cache reshaping on GLES2. While cards move, a quarter-scale
+copy of the wallpaper replaces the full-resolution card wallpaper; the crisp copy
+returns when the row settles.
 
 Snapshot support is limited to the fork's **SDR Pixman/GLES2 paths**. HDR,
 Vulkan and unsupported formats refuse entry rather than hide windows or pretend
@@ -188,6 +190,14 @@ frames in the sampled run fell to 14. The regenerated patch applies cleanly to a
 clean source extraction, 12/12 compositor Meson tests pass, the package builds,
 and its stripped binary passes 18/18 Pixman and 18/18 GLES2 smoke cases.
 
+Workspace-slide follow-up (compositor pkgrel 27): card wallpapers swap to a
+quarter-scale motion copy while the row slides, and frame callbacks pause with
+content snapshots. A hardware-GLES2 2880x1800@120 Hz switch benchmark drops from
+18-22 ms output frames with full-resolution wallpapers to about 10 ms, close to
+the no-wallpaper baseline. The patch applies cleanly to a clean source
+extraction, 12/12 compositor Meson tests pass, the package builds, and its
+stripped binary passes 18/18 Pixman and 18/18 GLES2 smoke cases.
+
 Physical touchpad/tablet feel, real GPU explicit-sync/deadline margin, HDR/Vulkan
 support and all real-world XWayland applications are not established by headless
 tests. Capture trees may show overview proxies rather than normal windows; no
@@ -196,5 +206,5 @@ bounded snapshot memory and rendering time; software-renderer results are not
 hardware calibration.
 
 Building never installs or changes the running compositor. Keep compositor
-pkgrel 25 and a working alternative session for rollback; log out before changing
+pkgrel 26 and a working alternative session for rollback; log out before changing
 the installed compositor binary.

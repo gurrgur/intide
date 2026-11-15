@@ -255,8 +255,18 @@ the card scales, and content snapshots pause during motion. In a private
 animation CPU fell from about 29% to 7% of one core and sampled dropped output
 frames fell from 102 to 14. No packages were installed.
 
+Workspace-slide follow-up (compositor pkgrel 27): 12/12 compositor Meson tests
+pass, the regenerated overview patch applies cleanly to a clean source
+extraction, the package builds, and the stripped package binary passes all 18
+Pixman and all 18 GLES2 overview smoke cases. Card rows use a quarter-scale
+wallpaper while sliding, with the full-resolution copy restored at rest; frame
+callbacks pause with content snapshots. A hardware-GLES2 2880x1800@120 Hz switch
+benchmark drops from 18-22 ms output frames to about 10 ms. No packages were
+installed.
+
 Updated artifacts:
 
+- `packaging/arch-labwc/labwc-wfde-0.20.2-27-x86_64.pkg.tar.zst` (smooth workspace slides)
 - `packaging/arch-labwc/labwc-wfde-0.20.2-26-x86_64.pkg.tar.zst` (overview activation/GLES2)
 - `packaging/arch-labwc/labwc-wfde-0.20.2-25-x86_64.pkg.tar.zst` (efficient overview)
 - `packaging/arch-labwc/labwc-wfde-0.20.2-24-x86_64.pkg.tar.zst` (solid overview backdrop)
