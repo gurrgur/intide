@@ -22,8 +22,10 @@ Monitor membership is available; per-window workspace membership is not.
 Current-desktop filtering must not hide windows based on invented metadata.
 
 The old Wayfire plugins are retained as reference, **not loaded by labwc**.
-Compositor-rendered task previews, Task View and custom Wayfire snapping remain
-unavailable. Hovering a running taskbar icon instead opens a scrollable list of
+Compositor-rendered taskbar previews and custom Wayfire snapping remain
+unavailable. The local compositor fork supplies a native, gesture-driven Task
+View; [overview behavior, configuration and limits](docs/labwc-overview-port.md)
+are documented separately. Stock/older compositors keep Task View disabled. Hovering a running taskbar icon instead opens a scrollable list of
 its windows: click a title to restore/focus it, or its Close button to close it.
 It retains the 300ms opening delay, 200ms app-switch dwell and 400ms leave grace.
 Native labwc decorations now use Win11 metrics and SVG captions;

@@ -1,165 +1,157 @@
-# Overview port plan (labwc)
+# Native labwc overview
 
-Port of the Wayfire `overview` plugin (`plugin/overview/src/overview.cpp` +
-`stage.cpp/hpp`, options in `plugin/metadata/overview.xml`) into the labwc-based
-WFDE session. The Wayfire plugin stays in the tree as reference; it is not loaded.
+WFDE's Wayfire `plugin/overview` has been ported into the private labwc fork.
+The legacy plugin remains reference code; labwc does not load it. The packaged
+implementation is `packaging/arch-labwc/0011-overview.patch`.
 
-Status: **plan only. Nothing here is implemented or installed.**
+## Ownership and behavior
 
-## Decision: compositor-side, as fork patch `0011-overview`
+Overview is compositor-owned: rendering, window geometry, workspace membership,
+input grabs and touchpad gestures cannot be implemented from foreign-toplevel
+metadata alone. No GTK screenshot grid, synthetic keyboard input or global
+libinput daemon is involved.
 
-The overview needs per-window live geometry and transforms, workspace trees below
-the top layer, and ownership of libinput swipes. In this fork all three are
-compositor data:
+- `ToggleOverview` opens on the pointer output or closes the existing overview.
+  WFDE seeds Super+W and Super+Tab only after the running compositor advertises
+  support, and does not overwrite conflicting/custom bindings.
+- Live decorated window snapshots spread into a workspace card; neighboring
+  desktop cards peek in. The backdrop uses captured wallpaper, downsample blur,
+  dimming and the current OSD palette. Hover highlights and labels a window.
+- Arrow keys select; Enter/Space activates; Escape dismisses. Left click
+  restores/focuses the chosen window; optional middle click requests close.
+  Drag a preview between cards to move its window. Touch follows pointer-style
+  activation/dragging; modal input does not pass to applications or panels.
+- Three-finger up/down follows opening/closing progress. Horizontal swipes move
+  between adjacent desktops without wrapping. Direction, finger count and
+  horizontal switching are configurable. Nonmatching gestures remain client input.
+- Windows are not resized/reconfigured to make previews. Closing restores live
+  scene rendering; minimized inclusion does not itself restore a window.
+  A minimized client without pixels uses an explicit placeholder.
 
-- Views and desktops: `labwc/src/workspaces.c`, `view_move_to_workspace`
-  (`include/view.h:582`), `workspaces_switch_to` (`include/workspaces.h:25`).
-- Rendering hooks: 0001 clip/rounded, 0003 antialiased corners, 0005 snapshot +
-  `render_suppressed`, 0009 fractional geometry, 0010 corner reuse.
-- Gestures: `labwc/src/input/gestures.c` receives begin/update/end and only
-  forwards them to the pointer-focused client.
+**Desktop scope:** labwc desktops are global, unlike Wayfire's per-output
+workspace sets. One modal overview is shown on one output at a time; switching
+its desktop changes the desktop on every output. The stage is clipped to its
+output, including negative/nonzero output origins.
 
-Rejected alternatives:
+## Rendering and safety contract
 
-- **GTK layer-shell overview.** Foreign-toplevel exposes no geometry or workspace
-  membership (`native/README.md`), so windows cannot be placed; previews would
-  need per-window screencopy and gestures are not deliverable to an arbitrary
-  client. It would add a private protocol and a capture cost for a worse result.
-- **Client-side gesture tracker.** libinput gestures are compositor-only;
-  pointer-gestures-v1 reaches only the focused client.
+`labwc/src/overview.c` owns scene proxies and modal state;
+`overview-layout.c` contains pure layout logic;
+`include/input/overview-gesture.h` contains the GNOME/Wayfire-derived tracker.
+Private wlroots helpers retain shared snapshot images with bounded allocation,
+explicit-sync ownership and independent presentation buffers. Original window
+geometry, clipping and stacking remain compositor data.
 
-Consequence: the overview cannot degrade into a shell feature. When the running
-compositor lacks it, WFDE must say so and keep native Alt+Tab (`wfde/shell/`),
-exactly like the other labwc gaps in `docs/labwc-port.md`.
+An opaque stage covers live windows without taking their render-suppression
+state, so existing window animations keep their ownership and closing reveals
+normal rendering. View lifecycle, output changes, configuration reload, renderer
+destruction and
+session locking cancel or refresh the overview. Session lock cancels it before
+saving/restoring lock focus. Pointer, keyboard, touch and tablet routing remain
+modal; a claimed gesture cancels any already-forwarded client sequence.
 
-## Wayfire to labwc mapping
+Snapshot support is limited to the fork's **SDR Pixman/GLES2 paths**. HDR,
+Vulkan and unsupported formats refuse entry rather than hide windows or pretend
+to provide an unimplemented live-transform fallback. Capability negotiation
+reflects usable snapshot outputs; an explicit unsupported output can still reject
+a request even when another output supports overview.
 
-| Wayfire | labwc fork |
-|---|---|
-| `stage_node_t` offscreen workspace cards (`stage.cpp:35`) | snapshot proxy per card, or a scale field on a scene tree (to be chosen in M1) |
-| `view_2d_transformer_t` per view (`overview.cpp:983`) | proxy buffer + `wlr_scene_buffer_set_dest_size` + `set_position`, live tree `render_suppressed` (0005) |
-| WORKSPACE-layer input grab (`overview.cpp:769`) | new `LAB_INPUT_STATE_OVERVIEW`, modelled on `LAB_INPUT_STATE_CYCLE` (`labwc.h:22`, `cursor.c:1003`, `keyboard.c:541`) |
-| workspace grid | single row of desktops; drop `y` and grid-size calls |
-| neighbour workspaces shown by coordinate offset | hidden desktop trees are disabled (`workspaces.c:449`); enable during the overview or proxy them |
-| `move_to_workspace` by screen offsets (`overview.cpp:1832`) | `view_move_to_workspace` |
-| `workspace_changed` / `workarea_changed` signals | hook `workspaces_switch_to` / `output_update_usable_area` directly |
-| panels copy + `show_panels` (`overview.cpp:781`) | top layer `output->layer_tree[2]`; labwc does not hide it for fullscreen, so the copy and fade are probably unnecessary |
-| wallpaper blur by repeated halving (`stage.cpp:286`) | new downsample blit chain (gles2/pixman, and vulkan or an explicit skip) |
-| pango title texture (`overview.cpp:1506`) | existing labwc OSD font rendering |
-| exit tails above tiers (0006) | must stay above proxies when re-enabled |
+The existing `windowAnimations` setting and desktop `enable-animations`
+preference control settling/decorative animation. Direct finger tracking stays
+available with reduced motion.
 
-Exit animations from 0005 must be finished on enter; two owners of
-`render_suppressed`/`visual_revision` is the most likely regression.
+## Configuration and shell integration
 
-## Milestones
+The private native XML contract is:
 
-Each milestone is a separable commit series (`feat(labwc-fork)` +
-`test(labwc-fork)` + `smoke`), building and passing on its own. `pkgrel` bumps
-happen once per milestone that changes the shipped patch set.
+```xml
+<core>
+  <overview>
+    <enabled>yes</enabled>
+    <includeMinimized>yes</includeMinimized>
+    <middleClickClose>yes</middleClickClose>
+    <fingers>3</fingers>
+    <invert>no</invert>
+    <workspaceSwipe>yes</workspaceSwipe>
+  </overview>
+</core>
+```
 
-### M1 — scaled live-window proxy
-Choose the cheaper of: (a) per-view snapshot proxy with `dest_size`, or (b) a
-scale factor on scene trees. Prefer (a); it reuses 0005/0009 without teaching
-every consumer about scale. Current desktop only, no animation, toggle via a new
-`ToggleOverview` action bound to a key in the private rc.xml.
-Tests: new `test-overview-proxy.c` (model: `test-window-animation.c`), one
-`smoke-overview.py` case on a private headless compositor.
-Exit: key opens a static, correctly scaled card of the current desktop; closing
-restores exact geometry, focus and stacking.
+`fingers` accepts 2–5. All other fields are booleans. Defaults match the example;
+WFDE does not write behavioral defaults over existing preferences. Settings →
+System → Multitasking exposes enable plus the five behavioral controls only when
+the running compositor implements them. Palette/geometry follow the theme;
+physics remain internal rather than becoming another settings page.
 
-### M2 — core state and rc.xml contract
-`src/overview.c`: state (`active`, progress, per-view target/current), layout port
-of `layout_workspace` (rows, spacing, outer margin, max scale), open/close
-animation sharing the motion policy.
-Config: `<core><overview>` fields only for behavior (`enabled`, `includeMinimized`,
-`middleClickClose`, `fingers`, `invert`, `workspaceSwipe`), validated in
-`rcxml.c`; everything visual is theme-derived. Physics constants stay internal
-(see below).
-Tests: extend `tests/test_labwc_config.py` mapping/validation cases; the existing
-"not implemented" expectation at line 234 changes for the supported keys.
-Exit: toggle from the action animates open/close; `windowAnimations=no` skips it.
+`native/protocols/wfde-overview-v1.xml` advertises implemented/enabled flags and
+accepts tokenized, output-specific toggle requests. `wfde-labwc-helper` bridges
+these to `wfde/overview-toggle` JSON. Requests receive acceptance or an explicit
+error and are never replayed after disconnect/timeout. The compositor applies
+session-lock, input-inhibition and privileged-interface policy. No geometry,
+workspace metadata, arbitrary actions or taskbar preview API is added.
 
-### M3 — input mode
-`LAB_INPUT_STATE_OVERVIEW` with explicit routing: hover highlight, left
-release-on-same-target activates/unminimizes/raises, middle click closes when
-enabled, arrow-key nearest-direction selection, Enter/Space activate, Escape
-dismisses. Reuse `seat_focus_override_begin/end` (`seat.c:912`) for focus
-suppression/restore.
-Tests: `smoke-overview.py` with virtual pointer and keyboard (pattern:
-`tests/kinetic_input.py`); assert no input leaks to underlying views.
-Exit: keyboard and pointer behaviour matches the Wayfire list; no focus loss on
-dismiss.
+The Task View button is capability-gated, including reconnect and policy changes.
+Stock/older compositors keep the unavailable fallback. Native Alt+Tab and
+text-list taskbar hover previews are unchanged.
 
-### M4 — appearance
-Wallpaper capture, blur and dim, hover frame with occluders and the derived corner
-radius, optional title label, palette from the active theme (light/dark, accent).
-Unsupported output formats fall back to unrounded live proxies rather than failing.
-Tests: `test-overview-blur.c` pixel checksum; extend
-`test-antialiased-corners.c` for card corners; headless screenshot smoke for both
-themes.
-Exit: visually matches the Wayfire overview within the documented theme limits.
+### Optional legacy import
 
-### M5 — desktops
-Neighbour cards on the current row, click a non-current card to switch and close,
-drag a window between cards via `view_move_to_workspace` (8-unit drag threshold,
-shrink to 256px, 100/255 opacity over 250ms), edge resistance at the row ends.
-Tests: `smoke-overview.py` two-desktop case; drag/drop case with geometry
-unchanged after cancellation.
-Exit: crossing desktops leaves window geometry and focus identical to pre-overview
-state.
+The Wayfire library-quarantine tool `wfde-migrate-plugins` is unchanged. Import is
+a separate explicit action, never an automatic modification of old Wayfire data:
 
-### M6 — gestures
-Compositor-side swipe tracker: axis lock, velocity window, projection with
-decimation, soft zone, overshoot, invert, release duration clamp. Consumed for
-overview open/close and horizontal desktop switching; a claimed swipe must also
-cancel the forwarded pointer-gestures sequence.
-Tests: pure tracker unit test (extracted math, all boundaries and reversals);
-virtual-event injection for swipes, since virtual-pointer cannot inject them.
-Exit: 3-finger up/down/horizontal behaves like the Wayfire plugin on a touchpad;
-nothing is sent to the focused client.
+```sh
+wfde-import-overview ~/.config/wfde/wayfire.ini --dry-run
+wfde-import-overview ~/.config/wfde/wayfire.ini
+# Optional alternative initialized profile:
+wfde-import-overview SOURCE --destination /path/to/profile
+```
 
-### M7 — session, shell, docs
-- `wfde/common/labwc_config.py`: mapping/validation for the supported core fields
-  and the `ToggleOverview` binding; `supports()` false when the action is absent.
-- `bin/wfde-migrate-plugins`: idempotent import of `[overview]` keys — translate
-  the six behavior keys and the toggle binding, preserve custom bindings, back up
-  before writing, record unsupported keys as reported-not-applied.
-- Settings → Multitasking: restore only the Wayfire controls we actually support
-  (include minimized, middle-click close, fingers, invert, desktop swipe) when the
-  capability is present; keep the current honest "unavailable" copy otherwise.
-- `docs/labwc-port.md`: move overview out of "Remaining gaps"; record limits
-  (capture trees, HDR/Vulkan rounding fallback, physical touchpad untested).
+The running compositor must advertise support. Import reads `[overview]`,
+translates supported behavior and unambiguous keyboard activators, preserves
+custom destination values/bindings and leaves the source INI untouched.
+Unchanged WFDE-owned default bindings can be replaced by imported bindings.
+Conflicts, unsupported keys and skipped activators are reported; unsupported
+values cause exit status 2 rather than false success. Destination writes have an
+exclusive, mode-0600, content-addressed `rc.xml.overview-SHA.bak` backup.
+Dry runs create neither writes nor backups. Review the result before explicitly
+reconfiguring/restarting labwc; import itself does not reload the live compositor.
 
-## Physics constants (internal, not settings)
+## Validation and remaining limits
 
-`VELOCITY_WINDOW_MS 150`, `DRAG_THRESHOLD 16` (`4` while active),
-`MIN/MAX_RELEASE_MS 100/400`, duration multiplier `3`, base velocity `0.002`,
-swipe distances `300`/`400`, threshold `0.5`, deceleration `0.997`, soft zone
-`0.15`, overshoot `0.04`, DND threshold `8`/`256px`/`100/255`/`250ms`.
-They encode GNOME-derived behaviour; exposing them was noise. Old INI values are
-preserved in the source config and reported, never silently rewritten.
+All compositor tests use private runtime/config directories and headless outputs.
+Never point output-changing or synthetic-input checks at the live desktop.
 
-## Risks and rollback
+```sh
+meson compile -C build-labwc-fork
+meson test -C build-labwc-fork --print-errorlogs
+python3 packaging/arch-labwc/smoke-overview.py \
+  --binary build-labwc-fork/labwc --output dev/share/overview-validation
+meson test -C build-labwc --print-errorlogs
+python3 -m unittest discover -s tests -p 'test_*.py'
+```
 
-1. **Animation/suppression collision** (0005, 0006) — highest risk; finish
-   animations on enter, add a regression case for map/unmap during the overview.
-2. **Non-SDR outputs** — snapshots refuse HDR/Vulkan (0003/0005); fallback path
-   must be explicit, and corner quality there is documented as reduced.
-3. **Cost** — per-frame snapshots allocate; watch the 0010 bench and corner
-   caches. Budget: no measurable regression in the existing interactive-move
-   benchmark.
-4. **Capture trees** — screencopy/ext-image may record proxies or blanked live
-   trees while the overview is open. Document; do not claim capture parity.
-5. **Fractional seams** — 0009 physical phase; verify scaled proxies at 125/150/
-   175% and all eight transforms.
-6. **Packaging** — a shipped `0011` replaces the compositor binary; keep pkgrel 22
-   and a second session available, as `packaging/arch-labwc/README.md` already
-   requires.
+The smoke harness builds real xdg-shell clients and private input/control clients;
+its artifacts retain screenshots and logs. Virtual-pointer cannot generate
+libinput swipes or touch, so deterministic tests exercise the real gesture/touch
+handlers with fake wlroots events, separately from live pointer/keyboard tests.
+Package checks also cover pure gesture physics and pathological layout bounds.
 
-## Open questions
+Final release checks: 225 discovered WFDE tests (219 pass, 6 skip), 15/15 WFDE
+Meson tests, 12/12 compositor Meson tests and package layout/gesture/handler checks
+pass. Both package builds pass. The clean-built, stripped compositor package
+passes 18/18 smoke cases on Pixman and 18/18 on GLES2. Proxy checks pass Pixman
+and GLES2, Pixman Valgrind reports zero errors/lost allocations, and handler
+ASan/UBSan checks pass. The real native helper negotiates/toggles against a
+private compositor. See [package notes](../packaging/arch-labwc/README.md) for
+artifact paths and source identity.
 
-- Multi-output: Wayfire is per-output; keep per-output and document that a swipe
-  only affects the pointer's output.
-- Should panels stay interactive while the overview is open? Default: no.
-- Does the overview need to force the top layer visible when a fullscreen view is
-  focused? Default: no.
+Physical touchpad/tablet feel, real GPU explicit-sync/deadline margin, HDR/Vulkan
+support and all real-world XWayland applications are not established by headless
+tests. Capture trees may show overview proxies rather than normal windows; no
+screencopy/ext-image capture-parity promise is made. Large live previews consume
+bounded snapshot memory and rendering time; software-renderer results are not
+hardware calibration.
+
+Building never installs or changes the running compositor. Keep compositor
+pkgrel 22 and a working alternative session for rollback; log out before changing
+the installed compositor binary.

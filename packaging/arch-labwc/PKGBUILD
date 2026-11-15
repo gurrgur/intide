@@ -1,8 +1,8 @@
-# Pinned labwc 0.20.2 + WFDE frames, fractional geometry and motion.
+# Pinned labwc 0.20.2 + WFDE frames, fractional geometry, motion and overview.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=22
-pkgdesc='labwc with pixel-aligned WFDE frames, fractional geometry and window motion'
+pkgrel=23
+pkgdesc='labwc with WFDE frames, fractional geometry, motion and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
 license=('GPL-2.0-only' 'MIT')
@@ -30,7 +30,10 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c'
         '0007-rounded-shadow-corners.patch' 'test-shadow-corners.c'
         'test-shadow-WFDE.themerc' 'test-shadow-WFDE-Dark.themerc'
-        '0010-move-performance.patch')
+        '0010-move-performance.patch'
+        '0011-overview.patch' 'test-overview-gesture.c'
+        'test-overview-dispatch.h' 'test-overview-touch-dispatch.h'
+        'test-overview-layout.c')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -54,7 +57,12 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'c3f57052397a06a194d6669b735849f5815f86247f6c63932ff6f5b7b8a4a462'
             'd80451d43f2881e73ca8b2c6d6cb61d1ca3691b8acd5e9fb3a4adfcbd0e7ec56'
             'c70bab1a0dcd3d51752a40d85ccd927e80ae2f265194b0c60e46cd635a04780c'
-            'fc3b418ccbac860c581b10897f1b51c5dfc59c5c0e2341c90571e66c32ddcd93')
+            'fc3b418ccbac860c581b10897f1b51c5dfc59c5c0e2341c90571e66c32ddcd93'
+            '4a92c75578c3694b39c0164a7361c0943c3a66b5974613c9119fdd7e6952fad8'
+            'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
+            'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
+            '8b851cf2a3f41ae55007b824339b7efb3090ce8b637a3cf47104d4b4b9a80368'
+            '037776ee25360d877c38ceee12e9652191b96832e736b36ae5465cd63ac60afc')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -68,6 +76,7 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0009-fractional-geometry.patch
   patch -d "labwc-${_labwc}" -Np1 < 0007-rounded-shadow-corners.patch
   patch -d "labwc-${_labwc}" -Np1 < 0010-move-performance.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0011-overview.patch
   cp test-shadow-corners.c "labwc-${_labwc}/t/wfde-shadow-corners.c"
   for theme in WFDE WFDE-Dark; do
     install -Dm644 "test-shadow-${theme}.themerc" \
@@ -99,6 +108,21 @@ check() {
     $(pkgconf --cflags pixman-1) test-rounded-bottom.c -o test-rounded-bottom \
     $(pkgconf --libs pixman-1) -lm
   ./test-rounded-bottom
+  cc -std=c11 -Wall -Wextra -Werror -I"labwc-${_labwc}/include" \
+    test-overview-layout.c "labwc-${_labwc}/src/overview-layout.c" -lm -o test-overview-layout
+  ./test-overview-layout
+  cc -std=c11 -Wall -Wextra -Werror -I"labwc-${_labwc}/include" \
+    test-overview-gesture.c -lm -o test-overview-gesture
+  ./test-overview-gesture
+  cc -std=c11 -Wall -Wextra -Wno-unused-parameter -Werror \
+    -D_POSIX_C_SOURCE=200809L -DTEST_OVERVIEW_DISPATCH -DWLR_USE_UNSTABLE \
+    -DOVERVIEW_GESTURES_SOURCE='"src/input/gestures.c"' \
+    -DOVERVIEW_TOUCH_SOURCE='"src/input/touch.c"' \
+    -I"labwc-${_labwc}" -Ibuild/include -I"labwc-${_labwc}/include" \
+    -Ibuild/subprojects/wlroots/include -I"labwc-${_labwc}/subprojects/wlroots/include" \
+    $(pkgconf --cflags libxml-2.0 glib-2.0 pangocairo pixman-1 libdrm) \
+    test-overview-gesture.c $(pkgconf --libs wayland-server) -lm -o test-overview-dispatch
+  ./test-overview-dispatch
 }
 
 package() {

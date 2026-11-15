@@ -138,7 +138,13 @@ window using unsupported IPC.
 
 Alt+Tab uses labwc's native thumbnail OSD, with a readable title, matched
 light/dark palette and accent selection. Preview/outline side effects are
-disabled by default. This is window switching, not WFDE's old Task View.
+disabled by default. This remains window switching. The fork's separate
+[native overview](labwc-overview-port.md) supplies Task View, with a live window
+layout, desktop cards and continuous touchpad swipes. WFDE negotiates support
+with the running compositor before exposing the button/settings; stock/older
+compositors keep the unavailable fallback. Labwc desktops switch globally across
+outputs. HDR/Vulkan outputs refuse overview entry rather than showing blank
+previews. See the overview page for safe legacy import and validation limits.
 
 ## Session and configuration safety
 
@@ -174,8 +180,8 @@ Wayfire's existing native preview path is retained when supported.
 
 ## Remaining gaps
 
-- Compositor-rendered taskbar previews and Task View. The overview port is
-  scoped in [overview port plan](labwc-overview-port.md).
+- Compositor-rendered taskbar hover previews (Task View is now provided by the
+  fork's [native overview](labwc-overview-port.md) on supported SDR outputs).
 - Per-window workspace metadata/control and geometry unavailable through the
   foreign-toplevel protocol; current-desktop filtering does not invent them.
 - Old kinetic animations and custom Wayfire snapping controller (native labwc
@@ -210,10 +216,22 @@ session or pidfd checks. This case has an isolated logout regression test.
 
 ## Checks
 
+Overview release (compositor pkgrel 23 / WFDE pkgrel 22): 225 discovered WFDE
+tests (219 passed, 6 skipped), 15/15 WFDE Meson tests, 12/12 compositor Meson
+tests and package gesture/layout/handler checks passed. Clean compositor archive
+extraction/patching/build and both package builds passed. The staged stripped
+compositor passes all 18 headless overview cases on Pixman and all 18 on GLES2,
+including lock/output destruction, rounded rendering, desktop DND, focus recovery,
+capability policy and adjacent-output clipping. Proxy tests cover ownership,
+budget release, downsampling and fractional transforms; live gesture protocol
+routing, sanitizer handler checks and a real native-helper handshake also pass.
+No packages were installed. Hardware gesture feel/explicit-sync timing remain
+unverified; see [overview validation and limits](labwc-overview-port.md).
+
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst`
-- `packaging/arch/wfde-0.1.0-16-x86_64.pkg.tar.zst`
+- `packaging/arch-labwc/labwc-wfde-0.20.2-23-x86_64.pkg.tar.zst`
+- `packaging/arch/wfde-0.1.0-22-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
 install path was wrong. Labwc pkgrel 1 also had an XWayland outline-reload bug
