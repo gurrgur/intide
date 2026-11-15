@@ -113,17 +113,19 @@ ssd_get_resizing_type(const struct ssd *ssd, struct wlr_cursor *cursor)
 		view_box.height += titlebar_height;
 	}
 
-	if (wlr_box_contains_point(&view_box, cursor->x, cursor->y)) {
+	double x = cursor->x - view->scene_offset_x;
+	double y = cursor->y - view->scene_offset_y;
+	if (wlr_box_contains_point(&view_box, x, y)) {
 		/* A cursor in bounds of the view is never in an SSD context */
 		return LAB_NODE_NONE;
 	}
 
 	int corner_height = MAX(0, MIN(rc.resize_corner_range, view_box.height / 2));
 	int corner_width = MAX(0, MIN(rc.resize_corner_range, view_box.width / 2));
-	bool left = cursor->x < view_box.x + corner_width;
-	bool right = cursor->x > view_box.x + view_box.width - corner_width;
-	bool top = cursor->y < view_box.y + corner_height;
-	bool bottom = cursor->y > view_box.y + view_box.height - corner_height;
+	bool left = x < view_box.x + corner_width;
+	bool right = x > view_box.x + view_box.width - corner_width;
+	bool top = y < view_box.y + corner_height;
+	bool bottom = y > view_box.y + view_box.height - corner_height;
 
 	if (top && left) {
 		return LAB_NODE_CORNER_TOP_LEFT;
@@ -371,6 +373,8 @@ ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable)
 		? rc.theme->window_toggled_keybinds_color
 		: rc.theme->window[SSD_ACTIVE].border_color;
 	wlr_scene_rect_set_color(ssd->border.subtrees[SSD_ACTIVE].top, color);
+	wlr_scene_rect_set_frame_top_color(ssd->border.subtrees[SSD_ACTIVE].stroke,
+		enable ? color : NULL, ssd_get_corner_width());
 }
 
 bool

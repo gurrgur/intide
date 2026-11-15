@@ -34,7 +34,7 @@ struct scene_node_source_frame_event {
 
 static size_t last_output_num = 0;
 
-static void _get_scene_node_extents(struct wlr_scene_node *node, int lx, int ly,
+static void _get_scene_node_extents(struct wlr_scene_node *node, double lx, double ly,
 		int *x_min, int *y_min, int *x_max, int *y_max) {
 	switch (node->type) {
 	case WLR_SCENE_NODE_TREE:;
@@ -46,8 +46,8 @@ static void _get_scene_node_extents(struct wlr_scene_node *node, int lx, int ly,
 		break;
 	case WLR_SCENE_NODE_RECT:
 	case WLR_SCENE_NODE_BUFFER:;
-		struct wlr_box node_box = { .x = lx, .y = ly };
-		scene_node_get_size(node, &node_box.width, &node_box.height);
+		struct wlr_box node_box;
+		scene_node_get_bounds(node, lx, ly, &node_box);
 
 		if (node_box.x < *x_min) {
 			*x_min = node_box.x;
@@ -66,8 +66,8 @@ static void _get_scene_node_extents(struct wlr_scene_node *node, int lx, int ly,
 }
 
 static void get_scene_node_extents(struct wlr_scene_node *node, struct wlr_box *box) {
-	int lx = 0, ly = 0;
-	wlr_scene_node_coords(node, &lx, &ly);
+	double lx = 0, ly = 0;
+	wlr_scene_node_coords_f(node, &lx, &ly);
 	*box = (struct wlr_box){ .x = INT_MAX, .y = INT_MAX };
 	int x_max = INT_MIN, y_max = INT_MIN;
 	_get_scene_node_extents(node, lx, ly, &box->x, &box->y, &x_max, &y_max);

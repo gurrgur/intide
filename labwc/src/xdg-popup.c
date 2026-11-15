@@ -7,6 +7,7 @@
  *	- keeping non-layer-shell xdg-popups outside the layers.c code
  */
 
+#include <math.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include "common/macros.h"
@@ -26,15 +27,13 @@ struct xdg_popup {
 	struct wl_listener reposition;
 };
 
-static void
-popup_unconstrain(struct xdg_popup *popup)
+void
+xdg_popup_unconstrain(struct view *view, struct wlr_xdg_popup *wlr_popup)
 {
-	struct view *view = popup->parent_view;
-
 	/* Get position of parent toplevel/popup */
-	int parent_lx, parent_ly;
-	struct wlr_scene_tree *parent_tree = popup->wlr_popup->parent->data;
-	wlr_scene_node_coords(&parent_tree->node, &parent_lx, &parent_ly);
+	double parent_lx, parent_ly;
+	struct wlr_scene_tree *parent_tree = wlr_popup->parent->data;
+	wlr_scene_node_coords_f(&parent_tree->node, &parent_lx, &parent_ly);
 
 	/*
 	 * Get usable area to constrain by
@@ -47,7 +46,7 @@ popup_unconstrain(struct xdg_popup *popup)
 	 * causing popup_box->x (or y?) to be in the next output. We subtract one
 	 * inside MAX to avoid the problem mentioned above.
 	 */
-	struct wlr_box *popup_box = &popup->wlr_popup->scheduled.geometry;
+	struct wlr_box *popup_box = &wlr_popup->scheduled.geometry;
 	struct output *output = output_nearest_to(parent_lx + MAX(popup_box->x - 1, 0),
 		parent_ly + MAX(popup_box->y - 1, 0));
 	struct wlr_box usable = output_usable_area_in_layout_coords(output);
@@ -63,14 +62,15 @@ popup_unconstrain(struct xdg_popup *popup)
 		wlr_log(WLR_ERROR, "toplevel is not valid XDG surface");
 	}
 
-	/* Geometry of usable area relative to toplevel surface */
+	/* Round inward: integer popup constraints must stay inside usable bounds. */
+	double x = usable.x - (view->current.x + view->scene_offset_x - toplevel_dx);
+	double y = usable.y - (view->current.y + view->scene_offset_y - toplevel_dy);
 	struct wlr_box output_toplevel_box = {
-		.x = usable.x - (view->current.x - toplevel_dx),
-		.y = usable.y - (view->current.y - toplevel_dy),
-		.width = usable.width,
-		.height = usable.height,
+		.x = ceil(x), .y = ceil(y),
+		.width = MAX(0, floor(x + usable.width) - ceil(x)),
+		.height = MAX(0, floor(y + usable.height) - ceil(y)),
 	};
-	wlr_xdg_popup_unconstrain_from_box(popup->wlr_popup, &output_toplevel_box);
+	wlr_xdg_popup_unconstrain_from_box(wlr_popup, &output_toplevel_box);
 }
 
 static void
@@ -103,7 +103,7 @@ handle_commit(struct wl_listener *listener, void *data)
 	struct xdg_popup *popup = wl_container_of(listener, popup, commit);
 
 	if (popup->wlr_popup->base->initial_commit) {
-		popup_unconstrain(popup);
+		xdg_popup_unconstrain(popup->parent_view, popup->wlr_popup);
 
 		/* Prevent getting called over and over again */
 		wl_list_remove(&popup->commit.link);
@@ -115,7 +115,7 @@ static void
 handle_reposition(struct wl_listener *listener, void *data)
 {
 	struct xdg_popup *popup = wl_container_of(listener, popup, reposition);
-	popup_unconstrain(popup);
+	xdg_popup_unconstrain(popup->parent_view, popup->wlr_popup);
 }
 
 static void
@@ -161,7 +161,8 @@ xdg_popup_create(struct view *view, struct wlr_xdg_popup *wlr_popup)
 	} else {
 		parent_tree = server.xdg_popup_tree;
 		wlr_scene_node_set_position(&server.xdg_popup_tree->node,
-			view->current.x, view->current.y);
+			view->current.x + view->scene_offset_x,
+			view->current.y + view->scene_offset_y);
 	}
 	wlr_popup->base->surface->data =
 		wlr_scene_xdg_surface_create(parent_tree, wlr_popup->base);

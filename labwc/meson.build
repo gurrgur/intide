@@ -202,6 +202,10 @@ test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
   't/wfde-antialiased-corners.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
+test('wfde-fractional-scene', executable('wfde-fractional-scene',
+  't/wfde-fractional-scene.c', dependencies: [wlroots, math],
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+
 test('wfde-repaint', executable('wfde-repaint', 't/wfde-repaint.c',
   include_directories: labwc_inc, c_args: ['-UNDEBUG']))
 
@@ -221,6 +225,11 @@ labwc_executable = executable(
 
 test('wfde-snapped-borders', executable('wfde-snapped-borders',
   't/wfde-snapped-borders.c', objects: labwc_executable.extract_all_objects(recursive: true),
+  include_directories: [labwc_inc, include_directories('src/ssd')], dependencies: labwc_deps,
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']))
+
+test('wfde-fractional-ssd', executable('wfde-fractional-ssd',
+  't/wfde-fractional-ssd.c', objects: labwc_executable.extract_all_objects(recursive: true),
   include_directories: [labwc_inc, include_directories('src/ssd')], dependencies: labwc_deps,
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']))
 

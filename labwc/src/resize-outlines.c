@@ -56,7 +56,8 @@ resize_outlines_update(struct view *view, struct wlr_box new_geo)
 void
 resize_outlines_finish(struct view *view)
 {
-	view_move_resize(view, view->resize_outlines.view_geo);
+	view_move_resize_fractional(view, view->resize_outlines.view_geo,
+		view->scene_offset_x, view->scene_offset_y);
 	wlr_scene_node_set_enabled(
 		&view->resize_outlines.rect->tree->node, false);
 }

@@ -137,7 +137,7 @@ set_initial_position(struct view *view)
 	if (server.input_mode == LAB_INPUT_STATE_MOVE
 			&& view == server.grabbed_view) {
 		/* Reposition the view while anchoring it to cursor */
-		interactive_anchor_to_cursor(&view->pending);
+		interactive_anchor_to_cursor(&view->pending, &view->scene_offset_x, &view->scene_offset_y);
 	} else {
 		struct view *parent = xdg_toplevel_view_get_parent(view);
 		if (parent) {

@@ -71,6 +71,9 @@ ssd_titlebar_create(struct ssd *ssd)
 		subtree->corner_right = lab_wlr_scene_buffer_create(parent, corner_top_right);
 		wlr_scene_node_set_position(&subtree->corner_right->node,
 			width - corner_width, -rc.theme->border_width);
+		/* Caption fill and the border now share the output-pixel frame mask. */
+		subtree->corner_left->node.raster_hidden = true;
+		subtree->corner_right->node.raster_hidden = true;
 
 		/* Title */
 		subtree->title = scaled_font_buffer_create_for_titlebar(
@@ -178,14 +181,15 @@ set_squared_corners(struct ssd *ssd, bool enable)
 {
 	struct view *view = ssd->view;
 	int width = view->current.width;
-	int corner_width = ssd_get_corner_width();
-	int x = enable ? 0 : corner_width;
+	int x = 0;
 
 	enum ssd_active_state active;
 	FOR_EACH_ACTIVE_STATE(active) {
 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
 
 		wlr_scene_node_set_position(&subtree->bar->node, x, 0);
+		wlr_scene_node_set_frame(&subtree->bar->node,
+			enable ? 0 : MAX(rc.corner_radius - rc.theme->border_width, 0), 0, false, true);
 		wlr_scene_buffer_set_dest_size(subtree->bar,
 			MAX(width - 2 * x, 0), ssd_titlebar_height(ssd->view));
 
@@ -326,7 +330,7 @@ ssd_titlebar_update(struct ssd *ssd)
 	int y = theme->window_button_icon_size ? 0
 		: (ssd_titlebar_height(view) - theme->window_button_height) / 2;
 	int x;
-	int bg_offset = maximized || squared ? 0 : corner_width;
+	int bg_offset = 0;
 
 	enum ssd_active_state active;
 	FOR_EACH_ACTIVE_STATE(active) {

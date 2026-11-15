@@ -55,7 +55,7 @@ void output_repaint_invalidate(struct output *output);
 void output_repaint_report(struct output *output);
 struct output *output_from_wlr_output(struct wlr_output *wlr_output);
 struct output *output_from_name(const char *name);
-struct output *output_nearest_to(int lx, int ly);
+struct output *output_nearest_to(double lx, double ly);
 struct output *output_nearest_to_cursor(void);
 
 /**

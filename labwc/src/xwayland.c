@@ -733,6 +733,7 @@ check_natural_geometry(struct view *view)
 			&& (view->natural_geometry.width < LAB_MIN_VIEW_WIDTH
 			|| view->natural_geometry.height < LAB_MIN_VIEW_HEIGHT)) {
 		view->natural_geometry = view_get_fallback_natural_geometry(view);
+		view->natural_offset_x = view->natural_offset_y = 0;
 	}
 }
 

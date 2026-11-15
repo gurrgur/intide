@@ -59,13 +59,14 @@ static struct wlr_drm_syncobj_timeline *snapshot_timeline(struct wlr_output *out
 }
 
 static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
-		struct wlr_output *output, float scale, struct wlr_box box,
+		struct wlr_output *output, float scale, struct wlr_fbox box,
 		struct wlr_buffer *target, struct wlr_drm_syncobj_timeline *timeline) {
 	struct wlr_scene_buffer *result = wlr_scene_buffer_create(parent, NULL);
 	if (!result) return NULL;
 	result->point_accepts_input = snapshot_input;
 	result->node.animation_snapshot = true;
 	result->node.snapshot_scale = scale;
+	result->native_size = true;
 	wlr_scene_buffer_set_buffer_with_options(result, target,
 		&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = timeline, .wait_point = 1});
 	/* Import before suppressing normal rendering: an empty ghost is not a fallback. */
@@ -75,22 +76,24 @@ static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
 	}
 	wlr_scene_buffer_set_dest_size(result, box.width, box.height);
 	wlr_scene_buffer_set_filter_mode(result, WLR_SCALE_FILTER_NEAREST);
-	int px, py;
-	wlr_scene_node_coords(&parent->node, &px, &py);
+	double px, py;
+	wlr_scene_node_coords_f(&parent->node, &px, &py);
 	wlr_scene_node_set_position(&result->node, box.x - px, box.y - py);
 	return result;
 }
 
-static bool snapshot_collect(struct wlr_scene_node *node, int x, int y,
+static bool snapshot_collect(struct wlr_scene_node *node, double x, double y,
 		struct wl_array *entries, pixman_region32_t *bounds) {
+	if (node->raster_hidden) return true;
 	if (node->type == WLR_SCENE_NODE_TREE) {
 		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
 		struct wlr_scene_node *child;
 		/* Output lists run top-to-bottom; rendering runs backwards. */
 		wl_list_for_each_reverse(child, &tree->children, link) {
 			if (!child->enabled) continue;
-			int64_t cx = (int64_t)x + child->x, cy = (int64_t)y + child->y;
-			if (cx < INT_MIN || cx > INT_MAX || cy < INT_MIN || cy > INT_MAX ||
+			double cx = x + child->x, cy = y + child->y;
+			if (!isfinite(cx) || !isfinite(cy) ||
+					cx < INT_MIN || cx > INT_MAX || cy < INT_MIN || cy > INT_MAX ||
 					!snapshot_collect(child, cx, cy, entries, bounds)) {
 				return false;
 			}
@@ -106,10 +109,12 @@ static bool snapshot_collect(struct wlr_scene_node *node, int x, int y,
 		return false;
 	}
 	*entry = (struct render_list_entry){ .node = node, .x = x, .y = y };
-	int width, height;
-	scene_node_get_size(node, &width, &height);
-	if ((int64_t)x + width > INT_MAX || (int64_t)y + height > INT_MAX) return false;
-	pixman_region32_union_rect(bounds, bounds, x, y, width, height);
+	struct wlr_fbox logical = scene_node_cover(node, x, y);
+	if (!isfinite(logical.width) || !isfinite(logical.height) ||
+			logical.x < INT_MIN || logical.y < INT_MIN ||
+			logical.x + logical.width > INT_MAX || logical.y + logical.height > INT_MAX) return false;
+	struct wlr_box box = geometry_bounds(logical, false);
+	pixman_region32_union_rect(bounds, bounds, box.x, box.y, box.width, box.height);
 	return true;
 }
 
@@ -132,8 +137,8 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	struct render_data data = {.output = &capture, .scale = scale, .snapshot = true};
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
-	int x, y;
-	wlr_scene_node_coords(&tree->node, &x, &y);
+	double x, y;
+	wlr_scene_node_coords_f(&tree->node, &x, &y);
 	if (!snapshot_collect(&tree->node, x, y, &entries, &bounds) ||
 			!pixman_region32_not_empty(&bounds)) {
 		goto done;
@@ -157,8 +162,21 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	int64_t logical_width = (int64_t)extents->x2 - extents->x1;
 	int64_t logical_height = (int64_t)extents->y2 - extents->y1;
 	if (logical_width > INT_MAX || logical_height > INT_MAX) goto done;
-	data.logical = (struct wlr_box){extents->x1, extents->y1, logical_width, logical_height};
-	double width = ceil(data.logical.width * scale), height = ceil(data.logical.height * scale);
+	/* Capture on the output's pixel phase; retain its fractional logical origin. */
+	struct wlr_scene_output *anchor;
+	wl_list_for_each(anchor, &capture.scene->outputs, link) {
+		if (anchor->output == output) {
+			data.logical.x = anchor->x; data.logical.y = anchor->y;
+			break;
+		}
+	}
+	data.logical.width = logical_width; data.logical.height = logical_height;
+	data.tile_x = round((extents->x1 - data.logical.x) * scale);
+	data.tile_y = round((extents->y1 - data.logical.y) * scale);
+	double width = round((extents->x2 - data.logical.x) * scale) - data.tile_x;
+	double height = round((extents->y2 - data.logical.y) * scale) - data.tile_y;
+	struct wlr_fbox capture_box = {data.logical.x + data.tile_x / (double)scale,
+		data.logical.y + data.tile_y / (double)scale, width / scale, height / scale};
 	target = snapshot_allocate(output, width, height);
 	if (!target) goto done;
 	capture.in_timeline = snapshot_timeline(output);
@@ -214,7 +232,7 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 			wl_signal_emit_mutable(&buffer->events.output_sample, &event);
 		}
 	}
-	result = snapshot_wrap(parent, output, scale, data.logical, target, capture.in_timeline);
+	result = snapshot_wrap(parent, output, scale, capture_box, target, capture.in_timeline);
  done:
 	/* Removes temporary AA caches even on allocation/pass failure. */
 	wl_signal_emit_mutable(&capture.events.destroy, NULL);
@@ -253,14 +271,16 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer 
 	if (!anchor) return NULL;
 	struct wlr_scene_buffer *sources[2] = {old, new};
 	struct wlr_box boxes[2];
-	int64_t left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
+	double x[2], y[2];
+	double left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
 	for (int i = 0; i < 2; i++) {
-		wlr_scene_node_coords(&sources[i]->node, &boxes[i].x, &boxes[i].y);
-		boxes[i].width = sources[i]->dst_width;
-		boxes[i].height = sources[i]->dst_height;
-		left = fmin(left, boxes[i].x); top = fmin(top, boxes[i].y);
-		right = fmax(right, (int64_t)boxes[i].x + boxes[i].width);
-		bottom = fmax(bottom, (int64_t)boxes[i].y + boxes[i].height);
+		wlr_scene_node_coords_f(&sources[i]->node, &x[i], &y[i]);
+		struct wlr_fbox box = scene_node_box(&sources[i]->node, x[i], y[i]);
+		if (!isfinite(x[i]) || !isfinite(y[i]) || box.x < INT_MIN || box.y < INT_MIN ||
+				box.x + box.width > INT_MAX || box.y + box.height > INT_MAX) return NULL;
+		left = fmin(left, floor(box.x)); top = fmin(top, floor(box.y));
+		right = fmax(right, ceil(box.x + box.width));
+		bottom = fmax(bottom, ceil(box.y + box.height));
 	}
 	if (right > INT_MAX || bottom > INT_MAX || right - left > INT_MAX || bottom - top > INT_MAX) return NULL;
 	struct wlr_box logical = {left, top, right - left, bottom - top};
@@ -269,17 +289,16 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer 
 	/* Keep device-pixel phase relative to the actual output. This avoids an
 	 * extra resample when the union origin is fractional in device pixels. */
 	struct wlr_box target_box = logical;
-	int64_t rx = left - anchor->x, ry = top - anchor->y;
+	double rx = left - anchor->x, ry = top - anchor->y;
 	if (rx < INT_MIN || rx > INT_MAX || ry < INT_MIN || ry > INT_MAX ||
 			fabs(rx * scale) > INT_MAX - SNAPSHOT_MAX_SIDE || fabs(ry * scale) > INT_MAX - SNAPSHOT_MAX_SIDE) return NULL;
 	target_box.x = rx; target_box.y = ry;
 	scale_box(&target_box, scale);
 	for (int i = 0; i < 2; i++) {
-		rx = (int64_t)boxes[i].x - anchor->x; ry = (int64_t)boxes[i].y - anchor->y;
+		rx = x[i] - anchor->x; ry = y[i] - anchor->y;
 		if (rx < INT_MIN || rx > INT_MAX || ry < INT_MIN || ry > INT_MAX ||
 				fabs(rx * scale) > INT_MAX - SNAPSHOT_MAX_SIDE || fabs(ry * scale) > INT_MAX - SNAPSHOT_MAX_SIDE) return NULL;
-		boxes[i].x = rx; boxes[i].y = ry;
-		scale_box(&boxes[i], scale);
+		boxes[i] = scene_project_box(&sources[i]->node, rx, ry, scale);
 		boxes[i].x -= target_box.x; boxes[i].y -= target_box.y;
 	}
 	struct wlr_buffer *target = snapshot_allocate(output, target_box.width, target_box.height);
@@ -304,7 +323,10 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer 
 		});
 	}
 	/* Only compositor snapshots were sampled: no client output/release events. */
-	if (wlr_render_pass_submit(pass)) result = snapshot_wrap(parent, output, scale, logical, target, timeline);
+	if (wlr_render_pass_submit(pass)) result = snapshot_wrap(parent, output, scale,
+		(struct wlr_fbox){anchor->x + target_box.x / (double)scale,
+			anchor->y + target_box.y / (double)scale,
+			target_box.width / (double)scale, target_box.height / (double)scale}, target, timeline);
  done_pair:
 	wlr_drm_syncobj_timeline_unref(timeline);
 	wlr_buffer_drop(target);

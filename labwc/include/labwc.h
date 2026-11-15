@@ -216,6 +216,7 @@ struct server {
 	struct view *grabbed_view;
 	/* Cursor position when interactive move/resize is requested */
 	double grab_x, grab_y;
+	double grab_offset_x, grab_offset_y;
 	/* View geometry when interactive move/resize is requested */
 	struct wlr_box grab_box;
 	enum lab_edge resize_edges;
@@ -330,6 +331,7 @@ struct server {
 extern struct server server;
 
 void xdg_popup_create(struct view *view, struct wlr_xdg_popup *wlr_popup);
+void xdg_popup_unconstrain(struct view *view, struct wlr_xdg_popup *wlr_popup);
 void xdg_shell_init(void);
 void xdg_shell_finish(void);
 
@@ -432,7 +434,7 @@ void seat_focus_override_end(struct seat *seat, bool restore_focus);
  * geo->{width,height} are provided by the caller.
  * geo->{x,y} are computed by this function.
  */
-void interactive_anchor_to_cursor(struct wlr_box *geo);
+void interactive_anchor_to_cursor(struct wlr_box *geo, double *offset_x, double *offset_y);
 
 void interactive_set_grab_context(const struct cursor_context *ctx);
 void interactive_begin(struct view *view, enum input_mode mode,

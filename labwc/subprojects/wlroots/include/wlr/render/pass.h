@@ -124,6 +124,9 @@ struct wlr_render_texture_options {
 	 */
 	struct wlr_drm_syncobj_timeline *wait_timeline;
 	uint64_t wait_point;
+
+	/* Private cached-corner submission boundary; count actual GLES DCC flushes. */
+	size_t *private_corner_flushes;
 };
 
 /**

@@ -436,6 +436,8 @@ struct wlr_scene_surface *wlr_scene_surface_create(struct wlr_scene_tree *parent
 	}
 
 	surface->buffer = scene_buffer;
+	/* Per-output native sizing retains protocol coordinates for input. */
+	scene_buffer->native_size = true;
 	surface->surface = wlr_surface;
 	scene_buffer->point_accepts_input = scene_buffer_point_accepts_input;
 

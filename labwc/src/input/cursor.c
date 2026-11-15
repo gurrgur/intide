@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "input/cursor.h"
 #include <assert.h>
+#include <math.h>
 #include <linux/input-event-codes.h>
 #include <time.h>
 #include <wlr/config.h>
@@ -274,11 +275,12 @@ process_cursor_move(uint32_t time)
 {
 	struct view *view = server.grabbed_view;
 
-	int x = server.grab_box.x + (server.seat.cursor->x - server.grab_x);
-	int y = server.grab_box.y + (server.seat.cursor->y - server.grab_y);
+	double fx = server.grab_box.x + server.grab_offset_x + (server.seat.cursor->x - server.grab_x);
+	double fy = server.grab_box.y + server.grab_offset_y + (server.seat.cursor->y - server.grab_y);
 
-	/* Apply resistance for maximized/tiled view */
-	bool needs_untile = resistance_unsnap_apply(view, &x, &y);
+	/* Apply unsnap resistance before reducing motion to integer edge coordinates. */
+	bool needs_untile = resistance_unsnap_apply(view, &fx, &fy);
+	int x = floor(fx), y = floor(fy);
 	if (needs_untile) {
 		/*
 		 * When the view needs to be un-tiled, resize it to natural
@@ -291,20 +293,23 @@ process_cursor_move(uint32_t time)
 			.width = view->natural_geometry.width,
 			.height = view->natural_geometry.height,
 		};
-		interactive_anchor_to_cursor(&new_geo);
+		double offset_x, offset_y;
+		interactive_anchor_to_cursor(&new_geo, &offset_x, &offset_y);
 		/* Shaded clients will not process resize events until unshaded */
 		view_set_shade(view, false);
 		view_set_maximized(view, VIEW_AXIS_NONE);
 		view_set_untiled(view);
-		view_move_resize(view, new_geo);
+		view_move_resize_fractional(view, new_geo, offset_x, offset_y);
 		x = new_geo.x;
 		y = new_geo.y;
+		fx = x + offset_x; fy = y + offset_y;
 	}
 
 	/* Then apply window & edge resistance */
 	resistance_move_apply(view, &x, &y);
 
-	view_move(view, x, y);
+	view_move(view, x + (x == floor(fx) ? fx - floor(fx) : 0),
+		y + (y == floor(fy) ? fy - floor(fy) : 0));
 	overlay_update(&server.seat);
 }
 
@@ -372,7 +377,7 @@ process_cursor_resize(uint32_t time)
 	}
 
 	if (rc.resize_draw_contents) {
-		view_move_resize(view, new_view_geo);
+		view_move_resize_fractional(view, new_view_geo, server.grab_offset_x, server.grab_offset_y);
 	} else {
 		resize_outlines_update(view, new_view_geo);
 	}
@@ -567,8 +572,8 @@ cursor_update_common(const struct cursor_context *ctx,
 			 * we can keep scrolling or selecting text even
 			 * if the cursor moves outside of the surface.
 			 */
-			int lx, ly;
-			wlr_scene_node_coords(seat->pressed.ctx.node, &lx, &ly);
+			double lx, ly;
+			wlr_scene_node_coords_f(seat->pressed.ctx.node, &lx, &ly);
 			*notified_ctx = seat->pressed.ctx;
 			notified_ctx->sx = server.seat.cursor->x - lx;
 			notified_ctx->sy = server.seat.cursor->y - ly;

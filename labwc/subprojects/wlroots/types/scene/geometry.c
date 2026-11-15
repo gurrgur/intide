@@ -1,0 +1,179 @@
+/* SPDX-License-Identifier: MIT
+ * Private scene geometry. Integer regions are coverage, never layout storage. */
+static struct wlr_fbox scene_node_box(struct wlr_scene_node *node, double x, double y) {
+	struct wlr_fbox box = {.x = x, .y = y};
+	if (node->type == WLR_SCENE_NODE_RECT) {
+		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
+		box.width = rect->width;
+		box.height = rect->height;
+	} else if (node->type == WLR_SCENE_NODE_BUFFER) {
+		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(node);
+		box.width = buffer->dst_width;
+		box.height = buffer->dst_height;
+		if (!box.width || !box.height) {
+			box.width = buffer->buffer_width;
+			box.height = buffer->buffer_height;
+			if (buffer->transform & WL_OUTPUT_TRANSFORM_90) {
+				box.width = buffer->buffer_height;
+				box.height = buffer->buffer_width;
+			}
+		}
+	}
+	return box;
+}
+
+static int geometry_margin(struct wlr_scene_node *node) {
+	double margin = 2;
+	struct wlr_scene *scene = scene_node_get_root(node);
+	struct wlr_scene_output *output;
+	wl_list_for_each(output, &scene->outputs, link) {
+		if (output->output->scale > 0) margin = fmax(margin, ceil(2.0 / output->output->scale));
+	}
+	return margin;
+}
+
+static struct wlr_fbox scene_node_cover(struct wlr_scene_node *node, double x, double y) {
+	struct wlr_fbox box = scene_node_box(node, x, y);
+	if ((node->type == WLR_SCENE_NODE_BUFFER && wlr_scene_buffer_from_node(node)->native_size) ||
+			(node->frame_shape && node->frame_reference)) {
+		int margin = geometry_margin(node);
+		box.x -= margin; box.y -= margin; box.width += 2 * margin; box.height += 2 * margin;
+	}
+	if (node->frame_shape && node->frame_ring) {
+		box.x -= node->frame_border; box.y -= node->frame_border;
+		box.width += 2 * node->frame_border; box.height += 2 * node->frame_border;
+	}
+	return box;
+}
+
+static struct wlr_box geometry_bounds(struct wlr_fbox box, bool inward) {
+	double x = inward ? ceil(box.x) : floor(box.x);
+	double y = inward ? ceil(box.y) : floor(box.y);
+	double right = inward ? floor(box.x + box.width) : ceil(box.x + box.width);
+	double bottom = inward ? floor(box.y + box.height) : ceil(box.y + box.height);
+	return (struct wlr_box){x, y, fmax(0, right - x), fmax(0, bottom - y)};
+}
+
+static void geometry_region_translate(pixman_region32_t *region,
+		double x, double y, bool inward) {
+	pixman_region32_t result;
+	pixman_region32_init(&result);
+	int count;
+	pixman_box32_t *rects = pixman_region32_rectangles(region, &count);
+	for (int i = 0; i < count; i++) {
+		struct wlr_box box = geometry_bounds((struct wlr_fbox){
+			rects[i].x1 + x, rects[i].y1 + y,
+			rects[i].x2 - rects[i].x1, rects[i].y2 - rects[i].y1}, inward);
+		pixman_region32_union_rect(&result, &result, box.x, box.y, box.width, box.height);
+	}
+	pixman_region32_copy(region, &result);
+	pixman_region32_fini(&result);
+}
+
+static bool scene_native_size(struct wlr_scene_buffer *buffer, double scale,
+		double *width, double *height) {
+	if (!buffer->native_size || buffer->is_single_pixel_buffer) return false;
+	struct wlr_fbox logical = scene_node_box(&buffer->node, 0, 0);
+	struct wlr_fbox source = buffer->src_box;
+	if (wlr_fbox_empty(&source)) source = (struct wlr_fbox){0, 0, buffer->buffer_width, buffer->buffer_height};
+	wlr_fbox_transform(&source, &source, buffer->transform, buffer->buffer_width, buffer->buffer_height);
+	if (logical.width <= 0 || logical.height <= 0 ||
+			fabs(source.width - logical.width * scale) > 1.0 + 1e-6 ||
+			fabs(source.height - logical.height * scale) > 1.0 + 1e-6 ||
+			fabs(source.width - round(source.width)) > 1e-6 ||
+			fabs(source.height - round(source.height)) > 1e-6) return false;
+	*width = source.width; *height = source.height;
+	return true;
+}
+
+static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
+	double output_x, double output_y, double scale, struct wlr_box *result);
+
+/* Output-local projection is the sole logical -> framebuffer rounding point.
+ * Native source extents are accepted only within one physical pixel on BOTH
+ * axes; mixed-scale outputs independently fall back to ordinary scaling. */
+static struct wlr_box scene_project_box(struct wlr_scene_node *node,
+		double x, double y, double scale) {
+	struct wlr_fbox logical = scene_node_box(node, x, y);
+	struct wlr_box box = {
+		.x = round(x * scale), .y = round(y * scale),
+		.width = round((x + logical.width) * scale) - round(x * scale),
+		.height = round((y + logical.height) * scale) - round(y * scale),
+	};
+	for (struct wlr_scene_node *ancestor = node; ancestor;
+			ancestor = ancestor->parent ? &ancestor->parent->node : NULL) {
+		if (!ancestor->projection_anchor) continue;
+		double nx, ny, ax, ay;
+		wlr_scene_node_coords_f(node, &nx, &ny);
+		wlr_scene_node_coords_f(ancestor, &ax, &ay);
+		double dx = nx - ax, dy = ny - ay;
+		box.x = round((x - dx) * scale) + round(dx * scale);
+		box.y = round((y - dy) * scale) + round(dy * scale);
+		box.width = round((dx + logical.width) * scale) - round(dx * scale);
+		box.height = round((dy + logical.height) * scale) - round(dy * scale);
+		break;
+	}
+	if (node->frame_shape) {
+		box.width = round(logical.width * scale);
+		box.height = round(logical.height * scale);
+	}
+	if (node->type == WLR_SCENE_NODE_BUFFER) {
+		double width, height;
+		if (scene_native_size(wlr_scene_buffer_from_node(node), scale, &width, &height)) {
+			/* Effective logical extent is output-specific, never stored on a view. */
+			logical.width = width / scale; logical.height = height / scale;
+			box.width = round(logical.width * scale); box.height = round(logical.height * scale);
+		}
+	}
+	if (node->frame_shape && node->frame_reference) {
+		double nx, ny;
+		wlr_scene_node_coords_f(node, &nx, &ny);
+		struct wlr_fbox client = node->frame_client;
+		client.x += nx; client.y += ny;
+		struct wlr_box projected;
+		if (scene_project_reference(&node->frame_reference->node, client, nx - x, ny - y, scale, &projected)) {
+			box.x = projected.x - round(node->frame_client.x * scale);
+			box.y = projected.y - round(node->frame_client.y * scale);
+			box.width = projected.width + round((logical.width - client.width) * scale);
+			box.height = node->frame_ring ? projected.height + round((logical.height - client.height) * scale) : round(logical.height * scale);
+		}
+	}
+	return box;
+}
+
+/* Project a client boundary through the same native viewport as its pixels,
+ * including XDG geometry insets and fractional-content subsurfaces. */
+static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr_fbox client,
+		double output_x, double output_y, double scale, struct wlr_box *result, bool native_only) {
+	if (!root->enabled) return false;
+	if (root->type == WLR_SCENE_NODE_TREE) {
+		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(root);
+		struct wlr_scene_node *child;
+		wl_list_for_each_reverse(child, &tree->children, link) {
+			if (scene_project_reference_mode(child, client, output_x, output_y, scale, result, native_only)) return true;
+		}
+	} else if (root->type == WLR_SCENE_NODE_BUFFER && !root->animation_snapshot) {
+		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(root);
+		double width, height, x, y;
+		if (native_only && !scene_native_size(buffer, scale, &width, &height)) return false;
+		wlr_scene_node_coords_f(root, &x, &y);
+		struct wlr_fbox logical = scene_node_box(root, x, y);
+		if (client.x < x - 1e-6 || client.y < y - 1e-6 ||
+				client.x + client.width > x + logical.width + 1e-6 ||
+				client.y + client.height > y + logical.height + 1e-6) return false;
+		struct wlr_box projected = scene_project_box(root, x - output_x, y - output_y, scale);
+		width = projected.width; height = projected.height;
+		*result = (struct wlr_box){
+			projected.x + round((client.x - x) * width / logical.width),
+			projected.y + round((client.y - y) * height / logical.height),
+			round(client.width * width / logical.width), round(client.height * height / logical.height)};
+		return true;
+	}
+	return false;
+}
+
+static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
+		double output_x, double output_y, double scale, struct wlr_box *result) {
+	return scene_project_reference_mode(root, client, output_x, output_y, scale, result, true) ||
+		scene_project_reference_mode(root, client, output_x, output_y, scale, result, false);
+}

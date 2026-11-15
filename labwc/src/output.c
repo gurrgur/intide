@@ -1347,7 +1347,7 @@ output_from_name(const char *name)
 }
 
 struct output *
-output_nearest_to(int lx, int ly)
+output_nearest_to(double lx, double ly)
 {
 	double closest_x, closest_y;
 	wlr_output_layout_closest_point(server.output_layout, NULL, lx, ly,

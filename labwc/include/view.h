@@ -219,6 +219,8 @@ struct view {
 	 * scene-graph at all times.
 	 */
 	struct wlr_box current;
+	/* Protocol configure boxes stay integral; scene motion does not. */
+	double scene_offset_x, scene_offset_y;
 	/*
 	 * Expected geometry after any pending move/resize requests
 	 * have been processed. Should match current geometry when no
@@ -232,6 +234,7 @@ struct view {
 	 * maximized/fullscreen/tiled.
 	 */
 	struct wlr_box natural_geometry;
+	double natural_offset_x, natural_offset_y;
 	/*
 	 * last_placement represents the last view position set by the user.
 	 * output_name and relative_geo are used to keep or restore the view
@@ -244,6 +247,7 @@ struct view {
 		struct wlr_box relative_geo;
 		/* view geometry in layout coordinates */
 		struct wlr_box layout_geo;
+		double offset_x, offset_y;
 	} last_placement;
 	/* Set temporarily when moving view due to layout change */
 	bool adjusting_for_layout_change;
@@ -499,7 +503,9 @@ void view_move_resize(struct view *view, struct wlr_box geo);
 void view_resize_relative(struct view *view,
 	int left, int right, int top, int bottom);
 void view_move_relative(struct view *view, int x, int y);
-void view_move(struct view *view, int x, int y);
+void view_move(struct view *view, double x, double y);
+void view_move_resize_fractional(struct view *view, struct wlr_box geometry,
+	double offset_x, double offset_y);
 void view_moved(struct view *view);
 void view_minimize(struct view *view, bool minimized);
 bool view_compute_centered_position(struct view *view,

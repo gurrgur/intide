@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "view.h"
 #include <assert.h>
+#include <math.h>
 #include <strings.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_keyboard_group.h>
@@ -538,14 +539,15 @@ view_on_output(struct view *view, struct output *output)
 }
 
 void
-view_move(struct view *view, int x, int y)
+view_move(struct view *view, double x, double y)
 {
 	assert(view);
-	view_move_resize(view, (struct wlr_box){
-		.x = x, .y = y,
+	assert(isfinite(x) && isfinite(y));
+	view_move_resize_fractional(view, (struct wlr_box){
+		.x = floor(x), .y = floor(y),
 		.width = view->pending.width,
 		.height = view->pending.height
-	});
+	}, x - floor(x), y - floor(y));
 }
 
 void
@@ -553,7 +555,7 @@ view_moved(struct view *view)
 {
 	assert(view);
 	wlr_scene_node_set_position(&view->scene_tree->node,
-		view->current.x, view->current.y);
+		view->current.x + view->scene_offset_x, view->current.y + view->scene_offset_y);
 	/*
 	 * Only floating views change output when moved. Non-floating
 	 * views (maximized/tiled/fullscreen) are tied to a particular
@@ -574,7 +576,18 @@ view_moved(struct view *view)
 void
 view_move_resize(struct view *view, struct wlr_box geo)
 {
+	view_move_resize_fractional(view, geo, 0, 0);
+}
+
+void
+view_move_resize_fractional(struct view *view, struct wlr_box geo,
+	double offset_x, double offset_y)
+{
 	assert(view);
+	assert(isfinite(offset_x) && isfinite(offset_y) &&
+		offset_x >= 0 && offset_x < 1 && offset_y >= 0 && offset_y < 1);
+	view->scene_offset_x = offset_x;
+	view->scene_offset_y = offset_y;
 	if (view->impl->configure) {
 		view->impl->configure(view, geo);
 	}
@@ -607,7 +620,7 @@ view_resize_relative(struct view *view, int left, int right, int top, int bottom
 	newgeo.width += left + right;
 	newgeo.y -= top;
 	newgeo.height += top + bottom;
-	view_move_resize(view, newgeo);
+	view_move_resize_fractional(view, newgeo, view->scene_offset_x, view->scene_offset_y);
 	view_set_untiled(view);
 }
 
@@ -621,9 +634,9 @@ view_move_relative(struct view *view, int x, int y)
 	view_maximize(view, VIEW_AXIS_NONE);
 	if (view_is_tiled(view)) {
 		view_set_untiled(view);
-		view_move_resize(view, view->natural_geometry);
+		view_move_resize_fractional(view, view->natural_geometry, view->natural_offset_x, view->natural_offset_y);
 	}
-	view_move(view, view->pending.x + x, view->pending.y + y);
+	view_move(view, view->pending.x + view->scene_offset_x + x, view->pending.y + view->scene_offset_y + y);
 }
 
 static bool
@@ -941,10 +954,12 @@ view_store_natural_geometry(struct view *view)
 	 */
 	if (!(view->maximized & VIEW_AXIS_HORIZONTAL)) {
 		view->natural_geometry.x = view->pending.x;
+		view->natural_offset_x = view->scene_offset_x;
 		view->natural_geometry.width = view->pending.width;
 	}
 	if (!(view->maximized & VIEW_AXIS_VERTICAL)) {
 		view->natural_geometry.y = view->pending.y;
+		view->natural_offset_y = view->scene_offset_y;
 		view->natural_geometry.height = view->pending.height;
 	}
 }
@@ -1156,7 +1171,9 @@ view_apply_natural_geometry(struct view *view)
 		adjust_floating_geometry(view, &geometry,
 			/* midpoint_visibility */ false);
 	}
-	view_move_resize(view, geometry);
+	view_move_resize_fractional(view, geometry,
+		geometry.x == view->natural_geometry.x ? view->natural_offset_x : 0,
+		geometry.y == view->natural_geometry.y ? view->natural_offset_y : 0);
 }
 
 struct wlr_box
@@ -1300,7 +1317,11 @@ view_apply_maximized_geometry(struct view *view)
 		box.height = natural.height;
 	}
 
-	view_move_resize(view, box);
+	view_move_resize_fractional(view, box,
+		view->maximized == VIEW_AXIS_VERTICAL && natural.x == view->natural_geometry.x
+			? view->natural_offset_x : 0,
+		view->maximized == VIEW_AXIS_HORIZONTAL && natural.y == view->natural_geometry.y
+			? view->natural_offset_y : 0);
 }
 
 static void
@@ -1458,6 +1479,7 @@ view_maximize(struct view *view, enum view_axis axis)
 	if ((axis == VIEW_AXIS_HORIZONTAL || axis == VIEW_AXIS_VERTICAL)
 			&& wlr_box_empty(&view->natural_geometry)) {
 		view->natural_geometry = view_get_fallback_natural_geometry(view);
+		view->natural_offset_x = view->natural_offset_y = 0;
 	}
 
 	view_set_maximized(view, axis);
@@ -1760,6 +1782,8 @@ view_save_last_placement(struct view *view)
 		xstrdup_replace(view->last_placement.output_name,
 			output->wlr_output->name);
 	}
+	view->last_placement.offset_x = view->scene_offset_x;
+	view->last_placement.offset_y = view->scene_offset_y;
 	view->last_placement.layout_geo = view->pending;
 	view->last_placement.relative_geo = view->pending;
 	view->last_placement.relative_geo.x -= output->scene_output->x;
@@ -1812,10 +1836,13 @@ view_adjust_for_layout_change(struct view *view)
 	if (!view_is_floating(view)) {
 		view_apply_special_geometry(view);
 	} else {
-		/* Ensure view is on-screen */
+		/* Ensure view is on-screen, retaining phase on axes not relocated. */
+		struct wlr_box saved_geo = new_geo;
 		adjust_floating_geometry(view, &new_geo,
 			/* midpoint_visibility */ true);
-		view_move_resize(view, new_geo);
+		view_move_resize_fractional(view, new_geo,
+			new_geo.x == saved_geo.x ? view->last_placement.offset_x : 0,
+			new_geo.y == saved_geo.y ? view->last_placement.offset_y : 0);
 	}
 
 	view_update_outputs(view);
@@ -1890,7 +1917,7 @@ view_move_to_edge(struct view *view, enum lab_edge direction, bool snap_to_windo
 
 	if (dx != 0 || dy != 0) {
 		/* Move the window if a change was discovered */
-		view_move(view, view->pending.x + dx, view->pending.y + dy);
+		view_move(view, view->pending.x + view->scene_offset_x + dx, view->pending.y + view->scene_offset_y + dy);
 		return;
 	}
 

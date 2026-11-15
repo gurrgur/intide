@@ -12,22 +12,24 @@ struct corner_tile {
 	pixman_region32_t client[AA_BINS], border[AA_BINS];
 };
 struct rounded_cache {
-	struct wl_list link;
+	struct wl_list link, output_link;
 	struct scene_rounded *rounded;
 	struct wlr_scene_output *output;
 	struct wl_listener destroy;
 	struct corner_tile tiles[4];
+	struct wlr_box inner;
 	struct wlr_drm_syncobj_timeline *timeline;
 	uint64_t point, output_point;
 	uint64_t raw_point[4], result_point[4];
 	float scale;
 	enum wl_output_transform transform;
-	int x, y, width, height;
+	double x, y;
+	int width, height;
 	bool ready, drawn;
 };
 struct scene_rounded {
-	struct wlr_scene_node *node, *frame;
-	int width, height, radius, border;
+	struct wlr_scene_node *node, *frame, *extra;
+	int width, height, radius, border, caption;
 	bool four;
 	float color[4];
 	struct wl_list caches;
@@ -35,6 +37,8 @@ struct scene_rounded {
 static void rounded_destroy(struct scene_rounded *rounded);
 static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t *damage);
 static struct wlr_box rounded_box(struct scene_rounded *rounded, int corner);
+static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner,
+	const struct render_data *data);
 static void rounded_opaque(struct wlr_scene_node *node, pixman_region32_t *opaque);
 static void rounded_render_clip(struct wlr_scene_node *node,
 	const struct render_data *data, pixman_region32_t *region);
@@ -53,7 +57,7 @@ static struct scene_rounded *rounded_owner(struct wlr_scene_node *node) {
 
 static bool rounded_content(struct scene_rounded *rounded, struct wlr_scene_node *node) {
 	for (; node; node = node->parent ? &node->parent->node : NULL) {
-		if (node == rounded->node) {
+		if (node == rounded->node || node == rounded->extra) {
 			return true;
 		}
 	}

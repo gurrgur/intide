@@ -66,7 +66,17 @@ struct wlr_scene_node {
 	struct wl_list link; // wlr_scene_tree.children
 
 	bool enabled;
-	int x, y; // relative to parent
+	double x, y; // private ABI: logical coordinates relative to parent
+	/* Private decoration raster shape; logical reservation/input stays intact. */
+	bool frame_shape, frame_ring, frame_top;
+	bool projection_anchor; // XDG geometry origin, shared by its subsurfaces
+	bool frame_reference_root; // native viewport changes also damage dependent frames
+	bool input_disabled; // private raster-only decoration leaf
+	bool raster_hidden; // retain logical resize targets, including during capture
+	double frame_radius, frame_border;
+	struct wlr_scene_tree *frame_reference; // ancestor owning client and decoration
+	struct wlr_fbox frame_client; // client bounds relative to this shape
+	struct scene_frame_cache *frame_cache; // private per-output coverage
 
 	// Private subtree clip in node-local coordinates.
 	pixman_region32_t *clip_region;
@@ -149,8 +159,11 @@ struct wlr_scene_surface {
 /** A scene-graph node displaying a solid-colored rectangle */
 struct wlr_scene_rect {
 	struct wlr_scene_node node;
-	int width, height;
+	double width, height;
 	float color[4];
+	bool frame_top_override;
+	float frame_top_color[4];
+	double frame_top_inset;
 };
 
 struct wlr_scene_outputs_update_event {
@@ -198,7 +211,8 @@ struct wlr_scene_buffer {
 	float opacity;
 	enum wlr_scale_filter_mode filter_mode;
 	struct wlr_fbox src_box;
-	int dst_width, dst_height;
+	double dst_width, dst_height;
+	bool native_size; // private: eligible surface/snapshot source pixels
 	enum wl_output_transform transform;
 	pixman_region32_t opaque_region;
 	enum wlr_color_transfer_function transfer_function;
@@ -274,7 +288,8 @@ struct wlr_scene_output {
 
 		struct wl_array render_list;
 		/* Last composed frame, for isolated cost regression tests. */
-		struct { size_t passes, draws, allocations, pixels; } rounded_stats;
+		struct { size_t passes, draws, allocations, pixels, flushes; } rounded_stats;
+		struct wl_list rounded_caches; // private per-output atomic corner damage
 
 		struct wlr_drm_syncobj_timeline *in_timeline;
 		uint64_t in_point;
@@ -313,7 +328,10 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled);
 /**
  * Set the position of the node relative to its parent.
  */
-void wlr_scene_node_set_position(struct wlr_scene_node *node, int x, int y);
+void wlr_scene_node_set_position(struct wlr_scene_node *node, double x, double y);
+bool wlr_scene_node_coords_f(struct wlr_scene_node *node, double *x, double *y);
+void wlr_scene_node_set_frame(struct wlr_scene_node *node, double outer_radius,
+	double nominal_border, bool ring, bool top_only);
 /**
  * Move the node right above the specified sibling.
  * Asserts that node and sibling are distinct and share the same parent.
@@ -414,6 +432,9 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer 
 	struct wlr_output *output, float scale, float t);
 
 /* Private SDR corner group; NULL frame disables. Input retains clip_region. */
+void wlr_scene_tree_set_rounded_frame(struct wlr_scene_tree *caption,
+	struct wlr_scene_tree *frame, struct wlr_scene_tree *client, int width,
+	int height, int caption_height, int radius, int border, const float color[static 4]);
 void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
 	struct wlr_scene_tree *frame, int width, int height, int radius,
 	int border, bool four, const float color[static 4]);
@@ -485,12 +506,12 @@ void wlr_scene_surface_send_frame_done(struct wlr_scene_surface *scene_surface,
  * The color argument must be a premultiplied color value.
  */
 struct wlr_scene_rect *wlr_scene_rect_create(struct wlr_scene_tree *parent,
-		int width, int height, const float color[static 4]);
+		double width, double height, const float color[static 4]);
 
 /**
  * Change the width and height of an existing rectangle node.
  */
-void wlr_scene_rect_set_size(struct wlr_scene_rect *rect, int width, int height);
+void wlr_scene_rect_set_size(struct wlr_scene_rect *rect, double width, double height);
 
 /**
  * Change the color of an existing rectangle node.
@@ -498,6 +519,7 @@ void wlr_scene_rect_set_size(struct wlr_scene_rect *rect, int width, int height)
  * The color argument must be a premultiplied color value.
  */
 void wlr_scene_rect_set_color(struct wlr_scene_rect *rect, const float color[static 4]);
+void wlr_scene_rect_set_frame_top_color(struct wlr_scene_rect *rect, const float *color, double inset);
 
 /**
  * Add a node displaying a buffer to the scene-graph.
@@ -570,7 +592,7 @@ void wlr_scene_buffer_set_source_box(struct wlr_scene_buffer *scene_buffer,
  * destination size is zero.
  */
 void wlr_scene_buffer_set_dest_size(struct wlr_scene_buffer *scene_buffer,
-	int width, int height);
+	double width, double height);
 
 /**
  * Set a transform which will be applied to the buffer.

@@ -69,6 +69,7 @@ struct wlr_scene_tree *wlr_scene_xdg_surface_create(
 		return NULL;
 	}
 
+	scene_xdg_surface->tree->node.projection_anchor = true;
 	scene_xdg_surface->surface_tree = wlr_scene_subsurface_tree_create(
 		scene_xdg_surface->tree, xdg_surface->surface);
 	if (scene_xdg_surface->surface_tree == NULL) {

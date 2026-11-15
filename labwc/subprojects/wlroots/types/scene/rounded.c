@@ -23,6 +23,7 @@ static void rounded_cache_destroy(struct rounded_cache *cache) {
 	wlr_drm_syncobj_timeline_unref(cache->timeline);
 	wl_list_remove(&cache->destroy.link);
 	wl_list_remove(&cache->link);
+	wl_list_remove(&cache->output_link);
 	free(cache);
 }
 
@@ -47,18 +48,25 @@ static void rounded_destroy(struct scene_rounded *rounded) {
 	if (rounded->frame) {
 		rounded->frame->rounded_owner = NULL;
 	}
+	if (rounded->extra) {
+		rounded->extra->rounded_owner = NULL;
+	}
 	free(rounded);
 }
 
-void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
-		struct wlr_scene_tree *frame, int width, int height, int radius,
-		int border, bool four, const float color[static 4]) {
+static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *frame,
+		struct wlr_scene_tree *extra, int width, int height, int radius,
+		int border, bool four, int caption, const float color[static 4]) {
 	struct scene_rounded *rounded = tree->node.rounded_owner;
-	assert(!rounded || rounded->node == &tree->node);
+	assert(!rounded || rounded->node == &tree->node || rounded->extra == &tree->node);
+	if (extra && extra->node.rounded_owner && extra->node.rounded_owner != rounded) {
+		rounded_destroy(extra->node.rounded_owner);
+	}
 	if (rounded && frame && rounded->frame == &frame->node &&
 			width == rounded->width && height == rounded->height &&
 			radius == rounded->radius && border == rounded->border &&
-			four == rounded->four) {
+			four == rounded->four && rounded->node == &tree->node &&
+			rounded->extra == (extra ? &extra->node : NULL) && rounded->caption == caption) {
 		if (memcmp(color, rounded->color, sizeof(rounded->color)) != 0) {
 			memcpy(rounded->color, color, sizeof(rounded->color));
 			scene_node_update(&tree->node, NULL);
@@ -74,6 +82,8 @@ void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
 		if (rounded) {
 			rounded->node = &tree->node;
 			rounded->frame = &frame->node;
+			rounded->extra = extra ? &extra->node : NULL;
+			rounded->caption = caption;
 			rounded->width = width;
 			rounded->height = height;
 			rounded->radius = radius;
@@ -82,6 +92,7 @@ void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
 			memcpy(rounded->color, color, sizeof(rounded->color));
 			wl_list_init(&rounded->caches);
 			tree->node.rounded_owner = frame->node.rounded_owner = rounded;
+			if (extra) extra->node.rounded_owner = rounded;
 		}
 	}
 	/* Allocation failure retains the original hard input/render mask. */
@@ -89,17 +100,31 @@ void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
 	if (frame) {
 		scene_node_update(&frame->node, NULL);
 	}
+	if (extra) scene_node_update(&extra->node, NULL);
+}
+
+void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
+		struct wlr_scene_tree *frame, int width, int height, int radius,
+		int border, bool four, const float color[static 4]) {
+	rounded_set(tree, frame, NULL, width, height, radius, border, four, 0, color);
+}
+
+void wlr_scene_tree_set_rounded_frame(struct wlr_scene_tree *caption,
+		struct wlr_scene_tree *frame, struct wlr_scene_tree *client, int width,
+		int height, int caption_height, int radius, int border, const float color[static 4]) {
+	rounded_set(caption, frame, client, width, height + caption_height,
+		radius, border, true, caption_height, color);
 }
 
 static struct wlr_box rounded_box(struct scene_rounded *rounded, int corner) {
-	int x, y;
-	wlr_scene_node_coords(rounded->node, &x, &y);
+	double x, y;
+	wlr_scene_node_coords_f(rounded->node, &x, &y);
 	int b = rounded->border, r = rounded->radius;
-	return (struct wlr_box) {
+	return geometry_bounds((struct wlr_fbox) {
 		.x = x + (corner & 1 ? rounded->width + b - r : -b),
 		.y = y + (corner & 2 ? rounded->height + b - r : -b),
 		.width = r, .height = r,
-	};
+	}, false);
 }
 
 /* A frame mask can change while its sibling content moves. Cached positions
@@ -116,13 +141,26 @@ static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t
 		}
 		return;
 	}
-	int x, y;
-	wlr_scene_node_coords(rounded->node, &x, &y);
+	double x, y;
+	wlr_scene_node_coords_f(rounded->node, &x, &y);
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
 		struct wlr_box box = rounded_box(rounded, i);
 		pixman_region32_union_rect(damage, damage, box.x, box.y, box.width, box.height);
 		struct rounded_cache *cache;
 		wl_list_for_each(cache, &rounded->caches, link) {
+			if (wlr_scene_get_scene_output(scene_node_get_root(rounded->node),
+					cache->output->output) == cache->output) {
+				struct render_data data = {.output = cache->output,
+					.scale = cache->output->output->scale, .transform = cache->output->output->transform,
+					.logical = {.x = cache->output->x, .y = cache->output->y}};
+				wlr_output_transformed_resolution(cache->output->output, &data.trans_width, &data.trans_height);
+				struct wlr_box old = cache->tiles[i].box, next = rounded_tile_box(rounded, i, &data);
+				pixman_region32_t physical;
+				pixman_region32_init_rect(&physical, old.x, old.y, old.width, old.height);
+				pixman_region32_union_rect(&physical, &physical, next.x, next.y, next.width, next.height);
+				scene_output_damage(cache->output, &physical);
+				pixman_region32_fini(&physical);
+			}
 			pixman_region32_union_rect(damage, damage,
 				box.x + cache->x + cache->output->x - x,
 				box.y + cache->y + cache->output->y - y, box.width, box.height);
@@ -173,15 +211,10 @@ static void rounded_render_clip(struct wlr_scene_node *node,
 		pixman_region32_subtract(region, region, &corners);
 		pixman_region32_fini(&corners);
 	} else {
-		/* Unsupported color/format or resource failure: original hard clip. */
-		pixman_region32_t clip;
-		pixman_region32_init_rect(&clip, data->logical.x, data->logical.y,
-			data->logical.width, data->logical.height);
-		scene_node_clip_region(node, &clip, true);
-		pixman_region32_translate(&clip, -data->logical.x, -data->logical.y);
-		logical_to_buffer_coords(&clip, data, true);
-		pixman_region32_intersect(region, region, &clip);
-		pixman_region32_fini(&clip);
+		/* Project the original mask exactly; conservative damage bounds are not clips. */
+		double x, y;
+		wlr_scene_node_coords_f(node, &x, &y);
+		scene_render_clip(node, x, y, data, region, true);
 	}
 }
 
@@ -199,31 +232,71 @@ static bool rounded_inside(double x, double y, double width, double height,
 	return dx * dx + dy * dy <= r * r;
 }
 
+static struct wlr_box rounded_geometry(struct scene_rounded *rounded, const struct render_data *data) {
+	double x, y;
+	wlr_scene_node_coords_f(rounded->node, &x, &y);
+	struct wlr_box box = {round((x - data->logical.x) * data->scale),
+		round((y - data->logical.y) * data->scale),
+		round(rounded->width * data->scale), round(rounded->height * data->scale)};
+	if (rounded->extra) {
+		wlr_scene_node_coords_f(rounded->extra, &x, &y);
+		struct wlr_box client;
+		if (scene_project_reference(rounded->extra,
+				(struct wlr_fbox){x, y, rounded->width, rounded->height - rounded->caption},
+				data->logical.x, data->logical.y, data->scale, &client)) {
+			int caption = round(rounded->caption * data->scale);
+			box = client; box.y -= caption; box.height += caption;
+		}
+	} else {
+		scene_project_reference(rounded->node,
+			(struct wlr_fbox){x, y, rounded->width, rounded->height},
+			data->logical.x, data->logical.y, data->scale, &box);
+	}
+	return box;
+}
+
+static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner,
+		const struct render_data *data) {
+	struct wlr_box inner = rounded_geometry(rounded, data);
+	int border = floor(rounded->border * data->scale);
+	double radius = fmax(rounded->radius - rounded->border, 0) * data->scale;
+	radius = fmin(radius, fmin(inner.width / 2.0, rounded->four ? inner.height / 2.0 : inner.height));
+	radius += border;
+	double x = inner.x + (corner & 1 ? inner.width + border - radius : -border);
+	double y = inner.y + (corner & 2 ? inner.height + border - radius : -border);
+	struct wlr_box box = geometry_bounds((struct wlr_fbox){x, y, radius, radius}, false);
+	wlr_box_transform(&box, &box, wlr_output_transform_invert(data->transform),
+		data->trans_width, data->trans_height);
+	box.x -= data->tile_x; box.y -= data->tile_y;
+	return box;
+}
+
 static void rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded,
 		const struct render_data *data) {
-	int nx, ny;
-	wlr_scene_node_coords(rounded->node, &nx, &ny);
+	struct wlr_box inner = rounded_geometry(rounded, data);
+	double ix = inner.x, iy = inner.y;
+	double width = inner.width, height = inner.height;
+	double radius = fmax(rounded->radius - rounded->border, 0) * data->scale;
+	int border = floor(rounded->border * data->scale);
 	for (int y = 0; y < tile->box.height; y++) {
 		for (int x = 0; x < tile->box.width; x++) {
 			int client = 0, outer = 0;
 			for (int sy = 0; sy < AA_SAMPLES; sy++) {
 				for (int sx = 0; sx < AA_SAMPLES; sx++) {
 					struct wlr_fbox point = {
-						.x = tile->box.x + x + (sx + .5) / AA_SAMPLES,
-						.y = tile->box.y + y + (sy + .5) / AA_SAMPLES,
+						.x = data->tile_x + tile->box.x + x + (sx + .5) / AA_SAMPLES,
+						.y = data->tile_y + tile->box.y + y + (sy + .5) / AA_SAMPLES,
 					};
 					int bw = data->transform & WL_OUTPUT_TRANSFORM_90 ? data->trans_height : data->trans_width;
 					int bh = data->transform & WL_OUTPUT_TRANSFORM_90 ? data->trans_width : data->trans_height;
 					wlr_fbox_transform(&point, &point, data->transform, bw, bh);
-					double px = point.x / data->scale + data->logical.x - nx;
-					double py = point.y / data->scale + data->logical.y - ny;
-					int b = rounded->border;
-					bool in_outer = rounded_inside(px + b, py + b,
-						rounded->width + 2 * b, rounded->height + 2 * b,
-						rounded->radius, rounded->four);
+					double px = point.x - ix, py = point.y - iy;
+					bool in_outer = rounded_inside(px + border, py + border,
+						width + 2 * border, height + 2 * border,
+						radius + border, rounded->four);
 					outer += in_outer;
-					client += in_outer && rounded_inside(px, py, rounded->width,
-						rounded->height, fmax(rounded->radius - b, 0), rounded->four);
+					client += in_outer && rounded_inside(px, py, width,
+						height, radius, rounded->four);
 				}
 			}
 			if (client) {
@@ -305,7 +378,7 @@ static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry 
 
 static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
 		const struct render_data *data) {
-	if (rounded->radius * data->scale > AA_MAX_TILE - 1) {
+	if (ceil(rounded->radius * data->scale) + 1 > AA_MAX_TILE) {
 		return NULL;
 	}
 	struct rounded_cache *cache = calloc(1, sizeof(*cache));
@@ -318,10 +391,13 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
 	cache->transform = data->transform;
 	cache->width = data->trans_width;
 	cache->height = data->trans_height;
-	wlr_scene_node_coords(rounded->node, &cache->x, &cache->y);
+	cache->inner = rounded_geometry(rounded, data);
+	wlr_scene_node_coords_f(rounded->node, &cache->x, &cache->y);
 	cache->x -= data->logical.x;
 	cache->y -= data->logical.y;
 	wl_list_insert(&rounded->caches, &cache->link);
+	if (!data->output->rounded_caches.next) wl_list_init(&data->output->rounded_caches);
+	wl_list_insert(&data->output->rounded_caches, &cache->output_link);
 	cache->destroy.notify = rounded_output_destroy;
 	wl_signal_add(&data->output->events.destroy, &cache->destroy);
 	for (int i = 0; i < 4; i++) {
@@ -340,10 +416,7 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
 	}
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
 		struct corner_tile *tile = &cache->tiles[i];
-		tile->box = rounded_box(rounded, i);
-		tile->box.x -= data->logical.x;
-		tile->box.y -= data->logical.y;
-		transform_output_box(&tile->box, data);
+		tile->box = rounded_tile_box(rounded, i, data);
 		if (tile->box.width <= 0 || tile->box.height <= 0 ||
 				tile->box.width > AA_MAX_TILE || tile->box.height > AA_MAX_TILE ||
 				!corner_allocate(tile, data->output->output, ceil(rounded->radius * data->scale) + 1)) {
@@ -420,8 +493,8 @@ static bool rounded_produce(struct rounded_cache *cache, struct render_list_entr
 		struct render_data raw = *data;
 		raw.render_pass = pass;
 		raw.raw_corner = true;
-		raw.tile_x = tile->box.x;
-		raw.tile_y = tile->box.y;
+		raw.tile_x = data->tile_x + tile->box.x;
+		raw.tile_y = data->tile_y + tile->box.y;
 		pixman_region32_init_rect(&raw.damage, 0, 0, tile->box.width, tile->box.height);
 		for (int j = len - 1; j >= 0; j--) {
 			entries[j].sampled_corner = false;
@@ -511,19 +584,22 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 		if (!rounded_sdr(rounded, entries, len, state, data->output->output)) {
 			continue;
 		}
-		int x, y;
-		wlr_scene_node_coords(rounded->node, &x, &y);
+		double x, y;
+		wlr_scene_node_coords_f(rounded->node, &x, &y);
 		if (cache && cache->scale != data->scale) {
 			rounded_cache_destroy(cache);
 			cache = NULL;
 		}
-		if (cache && (cache->transform != data->transform || cache->width != data->trans_width ||
+		struct wlr_box inner = rounded_geometry(rounded, data);
+		bool same_size = cache && inner.width == cache->inner.width && inner.height == cache->inner.height;
+		if (cache && (!same_size || cache->transform != data->transform || cache->width != data->trans_width ||
 				cache->height != data->trans_height || cache->x != x - data->logical.x ||
 				cache->y != y - data->logical.y)) {
 			double dx = (x - data->logical.x - cache->x) * data->scale;
 			double dy = (y - data->logical.y - cache->y) * data->scale;
-			bool same_phase = cache->transform == data->transform &&
+			bool same_phase = same_size && cache->transform == data->transform &&
 				fabs(dx - round(dx)) < 1e-6 && fabs(dy - round(dy)) < 1e-6;
+			cache->inner = inner;
 			cache->transform = data->transform;
 			cache->width = data->trans_width;
 			cache->height = data->trans_height;
@@ -531,10 +607,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 			cache->y = y - data->logical.y;
 			for (int j = rounded->four ? 0 : 2; j < 4; j++) {
 				struct corner_tile *tile = &cache->tiles[j];
-				tile->box = rounded_box(rounded, j);
-				tile->box.x -= data->logical.x;
-				tile->box.y -= data->logical.y;
-				transform_output_box(&tile->box, data);
+				tile->box = rounded_tile_box(rounded, j, data);
 				if (same_phase) {
 					continue;
 				}
@@ -568,6 +641,7 @@ static void rounded_render(struct scene_rounded *rounded, const struct render_da
 	}
 	cache->drawn = true;
 	cache->output_point = data->output->in_point;
+	size_t initial_flushes = data->output->rounded_stats.flushes;
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
 		struct corner_tile *tile = &cache->tiles[i];
 		if (!corner_damaged(tile, data)) {
@@ -580,6 +654,8 @@ static void rounded_render(struct scene_rounded *rounded, const struct render_da
 			.clip = &data->damage, .filter_mode = WLR_SCALE_FILTER_NEAREST,
 			.transfer_function = WLR_COLOR_TRANSFER_FUNCTION_GAMMA22,
 			.wait_timeline = cache->timeline, .wait_point = cache->result_point[i],
+			.private_corner_flushes = data->output->rounded_stats.flushes == initial_flushes ?
+				&data->output->rounded_stats.flushes : NULL,
 		});
 	}
 }

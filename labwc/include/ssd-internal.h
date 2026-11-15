@@ -117,6 +117,7 @@ struct ssd {
 			struct wlr_scene_rect *top, *bottom, *left, *right;
 			struct wlr_scene_tree *bottom_curve;
 			struct wlr_scene_rect *bottom_curve_fill;
+			struct wlr_scene_rect *stroke;
 		} subtrees[2]; /* indexed by enum ssd_active_state */
 	} border;
 

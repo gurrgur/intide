@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include "resistance.h"
 #include <assert.h>
+#include <math.h>
 #include "common/border.h"
 #include "config/rcxml.h"
 #include "edges.h"
@@ -91,28 +92,30 @@ check_edge_window(int *next, struct edge current, struct edge target,
 }
 
 bool
-resistance_unsnap_apply(struct view *view, int *x, int *y)
+resistance_unsnap_apply(struct view *view, double *x, double *y)
 {
 	if (view_is_floating(view)) {
 		return false;
 	}
 
-	int dx = *x - view->current.x;
-	int dy = *y - view->current.y;
+	double current_x = view->current.x + view->scene_offset_x;
+	double current_y = view->current.y + view->scene_offset_y;
+	double dx = *x - current_x;
+	double dy = *y - current_y;
 	if (view->maximized == VIEW_AXIS_HORIZONTAL) {
-		if (abs(dx) < rc.unmaximize_threshold) {
-			*x = view->current.x;
+		if (fabs(dx) < rc.unmaximize_threshold) {
+			*x = current_x;
 			return false;
 		}
 	} else if (view->maximized == VIEW_AXIS_VERTICAL) {
-		if (abs(dy) < rc.unmaximize_threshold) {
-			*y = view->current.y;
+		if (fabs(dy) < rc.unmaximize_threshold) {
+			*y = current_y;
 			return false;
 		}
 	} else {
 		if (dx * dx + dy * dy < rc.unsnap_threshold * rc.unsnap_threshold) {
-			*x = view->current.x;
-			*y = view->current.y;
+			*x = current_x;
+			*y = current_y;
 			return false;
 		}
 	}

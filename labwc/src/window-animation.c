@@ -27,7 +27,7 @@ struct window_animation {
 	struct wlr_box geometry;
 	uint64_t revision;
 	float scale;
-	int x, y;
+	double x, y, origin_x, origin_y;
 	bool opening, upward, unmaximize, waiting, active, started;
 };
 
@@ -252,10 +252,10 @@ static void clear(struct view *view, bool preserve_tail) {
 }
 static struct window_animation *create(struct view *view, bool opening, bool upward) {
 	clear(view, false);
-	int x, y;
+	double x, y;
 	if (active_count >= 64 || !enabled() || !view->mapped || view->minimized ||
 			!output_is_usable(view->output) || view->fullscreen ||
-			!wlr_scene_node_coords(&view->scene_tree->node, &x, &y)) return NULL;
+			!wlr_scene_node_coords_f(&view->scene_tree->node, &x, &y)) return NULL;
 	struct window_animation *animation = calloc(1, sizeof(*animation));
 	if (!animation) return NULL;
 	animation->refs = 2; // timer + live view's handle (not a pointer back to view)
@@ -264,6 +264,7 @@ static struct window_animation *create(struct view *view, bool opening, bool upw
 	animation->opening = opening;
 	animation->upward = upward;
 	animation->geometry = view->current;
+	animation->origin_x = x; animation->origin_y = y;
 	animation->scale = view->output->wlr_output->scale;
 	animation->output = view->output->wlr_output;
 	animation->renderer = animation->output->renderer;
@@ -324,9 +325,9 @@ void window_animation_close(struct view *view, bool unmap) {
 	 * that layer only, never above the next view layer or popup/panel/lock trees. */
 	struct wlr_scene_tree *exits = view->workspace ? view->workspace->exit_trees[view->layer] : NULL;
 	if (exits) {
-		int x, y, px, py;
-		wlr_scene_node_coords(&animation->buffer->node, &x, &y);
-		wlr_scene_node_coords(&exits->node, &px, &py);
+		double x, y, px, py;
+		wlr_scene_node_coords_f(&animation->buffer->node, &x, &y);
+		wlr_scene_node_coords_f(&exits->node, &px, &py);
 		wlr_scene_node_reparent(&animation->buffer->node, exits);
 		wlr_scene_node_set_position(&animation->buffer->node, x - px, y - py);
 		animation->x = x - px; animation->y = y - py;
@@ -354,6 +355,8 @@ void window_animation_maximize(struct view *view, bool unmaximize) {
 void window_animation_geometry(struct view *view) {
 	struct window_animation *animation = view->animation;
 	if (!animation || !animation->active) return;
+	double x, y;
+	wlr_scene_node_coords_f(&view->scene_tree->node, &x, &y);
 	if (animation->waiting) {
 		if (view->pending_configure_serial || !wlr_box_equal(&view->current, &view->pending)) return;
 		/* Retain the old tail through handoff, but cancel it too if producing
@@ -372,7 +375,9 @@ void window_animation_geometry(struct view *view) {
 	} else if (animation->opening && !animation->started) {
 		/* XDG map precedes the first committed dimensions in handle_commit. */
 		animation->geometry = view->current;
+		animation->origin_x = x; animation->origin_y = y;
 	} else if (animation->opening && (!wlr_box_equal(&animation->geometry, &view->current) ||
+			x != animation->origin_x || y != animation->origin_y ||
 			view->fullscreen || !view->output || animation->output != view->output->wlr_output)) {
 		clear(view, false); // interactive geometry changes render normally
 	}

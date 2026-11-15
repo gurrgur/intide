@@ -1,5 +1,7 @@
 #include <stdlib.h>
 #include <assert.h>
+#include <drm_fourcc.h>
+#include <wlr/types/wlr_buffer.h>
 #include <pixman.h>
 #include <time.h>
 #include <unistd.h>
@@ -228,6 +230,16 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		}
 	}
 
+	if (options->private_corner_flushes) {
+		struct wlr_dmabuf_attributes dmabuf;
+		if (wlr_buffer_get_dmabuf(pass->buffer->buffer, &dmabuf) &&
+				IS_AMD_FMT_MOD(dmabuf.modifier) && AMD_FMT_MOD_GET(DCC, dmabuf.modifier)) {
+			/* shortcut: AMD DCC backdrop/blend coherency workaround; remove when
+			 * repeated rotated partial/full GPU regressions pass without it. */
+			glFlush();
+			(*options->private_corner_flushes)++;
+		}
+	}
 	setup_blending(options->blend_mode != WLR_RENDER_BLEND_MODE_ADD &&
 		!texture->has_alpha && alpha == 1.0 ?
 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
