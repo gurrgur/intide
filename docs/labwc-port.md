@@ -228,9 +228,16 @@ routing, sanitizer handler checks and a real native-helper handshake also pass.
 No packages were installed. Hardware gesture feel/explicit-sync timing remain
 unverified; see [overview validation and limits](labwc-overview-port.md).
 
+Solid-backdrop follow-up (compositor pkgrel 24): 12/12 compositor Meson tests
+pass, the regenerated overview patch applies cleanly to a clean source extraction,
+the package builds, and the stripped package binary passes all 18 Pixman overview
+smoke cases. GLES2 was not re-run (no DRM render node was available during this
+check). No packages were installed.
+
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-23-x86_64.pkg.tar.zst`
+- `packaging/arch-labwc/labwc-wfde-0.20.2-24-x86_64.pkg.tar.zst` (solid overview backdrop)
+- `packaging/arch-labwc/labwc-wfde-0.20.2-23-x86_64.pkg.tar.zst` (blurred backdrop)
 - `packaging/arch/wfde-0.1.0-22-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper

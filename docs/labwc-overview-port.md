@@ -146,6 +146,13 @@ ASan/UBSan checks pass. The real native helper negotiates/toggles against a
 private compositor. See [package notes](../packaging/arch-labwc/README.md) for
 artifact paths and source identity.
 
+Solid-backdrop follow-up (compositor pkgrel 24): the overview backdrop is now
+the active light/dark theme surface instead of a blurred wallpaper snapshot;
+desktop cards keep their captured wallpaper. The regenerated patch applies
+cleanly to a clean source extraction, 12/12 compositor Meson tests pass, the
+package builds, and its stripped binary passes 18/18 Pixman smoke cases. GLES2
+was not re-run because no DRM render node was available.
+
 Physical touchpad/tablet feel, real GPU explicit-sync/deadline margin, HDR/Vulkan
 support and all real-world XWayland applications are not established by headless
 tests. Capture trees may show overview proxies rather than normal windows; no
@@ -154,5 +161,5 @@ bounded snapshot memory and rendering time; software-renderer results are not
 hardware calibration.
 
 Building never installs or changes the running compositor. Keep compositor
-pkgrel 22 and a working alternative session for rollback; log out before changing
+pkgrel 23 and a working alternative session for rollback; log out before changing
 the installed compositor binary.

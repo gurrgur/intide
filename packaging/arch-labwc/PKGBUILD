@@ -1,7 +1,7 @@
 # Pinned labwc 0.20.2 + WFDE frames, fractional geometry, motion and overview.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=23
+pkgrel=24
 pkgdesc='labwc with WFDE frames, fractional geometry, motion and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -58,7 +58,7 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd80451d43f2881e73ca8b2c6d6cb61d1ca3691b8acd5e9fb3a4adfcbd0e7ec56'
             'c70bab1a0dcd3d51752a40d85ccd927e80ae2f265194b0c60e46cd635a04780c'
             'fc3b418ccbac860c581b10897f1b51c5dfc59c5c0e2341c90571e66c32ddcd93'
-            '4a92c75578c3694b39c0164a7361c0943c3a66b5974613c9119fdd7e6952fad8'
+            'fbcae7a6e4a84675c6231066faca01c98dc38f187bf7567adbba54aafc8027d9'
             'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
             'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
             '8b851cf2a3f41ae55007b824339b7efb3090ce8b637a3cf47104d4b4b9a80368'

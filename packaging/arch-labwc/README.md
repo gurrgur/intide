@@ -15,16 +15,17 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-23`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-24`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Native overview (pkgrel 23)
+## Native overview (pkgrel 24)
 
 `0011-overview.patch` ports `plugin/overview` into the compositor: scaled live
-window snapshots, rounded desktop cards over blurred wallpaper, hover titles and
-rounded accent highlights, minimized restore, keyboard/pointer/touch navigation,
-drag between desktops and continuous touchpad swipes. It adds an output-aware
-private capability/control protocol used by WFDE's Task View button and Settings.
-No synthetic input, geometry mutation or client-side gesture daemon is used.
+window snapshots, rounded desktop cards over a solid light/dark theme backdrop,
+hover titles and rounded accent highlights, minimized restore, keyboard/pointer/
+touch navigation, drag between desktops and continuous touchpad swipes. It adds
+an output-aware private capability/control protocol used by WFDE's Task View
+button and Settings. No synthetic input, geometry mutation or client-side gesture
+daemon is used.
 
 See [overview behavior, configuration, import and limits](../../docs/labwc-overview-port.md).
 Desktops are global in labwc; one modal overview is drawn on one clipped output.
@@ -33,30 +34,32 @@ entry. The stage covers live windows without taking animation suppression
 ownership. Snapshot images share bounded buffer locks; explicit-sync release
 points are registered even for clients occluded by the stage.
 
-Source: fork commit `42c81ce`, exported relative to `labwc/` after `0010`.
+Source: fork commit `60dda6d`, exported relative to `labwc/` after `0010`.
 A clean build from both pinned archives applies the complete checksummed series,
 passes all 12 Meson tests and package checks (layout, gesture physics, actual
 production gesture/touch handlers under deterministic fake events). New Meson
-checks cover shared proxy pixels/ownership/blur/budget and real two-client
+checks cover shared proxy pixels/ownership/downsample/budget and real two-client
 pointer-gesture protocol routing after focus changes.
 
-The staged, stripped package binary passes the full isolated overview smoke
-matrix: **18/18 Pixman and 18/18 GLES2**, including modal input, live updates,
+The staged, stripped pkgrel 24 package binary passes the full isolated overview
+smoke matrix on Pixman: **18/18**, including modal input, live updates,
 minimized activation, desktop DND/cancellation, lock, output destruction,
 capability/policy changes, rounded cards/highlights, focus destruction/moves,
-fractional/rotated outputs and negative-origin adjacent-output clipping.
-Local-only, gitignored artifacts: `dev/share/overview-validation/overview-u_uucy40` (Pixman),
-`overview-cqjngg2t` (GLES2). Proxy pixel checks also pass GLES2 and Pixman
+fractional/rotated outputs and negative-origin adjacent-output clipping. GLES2
+was not re-run here because no DRM render node was available; the pkgrel 23
+build passed 18/18 on GLES2 before this backdrop change.
+Local-only, gitignored artifacts: `dev/share/overview-validation/overview-1qtqqifu` (pkgrel 24, Pixman)
+and `overview-7vl_6n5g` (fork binary, Pixman). Proxy pixel checks also pass GLES2 and Pixman
 Valgrind (zero reported errors/lost allocations); gesture/touch handler checks
 pass ASan/UBSan. The real WFDE helper negotiates and toggles against a private
 compositor with exact-output success and invalid-output errors.
 
-Built artifacts (not installed): `labwc-wfde-0.20.2-23-x86_64.pkg.tar.zst` and
+Built artifacts (not installed): `labwc-wfde-0.20.2-24-x86_64.pkg.tar.zst` and
 `../arch/wfde-0.1.0-22-x86_64.pkg.tar.zst`. WFDE passes 225 discovered tests
 (219 pass, 6 skip) and 15/15 Meson tests. Physical touchpad/tablet feel, real GPU
 explicit-sync deadline margin and all XWayland applications remain unverified;
 headless GLES2 results are not hardware calibration. No live desktop was changed.
-Keep pkgrel 22 and an alternative session for rollback.
+Keep pkgrel 23 and an alternative session for rollback.
 
 ## Fractional geometry and physical outlines (pkgrel 17)
 
