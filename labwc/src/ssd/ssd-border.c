@@ -61,7 +61,7 @@ ssd_border_create(struct ssd *ssd)
 			-(ssd->titlebar.height + theme->border_width));
 	}
 
-	if (view->maximized == VIEW_AXIS_BOTH) {
+	if (view->maximized == VIEW_AXIS_BOTH || view_is_tiled(view)) {
 		wlr_scene_node_set_enabled(&ssd->border.tree->node, false);
 	}
 
@@ -120,14 +120,14 @@ ssd_border_update(struct ssd *ssd)
 		rounded && theme->window_button_icon_size ? &inner : NULL);
 	pixman_region32_fini(&inner);
 
-	if (view->maximized == VIEW_AXIS_BOTH
+	if ((view->maximized == VIEW_AXIS_BOTH || view_is_tiled(view))
 			&& ssd->border.tree->node.enabled) {
 		/* Disable borders on maximize */
 		wlr_scene_node_set_enabled(&ssd->border.tree->node, false);
 		ssd->margin = ssd_thickness(ssd->view);
 	}
 
-	if (view->maximized == VIEW_AXIS_BOTH) {
+	if (view->maximized == VIEW_AXIS_BOTH || view_is_tiled(view)) {
 		return;
 	} else if (!ssd->border.tree->node.enabled) {
 		/* And re-enabled them when unmaximized */

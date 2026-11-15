@@ -1389,6 +1389,9 @@ view_notify_tiled(struct view *view)
 	if (view->impl->notify_tiled) {
 		view->impl->notify_tiled(view);
 	}
+	/* Actual snap state controls SSD, independently of notifyTiled. */
+	ssd_update_margin(view->ssd);
+	ssd_update_geometry(view->ssd);
 }
 
 /* Reset tiled state of view without changing geometry */

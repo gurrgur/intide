@@ -208,7 +208,7 @@ if dep_cmocka.found()
   subdir('t')
 endif
 
-executable(
+labwc_executable = executable(
   meson.project_name(),
   labwc_sources,
   include_directories: [labwc_inc],
@@ -216,6 +216,11 @@ executable(
   install: true,
   link_args: link_args,
 )
+
+test('wfde-snapped-borders', executable('wfde-snapped-borders',
+  't/wfde-snapped-borders.c', objects: labwc_executable.extract_all_objects(recursive: true),
+  include_directories: [labwc_inc, include_directories('src/ssd')], dependencies: labwc_deps,
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']))
 
 install_data('data/labwc.desktop', install_dir: get_option('datadir') / 'wayland-sessions')
 

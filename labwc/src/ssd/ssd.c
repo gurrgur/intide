@@ -48,7 +48,7 @@ ssd_thickness(struct view *view)
 
 	struct theme *theme = rc.theme;
 
-	if (view->maximized == VIEW_AXIS_BOTH) {
+	if (view->maximized == VIEW_AXIS_BOTH || view_is_tiled(view)) {
 		struct border thickness = { 0 };
 		if (view_titlebar_visible(view)) {
 			thickness.top += ssd_titlebar_height(view);
@@ -249,9 +249,8 @@ ssd_update_geometry(struct ssd *ssd)
 	 */
 	ssd_set_titlebar(ssd, view_titlebar_visible(view));
 
-	if (update_extents) {
-		ssd_extents_update(ssd);
-	}
+	/* Tiling can change without a geometry change (or a protocol event). */
+	ssd_extents_update(ssd);
 
 	if (update_area || state_changed) {
 		ssd_titlebar_update(ssd);
