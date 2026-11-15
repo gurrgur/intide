@@ -39,8 +39,8 @@ and repeating an unchanged rounded shape no longer damages the scene. Content
 snapshots and client frame callbacks are capped at 60 Hz for one or two visible
 windows and 30 Hz for larger sets; off-screen cards keep their last proxy until
 they are within one screen of the viewport. In a private 2880x1800@120 Hz Pixman
-benchmark with six clients, overview idle CPU fell from 16.5% to 0.0-0.5% of one
-core; one 120 fps live client cost 10.5% and six cost 26.4% (down from 37%).
+benchmark with six clients on a square-corner test theme, overview idle CPU fell
+from 16.5% to 0.0-0.5% of one core; one 120 fps live client cost 10.5% and six cost 26.4% (down from 37%).
 
 Source: fork commit `46461fc`, exported relative to `labwc/` after `0010`.
 A clean build from both pinned archives applies the complete checksummed series,
