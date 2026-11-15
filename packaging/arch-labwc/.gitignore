@@ -5,6 +5,6 @@
 /wlroots-*/
 /*.tar.gz
 /*.tar.xz
-/perfetto-c-sdk-*.zip
+/*.zip
 /*.pkg.tar.*
 /*.log

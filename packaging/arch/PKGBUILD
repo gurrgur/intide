@@ -2,18 +2,17 @@
 # Needs the patched labwc first:          cd packaging/arch-labwc && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=44
+pkgrel=45
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('labwc-wfde>=0.20.2-19' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+depends=('labwc-wfde>=0.20.2-20' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
          'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'wlopm' 'kanshi' 'swayidle>=1.9.1' 'gtklock' 'polkit-gnome'
          'grim' 'slurp' 'wl-clipboard' 'libnotify' 'xorg-xwayland'
          'cairo' 'pango' 'librsvg' 'glib2' 'json-c' 'wayland' 'qt6-base>=6.12' 'union>=6.8')
-optdepends=('perfetto>=59.1: native compositor trace recording tools'
-            'power-profiles-daemon: power mode in quick settings'
+optdepends=('power-profiles-daemon: power mode in quick settings'
             'gammastep: night light'
             'playerctl: media controls in quick settings'
             'adw-gtk-theme: GTK 3 apps that follow light/dark mode'

@@ -53,21 +53,8 @@ the separate 0007 shadow repair remains excluded.
 Compositor pkgrel 18 removes the experimental inspector backend, GUI, action and
 built-in shortcut. WFDE pkgrel 19 drops the preset binding and removes only its
 exact obsolete form during normal profile initialization, preserving custom
-bindings. Recorded CSV files are not deleted. Pkgrel 18 applies patches
+bindings. Recorded CSV files are not deleted. The package now applies patches
 0001–0006 and 0009; scheduler default `maxRenderTime=0` is unchanged.
-
-### Private Perfetto profiling
-
-Private compositor pkgrel 19 adds native Perfetto tracks for client/surface events
-and labwc/output work, with structured IDs and justified flow links. WFDE pkgrel 20
-provides the optional `wfde-perfetto` recorder and on-demand private user service;
-there is no global shortcut or replacement inspector GUI. Recording uses matching
-standard Perfetto tools, not a new telemetry protocol.
-
-The SDK is Apache-2.0 and labwc remains GPL-2.0-only. This linked build is for the
-user's expressly requested private local use, not redistribution. See
-[capture setup, licenses, interpretation and limits](labwc-perfetto.md). No daemon
-is enabled at login, and SDK instrumentation does not change repaint scheduling.
 
 ### Window motion and snapped frames
 
