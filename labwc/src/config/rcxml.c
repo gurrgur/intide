@@ -21,6 +21,7 @@
 #include "common/nodename.h"
 #include "common/parse-bool.h"
 #include "common/parse-double.h"
+#include "common/repaint.h"
 #include "common/string-helpers.h"
 #include "common/xml.h"
 #include "config/default-bindings.h"
@@ -1155,6 +1156,10 @@ entry(xmlNode *node, char *nodename, char *content)
 		rc.gap = atoi(content);
 	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
 		set_adaptive_sync_mode(content, &rc.adaptive_sync);
+	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
+		if (!repaint_parse_budget(content, &rc.max_render_time)) {
+			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
+		}
 	} else if (!strcasecmp(nodename, "allowTearing.core")) {
 		set_tearing_mode(content, &rc.allow_tearing);
 	} else if (!strcasecmp(nodename, "Hdr.core")) {
@@ -1534,6 +1539,7 @@ rcxml_init(void)
 
 	rc.gap = 0;
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
+	rc.max_render_time = 0;
 	rc.allow_tearing = LAB_TEARING_DISABLED;
 	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
 	rc.auto_enable_outputs = true;

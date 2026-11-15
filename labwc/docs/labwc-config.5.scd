@@ -173,6 +173,7 @@ this is for compatibility with Openbox.
   <decoration>server</decoration>
   <gap>0</gap>
   <adaptiveSync>no</adaptiveSync>
+  <maxRenderTime>0</maxRenderTime>
   <allowTearing>no</allowTearing>
   <autoEnableOutputs>yes</autoEnableOutputs>
   <hdr>no</hdr>
@@ -192,6 +193,47 @@ this is for compatibility with Openbox.
 *<core><gap>*
 	The distance in pixels between windows and output edges when using
 	movement actions, for example MoveToEdge. Default is 0.
+
+*<core><maxRenderTime>* [0..1000]
+	Constant render budget in integer milliseconds before the next predicted
+	presentation, applied independently to every output. Default 0 disables
+	late repaint and preserves immediate rendering and callback ordering.
+	Positive values may delay rendering while sending frame callbacks early,
+	so the eventual commit can use newer client content. This is a budget,
+	not a delay: smaller values render later.
+
+	Only fresh, fixed-refresh DRM presentation timing is used. Unknown or
+	stale timing, adaptive sync, tearing and output reconfiguration fall back
+	to immediate rendering. No refresh phase is extrapolated after idle.
+	DRM timestamps may lead the current clock during vblank. A lead strictly
+	less than one refresh is accepted, but remaining time is clamped to one
+	refresh from the frame clock read, never extended by that lead. A lead
+	of one refresh or more is rejected as implausible. This is a conservative
+	plausibility bound, not a hardware guarantee of maximum vblank lead.
+
+	Calibrate on the actual GPU, display and workload, leaving margin for GPU
+	completion and submission. Too small a budget can miss a refresh and
+	increase latency by a full frame; direct-scanout and callback-paced clients
+	may regress. There is no automatic estimator or guaranteed latency gain.
+
+	While enabled, bounded per-output diagnostic counters are collected without
+	per-frame logging. Explicit reconfigure (SIGHUP) prints one labwc-repaint
+	stderr summary per nonempty output interval and resets it. Default 0 is
+	silent. Fallback reasons use the first failed guard; skip_unusable and
+	skip_session are skipped frames, not immediate commits. Phase means
+	non-DRM/invalid timing (including an implausible future phase); deadline
+	means stale or insufficient remaining time. Future counts successful
+	deferred arms using a future timestamp; maxahead_ns is the largest lead
+	among those arms, not all presentation events or rejected phases.
+	Commits count successful output commits; buffers count those with a buffer.
+	Deferredbuffers count buffer commits during the deferred timer. Matched
+	counts their subsequent presentations by commit sequence; missed counts
+	presentations at least half a refresh after the stored chosen target:
+	presentation plus refresh for past phases, frame clock plus refresh for
+	clamped future phases. Untracked counts overwritten correlation slots,
+	invalid timestamps or unrepresentable diagnostic deadlines; awaiting is an
+	unresolved slot at report time. These are output-wide diagnostics, not
+	client-specific timings or measurements of GPU execution time.
 
 *<core><adaptiveSync>* [yes|no|fullscreen]
 	Enable adaptive sync. Default is no.

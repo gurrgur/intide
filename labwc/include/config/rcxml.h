@@ -79,6 +79,7 @@ struct rcxml {
 	bool hide_maximized_window_titlebar;
 	int gap;
 	enum adaptive_sync_mode adaptive_sync;
+	int max_render_time; /* milliseconds before predicted presentation; 0 disables */
 	enum tearing_mode allow_tearing;
 	enum render_bit_depth target_render_depth;
 	bool auto_enable_outputs;

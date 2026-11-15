@@ -11,6 +11,8 @@
 #include <assert.h>
 #include <drm_fourcc.h>
 #include <glib.h>
+#include <inttypes.h>
+#include <stdio.h>
 #include <strings.h>
 #include <wlr/backend/wayland.h>
 #include <wlr/config.h>
@@ -248,6 +250,165 @@ output_get_tearing_allowance(struct output *output)
 	return view->force_tearing == LAB_STATE_ENABLED;
 }
 
+/* Buffer/damage/synchronization commits do not change the refresh phase. */
+#define REPAINT_STATE (WLR_OUTPUT_STATE_MODE | WLR_OUTPUT_STATE_ENABLED \
+	| WLR_OUTPUT_STATE_SCALE | WLR_OUTPUT_STATE_TRANSFORM \
+	| WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED | WLR_OUTPUT_STATE_RENDER_FORMAT \
+	| WLR_OUTPUT_STATE_SUBPIXEL | WLR_OUTPUT_STATE_COLOR_TRANSFORM \
+	| WLR_OUTPUT_STATE_IMAGE_DESCRIPTION)
+
+static bool
+repaint_session_active(void)
+{
+#if WLR_HAS_SESSION
+	return !server.session || server.session->active;
+#else
+	return true;
+#endif
+}
+
+static enum repaint_reason
+output_defer_guard(struct output *output)
+{
+	return repaint_classify((struct repaint_guards) {
+		.usable = output_is_usable(output),
+		.active = repaint_session_active(),
+		.flip = output->wlr_output->frame_pending,
+		.vrr = output->wlr_output->adaptive_sync_status != WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED,
+		.tearing = output_get_tearing_allowance(output),
+		.config = output->pending.committed & REPAINT_STATE,
+	}, true, 1);
+}
+
+static void
+repaint_commit(void *data)
+{
+	struct output *output = data;
+	output->pending.tearing_page_flip = output_get_tearing_allowance(output);
+	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
+}
+
+static void
+repaint_frame_done(void *data)
+{
+	struct output *output = data;
+	struct timespec now = { 0 };
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	wlr_scene_output_send_frame_done(output->scene_output, &now);
+}
+
+static bool
+repaint_arm(void *data, int delay_ms)
+{
+	struct output *output = data;
+	bool armed = output->repaint_timer
+		&& wl_event_source_timer_update(output->repaint_timer, delay_ms) == 0;
+	if (rc.max_render_time > 0 && !armed) {
+		++output->repaint_diag.armfail;
+	}
+	return armed;
+}
+
+static const struct repaint_ops repaint_ops = {
+	.arm = repaint_arm,
+	.commit = repaint_commit,
+	.frame_done = repaint_frame_done,
+};
+
+static int
+handle_repaint_timer(void *data)
+{
+	struct output *output = data;
+	bool pending = output->repaint.deferred;
+	bool allowed = rc.max_render_time > 0 && output->repaint.valid
+		&& output_defer_guard(output) == REPAINT_READY;
+	if (rc.max_render_time > 0) {
+		++output->repaint_diag.timerfired;
+		if (pending && !allowed) {
+			++output->repaint_diag.timerblocked;
+		}
+		output->repaint_diag.capturing = pending && allowed;
+	}
+	repaint_fire(&output->repaint, allowed, &repaint_ops, output);
+	output->repaint_diag.capturing = false;
+	if (pending && !allowed) {
+		/* Keep demand alive even when a flip or inactive session blocks us. */
+		wlr_output_schedule_frame(output->wlr_output);
+	}
+	return 0;
+}
+
+void
+output_repaint_report(struct output *output)
+{
+	struct repaint_diagnostics *d = &output->repaint_diag;
+	if (rc.max_render_time > 0
+			&& (d->frames || d->commits || d->timerfired || d->matched || d->discarded)) {
+		fprintf(stderr, "labwc-repaint output=%s budget_ms=%d"
+			" frames=%"PRIu64" coalesced=%"PRIu64" deferred=%"PRIu64
+			" future=%"PRIu64" maxahead_ns=%"PRIu64
+			" immediate=%"PRIu64" skip_unusable=%"PRIu64" skip_session=%"PRIu64
+			" flip=%"PRIu64" vrr=%"PRIu64" tearing=%"PRIu64" config=%"PRIu64
+			" phase=%"PRIu64" deadline=%"PRIu64" armfail=%"PRIu64
+			" timerfired=%"PRIu64" timerblocked=%"PRIu64
+			" commits=%"PRIu64" buffers=%"PRIu64" deferredbuffers=%"PRIu64
+			" matched=%"PRIu64" missed=%"PRIu64" discarded=%"PRIu64
+			" untracked=%"PRIu64" awaiting=%d\n",
+			output->wlr_output->name, rc.max_render_time,
+			d->frames, d->coalesced, d->deferred, d->future, d->maxahead_ns, d->immediate,
+			d->fallback[REPAINT_UNUSABLE], d->fallback[REPAINT_SESSION],
+			d->fallback[REPAINT_FLIP], d->fallback[REPAINT_VRR],
+			d->fallback[REPAINT_TEARING], d->fallback[REPAINT_CONFIG],
+			d->fallback[REPAINT_PHASE], d->fallback[REPAINT_DEADLINE], d->armfail,
+			d->timerfired, d->timerblocked, d->commits, d->buffers, d->deferredbuffers,
+			d->matched, d->missed, d->discarded, d->untracked, d->awaiting);
+	}
+	*d = (struct repaint_diagnostics){0};
+}
+
+void
+output_repaint_invalidate(struct output *output)
+{
+	bool pending = repaint_invalidate(&output->repaint);
+	if (output->repaint_timer) {
+		wl_event_source_timer_update(output->repaint_timer, 0);
+	}
+	if (pending) {
+		wlr_output_schedule_frame(output->wlr_output);
+	}
+}
+
+static void
+handle_repaint_commit(struct wl_listener *listener, void *data)
+{
+	struct output *output = wl_container_of(listener, output, repaint_commit);
+	const struct wlr_output_event_commit *event = data;
+	if (rc.max_render_time > 0) {
+		repaint_diag_commit(&output->repaint_diag, output->wlr_output->commit_seq,
+			event->state->committed & WLR_OUTPUT_STATE_BUFFER);
+	}
+	if (event->state->committed & REPAINT_STATE) {
+		output_repaint_invalidate(output);
+	}
+}
+
+static void
+handle_repaint_present(struct wl_listener *listener, void *data)
+{
+	struct output *output = wl_container_of(listener, output, repaint_present);
+	const struct wlr_output_event_present *event = data;
+	if (rc.max_render_time > 0) {
+		repaint_diag_present(&output->repaint_diag, event->commit_seq,
+			event->presented, event->when);
+	}
+	/* Pinned DRM requires monotonic timestamps; other backends stay immediate. */
+	output->repaint.valid = wlr_output_is_drm(output->wlr_output)
+		&& event->presented && (event->flags & WLR_OUTPUT_PRESENT_VSYNC)
+		&& event->refresh > 0;
+	output->repaint.presented = event->when;
+	output->repaint.refresh_ns = event->refresh;
+}
+
 static void
 handle_output_frame(struct wl_listener *listener, void *data)
 {
@@ -256,7 +417,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	 * frame - which is typically at 60 Hz.
 	 */
 	struct output *output = wl_container_of(listener, output, frame);
+	if (rc.max_render_time > 0) {
+		++output->repaint_diag.frames;
+	}
 	if (!output_is_usable(output)) {
+		if (rc.max_render_time > 0) {
+			++output->repaint_diag.fallback[REPAINT_UNUSABLE];
+		}
 		return;
 	}
 
@@ -265,20 +432,46 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	 * skip painting the session when it exists but is not active.
 	 */
 	if (server.session && !server.session->active) {
+		if (rc.max_render_time > 0) {
+			++output->repaint_diag.fallback[REPAINT_SESSION];
+		}
 		return;
 	}
 #endif
 
-	struct wlr_scene_output *scene_output = output->scene_output;
-	struct wlr_output_state *pending = &output->pending;
-
-	pending->tearing_page_flip = output_get_tearing_allowance(output);
-
-	lab_wlr_scene_output_commit(scene_output, pending);
-
+	if (!rc.max_render_time) {
+		repaint_commit(output);
+		repaint_frame_done(output);
+		return;
+	}
 	struct timespec now = { 0 };
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	wlr_scene_output_send_frame_done(output->scene_output, &now);
+	bool have_time = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
+	enum repaint_reason reason = have_time ? output_defer_guard(output) : REPAINT_PHASE;
+	bool can_defer = have_time && reason == REPAINT_READY;
+	bool coalesced = output->repaint.deferred;
+	if (coalesced) {
+		++output->repaint_diag.coalesced;
+	} else {
+		if (reason == REPAINT_READY) {
+			if (!repaint_diag_phase_valid(&output->repaint, now)) {
+				reason = REPAINT_PHASE;
+			} else if (!repaint_delay(&output->repaint, rc.max_render_time, &now)) {
+				reason = REPAINT_DEADLINE;
+			}
+		}
+		if (reason != REPAINT_READY) {
+			++output->repaint_diag.fallback[reason];
+		}
+	}
+	repaint_frame(&output->repaint, rc.max_render_time, &now,
+		can_defer, &repaint_ops, output);
+	if (!coalesced) {
+		if (output->repaint.deferred) {
+			repaint_diag_armed(&output->repaint_diag, &output->repaint, now);
+		} else {
+			++output->repaint_diag.immediate;
+		}
+	}
 }
 
 static void
@@ -286,6 +479,11 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 {
 	struct output *output = wl_container_of(listener, output, destroy);
 	struct seat *seat = &server.seat;
+	if (output->repaint_timer) {
+		wl_event_source_remove(output->repaint_timer);
+	}
+	wl_list_remove(&output->repaint_present.link);
+	wl_list_remove(&output->repaint_commit.link);
 	regions_evacuate_output(output);
 	regions_destroy(seat, &output->regions);
 	if (seat->overlay.active.output == output) {
@@ -705,6 +903,12 @@ handle_new_output(struct wl_listener *listener, void *data)
 	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
 	output->frame.notify = handle_output_frame;
 	wl_signal_add(&wlr_output->events.frame, &output->frame);
+	output->repaint_timer = wl_event_loop_add_timer(server.wl_event_loop,
+		handle_repaint_timer, output);
+	output->repaint_present.notify = handle_repaint_present;
+	wl_signal_add(&wlr_output->events.present, &output->repaint_present);
+	output->repaint_commit.notify = handle_repaint_commit;
+	wl_signal_add(&wlr_output->events.commit, &output->repaint_commit);
 
 	output->request_state.notify = handle_output_request_state;
 	wl_signal_add(&wlr_output->events.request_state, &output->request_state);

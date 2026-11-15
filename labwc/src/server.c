@@ -86,7 +86,7 @@
 #define LAB_WLR_PRESENTATION_TIME_VERSION 2
 
 static void
-reload_config_and_theme(void)
+reload_config_and_theme(bool report_repaint)
 {
 	/* Avoid UAF when dialog client is used during reconfigure */
 	action_prompts_destroy();
@@ -96,6 +96,14 @@ reload_config_and_theme(void)
 	 * raiseOnFocusDelay option was disabled or changed.
 	 */
 	desktop_cancel_pending_auto_raise();
+
+	struct output *output;
+	wl_list_for_each(output, &server.outputs, link) {
+		if (report_repaint) {
+			output_repaint_report(output);
+		}
+		output_repaint_invalidate(output);
+	}
 
 	scaled_buffer_invalidate_sharing();
 	rcxml_finish();
@@ -130,7 +138,7 @@ handle_sighup(int signal, void *data)
 {
 	keyboard_cancel_all_keybind_repeats(&server.seat);
 	session_environment_init();
-	reload_config_and_theme();
+	reload_config_and_theme(true);
 	output_virtual_update_fallback();
 	return 0;
 }
@@ -435,7 +443,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
 			server.allocator, server.renderer);
 	}
 
-	reload_config_and_theme();
+	reload_config_and_theme(false);
 
 	magnifier_reset();
 

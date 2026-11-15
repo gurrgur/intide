@@ -4,6 +4,8 @@
 
 #include <wlr/types/wlr_output.h>
 #include "common/edge.h"
+#include "common/repaint.h"
+#include "common/repaint-diagnostics.h"
 
 #define LAB_NR_LAYERS (4)
 
@@ -26,6 +28,11 @@ struct output {
 	struct wl_listener destroy;
 	struct wl_listener frame;
 	struct wl_listener request_state;
+	struct wl_listener repaint_present;
+	struct wl_listener repaint_commit;
+	struct wl_event_source *repaint_timer;
+	struct repaint repaint;
+	struct repaint_diagnostics repaint_diag;
 
 	/*
 	 * Unique power-of-two ID used in bitsets such as view->outputs.
@@ -44,6 +51,8 @@ struct output {
 
 void output_init(void);
 void output_finish(void);
+void output_repaint_invalidate(struct output *output);
+void output_repaint_report(struct output *output);
 struct output *output_from_wlr_output(struct wlr_output *wlr_output);
 struct output *output_from_name(const char *name);
 struct output *output_nearest_to(int lx, int ly);
