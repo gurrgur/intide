@@ -153,6 +153,7 @@ static struct {
 	int label_max_width;
 
 	struct wlr_scene_snapshot_image wallpaper[2]; /* workspace cards */
+	bool background_flattened;
 
 	struct card *cards;
 	int nr_cards;
@@ -1019,6 +1020,7 @@ static void
 drop_backgrounds(void)
 {
 	destroy_cards();
+	state.background_flattened = false;
 	for (int i = 0; i < 2; i++) {
 		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
 	}
@@ -1037,6 +1039,64 @@ theme_colors(float base[4], float card[4])
 	base[3] = card[3] = 1.0f;
 }
 
+/* Compose once at native pixel phase; nearest 1:1 copies do not resample.
+ * One opaque texture lets the shader mask the group without double-AA edges. */
+static bool
+flatten_backgrounds(const float color[4])
+{
+	struct wlr_scene_tree *tree = lab_wlr_scene_tree_create(state.cards_tree);
+	wlr_scene_node_set_enabled(&tree->node, false);
+	wlr_scene_node_set_position(&tree->node, state.layout_box.x, state.layout_box.y);
+	lab_wlr_scene_rect_create(tree, state.layout_box.width, state.layout_box.height, color);
+	pixman_region32_t clip;
+	pixman_region32_init_rect(&clip, 0, 0, state.layout_box.width, state.layout_box.height);
+	wlr_scene_tree_set_clip_region(tree, &clip);
+	pixman_region32_fini(&clip);
+	bool ok = true;
+	for (int i = 0; i < 2; i++) {
+		if (!state.wallpaper[i].buffer) {
+			continue;
+		}
+		struct wlr_scene_buffer *copy = wlr_scene_snapshot_image_present(
+			&state.wallpaper[i], tree, state.wlr_output);
+		if (!copy) {
+			ok = false;
+			continue;
+		}
+		/* Drop capture margins outside this output, without resampling pixels. */
+		struct wlr_fbox box = state.wallpaper[i].box;
+		double x = fmax(box.x, state.layout_box.x), y = fmax(box.y, state.layout_box.y);
+		double right = fmin(box.x + box.width, state.layout_box.x + state.layout_box.width);
+		double bottom = fmin(box.y + box.height, state.layout_box.y + state.layout_box.height);
+		if (right <= x || bottom <= y) {
+			wlr_scene_node_destroy(&copy->node);
+			continue;
+		}
+		wlr_scene_buffer_set_source_box(copy, &(struct wlr_fbox){
+			(x - box.x) * state.scale, (y - box.y) * state.scale,
+			(right - x) * state.scale, (bottom - y) * state.scale });
+		wlr_scene_node_set_position(&copy->node, x - state.layout_box.x, y - state.layout_box.y);
+		wlr_scene_buffer_set_dest_size(copy, right - x, bottom - y);
+		/* Already pixel-aligned at this scale: no native-motion safety margin. */
+		copy->native_size = false;
+	}
+	struct wlr_scene_snapshot_image image = {0};
+	ok = ok && wlr_scene_tree_snapshot_image(tree, state.wlr_output, state.scale, &image);
+	wlr_scene_node_destroy(&tree->node);
+	if (!ok || fabs(image.box.x - state.layout_box.x) > 1e-6
+			|| fabs(image.box.y - state.layout_box.y) > 1e-6
+			|| fabs(image.box.width - state.layout_box.width) > 1e-6
+			|| fabs(image.box.height - state.layout_box.height) > 1e-6) {
+		wlr_scene_snapshot_image_finish(&image);
+		return false;
+	}
+	for (int i = 0; i < 2; i++) {
+		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
+	}
+	state.wallpaper[0] = image;
+	return true;
+}
+
 static void
 build_backgrounds(void)
 {
@@ -1049,6 +1109,9 @@ build_backgrounds(void)
 
 	float base[4], card_color[4];
 	theme_colors(base, card_color);
+	if (state.renderer->features.rounded_texture) {
+		state.background_flattened = flatten_backgrounds(card_color);
+	}
 	state.nr_cards = wl_list_length(&server.workspaces.all);
 	state.cards = xzalloc(sizeof(*state.cards) * state.nr_cards);
 	for (int i = 0; i < state.nr_cards; i++) {
@@ -1286,13 +1349,15 @@ apply(void)
 		wlr_scene_node_set_position(&card->frame->node,
 			state.layout_box.x + rect.x, state.layout_box.y + rect.y);
 		int w = (int)lround(rect.width), h = (int)lround(rect.height);
+		bool direct = state.background_flattened && card->wallpaper[0];
 		wlr_scene_node_set_position(&card->fill->node, 0, 0);
 		wlr_scene_rect_set_size(card->fill, w > 0 ? w : 1, h > 0 ? h : 1);
+		wlr_scene_node_set_enabled(&card->fill->node, !direct);
 		/* Real antialiased corner mask (same SDR corner group as frames).
 		 * Below one logical pixel the group is disabled (square card). */
 		int ir = (int)lround(radius);
 		wlr_scene_tree_set_rounded(card->tree,
-			ir >= 1 && w > 2 * ir && h > 2 * ir
+			!direct && ir >= 1 && w > 2 * ir && h > 2 * ir
 				? card->frame : NULL, w, h, ir, 0, true, card_fill);
 		for (int k = 0; k < 2; k++) {
 			if (!card->wallpaper[k]) {
@@ -1307,6 +1372,8 @@ apply(void)
 			r.x -= origin.x + state.layout_box.x;
 			r.y -= origin.y + state.layout_box.y;
 			place_buffer(card->wallpaper[k], r, 1.0);
+			wlr_scene_buffer_set_corner_radius(card->wallpaper[k],
+				direct && ir >= 1 && w > 2 * ir && h > 2 * ir ? ir : 0);
 		}
 	}
 
