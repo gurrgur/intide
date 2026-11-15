@@ -10,6 +10,7 @@
 #include "output.h"
 #include "view.h"
 #include "window-animation.h"
+#include "workspaces.h"
 
 /* No view/surface pointers: detached tails survive unmap and destruction. */
 static unsigned active_count;
@@ -318,6 +319,17 @@ void window_animation_close(struct view *view, bool unmap) {
 	if (!refresh(animation)) {
 		clear(view, false);
 		return;
+	}
+	/* Focus may immediately raise another ordinary view. Keep this tail above
+	 * that layer only, never above the next view layer or popup/panel/lock trees. */
+	struct wlr_scene_tree *exits = view->workspace ? view->workspace->exit_trees[view->layer] : NULL;
+	if (exits) {
+		int x, y, px, py;
+		wlr_scene_node_coords(&animation->buffer->node, &x, &y);
+		wlr_scene_node_coords(&exits->node, &px, &py);
+		wlr_scene_node_reparent(&animation->buffer->node, exits);
+		wlr_scene_node_set_position(&animation->buffer->node, x - px, y - py);
+		animation->x = x - px; animation->y = y - py;
 	}
 	clock_gettime(CLOCK_MONOTONIC, &animation->start);
 	animation->started = true;

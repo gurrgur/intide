@@ -641,8 +641,11 @@ server_init(void)
 	 * | server.xdg_popup_tree             | xdg popups on xdg windows
 	 * | server.workspace_tree             |
 	 * | + workspace->tree                  |
+	 * |   + workspace->exit_trees[1]       | transient exits, matching window layer
 	 * |   + workspace->view_trees[1]       | always-on-top xdg/X11 windows
+	 * |   + workspace->exit_trees[0]       | transient exits, matching window layer
 	 * |   + workspace->view_trees[0]       | normal xdg/X11 windows (e.g. firefox)
+	 * |   + workspace->exit_trees[2]       | transient exits, matching window layer
 	 * |   + workspace->view_trees[2]       | always-on-bottom xdg/X11 windows
 	 * | output->layer_tree[1]              | bottom layer surfaces
 	 * | output->layer_tree[0]              | background layer surfaces (e.g. swaybg)

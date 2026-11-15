@@ -16,6 +16,7 @@ struct workspace {
 	char *name;
 	struct wlr_scene_tree *tree;
 	struct wlr_scene_tree *view_trees[3];
+	struct wlr_scene_tree *exit_trees[3]; /* visual-only tails above each matching view layer */
 
 	struct wlr_ext_workspace_handle_v1 *ext_workspace;
 };
