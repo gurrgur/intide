@@ -70,6 +70,7 @@
 #define TICK_IDLE_MS 50
 #define LIVE_GRACE_MS 400.0
 #define CONTENT_HZ 60.0
+#define WALLPAPER_MOTION_SCALE 0.25f
 
 struct rect {
 	double x, y, width, height;
@@ -113,6 +114,7 @@ struct card {
 	struct wlr_scene_tree *frame; /* empty frame half of the group */
 	struct wlr_scene_rect *fill;
 	struct wlr_scene_buffer *wallpaper[2];
+	struct wlr_scene_buffer *wallpaper_motion[2];
 };
 
 static struct {
@@ -153,6 +155,7 @@ static struct {
 	int label_max_width;
 
 	struct wlr_scene_snapshot_image wallpaper[2]; /* workspace cards */
+	struct wlr_scene_snapshot_image wallpaper_motion[2];
 
 	struct card *cards;
 	int nr_cards;
@@ -290,6 +293,12 @@ static void
 go_live(void)
 {
 	state.live_until_ms = monotonic_ms() + LIVE_GRACE_MS;
+}
+
+static bool
+motion_active(void)
+{
+	return animating() || state.gesture.active || state.drag.dragging;
 }
 
 static bool
@@ -666,7 +675,9 @@ image_bytes(const struct wlr_scene_snapshot_image *image)
 static double
 proxy_budget(void)
 {
-	double used = image_bytes(&state.wallpaper[0]) + image_bytes(&state.wallpaper[1]);
+	double used = image_bytes(&state.wallpaper[0]) + image_bytes(&state.wallpaper[1])
+		+ image_bytes(&state.wallpaper_motion[0])
+		+ image_bytes(&state.wallpaper_motion[1]);
 	return fmax(4.0 * 1024 * 1024,
 		(SNAPSHOT_CAP_BYTES - used - SNAPSHOT_MARGIN_BYTES) / 2.0);
 }
@@ -942,7 +953,7 @@ refresh(bool atomic)
 
 	double factor = budget_factor();
 	/* Snapshot passes during motion steal the frame budget on GLES2. */
-	bool motion = animating() || state.gesture.active || state.drag.dragging;
+	bool motion = motion_active();
 	wl_list_for_each(item, &state.items, link) {
 		if (!item_on_screen(item)) {
 			continue;
@@ -1015,6 +1026,7 @@ drop_backgrounds(void)
 	destroy_cards();
 	for (int i = 0; i < 2; i++) {
 		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
+		wlr_scene_snapshot_image_finish(&state.wallpaper_motion[i]);
 	}
 }
 
@@ -1039,6 +1051,9 @@ build_backgrounds(void)
 		/* NULL result (empty layer) is fine: the base color shows. */
 		wlr_scene_tree_snapshot_image(state.output->layer_tree[i], state.wlr_output,
 			state.scale, &state.wallpaper[i]);
+		wlr_scene_tree_snapshot_image(state.output->layer_tree[i], state.wlr_output,
+			fmaxf(state.scale * WALLPAPER_MOTION_SCALE, 0.05f),
+			&state.wallpaper_motion[i]);
 	}
 
 	float base[4], card_color[4];
@@ -1058,6 +1073,15 @@ build_backgrounds(void)
 				if (card->wallpaper[k]) {
 					wlr_scene_buffer_set_filter_mode(card->wallpaper[k],
 						WLR_SCALE_FILTER_BILINEAR);
+				}
+			}
+			if (state.wallpaper_motion[k].buffer) {
+				card->wallpaper_motion[k] = wlr_scene_snapshot_image_present(
+					&state.wallpaper_motion[k], card->tree, state.wlr_output);
+				if (card->wallpaper_motion[k]) {
+					wlr_scene_buffer_set_filter_mode(card->wallpaper_motion[k],
+						WLR_SCALE_FILTER_BILINEAR);
+					wlr_scene_node_set_enabled(&card->wallpaper_motion[k]->node, false);
 				}
 			}
 		}
@@ -1256,6 +1280,7 @@ apply(void)
 	const double pc = clampd(p, 0, 1);
 	const double pos = pos_value();
 	struct rect full = full_rect();
+	bool motion = motion_active();
 
 	/* Solid backdrop covering the whole output. */
 	float base[4], card_fill[4];
@@ -1292,18 +1317,32 @@ apply(void)
 			round_cards && ir >= 1 && w > 2 * ir && h > 2 * ir
 				? card->frame : NULL, w, h, ir, 0, true, card_fill);
 		for (int k = 0; k < 2; k++) {
-			if (!card->wallpaper[k]) {
-				continue;
+			/* Large wallpaper samples dominate GLES2 while cards move:
+			 * swap in a quarter-resolution copy for the duration. */
+			if (card->wallpaper[k]) {
+				struct rect local = {
+					state.wallpaper[k].box.x - state.layout_box.x,
+					state.wallpaper[k].box.y - state.layout_box.y,
+					state.wallpaper[k].box.width, state.wallpaper[k].box.height };
+				struct rect r = on_card(i, local, p, pos);
+				r.x -= origin.x + state.layout_box.x;
+				r.y -= origin.y + state.layout_box.y;
+				double alpha = motion
+					? (card->wallpaper_motion[k] ? 0.0 : 1.0) : 1.0;
+				place_buffer(card->wallpaper[k], r, alpha);
 			}
-			struct rect local = {
-				state.wallpaper[k].box.x - state.layout_box.x,
-				state.wallpaper[k].box.y - state.layout_box.y,
-				state.wallpaper[k].box.width, state.wallpaper[k].box.height };
-			struct rect r = on_card(i, local, p, pos);
-			/* place_buffer adds the output origin; children are card-relative. */
-			r.x -= origin.x + state.layout_box.x;
-			r.y -= origin.y + state.layout_box.y;
-			place_buffer(card->wallpaper[k], r, 1.0);
+			if (card->wallpaper_motion[k]) {
+				struct rect local = {
+					state.wallpaper_motion[k].box.x - state.layout_box.x,
+					state.wallpaper_motion[k].box.y - state.layout_box.y,
+					state.wallpaper_motion[k].box.width,
+					state.wallpaper_motion[k].box.height };
+				struct rect r = on_card(i, local, p, pos);
+				r.x -= origin.x + state.layout_box.x;
+				r.y -= origin.y + state.layout_box.y;
+				place_buffer(card->wallpaper_motion[k], r,
+					motion ? 1.0 : 0.0);
+			}
 		}
 	}
 
@@ -1548,7 +1587,7 @@ tick(void *data)
 	}
 	refresh(false);
 	apply();
-	if (state.content_due) {
+	if (state.content_due && !motion_active()) {
 		send_frame_dones();
 	}
 	schedule();
