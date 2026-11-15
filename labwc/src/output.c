@@ -36,6 +36,8 @@
 #include "node.h"
 #include "output-state.h"
 #include "output-virtual.h"
+#include "overview.h"
+#include "overview-control.h"
 #include "regions.h"
 #include "session-lock.h"
 #include "view.h"
@@ -503,6 +505,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 		wlr_scene_output_destroy(output->scene_output);
 		output->scene_output = NULL;
 	}
+	/* After the scene output is gone: removing the stage reveals views and
+	 * must not send surface-enter for this dying output (wlroots #4096). */
+	overview_output_destroyed(output);
 
 	wl_list_remove(&output->link);
 	wl_list_remove(&output->frame.link);
@@ -529,6 +534,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 	}
 
 	wlr_output_state_finish(&output->pending);
+	overview_control_update();
 
 	/*
 	 * Ensure that we don't accidentally try to dereference
@@ -1228,6 +1234,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
 	/* Re-set cursor image in case scale changed */
 	cursor_update_focus();
 	cursor_update_image(&server.seat);
+	/* Render format/colour changes alter snapshot support. */
+	overview_control_update();
 }
 
 /*
@@ -1279,6 +1287,7 @@ do_output_layout_change(void)
 		}
 		output_update_for_layout_change();
 		seat_output_layout_changed(&server.seat);
+		overview_control_update();
 	}
 }
 
@@ -1459,6 +1468,7 @@ output_update_usable_area(struct output *output)
 		xwayland_update_workarea();
 #endif
 		desktop_arrange_all_views();
+		overview_output_changed(output);
 	}
 }
 

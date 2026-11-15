@@ -31,7 +31,7 @@ struct window_animation {
 	bool opening, upward, unmaximize, waiting, active, started;
 };
 
-static bool enabled(void) {
+bool window_animation_enabled(void) {
 	if (!rc.window_animations) return false;
 	/* Reuse WFDE/GTK's existing desktop accessibility preference. No schema
 	 * dependency: standalone labwc installations may omit GNOME schemas. */
@@ -178,7 +178,7 @@ static bool render_pair(struct window_animation *animation, double elapsed) {
 }
 static int tick(void *data) {
 	struct window_animation *animation = data;
-	if (!enabled() || !animation->output->enabled || animation->output->scale != animation->scale) {
+	if (!window_animation_enabled() || !animation->output->enabled || animation->output->scale != animation->scale) {
 		end(animation);
 		return 0;
 	}
@@ -253,7 +253,7 @@ static void clear(struct view *view, bool preserve_tail) {
 static struct window_animation *create(struct view *view, bool opening, bool upward) {
 	clear(view, false);
 	double x, y;
-	if (active_count >= 64 || !enabled() || !view->mapped || view->minimized ||
+	if (active_count >= 64 || !window_animation_enabled() || !view->mapped || view->minimized ||
 			!output_is_usable(view->output) || view->fullscreen ||
 			!wlr_scene_node_coords_f(&view->scene_tree->node, &x, &y)) return NULL;
 	struct window_animation *animation = calloc(1, sizeof(*animation));

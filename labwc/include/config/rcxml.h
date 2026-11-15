@@ -81,6 +81,13 @@ struct rcxml {
 	enum adaptive_sync_mode adaptive_sync;
 	int max_render_time; /* milliseconds before predicted presentation; 0 disables */
 	bool window_animations; /* false: compositor reduced-motion path */
+	/* <core><overview>: behavior only, appearance is theme-derived */
+	bool overview_enabled;
+	bool overview_include_minimized;
+	bool overview_middle_click_close;
+	int overview_fingers; /* 2..5 */
+	bool overview_invert;
+	bool overview_workspace_swipe;
 	enum tearing_mode allow_tearing;
 	enum render_bit_depth target_render_depth;
 	bool auto_enable_outputs;

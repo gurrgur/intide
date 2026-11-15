@@ -31,6 +31,7 @@
 #include "input/tablet.h"
 #include "input/touch.h"
 #include "labwc.h"
+#include "overview.h"
 #include "layers.h"
 #include "menu/menu.h"
 #include "output.h"
@@ -632,6 +633,10 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
 bool
 cursor_process_motion(uint32_t time, double *sx, double *sy)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		overview_pointer_motion(server.seat.cursor->x, server.seat.cursor->y);
+		return false;
+	}
 	/* If the mode is non-passthrough, delegate to those functions. */
 	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
 		process_cursor_move(time);
@@ -885,6 +890,11 @@ static void
 preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
 		uint32_t time_msec, double dx, double dy)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		wlr_cursor_move(seat->cursor, &pointer->base, dx, dy);
+		overview_pointer_motion(seat->cursor->x, seat->cursor->y);
+		return;
+	}
 	if (cursor_locked(seat, pointer)) {
 		return;
 	}
@@ -932,6 +942,11 @@ handle_motion(struct wl_listener *listener, void *data)
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
 
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		preprocess_cursor_motion(seat, event->pointer,
+			event->time_msec, event->delta_x, event->delta_y);
+		return;
+	}
 	if (seat->cursor_scroll_wheel_emulation) {
 		enum wl_pointer_axis orientation;
 		double delta;
@@ -1141,10 +1156,18 @@ get_root_layer(struct wlr_surface *wlr_surface)
 }
 
 static uint32_t press_msec;
+/* Keep modal presses consumed even when Escape/activation closes the view. */
+static struct lab_set overview_buttons;
 
 bool
 cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_msec)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		lab_set_add(&overview_buttons, button);
+		lab_set_add(&seat->bound_buttons, button);
+		overview_pointer_button(button, true, seat->cursor->x, seat->cursor->y);
+		return false;
+	}
 	struct cursor_context ctx = get_cursor_context();
 
 	if (button == BTN_LEFT) {
@@ -1220,6 +1243,13 @@ bool
 cursor_process_button_release(struct seat *seat, uint32_t button,
 		uint32_t time_msec)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW
+			|| lab_set_contains(&overview_buttons, button)) {
+		lab_set_remove(&overview_buttons, button);
+		overview_pointer_button(button, false, seat->cursor->x, seat->cursor->y);
+		cursor_context_save(&seat->pressed, NULL);
+		return false;
+	}
 	struct cursor_context ctx = get_cursor_context();
 	struct wlr_surface *pressed_surface = seat->pressed.ctx.surface;
 	if (button == BTN_LEFT) {
@@ -1383,6 +1413,11 @@ static bool
 process_cursor_axis(enum wl_pointer_axis orientation,
 		double delta, double delta_discrete)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		overview_pointer_axis(orientation == WL_POINTER_AXIS_HORIZONTAL_SCROLL,
+			delta_discrete ? delta_discrete : delta);
+		return false;
+	}
 	struct cursor_context ctx = get_cursor_context();
 	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
 
@@ -1483,6 +1518,9 @@ handle_frame(struct wl_listener *listener, void *data)
 	 * between.
 	 */
 	struct seat *seat = wl_container_of(listener, seat, on_cursor.frame);
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		return;
+	}
 	/* Notify the client with pointer focus of the frame event. */
 	wlr_seat_pointer_notify_frame(seat->wlr_seat);
 }
@@ -1521,10 +1559,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
 		return;
 	}
 
-	wlr_relative_pointer_manager_v1_send_relative_motion(
-		server.relative_pointer_manager,
-		seat->wlr_seat, (uint64_t)time_msec * 1000,
-		dx, dy, dx, dy);
+	if (server.input_mode != LAB_INPUT_STATE_OVERVIEW) {
+		wlr_relative_pointer_manager_v1_send_relative_motion(
+			server.relative_pointer_manager,
+			seat->wlr_seat, (uint64_t)time_msec * 1000,
+			dx, dy, dx, dy);
+	}
 
 	wlr_cursor_move(seat->cursor, device, dx, dy);
 	double sx, sy;

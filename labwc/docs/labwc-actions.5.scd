@@ -433,6 +433,16 @@ Actions are used in menus and keyboard/mouse bindings.
 	Toggle the screen magnifier on or off at the last magnification level
 	used.
 
+*<action name="ToggleOverview" />*
+	Open the WFDE window overview on the output under the pointer, or close
+	the current overview. Window geometry is unchanged. Hover or arrow keys
+	select a preview; Enter or Space activates it, Escape dismisses it.
+	Left-click activates a preview, and middle-click requests close when
+	enabled. Drag previews between desktop cards to move windows.
+	Subject to core/overview/enabled, session lock and input inhibition.
+	Unsupported snapshot renderers or outputs refuse entry. See
+	labwc-config(5) for the private WFDE overview options.
+
 *<action name="ToggleShowDesktop" />*
 	Minimize all windows in the current workspace so that the desktop
 	becomes visible. On calling the action again the hidden windows are

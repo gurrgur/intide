@@ -16,6 +16,7 @@
 #include "input/ime.h"
 #include "input/key-state.h"
 #include "labwc.h"
+#include "overview.h"
 #include "menu/menu.h"
 #include "session-lock.h"
 #include "view.h"
@@ -146,6 +147,11 @@ handle_modifiers(struct wl_listener *listener, void *data)
 		seat->region_prevent_snap = false;
 		/* Pressing/releasing modifier key may show/hide region overlay */
 		overlay_update(seat);
+	}
+
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW
+			&& !server.session_lock_manager->locked) {
+		return;
 	}
 
 	bool cycling = server.input_mode == LAB_INPUT_STATE_CYCLE;
@@ -508,6 +514,44 @@ handle_compositor_keybindings(struct keyboard *keyboard,
 	key_state_set_pressed(event->keycode,
 		event->state == WL_KEYBOARD_KEY_STATE_PRESSED);
 
+	if (!locked && server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		/* Never run an old onRelease binding during a modal grab. */
+		cur_keybind = NULL;
+		if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+			key_state_store_pressed_key_as_bound(event->keycode);
+			if (handle_change_vt_key(keyboard, &keyinfo.translated)) {
+				return LAB_KEY_HANDLED_TRUE_AND_VT_CHANGED;
+			}
+			for (int i = 0; i < keyinfo.translated.nr_syms; ++i) {
+				xkb_keysym_t sym = keyinfo.translated.syms[i];
+				switch (sym) {
+				case XKB_KEY_Escape:
+				case XKB_KEY_Left:
+				case XKB_KEY_Right:
+				case XKB_KEY_Up:
+				case XKB_KEY_Down:
+				case XKB_KEY_Return:
+				case XKB_KEY_KP_Enter:
+				case XKB_KEY_space:
+					overview_key(sym, keyboard_get_all_modifiers(&server.seat));
+					return LAB_KEY_HANDLED_TRUE;
+				}
+			}
+			/* Only the toggle itself is safe during a modal grab. Never
+			 * run arbitrary companion actions or onRelease bindings. */
+			struct keybind *binding = match_keybinding(&keyinfo, keyboard->is_virtual);
+			if (binding && !binding->on_release && wl_list_length(&binding->actions) == 1) {
+				struct action *action = wl_container_of(binding->actions.next, action, link);
+				if (action_is_toggle_overview(action)) {
+					actions_run(NULL, &binding->actions, NULL);
+				}
+			}
+		} else {
+			key_state_bound_key_remove(event->keycode);
+		}
+		return LAB_KEY_HANDLED_TRUE;
+	}
+
 	if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED) {
 		if (cur_keybind && cur_keybind->on_release) {
 			key_state_bound_key_remove(event->keycode);
@@ -579,7 +623,12 @@ handle_keybind_repeat(void *data)
 		.state = WL_KEYBOARD_KEY_STATE_PRESSED
 	};
 
+	bool overview = server.input_mode == LAB_INPUT_STATE_OVERVIEW;
 	handle_compositor_keybindings(keyboard, &event);
+	if (overview && server.input_mode != LAB_INPUT_STATE_OVERVIEW) {
+		keyboard_cancel_keybind_repeat(keyboard);
+		return 0;
+	}
 	int next_repeat_ms = 1000 / keyboard->keybind_repeat_rate;
 	wl_event_source_timer_update(keyboard->keybind_repeat,
 		next_repeat_ms);
@@ -617,6 +666,9 @@ keyboard_cancel_keybind_repeat(struct keyboard *keyboard)
 void
 keyboard_cancel_all_keybind_repeats(struct seat *seat)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		cur_keybind = NULL;
+	}
 	struct input *input;
 	struct keyboard *kb;
 	wl_list_for_each(input, &seat->inputs, link) {
@@ -643,6 +695,7 @@ handle_key(struct wl_listener *listener, void *data)
 	/* any new press/release cancels current keybind repeat */
 	keyboard_cancel_keybind_repeat(keyboard);
 
+	bool overview = server.input_mode == LAB_INPUT_STATE_OVERVIEW;
 	enum lab_key_handled handled =
 		handle_compositor_keybindings(keyboard, event);
 
@@ -651,13 +704,31 @@ handle_key(struct wl_listener *listener, void *data)
 	}
 
 	if (handled) {
+		if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+			/* Repeating a toggle/activation can reopen a closing overview.
+			 * Only directional navigation repeats inside the modal grab. */
+			if (!overview) {
+				return;
+			}
+			struct keyinfo info = get_keyinfo(keyboard->wlr_keyboard, event->keycode);
+			bool directional = false;
+			for (int i = 0; i < info.translated.nr_syms; ++i) {
+				xkb_keysym_t sym = info.translated.syms[i];
+				directional |= sym == XKB_KEY_Left || sym == XKB_KEY_Right
+					|| sym == XKB_KEY_Up || sym == XKB_KEY_Down;
+			}
+			if (!directional) {
+				return;
+			}
+		}
 		/*
 		 * We do not start the repeat-timer on pressed modifiers (like
 		 * Super_L) because it is only for our own internal use with
 		 * keybinds and it messes up modifier-onRelease-keybinds.
 		 */
 		if (!is_modifier(keyboard->wlr_keyboard, event->keycode)
-				&& event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+				&& event->state == WL_KEYBOARD_KEY_STATE_PRESSED
+				&& (!overview || server.input_mode == LAB_INPUT_STATE_OVERVIEW)) {
 			start_keybind_repeat(keyboard, event);
 		}
 	} else if (!input_method_keyboard_grab_forward_key(keyboard, event)) {

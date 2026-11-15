@@ -118,17 +118,20 @@ static bool snapshot_collect(struct wlr_scene_node *node, double x, double y,
 	return true;
 }
 
-struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
-		struct wlr_scene_tree *parent, struct wlr_output *output, float scale) {
+/* Render @tree into a new snapshot buffer. On success the caller owns one lock
+ * on *out_target and one reference on *out_timeline (may be NULL). */
+static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *output,
+		float scale, struct wlr_fbox *out_box, struct wlr_buffer **out_target,
+		struct wlr_drm_syncobj_timeline **out_timeline) {
 	if (!output || !output->renderer || !output->allocator ||
 			!isfinite(scale) || scale <= 0) {
-		return NULL;
+		return false;
 	}
+	bool ok = false;
 	struct wl_array entries;
 	wl_array_init(&entries);
 	pixman_region32_t bounds;
 	pixman_region32_init(&bounds);
-	struct wlr_scene_buffer *result = NULL;
 	struct wlr_buffer *target = NULL;
 	struct wlr_scene_output capture = {
 		.output = output, .scene = scene_node_get_root(&tree->node), .in_point = 1,
@@ -232,7 +235,12 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 			wl_signal_emit_mutable(&buffer->events.output_sample, &event);
 		}
 	}
-	result = snapshot_wrap(parent, output, scale, capture_box, target, capture.in_timeline);
+	*out_box = capture_box;
+	*out_target = target;
+	*out_timeline = capture.in_timeline;
+	target = NULL;
+	capture.in_timeline = NULL;
+	ok = true;
  done:
 	/* Removes temporary AA caches even on allocation/pass failure. */
 	wl_signal_emit_mutable(&capture.events.destroy, NULL);
@@ -241,7 +249,48 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	wlr_buffer_drop(target);
 	pixman_region32_fini(&bounds);
 	wl_array_release(&entries);
+	return ok;
+}
+
+struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
+		struct wlr_scene_tree *parent, struct wlr_output *output, float scale) {
+	struct wlr_fbox box;
+	struct wlr_buffer *target;
+	struct wlr_drm_syncobj_timeline *timeline;
+	if (!snapshot_render(tree, output, scale, &box, &target, &timeline)) return NULL;
+	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline);
+	wlr_drm_syncobj_timeline_unref(timeline);
+	wlr_buffer_drop(target);
 	return result;
+}
+
+bool wlr_scene_tree_snapshot_image(struct wlr_scene_tree *tree, struct wlr_output *output,
+		float scale, struct wlr_scene_snapshot_image *image) {
+	*image = (struct wlr_scene_snapshot_image){0};
+	if (!snapshot_render(tree, output, scale, &image->box, &image->buffer, &image->timeline)) {
+		return false;
+	}
+	image->scale = scale;
+	image->renderer = output->renderer;
+	return true;
+}
+
+struct wlr_scene_buffer *wlr_scene_snapshot_image_present(
+		const struct wlr_scene_snapshot_image *image, struct wlr_scene_tree *parent,
+		struct wlr_output *output) {
+	if (!image || !image->buffer || !parent || !output ||
+			output->renderer != image->renderer) {
+		return NULL;
+	}
+	return snapshot_wrap(parent, output, image->scale, image->box, image->buffer,
+		image->timeline);
+}
+
+void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image) {
+	if (!image) return;
+	wlr_drm_syncobj_timeline_unref(image->timeline);
+	if (image->buffer) wlr_buffer_drop(image->buffer);
+	*image = (struct wlr_scene_snapshot_image){0};
 }
 
 static bool snapshot_source_valid(struct wlr_scene_buffer *source,
@@ -331,4 +380,9 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer 
 	wlr_drm_syncobj_timeline_unref(timeline);
 	wlr_buffer_drop(target);
 	return result;
+}
+
+bool wlr_scene_output_snapshot_supported(struct wlr_output *output) {
+	return output && output->renderer && output->allocator &&
+		scene_output_sdr(&(struct wlr_output_state){0}, output);
 }

@@ -4,6 +4,8 @@
 
 struct seat;
 
+/* Cancel existing client sequences and swallow their remaining events. */
+void touch_cancel_for_overview(struct seat *seat);
 void touch_init(struct seat *seat);
 void touch_finish(struct seat *seat);
 

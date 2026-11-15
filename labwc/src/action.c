@@ -27,6 +27,7 @@
 #include "magnifier.h"
 #include "menu/menu.h"
 #include "output.h"
+#include "overview.h"
 #include "output-virtual.h"
 #include "regions.h"
 #include "show-desktop.h"
@@ -138,6 +139,7 @@ struct action_arg_list {
 	X(ZOOM_IN, "ZoomIn") \
 	X(ZOOM_OUT, "ZoomOut") \
 	X(TOGGLE_SHOW_DESKTOP, "ToggleShowDesktop") \
+	X(TOGGLE_OVERVIEW, "ToggleOverview") \
 	X(WARP_CURSOR, "WarpCursor") \
 	X(HIDE_CURSOR, "HideCursor") \
 	X(DEBUG_TOGGLE_KEY_STATE_INDICATOR, "DebugToggleKeyStateIndicator")
@@ -668,6 +670,12 @@ action_is_valid(struct action *action)
 	wlr_log(WLR_ERROR, "Missing required argument for %s: %s",
 		action_names[action->type], arg_name);
 	return false;
+}
+
+bool
+action_is_toggle_overview(struct action *action)
+{
+	return action && action->type == ACTION_TYPE_TOGGLE_OVERVIEW;
 }
 
 bool
@@ -1577,6 +1585,10 @@ run_action(struct view *view, struct action *action,
 		break;
 	case ACTION_TYPE_TOGGLE_MAGNIFY:
 		magnifier_toggle();
+		break;
+	case ACTION_TYPE_TOGGLE_OVERVIEW:
+		/* Open on the output under the cursor; refusal is logged there. */
+		overview_toggle(NULL);
 		break;
 	case ACTION_TYPE_ZOOM_IN:
 		magnifier_set_scale(MAGNIFY_INCREASE);

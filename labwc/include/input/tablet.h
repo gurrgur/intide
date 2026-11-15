@@ -46,6 +46,7 @@ struct drawing_tablet {
 	struct wl_list link; /* seat.tablets */
 };
 
+void tablet_cancel_for_overview(struct seat *seat);
 void tablet_init(struct seat *seat);
 void tablet_finish(struct seat *seat);
 void tablet_create(struct seat *seat, struct wlr_input_device *wlr_input_device);

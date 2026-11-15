@@ -202,6 +202,19 @@ test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
   't/wfde-antialiased-corners.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
+overview_gesture_client_header = custom_target('overview-gesture-client-header',
+  input: wl_protocol_dir / 'unstable/pointer-gestures/pointer-gestures-unstable-v1.xml',
+  output: 'pointer-gestures-unstable-v1-client-protocol.h',
+  command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+test('wfde-overview-gesture-protocol', executable('wfde-overview-gesture-protocol',
+  't/wfde-overview-gesture-protocol.c', overview_gesture_client_header,
+  dependencies: [wlroots, wayland_server, dependency('wayland-client')],
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 30)
+
+test('wfde-overview-proxy', executable('wfde-overview-proxy',
+  't/wfde-overview-proxy.c', dependencies: [wlroots, math],
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+
 test('wfde-fractional-scene', executable('wfde-fractional-scene',
   't/wfde-fractional-scene.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)

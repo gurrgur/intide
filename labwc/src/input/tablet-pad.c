@@ -76,9 +76,22 @@ handle_surface_destroy(struct wl_listener *listener, void *data)
 }
 
 void
+tablet_pad_cancel_for_overview(struct seat *seat)
+{
+	struct drawing_tablet_pad *pad;
+	wl_list_for_each(pad, &seat->tablet_pads, link) {
+		if (pad->current_surface) {
+			wlr_tablet_v2_tablet_pad_notify_leave(pad->pad_v2, pad->current_surface);
+			wl_list_remove(&pad->handlers.current_surface_destroy.link);
+			pad->current_surface = NULL;
+		}
+	}
+}
+
+void
 tablet_pad_enter_surface(struct seat *seat, struct wlr_surface *surface)
 {
-	if (!surface) {
+	if (!surface || server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		return;
 	}
 
@@ -113,6 +126,9 @@ handle_button(struct wl_listener *listener, void *data)
 	struct drawing_tablet_pad *pad =
 		wl_container_of(listener, pad, handlers.button);
 	struct wlr_tablet_pad_button_event *ev = data;
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		return;
+	}
 
 	if (!rc.tablet.force_mouse_emulation
 			&& pad->pad_v2 && pad->current_surface) {
@@ -139,6 +155,9 @@ handle_ring(struct wl_listener *listener, void *data)
 	struct drawing_tablet_pad *pad =
 		wl_container_of(listener, pad, handlers.ring);
 	struct wlr_tablet_pad_ring_event *ev = data;
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		return;
+	}
 
 	if (!rc.tablet.force_mouse_emulation
 			&& pad->pad_v2 && pad->current_surface) {
@@ -155,6 +174,9 @@ handle_strip(struct wl_listener *listener, void *data)
 	struct drawing_tablet_pad *pad =
 		wl_container_of(listener, pad, handlers.strip);
 	struct wlr_tablet_pad_strip_event *ev = data;
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		return;
+	}
 
 	if (!rc.tablet.force_mouse_emulation
 			&& pad->pad_v2 && pad->current_surface) {

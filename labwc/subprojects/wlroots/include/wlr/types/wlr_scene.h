@@ -425,6 +425,25 @@ void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
 struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
 void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed);
+/* Private reusable snapshot image: one render, any number of presentations
+ * (each presentation imports its own texture of the same pixels). The image
+ * holds a buffer lock until finished; no scene/client pointers retained. */
+struct wlr_scene_snapshot_image {
+	struct wlr_buffer *buffer;
+	struct wlr_drm_syncobj_timeline *timeline;
+	struct wlr_renderer *renderer;
+	struct wlr_fbox box; // captured logical extent, layout coordinates
+	float scale; // device pixels per logical unit
+};
+bool wlr_scene_tree_snapshot_image(struct wlr_scene_tree *tree, struct wlr_output *output,
+	float scale, struct wlr_scene_snapshot_image *image);
+/* New input-transparent node at image->box (logical size), NULL on failure. */
+struct wlr_scene_buffer *wlr_scene_snapshot_image_present(
+	const struct wlr_scene_snapshot_image *image, struct wlr_scene_tree *parent,
+	struct wlr_output *output);
+void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image);
+/* Output can produce private SDR snapshots (same gate as the snapshot path). */
+bool wlr_scene_output_snapshot_supported(struct wlr_output *output);
 /* Private SDR premultiplied OLD*(1-t)+NEW*t, then ordinary scene OVER once.
  * Sources keep opacity1; positions may translate, logical dimensions never scale. */
 struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,

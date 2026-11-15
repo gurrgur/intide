@@ -8,6 +8,7 @@
 #include "common/mem.h"
 #include "common/scene-helpers.h"
 #include "labwc.h"
+#include "overview.h"
 #include "node.h"
 #include "output.h"
 
@@ -321,6 +322,13 @@ handle_new_session_lock(struct wl_listener *listener, void *data)
 		session_lock_destroy(manager);
 	}
 	assert(wl_list_empty(&manager->lock_outputs));
+
+	/*
+	 * Tear down the overview first: it restores the overridden keyboard
+	 * focus, so the view remembered below is the real one, and its stage
+	 * must never sit above lock surfaces.
+	 */
+	overview_cancel();
 
 	/* Remember the focused view to restore it on unlock */
 	manager->last_active_view = server.active_view;

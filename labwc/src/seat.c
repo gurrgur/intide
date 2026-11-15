@@ -25,6 +25,8 @@
 #include "input/tablet-pad.h"
 #include "input/input.h"
 #include "input/keyboard.h"
+#include "input/touch.h"
+#include "input/gestures.h"
 #include "input/key-state.h"
 #include "labwc.h"
 #include "output.h"
@@ -916,6 +918,13 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
 	assert(server.input_mode == LAB_INPUT_STATE_PASSTHROUGH);
 
 	server.input_mode = input_mode;
+	if (input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		keyboard_cancel_all_keybind_repeats(seat);
+		touch_cancel_for_overview(seat);
+		gestures_cancel_for_overview(seat);
+		tablet_cancel_for_overview(seat);
+		tablet_pad_cancel_for_overview(seat);
+	}
 
 	seat->focus_override.surface = seat->wlr_seat->keyboard_state.focused_surface;
 	if (seat->focus_override.surface) {
@@ -934,6 +943,9 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
 void
 seat_focus_override_end(struct seat *seat, bool restore_focus)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		keyboard_cancel_all_keybind_repeats(seat);
+	}
 	server.input_mode = LAB_INPUT_STATE_PASSTHROUGH;
 
 	if (seat->focus_override.surface) {

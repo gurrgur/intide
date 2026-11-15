@@ -15,6 +15,7 @@
 #include "config/touch.h"
 #include "idle.h"
 #include "labwc.h"
+#include "overview.h"
 #include "ssd.h"
 #include "view.h"
 
@@ -24,8 +25,25 @@ struct touch_point {
 	uint32_t x_offset;
 	uint32_t y_offset;
 	struct wlr_surface *surface;
+	bool overview, suppressed;
 	struct wl_list link; /* seat.touch_points */
 };
+
+void
+touch_cancel_for_overview(struct seat *seat)
+{
+	struct touch_point *point;
+	wl_list_for_each(point, &seat->touch_points, link) {
+		struct wlr_touch_point *wlr_point =
+			wlr_seat_touch_get_point(seat->wlr_seat, point->touch_id);
+		if (wlr_point && wlr_point->client) {
+			wlr_seat_touch_notify_cancel(seat->wlr_seat, wlr_point->client);
+		}
+		/* Keep id until up: no orphan client or emulated button up. */
+		point->surface = NULL;
+		point->suppressed = true;
+	}
+}
 
 static struct wlr_surface *
 touch_get_coords(struct seat *seat, struct wlr_touch *touch, double x, double y,
@@ -91,6 +109,16 @@ handle_touch_motion(struct wl_listener *listener, void *data)
 	struct touch_point *touch_point;
 	wl_list_for_each(touch_point, &seat->touch_points, link) {
 		if (touch_point->touch_id == event->touch_id) {
+			if (touch_point->suppressed) {
+				return;
+			}
+			if (touch_point->overview) {
+				double lx, ly;
+				wlr_cursor_absolute_to_layout_coords(seat->cursor,
+					&event->touch->base, event->x, event->y, &lx, &ly);
+				overview_touch_motion(event->touch_id, lx, ly);
+				return;
+			}
 			if (touch_point->surface) {
 				/* Convert coordinates: first [0, 1] => layout */
 				double lx, ly;
@@ -123,7 +151,9 @@ handle_touch_frame(struct wl_listener *listener, void *data)
 {
 	struct seat *seat = wl_container_of(listener, seat, touch_frame);
 
-	wlr_seat_touch_notify_frame(seat->wlr_seat);
+	if (server.input_mode != LAB_INPUT_STATE_OVERVIEW) {
+		wlr_seat_touch_notify_frame(seat->wlr_seat);
+	}
 }
 
 static void
@@ -137,14 +167,25 @@ handle_touch_down(struct wl_listener *listener, void *data)
 	/* Compute layout => surface offset and save for this touch point */
 	struct touch_point *touch_point = znew(*touch_point);
 	double x_offset = 0.0, y_offset = 0.0;
-	touch_point->surface = touch_get_coords(seat, event->touch,
-			event->x, event->y, &x_offset, &y_offset);
+	touch_point->overview = server.input_mode == LAB_INPUT_STATE_OVERVIEW;
+	if (!touch_point->overview) {
+		touch_point->surface = touch_get_coords(seat, event->touch,
+				event->x, event->y, &x_offset, &y_offset);
+	}
 	touch_point->touch_id = event->touch_id;
 	touch_point->x_offset = x_offset;
 	touch_point->y_offset = y_offset;
 
 	wl_list_insert(&seat->touch_points, &touch_point->link);
 	int touch_point_count = wl_list_length(&seat->touch_points);
+
+	if (touch_point->overview) {
+		double lx, ly;
+		wlr_cursor_absolute_to_layout_coords(seat->cursor,
+			&event->touch->base, event->x, event->y, &lx, &ly);
+		overview_touch_down(event->touch_id, lx, ly);
+		return;
+	}
 
 	/* hide the cursor when starting touch input */
 	cursor_set_visible(seat, /* visible */ false);
@@ -201,7 +242,11 @@ handle_touch_up(struct wl_listener *listener, void *data)
 	struct touch_point *touch_point, *tmp;
 	wl_list_for_each_safe(touch_point, tmp, &seat->touch_points, link) {
 		if (touch_point->touch_id == event->touch_id) {
-			if (touch_point->surface) {
+			if (touch_point->suppressed) {
+				/* Already cancelled on entry. */
+			} else if (touch_point->overview) {
+				overview_touch_up(event->touch_id);
+			} else if (touch_point->surface) {
 				wlr_seat_touch_notify_up(seat->wlr_seat, event->time_msec,
 					event->touch_id);
 			} else {
@@ -216,6 +261,47 @@ handle_touch_up(struct wl_listener *listener, void *data)
 	}
 }
 
+/* One seat, matching the cursor and gesture listeners. */
+static struct wl_listener touch_cancel;
+
+static void
+handle_touch_cancel(struct wl_listener *listener, void *data)
+{
+	struct seat *seat = &server.seat;
+	struct wlr_touch_cancel_event *event = data;
+	struct touch_point *point, *tmp;
+	wl_list_for_each_safe(point, tmp, &seat->touch_points, link) {
+		if (point->touch_id != event->touch_id) {
+			continue;
+		}
+		if (point->overview) {
+			overview_touch_cancel();
+		} else if (!point->suppressed) {
+			struct wlr_touch_point *wlr_point =
+				wlr_seat_touch_get_point(seat->wlr_seat, point->touch_id);
+			if (wlr_point && wlr_point->client) {
+				struct wlr_seat_client *client = wlr_point->client;
+				struct touch_point *other;
+				wl_list_for_each(other, &seat->touch_points, link) {
+					struct wlr_touch_point *p =
+						wlr_seat_touch_get_point(seat->wlr_seat, other->touch_id);
+					if (p && p->client == client) {
+						other->suppressed = true;
+						other->surface = NULL;
+					}
+				}
+				wlr_seat_touch_notify_cancel(seat->wlr_seat, client);
+			} else if (!point->surface) {
+				cursor_emulate_button(seat, BTN_LEFT,
+					WL_POINTER_BUTTON_STATE_RELEASED, event->time_msec);
+			}
+		}
+		wl_list_remove(&point->link);
+		zfree(point);
+		break;
+	}
+}
+
 void
 touch_init(struct seat *seat)
 {
@@ -223,6 +309,8 @@ touch_init(struct seat *seat)
 	CONNECT_SIGNAL(seat->cursor, seat, touch_up);
 	CONNECT_SIGNAL(seat->cursor, seat, touch_motion);
 	CONNECT_SIGNAL(seat->cursor, seat, touch_frame);
+	touch_cancel.notify = handle_touch_cancel;
+	wl_signal_add(&seat->cursor->events.touch_cancel, &touch_cancel);
 }
 
 void
@@ -232,4 +320,5 @@ touch_finish(struct seat *seat)
 	wl_list_remove(&seat->touch_up.link);
 	wl_list_remove(&seat->touch_motion.link);
 	wl_list_remove(&seat->touch_frame.link);
+	wl_list_remove(&touch_cancel.link);
 }

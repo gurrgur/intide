@@ -41,14 +41,12 @@ static struct wlr_seat *seat_from_pointer_resource(
 	return wl_resource_get_user_data(resource);
 }
 
-void wlr_pointer_gestures_v1_send_swipe_begin(
+void wlr_pointer_gestures_v1_send_swipe_begin_for_surface(
 		struct wlr_pointer_gestures_v1 *gestures,
-		struct wlr_seat *seat,
-		uint32_t time_msec,
-		uint32_t fingers) {
-	struct wlr_surface *focus = seat->pointer_state.focused_surface;
-	struct wlr_seat_client *focus_seat_client =
-		seat->pointer_state.focused_client;
+		struct wlr_seat *seat, struct wlr_surface *focus,
+		uint32_t time_msec, uint32_t fingers) {
+	struct wlr_seat_client *focus_seat_client = focus ?
+		wlr_seat_client_for_wl_client(seat, wl_resource_get_client(focus->resource)) : NULL;
 	if (focus == NULL || focus_seat_client == NULL) {
 		return;
 	}
@@ -68,15 +66,12 @@ void wlr_pointer_gestures_v1_send_swipe_begin(
 	}
 }
 
-void wlr_pointer_gestures_v1_send_swipe_update(
+void wlr_pointer_gestures_v1_send_swipe_update_for_surface(
 		struct wlr_pointer_gestures_v1 *gestures,
-		struct wlr_seat *seat,
-		uint32_t time_msec,
-		double dx,
-		double dy) {
-	struct wlr_surface *focus = seat->pointer_state.focused_surface;
-	struct wlr_seat_client *focus_seat_client =
-		seat->pointer_state.focused_client;
+		struct wlr_seat *seat, struct wlr_surface *focus,
+		uint32_t time_msec, double dx, double dy) {
+	struct wlr_seat_client *focus_seat_client = focus ?
+		wlr_seat_client_for_wl_client(seat, wl_resource_get_client(focus->resource)) : NULL;
 	if (focus == NULL || focus_seat_client == NULL) {
 		return;
 	}
@@ -95,14 +90,12 @@ void wlr_pointer_gestures_v1_send_swipe_update(
 	}
 }
 
-void wlr_pointer_gestures_v1_send_swipe_end(
+void wlr_pointer_gestures_v1_send_swipe_end_for_surface(
 		struct wlr_pointer_gestures_v1 *gestures,
-		struct wlr_seat *seat,
-		uint32_t time_msec,
-		bool cancelled) {
-	struct wlr_surface *focus = seat->pointer_state.focused_surface;
-	struct wlr_seat_client *focus_seat_client =
-		seat->pointer_state.focused_client;
+		struct wlr_seat *seat, struct wlr_surface *focus,
+		uint32_t time_msec, bool cancelled) {
+	struct wlr_seat_client *focus_seat_client = focus ?
+		wlr_seat_client_for_wl_client(seat, wl_resource_get_client(focus->resource)) : NULL;
 	if (focus == NULL || focus_seat_client == NULL) {
 		return;
 	}
@@ -120,6 +113,27 @@ void wlr_pointer_gestures_v1_send_swipe_end(
 		zwp_pointer_gesture_swipe_v1_send_end(gesture, serial,
 				time_msec, cancelled);
 	}
+}
+
+void wlr_pointer_gestures_v1_send_swipe_begin(
+		struct wlr_pointer_gestures_v1 *gestures, struct wlr_seat *seat,
+		uint32_t time_msec, uint32_t fingers) {
+	wlr_pointer_gestures_v1_send_swipe_begin_for_surface(gestures, seat,
+		seat->pointer_state.focused_surface, time_msec, fingers);
+}
+
+void wlr_pointer_gestures_v1_send_swipe_update(
+		struct wlr_pointer_gestures_v1 *gestures, struct wlr_seat *seat,
+		uint32_t time_msec, double dx, double dy) {
+	wlr_pointer_gestures_v1_send_swipe_update_for_surface(gestures, seat,
+		seat->pointer_state.focused_surface, time_msec, dx, dy);
+}
+
+void wlr_pointer_gestures_v1_send_swipe_end(
+		struct wlr_pointer_gestures_v1 *gestures, struct wlr_seat *seat,
+		uint32_t time_msec, bool cancelled) {
+	wlr_pointer_gestures_v1_send_swipe_end_for_surface(gestures, seat,
+		seat->pointer_state.focused_surface, time_msec, cancelled);
 }
 
 static const struct zwp_pointer_gesture_swipe_v1_interface swipe_impl = {

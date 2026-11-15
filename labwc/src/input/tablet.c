@@ -330,6 +330,9 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
 		wlr_log(WLR_DEBUG, "tool proximity event before tablet create");
 		return;
 	}
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		return;
+	}
 
 	idle_manager_notify_activity(tablet->seat->wlr_seat);
 	cursor_set_visible(tablet->seat, /* visible */ true);
@@ -419,6 +422,9 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
 	struct drawing_tablet_tool *tool = ev->tool->data;
 	if (!tablet || !tool) {
 		wlr_log(WLR_DEBUG, "tool axis event before tablet create");
+		return;
+	}
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		return;
 	}
 
@@ -591,6 +597,9 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
 		wlr_log(WLR_DEBUG, "tool tip event before tablet create");
 		return;
 	}
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		return;
+	}
 
 	idle_manager_notify_activity(tablet->seat->wlr_seat);
 	cursor_set_visible(tablet->seat, /* visible */ true);
@@ -668,6 +677,9 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
 	struct drawing_tablet_tool *tool = ev->tool->data;
 	if (!tablet || !tool) {
 		wlr_log(WLR_DEBUG, "tool button event before tablet create");
+		return;
+	}
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		return;
 	}
 
@@ -756,6 +768,18 @@ tablet_create(struct seat *seat, struct wlr_input_device *wlr_device)
 
 	wl_list_insert(&seat->tablets, &tablet->link);
 	tablet_pad_attach_tablet(tablet->seat);
+}
+
+void
+tablet_cancel_for_overview(struct seat *seat)
+{
+	struct drawing_tablet_tool *tool;
+	wl_list_for_each(tool, &seat->tablet_tools, link) {
+		if (tool->tool_v2->is_down) {
+			wlr_tablet_v2_tablet_tool_notify_up(tool->tool_v2);
+		}
+		wlr_tablet_v2_tablet_tool_notify_proximity_out(tool->tool_v2);
+	}
 }
 
 void

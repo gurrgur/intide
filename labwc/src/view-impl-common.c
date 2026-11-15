@@ -3,6 +3,7 @@
 #include "view-impl-common.h"
 #include "foreign-toplevel/foreign.h"
 #include "labwc.h"
+#include "overview.h"
 #include "ssd.h"
 #include "view.h"
 #include "window-rules.h"
@@ -41,6 +42,7 @@ view_impl_map(struct view *view)
 	}
 
 	window_animation_open(view);
+	overview_view_mapped(view);
 	wlr_log(WLR_DEBUG, "[map] identifier=%s, title=%s",
 		view->app_id, view->title);
 }
@@ -48,6 +50,7 @@ view_impl_map(struct view *view)
 void
 view_impl_unmap(struct view *view)
 {
+	overview_view_unmapped(view);
 	view_update_visibility(view);
 
 	/*

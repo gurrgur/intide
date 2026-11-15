@@ -13,6 +13,15 @@
     <adaptiveSync>no</adaptiveSync>
     <maxRenderTime>0</maxRenderTime>
     <windowAnimations>yes</windowAnimations>
+    <!-- WFDE fork: modal overview; unsupported renderers refuse entry. -->
+    <overview>
+      <enabled>yes</enabled>
+      <includeMinimized>yes</includeMinimized>
+      <middleClickClose>yes</middleClickClose>
+      <fingers>3</fingers>
+      <invert>no</invert>
+      <workspaceSwipe>yes</workspaceSwipe>
+    </overview>
     <allowTearing>no</allowTearing>
     <autoEnableOutputs>yes</autoEnableOutputs>
     <hdr>no</hdr>

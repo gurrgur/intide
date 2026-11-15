@@ -21,6 +21,7 @@
 #include "input/keyboard.h"
 #include "labwc.h"
 #include "output.h"
+#include "overview.h"
 #include "show-desktop.h"
 #include "theme.h"
 #include "view.h"
@@ -504,6 +505,7 @@ workspaces_switch_to(struct workspace *target, bool update_focus)
 	wlr_ext_workspace_handle_v1_set_active(target->ext_workspace, true);
 
 	show_desktop_reset();
+	overview_workspace_switched();
 }
 
 void

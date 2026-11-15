@@ -27,6 +27,8 @@ const char *action_get_str(struct action *action, const char *key,
 	const char *default_value);
 bool action_is_valid(struct action *action);
 bool action_is_show_menu(struct action *action);
+/* True for a ToggleOverview action (allowed while the overview is modal). */
+bool action_is_toggle_overview(struct action *action);
 
 void action_arg_add_str(struct action *action, const char *key, const char *value);
 void action_arg_add_actionlist(struct action *action, const char *key);

@@ -120,6 +120,7 @@ parse_privileged_interface(const char *name)
 		"ext_workspace_manager_v1",
 		"ext_image_copy_capture_manager_v1",
 		"ext_output_image_capture_source_manager_v1",
+		"wfde_overview_manager_v1",
 	};
 
 	static_assert(ARRAY_SIZE(ifaces) <= 32,
@@ -1158,6 +1159,24 @@ entry(xmlNode *node, char *nodename, char *content)
 		set_adaptive_sync_mode(content, &rc.adaptive_sync);
 	} else if (!strcasecmp(nodename, "windowAnimations.core")) {
 		set_bool(content, &rc.window_animations);
+	} else if (!strcasecmp(nodename, "enabled.overview.core")) {
+		set_bool(content, &rc.overview_enabled);
+	} else if (!strcasecmp(nodename, "includeMinimized.overview.core")) {
+		set_bool(content, &rc.overview_include_minimized);
+	} else if (!strcasecmp(nodename, "middleClickClose.overview.core")) {
+		set_bool(content, &rc.overview_middle_click_close);
+	} else if (!strcasecmp(nodename, "fingers.overview.core")) {
+		char *end = NULL;
+		long fingers = strtol(content, &end, 10);
+		if (end && end != content && !*end && fingers >= 2 && fingers <= 5) {
+			rc.overview_fingers = fingers;
+		} else {
+			wlr_log(WLR_ERROR, "Invalid overview fingers (expected 2..5): %s", content);
+		}
+	} else if (!strcasecmp(nodename, "invert.overview.core")) {
+		set_bool(content, &rc.overview_invert);
+	} else if (!strcasecmp(nodename, "workspaceSwipe.overview.core")) {
+		set_bool(content, &rc.overview_workspace_swipe);
 	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
 		if (!repaint_parse_budget(content, &rc.max_render_time)) {
 			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
@@ -1543,6 +1562,12 @@ rcxml_init(void)
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
 	rc.max_render_time = 0;
 	rc.window_animations = true;
+	rc.overview_enabled = true;
+	rc.overview_include_minimized = true;
+	rc.overview_middle_click_close = true;
+	rc.overview_fingers = 3;
+	rc.overview_invert = false;
+	rc.overview_workspace_swipe = true;
 	rc.allow_tearing = LAB_TEARING_DISABLED;
 	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
 	rc.auto_enable_outputs = true;

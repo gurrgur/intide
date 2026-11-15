@@ -175,6 +175,14 @@ this is for compatibility with Openbox.
   <adaptiveSync>no</adaptiveSync>
   <maxRenderTime>0</maxRenderTime>
   <windowAnimations>yes</windowAnimations>
+  <overview>
+    <enabled>yes</enabled>
+    <includeMinimized>yes</includeMinimized>
+    <middleClickClose>yes</middleClickClose>
+    <fingers>3</fingers>
+    <invert>no</invert>
+    <workspaceSwipe>yes</workspaceSwipe>
+  </overview>
   <allowTearing>no</allowTearing>
   <autoEnableOutputs>yes</autoEnableOutputs>
   <hdr>no</hdr>
@@ -200,6 +208,33 @@ this is for compatibility with Openbox.
 	The desktop org.gnome.desktop.interface enable-animations preference also
 	disables these effects when its schema is installed. Disabling either setting
 	restores normal rendering and removes active visual tails. Default yes.
+
+*<core><overview><enabled>* [yes|no]
+	Enable the private WFDE window overview and its ToggleOverview action.
+	Default yes. Requires an SDR output and a snapshot-capable renderer;
+	unsupported outputs refuse entry without changing windows. Overview is
+	modal on one output at a time. Desktops remain global across all outputs.
+	The windowAnimations and desktop enable-animations preferences control
+	settling animations, not direct finger tracking.
+
+*<core><overview><includeMinimized>* [yes|no]
+	Include minimized windows. Selecting one restores it. Default yes.
+
+*<core><overview><middleClickClose>* [yes|no]
+	Middle-click a preview to request that window close. Default yes.
+
+*<core><overview><fingers>* [2..5]
+	Number of touchpad fingers reserved for overview swipes. Default 3.
+	Other finger counts continue to the pointer-focused application.
+
+*<core><overview><invert>* [yes|no]
+	Invert the vertical swipe direction. Normally swipe up opens the overview
+	and down closes it. Horizontal desktop direction is unchanged. Default no.
+
+*<core><overview><workspaceSwipe>* [yes|no]
+	Enable horizontal swipes between adjacent desktops without wrapping.
+	Desktop switching affects every output. Default yes. Disabling this does
+	not disable the native GoToDesktop action or keyboard bindings.
 
 *<core><maxRenderTime>* [0..1000]
 	Constant render budget in integer milliseconds before the next predicted

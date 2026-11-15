@@ -23,6 +23,7 @@
 #include "labwc.h"
 #include "menu/menu.h"
 #include "output.h"
+#include "overview.h"
 #include "placement.h"
 #include "regions.h"
 #include "resize-indicator.h"
@@ -756,6 +757,7 @@ _minimize(struct view *view, bool minimized, bool *need_refocus)
 
 	view->minimized = minimized;
 	wl_signal_emit_mutable(&view->events.minimized, NULL);
+	overview_view_changed(view);
 	view_update_visibility(view);
 	if (!minimized) window_animation_open(view);
 
@@ -1627,6 +1629,7 @@ view_move_to_workspace(struct view *view, struct workspace *workspace)
 		view->workspace = workspace;
 		wlr_scene_node_reparent(&view->scene_tree->node,
 			workspace->view_trees[view->layer]);
+		overview_view_changed(view);
 	}
 }
 
@@ -2350,6 +2353,7 @@ view_set_title(struct view *view, const char *title)
 
 	ssd_update_title(view->ssd);
 	wl_signal_emit_mutable(&view->events.new_title, NULL);
+	overview_view_changed(view);
 }
 
 void
@@ -2548,6 +2552,7 @@ void
 view_destroy(struct view *view)
 {
 	assert(view);
+	overview_view_unmapped(view);
 	if (view->mapped) window_animation_close(view, true);
 	window_animation_finish(view);
 

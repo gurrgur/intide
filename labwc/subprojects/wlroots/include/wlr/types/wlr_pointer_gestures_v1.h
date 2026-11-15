@@ -51,6 +51,18 @@ void wlr_pointer_gestures_v1_send_swipe_end(
 	uint32_t time_msec,
 	bool cancelled);
 
+/* Fork-private explicit targets keep a claimed sequence on its begin client
+ * even if pointer focus changes before the compositor chooses an axis. */
+void wlr_pointer_gestures_v1_send_swipe_begin_for_surface(
+	struct wlr_pointer_gestures_v1 *gestures, struct wlr_seat *seat,
+	struct wlr_surface *surface, uint32_t time_msec, uint32_t fingers);
+void wlr_pointer_gestures_v1_send_swipe_update_for_surface(
+	struct wlr_pointer_gestures_v1 *gestures, struct wlr_seat *seat,
+	struct wlr_surface *surface, uint32_t time_msec, double dx, double dy);
+void wlr_pointer_gestures_v1_send_swipe_end_for_surface(
+	struct wlr_pointer_gestures_v1 *gestures, struct wlr_seat *seat,
+	struct wlr_surface *surface, uint32_t time_msec, bool cancelled);
+
 void wlr_pointer_gestures_v1_send_pinch_begin(
 	struct wlr_pointer_gestures_v1 *gestures,
 	struct wlr_seat *seat,

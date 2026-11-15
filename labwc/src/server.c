@@ -67,6 +67,8 @@
 #include "magnifier.h"
 #include "menu/menu.h"
 #include "output.h"
+#include "overview.h"
+#include "overview-control.h"
 #include "output-virtual.h"
 #include "regions.h"
 #include "resize-indicator.h"
@@ -105,6 +107,8 @@ reload_config_and_theme(bool report_repaint)
 		output_repaint_invalidate(output);
 	}
 
+	/* Stage colours, fonts and policy derive from the old config. */
+	overview_reconfigure();
 	scaled_buffer_invalidate_sharing();
 	rcxml_finish();
 	nag_reset();
@@ -129,6 +133,7 @@ reload_config_and_theme(bool report_repaint)
 	resize_indicator_reconfigure();
 	kde_server_decoration_update_default();
 	workspaces_reconfigure();
+	overview_control_update();
 
 	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
 }
@@ -810,6 +815,7 @@ server_init(void)
 	wlr_alpha_modifier_v1_create(server.wl_display);
 
 	session_lock_init();
+	overview_control_init();
 
 #if WLR_HAS_DRM_BACKEND
 	server.drm_lease_manager = wlr_drm_lease_v1_manager_create(
@@ -898,6 +904,8 @@ server_finish(void)
 	wl_event_source_remove(server.sigterm_source);
 	wl_event_source_remove(server.sigchld_source);
 
+	overview_finish();
+	overview_control_finish();
 	wl_display_destroy_clients(server.wl_display);
 
 	nag_finish();
