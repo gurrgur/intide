@@ -55,9 +55,6 @@
 #define SPACING 32.0
 #define OUTER_MARGIN 48.0
 #define MAX_SCALE 1.0
-#define WALLPAPER_OPACITY 0.3
-#define WALLPAPER_BLUR 4
-#define DIM 0.2
 #define HIGHLIGHT_WIDTH 4
 #define MINIMIZED_ALPHA 0.5
 #define DURATION_MS 300.0
@@ -135,8 +132,6 @@ static struct {
 
 	struct wlr_scene_tree *stage;
 	struct wlr_scene_rect *base;
-	struct wlr_scene_buffer *backdrop;
-	struct wlr_scene_rect *dim;
 	struct wlr_scene_tree *cards_tree;
 	struct wlr_scene_tree *windows_tree;
 	struct wlr_scene_tree *highlight;         /* positioned at the frame origin */
@@ -149,8 +144,7 @@ static struct {
 	char *label_text;
 	int label_max_width;
 
-	struct wlr_scene_snapshot_image wallpaper[2]; /* background, bottom */
-	struct wlr_scene_snapshot_image blurred;
+	struct wlr_scene_snapshot_image wallpaper[2]; /* workspace cards */
 
 	struct card *cards;
 	int nr_cards;
@@ -647,8 +641,7 @@ image_bytes(const struct wlr_scene_snapshot_image *image)
 static double
 proxy_budget(void)
 {
-	double used = image_bytes(&state.wallpaper[0]) + image_bytes(&state.wallpaper[1])
-		+ image_bytes(&state.blurred);
+	double used = image_bytes(&state.wallpaper[0]) + image_bytes(&state.wallpaper[1]);
 	return fmax(4.0 * 1024 * 1024,
 		(SNAPSHOT_CAP_BYTES - used - SNAPSHOT_MARGIN_BYTES) / 2.0);
 }
@@ -951,69 +944,22 @@ static void
 drop_backgrounds(void)
 {
 	destroy_cards();
-	if (state.backdrop) {
-		wlr_scene_node_destroy(&state.backdrop->node);
-		state.backdrop = NULL;
-	}
 	for (int i = 0; i < 2; i++) {
 		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
 	}
-	wlr_scene_snapshot_image_finish(&state.blurred);
 }
 
 static void
 theme_colors(float base[4], float card[4])
 {
 	struct theme *theme = rc.theme;
-	/* Behind the cards: theme OSD background; card fill: slightly lifted. */
+	/* Solid backdrop from the active light/dark theme; card fill is a
+	 * separate shade so empty desktops stay distinguishable. */
 	for (int i = 0; i < 3; i++) {
-		base[i] = theme->osd_bg_color[i] * 0.6f;
+		base[i] = theme->osd_bg_color[i];
 		card[i] = fminf(1.0f, theme->osd_bg_color[i] * 0.85f + 0.05f);
 	}
 	base[3] = card[3] = 1.0f;
-}
-
-/* Repeated 2x box downsample of the wallpaper (Wayfire blur port). */
-static void
-blur_wallpaper(void)
-{
-	if (!state.wallpaper[0].buffer) {
-		return;
-	}
-	/* Outside the stage: its output clip must not apply to the blur passes. */
-	struct wlr_scene_tree *scratch = lab_wlr_scene_tree_create(&server.scene->tree);
-	wlr_scene_node_set_enabled(&scratch->node, false);
-	struct wlr_scene_snapshot_image current = { 0 };
-	const struct wlr_scene_snapshot_image *source = &state.wallpaper[0];
-	float scale = state.wallpaper[0].scale;
-	bool ok = true;
-	for (int i = 0; i < WALLPAPER_BLUR && ok; i++) {
-		struct wlr_scene_buffer *node =
-			wlr_scene_snapshot_image_present(source, scratch, state.wlr_output);
-		if (!node) {
-			ok = false;
-			break;
-		}
-		wlr_scene_buffer_set_filter_mode(node, WLR_SCALE_FILTER_BILINEAR);
-		/* Not a native-pixel source: no phase margin, so each pass keeps the
-		 * exact logical box instead of growing transparent padding. */
-		node->native_size = false;
-		scale = fmaxf(scale / 2.0f, 1.0f / 64.0f);
-		struct wlr_scene_snapshot_image next;
-		ok = wlr_scene_tree_snapshot_image(scratch, state.wlr_output, scale, &next);
-		wlr_scene_node_destroy(&node->node);
-		if (ok) {
-			wlr_scene_snapshot_image_finish(&current);
-			current = next;
-			source = &current;
-		}
-	}
-	wlr_scene_node_destroy(&scratch->node);
-	if (ok && current.buffer) {
-		state.blurred = current;
-	} else {
-		wlr_scene_snapshot_image_finish(&current);
-	}
 }
 
 static void
@@ -1024,15 +970,6 @@ build_backgrounds(void)
 		/* NULL result (empty layer) is fine: the base color shows. */
 		wlr_scene_tree_snapshot_image(state.output->layer_tree[i], state.wlr_output,
 			state.scale, &state.wallpaper[i]);
-	}
-	blur_wallpaper();
-	if (state.blurred.buffer) {
-		state.backdrop = wlr_scene_snapshot_image_present(&state.blurred,
-			state.stage, state.wlr_output);
-		if (state.backdrop) {
-			wlr_scene_buffer_set_filter_mode(state.backdrop, WLR_SCALE_FILTER_BILINEAR);
-			wlr_scene_node_place_above(&state.backdrop->node, &state.base->node);
-		}
 	}
 
 	float base[4], card_color[4];
@@ -1251,25 +1188,12 @@ apply(void)
 	const double pos = pos_value();
 	struct rect full = full_rect();
 
-	/* Base, backdrop and dim cover the whole output. */
-	float base[4], card_color[4];
-	theme_colors(base, card_color);
+	/* Solid backdrop covering the whole output. */
+	float base[4], card_fill[4];
+	theme_colors(base, card_fill);
 	wlr_scene_rect_set_color(state.base, base);
 	place_rect(state.base, full);
-	if (state.backdrop) {
-		/* Wallpaper fades to WALLPAPER_OPACITY over the base color. */
-		double alpha = 1.0 + (WALLPAPER_OPACITY - 1.0) * pc;
-		struct rect r = { state.blurred.box.x - state.layout_box.x,
-			state.blurred.box.y - state.layout_box.y,
-			state.blurred.box.width, state.blurred.box.height };
-		place_buffer(state.backdrop, r, alpha);
-	}
-	float dim[4] = { 0, 0, 0, (float)(DIM * pc) };
-	wlr_scene_rect_set_color(state.dim, dim);
-	place_rect(state.dim, full);
 
-	float card_fill[4];
-	theme_colors(base, card_fill);
 	double radius = card_radius() * pc;
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
@@ -1569,7 +1493,6 @@ teardown(void)
 	}
 	state.stage = NULL;
 	state.base = NULL;
-	state.dim = NULL;
 	state.cards_tree = state.windows_tree = state.top_tree = NULL;
 	state.highlight = NULL;
 	state.label = NULL;
@@ -1695,7 +1618,6 @@ start(struct output *output)
 	theme_colors(base, card_color);
 	state.base = lab_wlr_scene_rect_create(state.stage, 1, 1, base);
 	float clear[4] = { 0 };
-	state.dim = lab_wlr_scene_rect_create(state.stage, 1, 1, clear);
 	state.cards_tree = lab_wlr_scene_tree_create(state.stage);
 	state.windows_tree = lab_wlr_scene_tree_create(state.stage);
 	state.highlight = lab_wlr_scene_tree_create(state.windows_tree);

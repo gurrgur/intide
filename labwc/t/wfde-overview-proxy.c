@@ -277,7 +277,7 @@ static void rounded_card(float scale, enum wl_output_transform transform) {
 	wlr_output_destroy(output);
 }
 
-static void wallpaper_downsample_and_crop(void) {
+static void downsample_and_crop(void) {
 	struct wlr_output *output = output_create(1, WL_OUTPUT_TRANSFORM_NORMAL);
 	struct wlr_scene *scene = wlr_scene_create();
 	assert(scene);
@@ -297,7 +297,7 @@ static void wallpaper_downsample_and_crop(void) {
 	for (int pass = 0; pass < 4; pass++) {
 		struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&image, scratch, output);
 		assert(proxy);
-		/* Match blur_wallpaper: logical wallpaper bounds, not native-window padding. */
+		/* Logical bounds, not native-window padding. */
 		proxy->native_size = false;
 		wlr_scene_buffer_set_filter_mode(proxy, WLR_SCALE_FILTER_BILINEAR);
 		struct wlr_scene_snapshot_image next;
@@ -435,11 +435,11 @@ int main(void) {
 		for (int transform = 0; transform < 8; transform++) rounded_card(card_scales[i], transform);
 	}
 	rejection_and_budget();
-	wallpaper_downsample_and_crop();
+	downsample_and_crop();
 	wlr_backend_destroy(backend);
 	wlr_allocator_destroy(allocator);
 	wlr_renderer_destroy(renderer);
 	wl_display_destroy(display);
-	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/suppression/rounded cards/wallpaper downsample+crop/format rejection/budget OK");
+	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/suppression/rounded cards/downsample+crop/format rejection/budget OK");
 	return 0;
 }

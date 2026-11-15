@@ -15,8 +15,9 @@ libinput daemon is involved.
   WFDE seeds Super+W and Super+Tab only after the running compositor advertises
   support, and does not overwrite conflicting/custom bindings.
 - Live decorated window snapshots spread into a workspace card; neighboring
-  desktop cards peek in. The backdrop uses captured wallpaper, downsample blur,
-  dimming and the current OSD palette. Hover highlights and labels a window.
+  desktop cards peek in. The backdrop is a solid surface color from the active
+  light/dark theme, while cards keep the captured wallpaper. Hover highlights
+  and labels a window.
 - Arrow keys select; Enter/Space activates; Escape dismisses. Left click
   restores/focuses the chosen window; optional middle click requests close.
   Drag a preview between cards to move its window. Touch follows pointer-style
