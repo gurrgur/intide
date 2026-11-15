@@ -225,6 +225,11 @@ test('wfde-fractional-scene', executable('wfde-fractional-scene',
 test('wfde-corner-reuse', executable('wfde-corner-reuse', 't/wfde-corner-reuse.c',
   dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
 
+# Manual benchmark: serialized CPU+GPU overview card rendering, not presentation cadence.
+executable('wfde-overview-render-bench', 't/wfde-overview-render-bench.c',
+  dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE='],
+  build_by_default: false)
+
 # Manual benchmark (not a test): interactive-move frame cost.
 executable('wfde-move-bench', 't/wfde-move-bench.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], build_by_default: false)
