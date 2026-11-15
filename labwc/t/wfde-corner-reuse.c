@@ -96,6 +96,27 @@ static void paint(struct wlr_buffer *buffer, int seed) {
 	assert(wlr_render_pass_submit(pass));
 }
 
+static void reshape(struct wlr_scene_tree *content, struct wlr_scene_tree *frame,
+		struct wlr_scene_tree *shadow, const struct wlr_rounded_shadow *material,
+		struct wlr_scene_rect *stroke, struct wlr_scene_buffer *client, int w, int h,
+		int radius, bool four) {
+	wlr_scene_buffer_set_dest_size(client, w, h);
+	wlr_scene_rect_set_size(stroke, w, h);
+	stroke->node.frame_client = (struct wlr_fbox){0, 0, w, h};
+	wlr_scene_node_set_frame(&stroke->node, radius, 1, true, false);
+	pixman_region32_t clip;
+	pixman_region32_init(&clip);
+	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+		if (wlr_rounded_inside(x + .5, y + .5, w, h, radius - 1, four)) {
+			pixman_region32_union_rect(&clip, &clip, x, y, 1, 1);
+		}
+	}
+	wlr_scene_tree_set_clip_region(content, &clip);
+	pixman_region32_fini(&clip);
+	wlr_scene_tree_set_rounded(content, frame, w, h, radius, 1, four, (float[4]){.6, .6, .6, 1});
+	wlr_scene_tree_set_rounded_shadow(content, shadow, material);
+}
+
 static size_t check(double scale, enum wl_output_transform transform, bool four, bool shadow) {
 	int lw = 260, lh = 200;
 	int tw = ceil(lw * scale), th = ceil(lh * scale);
@@ -132,29 +153,19 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 	}
 	struct wlr_scene_buffer *client = wlr_scene_buffer_create(content, buffers[0]);
 	client->native_size = true;
-	wlr_scene_buffer_set_dest_size(client, w, h);
 	/* A subsurface-like child near a corner moves relative to the group. */
 	struct wlr_scene_rect *child = wlr_scene_rect_create(content, 9, 7, (float[4]){1, 0, 1, 1});
 	wlr_scene_node_set_position(&child->node, 2, 3);
 
-	pixman_region32_t clip;
-	pixman_region32_init(&clip);
-	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-		if (wlr_rounded_inside(x + .5, y + .5, w, h, 9, four)) {
-			pixman_region32_union_rect(&clip, &clip, x, y, 1, 1);
-		}
-	}
-	wlr_scene_tree_set_clip_region(content, &clip);
-	pixman_region32_fini(&clip);
-	wlr_scene_tree_set_rounded(content, frame, w, h, 10, 1, four, (float[4]){.6, .6, .6, 1});
 	struct wlr_rounded_shadow material = {.size = 20, .inset = 6, .color = {0, 0, 0, .4}};
-	wlr_scene_tree_set_rounded_shadow(content, shadow ? shadow_tree : NULL, &material);
+	reshape(content, frame, shadow ? shadow_tree : NULL, &material, stroke, client, w, h, 10, four);
 	wlr_scene_node_set_enabled(&shadow_tree->node, shadow);
 
 	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
 	assert(so);
 	size_t reused = 0, passes, fresh_passes;
 	double x = 40, y = 30;
+	int cw = w;
 	for (int step = 0; step < 40; step++) {
 		/* Fractional, integral and backwards motion, sometimes no motion at all. */
 		static const double dx[] = {.37, 1, -.625, 0, 2.125, .5, -1, .875};
@@ -166,6 +177,13 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 			pixman_region32_init_rect(&damage, 0, 0, buffers[0]->width, buffers[0]->height);
 			wlr_scene_buffer_set_buffer_with_damage(client, buffers[step % 2], &damage);
 			pixman_region32_fini(&damage);
+		}
+		if (step % 9 == 4 || step % 13 == 6) {
+			/* Interactive resize, then a radius change at an unchanged size. */
+			if (step % 9 == 4) cw = w + (step % 2 ? 3 : -2);
+			int radius = step % 13 == 6 ? 11 + step % 2 : 10;
+			reshape(content, frame, shadow ? shadow_tree : NULL, &material, stroke, client,
+				cw, h, radius, four);
 		}
 		if (step % 11 == 5) {
 			wlr_scene_node_set_position(&child->node, 2 + step % 3, 3 + step % 2);
@@ -216,6 +234,6 @@ int main(void) {
 	wlr_allocator_destroy(allocator);
 	wlr_renderer_destroy(renderer);
 	wl_display_destroy(display);
-	puts("corner reuse: cached tiles equal fresh tiles across moves and content changes OK");
+	puts("corner reuse: cached tiles equal fresh tiles across moves, resizes and content changes OK");
 	return 0;
 }

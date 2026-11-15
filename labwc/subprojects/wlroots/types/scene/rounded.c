@@ -98,6 +98,38 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
 		}
 		return;
 	}
+	if (rounded && frame && rounded->frame == &frame->node && rounded->node == &tree->node &&
+			rounded->extra == (extra ? &extra->node : NULL) && four == rounded->four &&
+			rounded->caption == caption && width > 0 && height > 0 && radius > 0) {
+		/* Interactive resizes change the shape every frame. Keep the group and its
+		 * per-output corner buffers; rounded_prepare() reshapes them in place
+		 * instead of reallocating render targets and timelines per frame. */
+		pixman_region32_t damage;
+		pixman_region32_init(&damage);
+		rounded_damage_region(rounded->node, &damage);
+		struct wlr_scene *scene = scene_node_get_root(rounded->node);
+		scene_update_region(scene, &damage);
+		scene_damage_outputs(scene, &damage);
+		pixman_region32_fini(&damage);
+		bool recolor = memcmp(color, rounded->color, sizeof(rounded->color)) != 0;
+		rounded->width = width;
+		rounded->height = height;
+		rounded->radius = radius;
+		rounded->border = border;
+		memcpy(rounded->color, color, sizeof(rounded->color));
+		struct rounded_cache *cache, *tmp;
+		wl_list_for_each_safe(cache, tmp, &rounded->caches, link) {
+			if (recolor) {
+				rounded_cache_destroy(cache);
+			} else {
+				cache->reshape = true;
+			}
+		}
+		scene_node_update(&tree->node, NULL);
+		scene_node_update(&frame->node, NULL);
+		if (extra) scene_node_update(&extra->node, NULL);
+		return;
+	}
 	if (rounded) {
 		rounded_destroy(rounded);
 	}
@@ -697,12 +729,9 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 			cache = NULL;
 		}
 		struct wlr_box inner = rounded_geometry(rounded, data);
-		/* Extended tiles can grow with the projected client, not only its radius. */
-		if (cache && (inner.width != cache->inner.width || inner.height != cache->inner.height)) {
-			rounded_cache_destroy(cache);
-			cache = NULL;
-		}
-		bool same_size = cache && inner.width == cache->inner.width && inner.height == cache->inner.height;
+		/* A reshaped group (radius/border) needs new coverage even at equal size. */
+		bool same_size = cache && !cache->reshape &&
+			inner.width == cache->inner.width && inner.height == cache->inner.height;
 		if (cache && (!same_size || cache->transform != data->transform || cache->width != data->trans_width ||
 				cache->height != data->trans_height || cache->x != x - data->logical.x ||
 				cache->y != y - data->logical.y)) {
@@ -713,6 +742,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 			bool same_phase = same_size && cache->transform == data->transform &&
 				cache->width == data->trans_width && cache->height == data->trans_height;
 			cache->inner = inner;
+			cache->reshape = false;
 			cache->transform = data->transform;
 			cache->width = data->trans_width;
 			cache->height = data->trans_height;
@@ -723,6 +753,13 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 				tile->box = rounded_tile_box(rounded, j, data);
 				if (same_phase) {
 					continue;
+				}
+				/* Resized tiles keep their render targets while they still fit. */
+				if (tile->box.width <= 0 || tile->box.height <= 0 ||
+						tile->box.width > tile->raw->width || tile->box.height > tile->raw->height) {
+					rounded_cache_destroy(cache);
+					cache = NULL;
+					break;
 				}
 				tile->content = 0;
 				for (int bin = 0; bin < AA_BINS; bin++) {
