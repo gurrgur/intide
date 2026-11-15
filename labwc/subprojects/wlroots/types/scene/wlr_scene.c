@@ -174,8 +174,13 @@ void wlr_scene_node_destroy(struct wlr_scene_node *node) {
 	if (node->rounded_owner) {
 		if (node->rounded_owner->node == node || node->rounded_owner->extra == node) {
 			rounded_destroy(node->rounded_owner);
-		} else {
+		} else if (node->rounded_owner->frame == node) {
 			node->rounded_owner->frame = NULL;
+		} else {
+			struct scene_rounded *rounded = node->rounded_owner;
+			rounded->shadow = NULL;
+			struct rounded_cache *cache, *tmp;
+			wl_list_for_each_safe(cache, tmp, &rounded->caches, link) rounded_cache_destroy(cache);
 		}
 	}
 	if (node->clip_region) {

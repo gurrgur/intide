@@ -83,12 +83,9 @@ ssd_border_create(struct ssd *ssd)
 	}
 }
 
-void
-ssd_border_update(struct ssd *ssd)
+struct wlr_rounded_shape
+ssd_rounded_shape(struct ssd *ssd)
 {
-	assert(ssd);
-	assert(ssd->border.tree);
-
 	struct view *view = ssd->view;
 	struct theme *theme = rc.theme;
 	int height = view_effective_height(view, /* use_pending */ false);
@@ -102,6 +99,20 @@ ssd_border_update(struct ssd *ssd)
 		MIN((view->current.width + 2 * theme->border_width) / 2,
 			height + theme->border_width)) : 0;
 	radius = MIN(radius, (height + caption + 2 * theme->border_width) / 2);
+	return (struct wlr_rounded_shape){view->current.width, height, radius,
+		theme->border_width, outline};
+}
+
+void
+ssd_border_update(struct ssd *ssd)
+{
+	assert(ssd && ssd->border.tree);
+	struct view *view = ssd->view;
+	struct theme *theme = rc.theme;
+	struct wlr_rounded_shape shape = ssd_rounded_shape(ssd);
+	int height = shape.height, radius = shape.radius;
+	int caption = view_titlebar_visible(view) ? ssd->titlebar.height : 0;
+	bool outline = shape.four, rounded = radius > 0;
 	pixman_region32_t inner;
 	pixman_region32_init(&inner);
 	if (outline) {
@@ -125,6 +136,9 @@ ssd_border_update(struct ssd *ssd)
 				view->current.width, height, radius, theme->border_width, outline,
 				theme->window[state].border_color);
 		}
+	}
+	if (ssd->shadow.tree) {
+		ssd_shadow_update(ssd);
 	}
 	/* Full-size hover rectangles must respect the native top corners too. */
 	rounded_frame_region(&inner, -theme->border_width,

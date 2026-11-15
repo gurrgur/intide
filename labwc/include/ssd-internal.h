@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef LABWC_SSD_INTERNAL_H
 #define LABWC_SSD_INTERNAL_H
+#include <wlr/util/rounded_shadow.h>
 
 #include <wlr/util/box.h>
 #include "common/border.h"
@@ -125,6 +126,10 @@ struct ssd {
 		struct wlr_scene_tree *tree;
 		struct ssd_shadow_subtree {
 			struct wlr_scene_tree *tree;
+			struct lab_data_buffer *rounded_bottom, *rounded_top;
+			struct wlr_rounded_shape shape;
+			struct wlr_rounded_shadow material;
+			int inset;
 			struct wlr_scene_buffer *top, *bottom, *left, *right,
 				*top_left, *top_right, *bottom_left, *bottom_right;
 		} subtrees[2]; /* indexed by enum ssd_active_state */
@@ -181,6 +186,7 @@ bool ssd_should_be_squared(struct ssd *ssd);
 
 void ssd_border_create(struct ssd *ssd);
 void ssd_border_update(struct ssd *ssd);
+struct wlr_rounded_shape ssd_rounded_shape(struct ssd *ssd);
 void ssd_border_destroy(struct ssd *ssd);
 
 void ssd_extents_create(struct ssd *ssd);

@@ -431,6 +431,11 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer 
 	struct wlr_scene_buffer *new, struct wlr_scene_tree *parent,
 	struct wlr_output *output, float scale, float t);
 
+struct wlr_rounded_shadow;
+/* Private real Gaussian material, tied to the same corner group lifetime. */
+void wlr_scene_tree_set_rounded_shadow(struct wlr_scene_tree *tree,
+	struct wlr_scene_tree *shadow, const struct wlr_rounded_shadow *material);
+
 /* Private SDR corner group; NULL frame disables. Input retains clip_region. */
 void wlr_scene_tree_set_rounded_frame(struct wlr_scene_tree *caption,
 	struct wlr_scene_tree *frame, struct wlr_scene_tree *client, int width,

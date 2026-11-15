@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * Private corner-only compositing. Included by wlr_scene.c. */
+#include <wlr/util/rounded_shadow.h>
 #define AA_SAMPLES 8
 #define AA_BINS (AA_SAMPLES * AA_SAMPLES + 1)
 #define AA_MAX_TILE 256
@@ -8,7 +9,7 @@ struct scene_rounded;
 struct corner_tile {
 	struct wlr_box box;
 	struct wlr_buffer *raw, *result;
-	struct wlr_texture *raw_texture, *texture;
+	struct wlr_texture *raw_texture, *texture, *shadow_texture;
 	pixman_region32_t client[AA_BINS], border[AA_BINS];
 };
 struct rounded_cache {
@@ -28,13 +29,15 @@ struct rounded_cache {
 	bool ready, drawn;
 };
 struct scene_rounded {
-	struct wlr_scene_node *node, *frame, *extra;
+	struct wlr_scene_node *node, *frame, *extra, *shadow;
+	struct wlr_rounded_shadow material;
 	int width, height, radius, border, caption;
 	bool four;
 	float color[4];
 	struct wl_list caches;
 };
 static void rounded_destroy(struct scene_rounded *rounded);
+static void rounded_cache_destroy(struct rounded_cache *cache);
 static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t *damage);
 static struct wlr_box rounded_box(struct scene_rounded *rounded, int corner);
 static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner,
