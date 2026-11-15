@@ -67,8 +67,9 @@
 #define SNAPSHOT_CAP_BYTES (128.0 * 1024 * 1024)
 #define SNAPSHOT_MARGIN_BYTES (8.0 * 1024 * 1024)
 #define SNAPSHOT_MAX_SIDE 4096.0
-#define TICK_ANIMATING_MS 8
-#define TICK_IDLE_MS 16
+#define TICK_IDLE_MS 50
+#define LIVE_GRACE_MS 400.0
+#define CONTENT_HZ 60.0
 
 struct rect {
 	double x, y, width, height;
@@ -125,6 +126,13 @@ static struct {
 	struct wl_event_source *timer;
 	bool tick_armed;
 	double tick_due; /* CLOCK_MONOTONIC ms */
+	double tick_ms; /* output frame interval */
+	double frame_due_ms; /* fractional next-frame phase */
+	bool frame_phase_valid;
+	double content_interval_ms;
+	double last_content_ms;
+	bool content_due;
+	double live_until_ms;
 
 	struct wlr_box layout_box; /* output in layout coords */
 	struct wlr_box usable;     /* output-local usable area */
@@ -265,6 +273,21 @@ elapsed_ms(const struct timespec *start)
 	double ms = ((double)t.tv_sec - (double)start->tv_sec) * 1000.0
 		+ ((double)t.tv_nsec - (double)start->tv_nsec) / 1e6;
 	return fmax(ms, 0);
+}
+
+static double
+monotonic_ms(void)
+{
+	struct timespec t;
+	now(&t);
+	return (double)t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
+}
+
+/* Keep the tick at frame rate while content or input is still moving. */
+static void
+go_live(void)
+{
+	state.live_until_ms = monotonic_ms() + LIVE_GRACE_MS;
 }
 
 static bool
@@ -836,6 +859,36 @@ layout(void)
 	}
 }
 
+/* Cards outside the clipped output cannot show content updates. */
+static bool
+item_on_screen(struct item *item)
+{
+	int index = workspace_index(item->workspace);
+	if (index < 0) {
+		return false;
+	}
+	struct rect card = card_rect(index, progress_value(), pos_value());
+	struct rect full = full_rect();
+	/* One card of look-ahead keeps sliding neighbours ready. */
+	return card.x + card.width > -full.width && card.x < 2 * full.width;
+}
+
+/* More windows share the same snapshot budget: keep previews live without
+ * letting every content change force a full round of offscreen renders. */
+static void
+update_content_cadence(void)
+{
+	int on_screen = 0;
+	struct item *item;
+	wl_list_for_each(item, &state.items, link) {
+		if (!item->minimized && item_on_screen(item)) {
+			on_screen++;
+		}
+	}
+	double hz = fmin(CONTENT_HZ, fmax(30.0, 120.0 / fmax(1, on_screen)));
+	state.content_interval_ms = fmax(1000.0 / hz, state.tick_ms) * 0.9;
+}
+
 /*
  * Sync items with the wanted views. Returns false if @atomic and a required
  * proxy (current desktop, not minimized) could not be captured.
@@ -882,15 +935,27 @@ refresh(bool atomic)
 		state.dirty = false;
 		sort_items();
 		layout();
+		go_live();
 	}
 
 	double factor = budget_factor();
 	wl_list_for_each(item, &state.items, link) {
+		if (!item_on_screen(item)) {
+			continue;
+		}
 		float scale = wanted_capture_scale(item, factor);
-		bool stale = !item->captured && !item->capture_failed_logged;
-		stale |= item->revision != item->view->scene_tree->node.visual_revision;
-		stale |= fabsf(scale - item->capture_scale) > 0.05f * item->capture_scale;
+		bool first = !item->captured && !item->capture_failed_logged;
+		bool scale_changed =
+			fabsf(scale - item->capture_scale) > 0.05f * item->capture_scale;
+		bool force = first || scale_changed;
+		bool stale = force
+			|| item->revision != item->view->scene_tree->node.visual_revision;
 		if (!stale) {
+			continue;
+		}
+		go_live();
+		/* Content updates are capped; motion stays at output frame rate. */
+		if (item->captured && !force && !state.content_due) {
 			continue;
 		}
 		struct rect old_frame = item->frame;
@@ -1368,16 +1433,28 @@ schedule(void)
 	if (!state.timer) {
 		return;
 	}
-	int delay = animating() || state.gesture.active || state.drag.dragging
-		? TICK_ANIMATING_MS : TICK_IDLE_MS;
-	struct timespec t;
-	now(&t);
-	double due = (double)t.tv_sec * 1000.0 + t.tv_nsec / 1e6 + delay;
-	if (state.tick_armed && state.tick_due <= due) {
+	double now_ms = monotonic_ms();
+	bool fast = animating() || state.gesture.active || state.drag.dragging
+		|| now_ms < state.live_until_ms;
+	double target;
+	if (fast) {
+		/* Carry the fractional frame phase so 120 Hz paces 8/9 ms. */
+		target = state.frame_phase_valid && state.frame_due_ms >= now_ms - 2 * state.tick_ms
+			? state.frame_due_ms + state.tick_ms : now_ms + state.tick_ms;
+	} else {
+		target = now_ms + TICK_IDLE_MS;
+	}
+	if (state.tick_armed && state.tick_due <= target) {
 		return;
 	}
+	int delay = (int)ceil(target - now_ms);
+	if (delay < 1) {
+		delay = 1;
+	}
 	state.tick_armed = true;
-	state.tick_due = due;
+	state.tick_due = now_ms + delay;
+	state.frame_due_ms = target;
+	state.frame_phase_valid = fast;
 	wl_event_source_timer_update(state.timer, delay);
 }
 
@@ -1397,6 +1474,10 @@ read_output_geometry(void)
 	wlr_output_layout_get_box(server.output_layout, state.wlr_output, &state.layout_box);
 	state.usable = state.output->usable_area;
 	state.scale = state.wlr_output->scale;
+	double refresh_hz = state.wlr_output->refresh > 0
+		? state.wlr_output->refresh / 1000.0 : 60.0;
+	state.tick_ms = 1000.0 / refresh_hz;
+	state.content_interval_ms = state.tick_ms;
 	if (state.stage) {
 		/* Per-output stage: neighbour cards and spanning proxies must not
 		 * draw on adjacent outputs. Stage is at the scene origin. */
@@ -1450,9 +1531,18 @@ tick(void *data)
 		build_backgrounds();
 		state.dirty = true;
 	}
+	update_content_cadence();
+	double now_ms = monotonic_ms();
+	state.content_due = state.last_content_ms <= 0
+		|| now_ms - state.last_content_ms >= state.content_interval_ms;
+	if (state.content_due) {
+		state.last_content_ms = now_ms;
+	}
 	refresh(false);
 	apply();
-	send_frame_dones();
+	if (state.content_due) {
+		send_frame_dones();
+	}
 	schedule();
 	return 0;
 }
@@ -1503,6 +1593,10 @@ teardown(void)
 		state.timer = NULL;
 	}
 	state.tick_armed = false;
+	state.content_due = false;
+	state.last_content_ms = 0;
+	state.live_until_ms = 0;
+	state.frame_phase_valid = false;
 	if (state.wlr_output) {
 		wl_list_remove(&state.output_destroy.link);
 		state.wlr_output = NULL;
@@ -1609,6 +1703,10 @@ start(struct output *output)
 	anim_set(&state.progress, 0);
 	anim_set(&state.pos, current_index());
 	anim_set(&state.relayout, 1);
+	state.last_content_ms = 0;
+	state.content_due = true;
+	state.live_until_ms = 0;
+	state.frame_phase_valid = false;
 	end_drag();
 
 	state.stage = lab_wlr_scene_tree_create(&server.scene->tree);
@@ -1655,6 +1753,7 @@ start(struct output *output)
 	state.focus_at_open = server.seat.wlr_seat->keyboard_state.focused_surface != NULL;
 	seat_focus_override_begin(&server.seat, LAB_INPUT_STATE_OVERVIEW, LAB_CURSOR_DEFAULT);
 	apply();
+	go_live();
 	schedule();
 	return true;
 }
@@ -1770,6 +1869,7 @@ overview_view_mapped(struct view *view)
 	(void)view;
 	if (state.active) {
 		state.dirty = true;
+		go_live();
 		schedule();
 	}
 }
@@ -1792,6 +1892,7 @@ overview_view_unmapped(struct view *view)
 		item_destroy(item);
 		layout();
 	}
+	go_live();
 	schedule();
 }
 
@@ -1807,6 +1908,7 @@ overview_view_changed(struct view *view)
 		state.label_text = NULL;
 	}
 	state.dirty = true;
+	go_live();
 	schedule();
 }
 
@@ -1814,6 +1916,7 @@ void
 overview_output_changed(struct output *output)
 {
 	if (state.active && output == state.output) {
+		go_live();
 		schedule();
 	}
 }
@@ -1837,6 +1940,7 @@ overview_workspace_switched(void)
 		anim_start(&state.pos, index, DURATION_MS);
 	}
 	state.dirty = true;
+	go_live();
 	schedule();
 }
 
@@ -1896,6 +2000,7 @@ set_selected(struct view *view)
 {
 	if (view != state.selected) {
 		state.selected = view;
+		go_live();
 		schedule();
 	}
 }
@@ -1972,6 +2077,7 @@ pointer_moved(double x, double y)
 	if (state.drag.dragging) {
 		state.drag.pointer_x = x;
 		state.drag.pointer_y = y;
+		go_live();
 		schedule();
 	} else if (!drag_shown()) {
 		set_selected(view_at(x, y));

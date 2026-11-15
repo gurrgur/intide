@@ -51,6 +51,14 @@ session locking cancel or refresh the overview. Session lock cancels it before
 saving/restoring lock focus. Pointer, keyboard, touch and tablet routing remain
 modal; a claimed gesture cancels any already-forwarded client sequence.
 
+Rendering is event-driven. The tick runs at the output's fractional frame
+interval while opening, closing, dragging, gesturing or streaming content, and
+backs off to 50 ms once settled. Content snapshots and client frame callbacks are
+capped at 60 Hz for one or two visible windows and at 30 Hz as more windows are
+shown; cards outside one screen of look-ahead keep their last proxy until they
+are about to become visible. Repeating an unchanged rounded-shape update no
+longer damages the scene, so an idle overview does not repaint.
+
 Snapshot support is limited to the fork's **SDR Pixman/GLES2 paths**. HDR,
 Vulkan and unsupported formats refuse entry rather than hide windows or pretend
 to provide an unimplemented live-transform fallback. Capability negotiation
@@ -153,6 +161,17 @@ cleanly to a clean source extraction, 12/12 compositor Meson tests pass, the
 package builds, and its stripped binary passes 18/18 Pixman smoke cases. GLES2
 was not re-run because no DRM render node was available.
 
+Efficient-overview follow-up (compositor pkgrel 25): motion is paced to the
+output's fractional refresh, idle ticks back off, unchanged rounded shapes are
+no-ops, off-screen cards are not captured, and content snapshots scale from
+60 Hz to 30 Hz with the number of visible windows. In a private 2880x1800@120 Hz
+Pixman benchmark with six clients, overview idle CPU fell from 16.5% to 0.0-0.5%
+of one core; one 120 fps live client cost 10.5% and six cost 26.4%, down from
+37%. The regenerated patch applies cleanly to a clean source extraction, 12/12
+compositor Meson tests pass, the package builds, and its stripped binary passes
+18/18 Pixman smoke cases. GLES2 was not re-run because no DRM render node was
+available.
+
 Physical touchpad/tablet feel, real GPU explicit-sync/deadline margin, HDR/Vulkan
 support and all real-world XWayland applications are not established by headless
 tests. Capture trees may show overview proxies rather than normal windows; no
@@ -161,5 +180,5 @@ bounded snapshot memory and rendering time; software-renderer results are not
 hardware calibration.
 
 Building never installs or changes the running compositor. Keep compositor
-pkgrel 23 and a working alternative session for rollback; log out before changing
+pkgrel 24 and a working alternative session for rollback; log out before changing
 the installed compositor binary.

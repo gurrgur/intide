@@ -101,6 +101,12 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
 	if (rounded && frame && rounded->frame == &frame->node && rounded->node == &tree->node &&
 			rounded->extra == (extra ? &extra->node : NULL) && four == rounded->four &&
 			rounded->caption == caption && width > 0 && height > 0 && radius > 0) {
+		/* Settled callers repeat the same shape every frame. */
+		if (width == rounded->width && height == rounded->height &&
+				radius == rounded->radius && border == rounded->border &&
+				memcmp(color, rounded->color, sizeof(rounded->color)) == 0) {
+			return;
+		}
 		/* Interactive resizes change the shape every frame. Keep the group and its
 		 * per-output corner buffers; rounded_prepare() reshapes them in place
 		 * instead of reallocating render targets and timelines per frame. */
@@ -130,8 +136,10 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
 		if (extra) scene_node_update(&extra->node, NULL);
 		return;
 	}
+	bool changed = rounded != NULL;
 	if (rounded) {
 		rounded_destroy(rounded);
+		rounded = NULL;
 	}
 	if (frame && width > 0 && height > 0 && radius > 0) {
 		rounded = calloc(1, sizeof(*rounded));
@@ -149,9 +157,13 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
 			wl_list_init(&rounded->caches);
 			tree->node.rounded_owner = frame->node.rounded_owner = rounded;
 			if (extra) extra->node.rounded_owner = rounded;
+			changed = true;
 		}
 	}
 	/* Allocation failure retains the original hard input/render mask. */
+	if (!changed) {
+		return;
+	}
 	scene_node_update(&tree->node, NULL);
 	if (frame) {
 		scene_node_update(&frame->node, NULL);

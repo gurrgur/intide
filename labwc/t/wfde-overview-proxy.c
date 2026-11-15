@@ -416,6 +416,31 @@ static void rejection_and_budget(void) {
 	wlr_output_destroy(output);
 }
 
+/* Repeating a settled shape must not damage the scene every frame. */
+static void rounded_noop(void) {
+	struct wlr_scene *scene = wlr_scene_create();
+	assert(scene);
+	struct wlr_scene_tree *tree = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *frame = wlr_scene_tree_create(&scene->tree);
+	assert(tree && frame);
+	float color[4] = { 1, 0, 0, 1 };
+	wlr_scene_tree_set_rounded(tree, frame, 120, 80, 12, 2, true, color);
+	uint64_t tree_revision = tree->node.visual_revision;
+	uint64_t frame_revision = frame->node.visual_revision;
+	wlr_scene_tree_set_rounded(tree, frame, 120, 80, 12, 2, true, color);
+	assert(tree->node.visual_revision == tree_revision);
+	assert(frame->node.visual_revision == frame_revision);
+	/* A changed shape still damages and keeps the group. */
+	wlr_scene_tree_set_rounded(tree, frame, 121, 80, 12, 2, true, color);
+	assert(tree->node.visual_revision > tree_revision);
+	/* Square cards (radius 0) disable the group; repeating that is a no-op. */
+	wlr_scene_tree_set_rounded(tree, NULL, 0, 0, 0, 0, true, color);
+	tree_revision = tree->node.visual_revision;
+	wlr_scene_tree_set_rounded(tree, NULL, 0, 0, 0, 0, true, color);
+	assert(tree->node.visual_revision == tree_revision);
+	wlr_scene_node_destroy(&scene->tree.node);
+}
+
 int main(void) {
 	struct wl_display *display = wl_display_create();
 	assert(display);
@@ -436,10 +461,11 @@ int main(void) {
 	}
 	rejection_and_budget();
 	downsample_and_crop();
+	rounded_noop();
 	wlr_backend_destroy(backend);
 	wlr_allocator_destroy(allocator);
 	wlr_renderer_destroy(renderer);
 	wl_display_destroy(display);
-	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/suppression/rounded cards/downsample+crop/format rejection/budget OK");
+	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/suppression/rounded cards/downsample+crop/rounded no-op/format rejection/budget OK");
 	return 0;
 }
