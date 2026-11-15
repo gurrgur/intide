@@ -677,10 +677,12 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 		if (cache && (!same_size || cache->transform != data->transform || cache->width != data->trans_width ||
 				cache->height != data->trans_height || cache->x != x - data->logical.x ||
 				cache->y != y - data->logical.y)) {
-			double dx = (x - data->logical.x - cache->x) * data->scale;
-			double dy = (y - data->logical.y - cache->y) * data->scale;
+			/* rounded_geometry() snaps the group to whole device pixels and every
+			 * tile/bin/shadow sample is relative to it, so coverage only depends on
+			 * the projected size and the output orientation. Interactive moves at
+			 * fractional cursor positions then just translate the cached tiles. */
 			bool same_phase = same_size && cache->transform == data->transform &&
-				fabs(dx - round(dx)) < 1e-6 && fabs(dy - round(dy)) < 1e-6;
+				cache->width == data->trans_width && cache->height == data->trans_height;
 			cache->inner = inner;
 			cache->transform = data->transform;
 			cache->width = data->trans_width;
