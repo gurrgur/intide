@@ -355,6 +355,16 @@ static bool rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded
 	int border = floor(rounded->border * data->scale);
 	uint8_t *pixels = rounded->shadow ? calloc(tile->box.width * tile->box.height, 4) : NULL;
 	if (rounded->shadow && !pixels) return false;
+	/* Every supersample needs two Gaussian factors, but each factor only depends on
+	 * an integer kernel offset below size + inset: tabulate exactly those values. */
+	const struct wlr_rounded_shadow *material = &rounded->material;
+	int kernel = material->size + material->inset;
+	double *axis = pixels && kernel > 0 ? calloc(kernel, sizeof(*axis)) : NULL;
+	if (pixels && kernel > 0 && !axis) {
+		free(pixels);
+		return false;
+	}
+	for (int v = 0; axis && v < kernel; v++) axis[v] = wlr_rounded_shadow_kernel(v, kernel);
 	for (int y = 0; y < tile->box.height; y++) {
 		for (int x = 0; x < tile->box.width; x++) {
 			int client = 0, outer = 0;
@@ -377,9 +387,11 @@ static bool rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded
 					client += in_client;
 					if (pixels && !in_client) {
 						uint8_t rgba[4];
-						wlr_rounded_shadow_pixel(&rounded->material,
-							fmin(px, width - px) / data->scale,
-							(rounded->four ? fmin(py, height - py) : height - py) / data->scale, rgba);
+						double vx = fmax(floor(material->inset - fmin(px, width - px) / data->scale), 0);
+						double vy = fmax(floor(material->inset -
+							(rounded->four ? fmin(py, height - py) : height - py) / data->scale), 0);
+						wlr_rounded_shadow_color(material, vx < kernel && vy < kernel ?
+							axis[(int)vx] * axis[(int)vy] : 0, rgba);
 						double weight = in_outer ? 1 - rounded->color[3] : 1;
 						for (int c = 0; c < 4; c++) shadow[c] += rgba[c] * weight / (AA_BINS - 1);
 					}
@@ -399,6 +411,7 @@ static bool rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded
 			}
 		}
 	}
+	free(axis);
 	wlr_texture_destroy(tile->shadow_texture);
 	tile->shadow_texture = pixels ? wlr_texture_from_pixels(data->output->output->renderer,
 		DRM_FORMAT_ARGB8888, tile->box.width * 4, tile->box.width, tile->box.height, pixels) : NULL;

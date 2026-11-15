@@ -27,13 +27,21 @@ static inline bool wlr_rounded_client(const struct wlr_rounded_shape *s, double 
 		s->radius > s->border ? s->radius - s->border : 0, s->four);
 }
 /* Retain the original logical 1px nearest-sampled kernel and normalization. */
+/* The kernel is separable: alpha(dx, dy) = axis(dx) * axis(dy). */
+static inline double wlr_rounded_shadow_kernel(double v, double total) {
+	return exp(-pow(v / total, 2) / .09);
+}
+static inline double wlr_rounded_shadow_axis(const struct wlr_rounded_shadow *s, double d) {
+	double v = fmax(floor(s->inset - d), 0);
+	double total = s->size + s->inset;
+	return total > 0 && v < total ? wlr_rounded_shadow_kernel(v, total) : 0;
+}
+static inline void wlr_rounded_shadow_color(const struct wlr_rounded_shadow *s,
+		double alpha, uint8_t out[4]) {
+	for (int i = 0; i < 4; i++) out[i] = s->color[i] * alpha * 255;
+}
 static inline void wlr_rounded_shadow_pixel(const struct wlr_rounded_shadow *s,
 		double dx, double dy, uint8_t out[4]) {
-	double x = fmax(floor(s->inset - dx), 0);
-	double y = fmax(floor(s->inset - dy), 0);
-	double total = s->size + s->inset;
-	double alpha = total > 0 && x < total && y < total ?
-		exp(-pow(x / total, 2) / .09) * exp(-pow(y / total, 2) / .09) : 0;
-	for (int i = 0; i < 4; i++) out[i] = s->color[i] * alpha * 255;
+	wlr_rounded_shadow_color(s, wlr_rounded_shadow_axis(s, dx) * wlr_rounded_shadow_axis(s, dy), out);
 }
 #endif
