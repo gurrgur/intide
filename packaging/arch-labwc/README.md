@@ -15,7 +15,28 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-18`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-19`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Native Perfetto tracing (private pkgrel 19)
+
+This is a private local-use build. `0010-perfetto-tracing.patch` instruments labwc
+and bundled wlroots with native Perfetto client/surface, compositor and output
+tracks. The pinned v59.1 C SDK is compiled once, linked privately and uses the
+standard system tracing backend; its implementation needs the C++ runtime.
+
+**Licensing:** labwc remains GPL-2.0-only and the SDK remains Apache-2.0. The user
+expressly requested private, non-distributed integration. This does not grant
+permission to redistribute the linked binary or relicense either component.
+
+The optional standard `traced`/`perfetto` tools record on private user sockets;
+WFDE's `wfde-perfetto` helper starts the user service on demand. No daemon is enabled
+at login, no TCP listener is requested, and no inspector GUI/IPC is restored.
+Capture duration/ring size are explicit; absent a collector, normal rendering
+continues without capture. No SDK file writing is done in frame callbacks.
+
+See [Perfetto capture and interpretation](../../docs/labwc-perfetto.md) for setup,
+source/tool checksums, local-only constraints and timing semantics. Client event
+lanes record compositor observations, not remote client CPU/GPU execution.
 
 ## Fractional geometry and physical outlines (pkgrel 17)
 
@@ -43,7 +64,7 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009**; the separate unaccepted 0007
+The current patch series is **0001–0006, then 0009 and 0010**; the separate unaccepted 0007
 shadow repair stays excluded. No new user configuration is required.
 
 Historical pkgrel 17 validation passed 8/8 Meson tests and 2/2 helper CTest checks,

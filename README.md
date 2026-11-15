@@ -149,6 +149,14 @@ Bindings live in `data/labwc/rc.xml` (copied once into the session config).
 | Print / Super+Shift+S | Screenshot / region screenshot |
 | Volume / brightness / media keys | Shell actions with OSD |
 
+## Local Perfetto profiling
+
+The private profiling build records native Perfetto client/surface and compositor
+tracks. Use the optional `wfde-perfetto` recorder; it starts a private user tracing
+service only when requested, with no global shortcut or replacement inspector GUI.
+See [capture setup, timeline semantics and privacy limits](docs/labwc-perfetto.md).
+The linked SDK build is for private local use, not redistribution.
+
 ## Checks
 
 See [input-to-presentation latency findings](docs/labwc-latency.md) for the
