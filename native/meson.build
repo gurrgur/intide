@@ -9,6 +9,11 @@ protocol_header = custom_target('foreign-toplevel-header', input: protocol,
   output: 'foreign-toplevel.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
 protocol_code = custom_target('foreign-toplevel-code', input: protocol,
   output: 'foreign-toplevel.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
-executable('wfde-labwc-helper', 'labwc-helper.c', protocol_header, protocol_code,
+overview_protocol = files('protocols/wfde-overview-v1.xml')
+overview_header = custom_target('overview-header', input: overview_protocol,
+  output: 'overview-control.h', command: [scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+overview_code = custom_target('overview-code', input: overview_protocol,
+  output: 'overview-control.c', command: [scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+executable('wfde-labwc-helper', 'labwc-helper.c', protocol_header, protocol_code, overview_header, overview_code,
   dependencies: [dependency('wayland-client'), dependency('json-c')],
   install: true, install_dir: libexecdir)

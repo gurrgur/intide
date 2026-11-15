@@ -61,6 +61,7 @@ class Wayfire(GObject.Object):
     __gsignals__ = {
         "event": (GObject.SignalFlags.RUN_FIRST, None, (str, object)),
         "disconnected": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "capabilities-changed": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     capabilities = dict.fromkeys((
@@ -211,8 +212,8 @@ class Wayfire(GObject.Object):
 class Labwc(Wayfire):
     """One native Wayland connection, shared by requests and GLib events.
 
-    Requests are never replayed. A dead helper stays unavailable until a new
-    client is constructed. Window IDs belong to one helper lifetime.
+    Requests are never replayed. Reconnect explicitly creates a fresh helper and
+    handshake. Window IDs belong to one helper lifetime.
     """
 
     capabilities = {name: name in {
@@ -221,7 +222,7 @@ class Labwc(Wayfire):
     } for name in Wayfire.capabilities}
     _instance = None
     _METHODS = {"window-rules/list-views", "wfde/activate", "wfde/minimize",
-                "wfde/toggle", "window-rules/close-view", "wfde/show-desktop"}
+                "wfde/toggle", "window-rules/close-view", "wfde/show-desktop", "wfde/overview-toggle"}
 
     def __init__(self, timeout=None):
         super().__init__(timeout)
@@ -237,6 +238,38 @@ class Labwc(Wayfire):
         self._sync_seq = None
         self._known_views = {}
         self._watch_generation = 0
+        self._overview = False
+        self._overview_enabled = False
+        self._resume_watch = False
+        self._disconnect_notified = False
+
+    def supports(self, name):
+        if name in ("overview", "taskview"):
+            if not os.environ.get("WAYLAND_DISPLAY") or self._dead:
+                return False
+            try:
+                self._start()
+            except IPCError:
+                return False
+            return self.ready and self._overview and (name == "overview" or self._overview_enabled)
+        return self.capabilities.get(name, False)
+
+    def reconnect(self):
+        """Explicit fresh handshake; no pending action or old handle survives."""
+        if not self._dead:
+            self._start()
+            return
+        watching, events = self._resume_watch, self._events
+        self._process = None
+        self._ev_buf = b""
+        self._replies.clear()
+        self._sync_seq = None
+        self._dead = False
+        self._start()
+        if watching:
+            self.watch(events)
+            self._pending.append({"event": "output-layout-changed"})
+            self._schedule_events()
 
     @property
     def available(self):
@@ -275,7 +308,10 @@ class Labwc(Wayfire):
             return
         self._dead = True
         self._ready = False
+        self._overview = self._overview_enabled = False
+        resume_watch = self._resume_watch or self._watching
         self.unwatch()
+        self._resume_watch = resume_watch
         self._known_views.clear()
         if self._ev_watch:
             GLib.source_remove(self._ev_watch)
@@ -293,7 +329,10 @@ class Labwc(Wayfire):
             except subprocess.TimeoutExpired:
                 self._process.kill()
                 self._process.wait()
-        self.emit("disconnected")
+        if not self._disconnect_notified:
+            self._disconnect_notified = True
+            self.emit("capabilities-changed")
+            self.emit("disconnected")
 
     def close(self):
         self._disconnect()
@@ -319,8 +358,14 @@ class Labwc(Wayfire):
             if msg.get("event") == "disconnected":
                 self._disconnect()
                 raise IPCError("Wayland compositor disconnected")
-            if msg.get("ready"):
+            if msg.get("event") == "capabilities-changed":
+                self._overview = msg.get("overview") is True
+                self._overview_enabled = msg.get("overview-enabled") is True
+                self.emit("capabilities-changed")
+            elif msg.get("ready"):
                 self._ready = True
+                self._disconnect_notified = False
+                self.emit("capabilities-changed")
             elif "seq" in msg:
                 if msg["seq"] == self._sync_seq and "error" not in msg:
                     # The reply is an ordering barrier: discard older events,
@@ -394,18 +439,25 @@ class Labwc(Wayfire):
         self._start()
         self._events = set(events) if events is not None else None
         self._watching = True
+        self._resume_watch = True
         self._watch_generation += 1
         self._sync_seq = self._seq + 1
         try:
             self.call("window-rules/list-views")
         except (IPCError, OSError):
+            resume_watch = self._resume_watch
             self.unwatch()
+            # A failed connection during the snapshot must not turn a requested
+            # subscription into an explicit unwatch. Retry on the next handshake.
+            if self._dead:
+                self._resume_watch = resume_watch
             raise
         finally:
             self._sync_seq = None
         self._schedule_events()
 
     def unwatch(self):
+        self._resume_watch = False
         self._watching = False
         self._watch_generation += 1
         self._pending.clear()

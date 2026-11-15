@@ -13,6 +13,8 @@
     <osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T" />
   </windowSwitcher>
   <desktops number="4" />
+  <!-- Overview behavior uses compositor defaults. W-w/W-Tab are initialized
+       once after runtime negotiation; existing profile edits win. -->
   <keyboard>
     <keybind key="Super_L" onRelease="yes"><action name="Execute" command="wfde-ctl start-menu" /></keybind>
     <keybind key="Super_R" onRelease="yes"><action name="Execute" command="wfde-ctl start-menu" /></keybind>

@@ -24,7 +24,10 @@ to the helper lifetime, not historical compositor data.
 Opaque window IDs combine random per-helper epoch and monotonic counter. They
 stay stable for that handle and are rejected after close or across helper
 lifetimes. Requests are not replayed. Helper/compositor death emits Python
-`disconnected`, sets `ready` and `available` false, and requires a new client.
+`disconnected`, sets `ready` and `available` false, and clears negotiated capabilities.
+Explicit `reconnect()` creates a fresh helper and handshake, reconciles watched
+windows and output information, and never replays an action. Shell/Settings share
+a weak-widget reconnect monitor with 2/4/8/16/30-second backoff.
 The shell must clear its window model on disconnection. `unwatch` stops signal
 delivery without disconnecting the protocol handles; `close` releases the helper.
 Unwatched/request-only clients discard event traffic. Starting a watch reconciles
@@ -37,8 +40,9 @@ the next request restores only the handles tracked by this helper. This is not
 compositor-native desktop mode: newly opened windows remain visible, external
 minimize/restore actions can race, and helper death loses the restore set. There
 is no synthetic input or hidden fallback. Minimize rectangles need a shell-owned
-surface and are unsupported, as are previews, Task View, output transactions,
-picker, arbitrary triggers, idle inhibition and exit. Output information is
+surface and are unsupported, as are previews, output transactions,
+picker, arbitrary triggers, idle inhibition and exit. Task View is available only
+when the compositor advertises the private overview protocol below. Output information is
 read-only `wlr-randr --json`, returned in its original shape. Exact focused
 output is unsupported; callers must choose an explicit fallback.
 
@@ -49,7 +53,25 @@ profile management, with its own documented rollback limits. Labwc Caffeine also
 bypasses this bridge: logind's idle-only inhibitor pauses the managed swayidle
 timeouts while preserving its manual Lock/before-sleep listener.
 
-The protocol XML is vendored unchanged from:
+## Private overview control
+
+`protocols/wfde-overview-v1.xml` is WFDE's version-1 private control protocol.
+The running compositor advertises overview support and enabled policy separately;
+no version string, installed file or synthetic keyboard binding establishes support.
+`wfde/overview-toggle` accepts an optional exact `output-name`. Omission selects
+the pointer output; a named output never falls back to a different monitor.
+Requests carry tokens and receive one asynchronous result. Success means accepted,
+not animation complete. Unsupported/inhibited/invalid-output/rendering failures
+are errors. Requests are never replayed after timeout or disconnection.
+
+Lock and input-inhibition policy applies to protocol requests too. The compositor
+can restrict `wfde_overview_manager_v1` through its privileged-interface policy;
+sandboxed clients are not given access. No window geometry, workspace membership,
+preview capture or arbitrary action API is added by this protocol. Old/stock
+compositors keep Task View disabled; native Alt+Tab and text-list hover previews
+remain available.
+
+The foreign-toplevel protocol XML is vendored unchanged from:
 https://github.com/swaywm/wlr-protocols/blob/master/unstable/wlr-foreign-toplevel-management-unstable-v1.xml
 Its upstream copyright and MIT-style license are retained in the file.
 

@@ -243,16 +243,45 @@ def power():
 
 # ---- multitasking -------------------------------------------------------------------------
 
+def _overview_controls(p):
+    g = W.group(p, "Task view", "Show windows side by side with Super+Tab or a touchpad swipe")
+    if is_labwc():
+        W.switch_row(g, "Enable Task view", IniKey("overview/enabled", bool, True))
+    W.switch_row(g, "Include minimized windows", IniKey("overview/include_minimized", bool, True))
+    W.switch_row(g, "Middle-click a window to close it", IniKey("overview/middle_click_close", bool, True))
+    W.spin_row(g, "Fingers for touchpad swipes", IniKey("overview/fingers", int, 3), 2, 5, 1)
+    W.switch_row(g, "Swipe down to open Task view", IniKey("overview/invert", bool, False),
+                 subtitle="By default, swipe up to open and down to close")
+    W.switch_row(g, "Swipe horizontally to switch desktops", IniKey("overview/workspace_swipe", bool, True))
+
+    return g
+
+
 def multitasking():
     p = W.page()
     if is_labwc():
-        switcher = W.group(p, "Alt+Tab", "Labwc's native window switcher; no WFDE overview or Task view API.")
+        switcher = W.group(p, "Alt+Tab", "Labwc's native window switcher and previews.")
         W.combo_row(switcher, "Show windows as", IniKey("labwc/switcher_style", str, "classic"),
                     [("thumbnail", "Compact preview grid"), ("classic", "Icon and title list")])
         W.group(p, "Labwc window management",
-                "Wayfire snapping/plugin and gesture controls are unavailable. "
+                "Wayfire snapping/plugin controls are unavailable. "
                 "Native Super+arrow snapping and Super+Ctrl+arrow desktop bindings remain active. "
                 "Configure native behavior in the labwc rc.xml profile.")
+        controls = W.group(p, "Task view")
+        unavailable = W.group(p, "Task view unavailable",
+                              "The running compositor has not advertised WFDE overview support.")
+        p._overview_controls = controls
+        p._overview_unavailable = unavailable
+        from wfde.common.overview import observe
+        def update(page, supported, enabled):
+            page.remove(page._overview_controls)
+            page._overview_controls = _overview_controls(page) if supported else W.group(page, "Task view")
+            page._overview_controls.set_visible(supported)
+            page._overview_unavailable.set_visible(not supported)
+            page._overview_controls.set_description(
+                "Super+W / Super+Tab or touchpad swipe" if enabled else
+                "Enable Task view to use overview shortcuts and gestures.")
+        observe(p, update)
         return p
     g = W.group(p, "Snap windows")
     W.switch_row(g, "Snap windows", IniKey("snapping/enable_snap", bool, True),
@@ -277,13 +306,7 @@ def multitasking():
     W.spin_row(g, "Delay before showing Alt+Tab (ms)", IniKey("alttab/delay", int, 100), 0, 1000, 10,
                subtitle="Quick Alt+Tab switches windows without showing the panel")
 
-    g = W.group(p, "Task view", "Show windows side by side with Super+Tab or a touchpad swipe")
-    W.switch_row(g, "Include minimized windows", IniKey("overview/include_minimized", bool, True))
-    W.switch_row(g, "Middle-click a window to close it", IniKey("overview/middle_click_close", bool, True))
-    W.spin_row(g, "Fingers for touchpad swipes", IniKey("overview/fingers", int, 3), 2, 5, 1)
-    W.switch_row(g, "Swipe down to open Task view", IniKey("overview/invert", bool, False),
-                 subtitle="By default, swipe up to open and down to close")
-    W.switch_row(g, "Swipe horizontally to switch desktops", IniKey("overview/workspace_swipe", bool, True))
+    _overview_controls(p)
 
     return p
 

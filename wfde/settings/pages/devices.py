@@ -142,7 +142,11 @@ def touchpad():
                 [("default", "Device default"), ("3fg-drag-enabled-3fg", "Drag with three fingers"),
                  ("3fg-drag-enabled-4fg", "Drag with four fingers"), ("3fg-drag-disabled", "Off")])
     if is_labwc():
-        g4.set_description("Wayfire overview and workspace swipe controls are unavailable.")
+        from wfde.common.overview import observe
+        def update(group, supported, enabled):
+            group.set_description("Configure overview swipes in System → Multitasking." if supported and enabled
+                                  else "Overview swipes are unavailable or disabled in the running compositor.")
+        observe(g4, update)
         return p
     g4.add(W.row(Adw.ActionRow, "Three-finger swipe up / down", subtitle="Task view (overview) / close it"))
     g4.add(W.row(Adw.ActionRow, "Three-finger swipe left / right", subtitle="Switch desktops"))

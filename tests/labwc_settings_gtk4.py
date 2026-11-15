@@ -38,6 +38,8 @@ class LabwcSettingsTest(unittest.TestCase):
                           "WFDE_LABWC_CONFIG": self.directory.name, "LABWC_PID": "12345"})
         self.environment.start()
         self.addCleanup(self.environment.stop)
+        self.capability = patch("wfde.common.overview.available", return_value=False).start()
+        self.observe = patch("wfde.common.overview.observe", side_effect=lambda widget, cb: cb(widget, False, False)).start()
         self.kill = patch("wfde.common.labwc_config.os.kill").start()
         self.addCleanup(patch.stopall)
 
@@ -94,13 +96,51 @@ class LabwcSettingsTest(unittest.TestCase):
         self.assertEqual((Path(self.directory.name) / "themerc-override").read_text(), "border.width:3\n")
         self.kill.assert_not_called()
 
-    def test_outline_and_multitasking_do_not_touch_backend(self):
+    def test_outline_and_multitasking_do_not_use_picker(self):
         with patch.object(outline.Wayfire, "get", side_effect=AssertionError("no picker IPC")):
             for builder in (outline.build, system.multitasking):
                 page = builder()
                 self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow, Adw.EntryRow))
                                     for w in descendants(page)))
         self.kill.assert_not_called()
+
+    def test_overview_controls_follow_runtime_capability(self):
+        callbacks = []
+        self.observe.side_effect = lambda widget, cb: callbacks.append((widget, cb))
+        page = system.multitasking()
+        widget, update = callbacks.pop()
+        update(widget, False, False)
+        self.assertFalse(page._overview_controls.get_visible())
+        self.assertTrue(page._overview_unavailable.get_visible())
+        self.capability.return_value = True
+        update(widget, True, True)
+        self.assertTrue(page._overview_controls.get_visible())
+        rows = [w for w in descendants(page._overview_controls) if isinstance(w, (Adw.SwitchRow, Adw.SpinRow))]
+        self.assertEqual(len(rows), 6)
+        self.assertTrue(all(w.get_sensitive() for w in rows))
+        next(w for w in rows if w.get_title() == "Include minimized windows").set_active(False)
+        self.assertIn('<includeMinimized>no</includeMinimized>', self.rc.read_text())
+        self.capability.return_value = False
+        update(widget, False, False)
+        self.assertFalse(page._overview_controls.get_visible())
+        self.assertTrue(page._overview_unavailable.get_visible())
+        self.capability.return_value = True
+        update(widget, True, False)
+        self.assertTrue(page._overview_controls.get_visible())
+        self.assertIn('Enable Task view', page._overview_controls.get_description())
+        minimized = next(w for w in descendants(page._overview_controls)
+                         if isinstance(w, Adw.SwitchRow) and w.get_title() == 'Include minimized windows')
+        self.assertFalse(minimized.get_active())
+
+    def test_taskbar_setting_follows_enabled_capability(self):
+        callbacks = []
+        self.observe.side_effect = lambda widget, cb: callbacks.append((widget, cb))
+        personalization.taskbar()
+        row, update = callbacks.pop()
+        for supported, enabled, expected in ((False, False, False), (True, False, False),
+                                             (True, True, True), (False, False, False)):
+            update(row, supported, enabled)
+            self.assertEqual(row.get_sensitive(), expected)
 
     def test_managed_display_enumeration_no_wayfire_ipc(self):
         output = display.Output({"name": "DP-1", "modes": [

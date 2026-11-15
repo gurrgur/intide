@@ -1,0 +1,4 @@
+#!@python@
+"""Opt-in legacy overview import. The source INI is never modified."""
+from wfde.common.overview_import import main
+raise SystemExit(main())

@@ -36,6 +36,14 @@ _XML = {
     ("labwc", "theme_name"): "theme/name",
     ("labwc", "switcher_style"): "windowSwitcher/osd/@style",
 }
+OVERVIEW_FIELDS = {
+    "enabled": "enabled", "include_minimized": "includeMinimized",
+    "middle_click_close": "middleClickClose", "fingers": "fingers",
+    "invert": "invert", "workspace_swipe": "workspaceSwipe",
+}
+OVERVIEW_DEFAULTS = {"enabled": "true", "include_minimized": "true",
+    "middle_click_close": "true", "fingers": "3", "invert": "false", "workspace_swipe": "true"}
+_XML.update({("overview", key): "core/overview/" + field for key, field in OVERVIEW_FIELDS.items()})
 _DEVICE = {
     "left_handed_mode": ("non-touch", "leftHanded"),
     "middle_emulation": ("non-touch", "middleEmulation"),
@@ -66,7 +74,8 @@ _ENUM = {
 }
 _BOOL = {"left_handed_mode", "middle_emulation", "mouse_natural_scroll", "natural_scroll",
          "disable_touchpad_while_typing", "disable_touchpad_while_mouse", "tap_to_click",
-         "tap_and_drag", "drag_lock", "kb_numlock_default_state", "shadows"}
+         "tap_and_drag", "drag_lock", "kb_numlock_default_state", "shadows",
+         "enabled", "include_minimized", "middle_click_close", "invert", "workspace_swipe"}
 _THEME = {
     "border_width": "border.width",
     "active_border_color": "window.active.border.color",
@@ -85,6 +94,12 @@ _THEME = {
     "classic_selection_color": "osd.window-switcher.style-classic.item.active.border.color",
     "classic_selection_background_color": "osd.window-switcher.style-classic.item.active.bg.color",
 }
+
+
+def canonical_binding(key):
+    """Compare native modifier order/case without rewriting user bindings."""
+    parts = key.casefold().split("-")
+    return "-".join(sorted(parts[:-1]) + parts[-1:])
 
 
 def config_dir():
@@ -126,7 +141,8 @@ def _atomic_write(path, data):
 
 
 class LabwcConfig:
-    def __init__(self, path=None):
+    def __init__(self, path=None, *, overview_available=None):
+        self._overview_available = overview_available
         self.directory = Path(path) if path is not None else config_dir()
         self.path = self.directory / "rc.xml"
         self.reload()
@@ -147,8 +163,11 @@ class LabwcConfig:
                       for name in ("environment", "themerc-override")}
         self.dirty = set()
 
-    @staticmethod
-    def supports(section, key):
+    def supports(self, section, key):
+        if section == "overview":
+            from wfde.common.overview import available
+            supported = self._overview_available if self._overview_available is not None else available()
+            return supported and key in OVERVIEW_FIELDS
         return ((section, key) in _XML or
                 (section == "input" and (key in _ENV or key in _DEVICE)) or
                 (section == "labwc" and key in _THEME))
@@ -244,6 +263,29 @@ class LabwcConfig:
             external = self.root.findall("windowRules/windowRule[@outlineFrame]")
             self.set_outline_rules([] if external else [(p, True) for p in DEFAULT_OUTLINE_PATTERNS])
 
+    def initialize_overview(self):
+        """Install defaults once after runtime negotiation, preserving later user edits."""
+        if not self.supports("overview", "enabled"):
+            return
+        marker = "wfde:overview-defaults-v1"
+        if any(node.tag is ET.Comment and (node.text or "").strip() == marker for node in self.root.iter()):
+            return
+        # Behavior defaults belong to the compositor. Writing them here would
+        # turn implicit defaults into user preferences and block opt-in imports.
+        keyboard = self.root.find("keyboard")
+        if keyboard is None:
+            keyboard = ET.SubElement(self.root, "keyboard")
+        existing = self.root.findall("keyboard/keybind")
+        # An existing overview shortcut is deliberate: do not add competing defaults.
+        if not any(b.find("action[@name='ToggleOverview']") is not None for b in existing):
+            occupied = {canonical_binding(b.get("key", "")) for b in existing}
+            for key in ("W-w", "W-Tab"):
+                if canonical_binding(key) not in occupied:
+                    keyboard.append(ET.Comment("wfde:overview-binding:" + key))
+                    ET.SubElement(ET.SubElement(keyboard, "keybind", key=key), "action", name="ToggleOverview")
+        keyboard.append(ET.Comment(marker))
+        self.dirty.add("rc.xml")
+
     def _node(self, section, key, create=False):
         if section == "input" and key in _DEVICE:
             category, child = _DEVICE[key]
@@ -331,6 +373,10 @@ class LabwcConfig:
                 value = "on" if enabled else "off"
             else:
                 value = "yes" if enabled else "no"
+        elif section == "overview" and key == "fingers":
+            if not value.isdecimal() or not 2 <= int(value) <= 5:
+                raise ValueError("Overview fingers must be an integer from 2 to 5")
+            value = str(int(value))
         elif key == "switcher_style":
             if value not in ("classic", "thumbnail"):
                 raise ValueError("Switcher style must be classic or thumbnail")

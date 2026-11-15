@@ -346,8 +346,12 @@ def taskbar():
     g = W.group(p, "Taskbar items")
     task_view = W.switch_row(g, "Task view", ConfigKey("taskbar.task_view"))
     if is_labwc():
-        task_view.set_sensitive(False)
-        task_view.set_subtitle("Unavailable: labwc has no WFDE Task view API")
+        from wfde.common.overview import observe
+        def update(row, supported, enabled):
+            row.set_sensitive(supported and enabled)
+            row.set_subtitle("" if supported and enabled else
+                             "Unavailable: overview is disabled or unsupported by the running compositor")
+        observe(task_view, update)
     g2 = W.group(p, "Taskbar behaviors")
     W.combo_row(g2, "Taskbar alignment", ConfigKey("taskbar.alignment"),
                 [("left", "Left"), ("center", "Center")])

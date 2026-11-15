@@ -152,7 +152,7 @@ class Taskbar(Gtk.Window):
         self.taskview.add_css_class("taskbar-button")
         self.taskview.set_child(Gtk.Image(icon_name="wfde-taskview-symbolic", pixel_size=20))
         self.taskview.set_tooltip_text("Overview")
-        self.taskview.connect("clicked", lambda *_: Wayfire.get().try_call("wfde/trigger", {"name": "taskview"}))
+        self.taskview.connect("clicked", self._toggle_overview)
         self.start_group.append(self.taskview)
 
         self.tasklist = TaskList(self)
@@ -190,7 +190,29 @@ class Taskbar(Gtk.Window):
 
         self.cfg.connect("changed", self._on_config)
         self._apply_config()
+        from wfde.common.ini import is_labwc
+        if is_labwc():
+            from wfde.common.overview import observe
+            observe(self, lambda bar, *_: bar._apply_config(), initialize=True)
         self.present()
+
+    def _toggle_overview(self, *_):
+        ipc = Wayfire.get()
+        if not ipc.supports("taskview"):
+            return
+        from wfde.shell.previews import PreviewManager
+        FlyoutManager.close_current()
+        if PreviewManager._instance:
+            PreviewManager._instance.cancel()
+        # The helper has a different Wayland connection: order release of GTK
+        # keyboard/pointer grabs before sending the compositor action.
+        self.get_display().sync()
+        from wfde.common.ipc import Labwc
+        if isinstance(ipc, Labwc):
+            data = {"output-name": self.connector} if self.connector else {}
+            ipc.try_call("wfde/overview-toggle", data)
+        else:
+            ipc.try_call("wfde/trigger", {"name": "taskview"})
 
     def _output_id(self):
         o = self.shell.tracker.output_info(self.connector)

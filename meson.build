@@ -17,7 +17,7 @@ subdir('native/display')
 
 test_env = environment()
 test_env.set('PYTHONPATH', meson.project_source_root())
-foreach check : ['labwc_backend', 'shell_capabilities', 'session_env', 'labwc_session', 'session_lifetime', 'caffeine', 'windowlist',
+foreach check : ['labwc_backend', 'labwc_config', 'labwc_overview', 'labwc_settings', 'shell_capabilities', 'session_env', 'labwc_session', 'session_lifetime', 'caffeine', 'windowlist',
                  'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui']
     test(check, python, args: [meson.project_source_root() / 'tests' / ('test_' + check + '.py')],
          env: test_env, timeout: 120)
@@ -89,7 +89,7 @@ install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directorie
     'shell/__pycache__', 'settings/__pycache__', 'settings/pages/__pycache__'])
 
 # Programs
-foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock', 'wfde-mousepad']
+foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock', 'wfde-mousepad', 'wfde-import-overview']
     configure_file(input: 'bin' / prog, output: prog, configuration: conf,
                    install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 endforeach

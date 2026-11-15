@@ -53,6 +53,33 @@ int main(void) {
     assert(json_object_get_int(json_object_object_get(v.committed, "parent")) == -1);
     commit(&v); assert(!strcmp(getstr(v.committed, "parent"), "other"));
 
+    /* Negotiation is independent of toplevel batches; only matching tokens ack. */
+    overview_capabilities(NULL, NULL, WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW |
+        WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED);
+    assert(overview_flags == 3);
+    overview_reply = json_object_new_object();
+    json_object_object_add(overview_reply, "seq", json_object_new_int(901));
+    overview_token = 42;
+    overview_result(NULL, NULL, 41, WFDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS);
+    assert(overview_reply != NULL);
+    overview_result(NULL, NULL, 42, WFDE_OVERVIEW_MANAGER_V1_STATUS_INHIBITED);
+    assert(overview_reply == NULL);
+    overview_reply = json_object_new_object();
+    json_object_object_add(overview_reply, "seq", json_object_new_int(902));
+    overview_result(NULL, NULL, 42, WFDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS);
+    assert(overview_reply == NULL);
+    overview_capabilities(NULL, NULL, 0);
+    assert(overview_flags == 0);
+    char unavailable[] = "{\"seq\":903,\"method\":\"wfde/overview-toggle\"}";
+    request(unavailable);
+    /* No fake proxy is dereferenced on the invalid-output path. */
+    overview = (struct wfde_overview_manager_v1 *)&a;
+    overview_flags = 3;
+    char unknown[] = "{\"seq\":904,\"method\":\"wfde/overview-toggle\",\"data\":{\"output-name\":\"missing\"}}";
+    request(unknown);
+    overview = NULL;
+    overview_flags = 0;
+
     char frames[] = "bad\0frame\n{\"seq\":77,\"method\":\"window-rules/list-views\"}\npartial";
     size_t remaining = consume_frames(frames, sizeof(frames) - 1);
     assert(remaining == strlen("partial"));

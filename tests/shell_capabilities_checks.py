@@ -122,6 +122,35 @@ class ShellCapabilitiesTest(unittest.TestCase):
             Shell.show_desktop(Mock())
         ipc.try_call.assert_called_once_with("wfde/show-desktop")
 
+    def test_taskview_native_trigger_orders_popup_release_and_exact_output(self):
+        from wfde.common.ipc import Labwc
+        ipc = Mock(spec=Labwc)
+        ipc.supports.return_value = True
+        bar = Mock(connector='DP-1')
+        steps = []
+        ipc.try_call.side_effect = lambda *args: steps.append(('request', args))
+        bar.get_display.return_value.sync.side_effect = lambda: steps.append('sync')
+        with patch('wfde.shell.taskbar.Wayfire.get', return_value=ipc), \
+                patch('wfde.shell.taskbar.FlyoutManager.close_current', side_effect=lambda: steps.append('close')), \
+                patch('wfde.shell.previews.PreviewManager._instance', None):
+            Taskbar._toggle_overview(bar)
+            self.assertEqual(steps, ['close', 'sync', ('request', ('wfde/overview-toggle', {'output-name': 'DP-1'}))])
+            ipc.supports.return_value = False
+            Taskbar._toggle_overview(bar)
+            self.assertEqual(ipc.try_call.call_count, 1)
+        ipc = backend('taskview')
+        with patch('wfde.shell.taskbar.Wayfire.get', return_value=ipc), \
+                patch('wfde.shell.taskbar.FlyoutManager.close_current'), \
+                patch('wfde.shell.previews.PreviewManager._instance', None):
+            Taskbar._toggle_overview(bar)
+        ipc.try_call.assert_called_once_with('wfde/trigger', {'name': 'taskview'})
+
+    def test_taskview_shown_only_with_negotiated_enabled_state(self):
+        bar = Mock(cfg={'taskbar': {'task_view': True, 'show_desktop': True, 'alignment': 'left'}})
+        with patch('wfde.shell.taskbar.Wayfire.get', return_value=backend('taskview')):
+            Taskbar._apply_config(bar)
+        bar.taskview.set_visible.assert_called_once_with(True)
+
     def test_no_focused_output_uses_first_monitor_without_request(self):
         ipc = backend()
         first = SimpleNamespace(connector="A")
