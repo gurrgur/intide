@@ -15,7 +15,7 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-20`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-21`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
 ## Fractional geometry and physical outlines (pkgrel 17)
 
@@ -43,8 +43,8 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009**; the separate unaccepted 0007
-shadow repair stays excluded. No new user configuration is required.
+The current patch series is **0001–0006, then 0009, then 0007**. The shadow repair
+is rebased onto fractional geometry in pkgrel 21. No new user configuration is required.
 
 Historical pkgrel 17 validation passed 8/8 Meson tests and 2/2 helper CTest checks,
 rounded geometry, standalone source portability and private-ABI/dependency audits.
@@ -58,6 +58,21 @@ Physical-display/other-GPU/HDR/performance certification remains unclaimed.
 See [fractional scaling tests and limits](../../docs/labwc-fractional-scaling.md) for
 reproduction, the original failing baseline, archive hashes and final validation
 evidence (`/tmp/wfde-frac17.DuPP4H/v/REPORT.md`).
+
+## Rounded client shadows (pkgrel 21)
+
+`0007-rounded-shadow-corners.patch` restores Gaussian shadow material outside
+rounded client cutouts, including native bottom corners and outline-only frames.
+Shape-aware SSD corner buffers also cover the hard-mask fallback; supported SDR
+corner groups combine client, border and shadow coverage without double blending.
+Fractional projection, physical border widths and native caption grouping remain
+those of 0009. Extended top tiles use disjoint physical-pixel bounds on short windows.
+
+The package check includes production-linked Gaussian/coverage comparisons across
+both themes, focus states, transparent clients, short windows, four scales and all
+output transforms, plus partial-damage/movement and unsupported-AA checks. Fixture
+themes are checksum-pinned build inputs, not installed runtime theme changes.
+No package installation or session restart is performed by the build.
 
 ## Inspector removal (pkgrel 18)
 

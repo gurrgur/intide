@@ -1,7 +1,7 @@
 # Pinned labwc 0.20.2 + WFDE frames, fractional geometry and motion.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=20
+pkgrel=21
 pkgdesc='labwc with pixel-aligned WFDE frames, fractional geometry and window motion'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -27,7 +27,9 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0004-snapped-borders.patch' 'test-snapped-borders.c'
         '0005-window-animations.patch' 'test-window-animation.c' 'test-window-crossfade.c'
         '0006-exit-stacking.patch' 'test-window-exit.c'
-        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c')
+        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c'
+        '0007-rounded-shadow-corners.patch' 'test-shadow-corners.c'
+        'test-shadow-WFDE.themerc' 'test-shadow-WFDE-Dark.themerc')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -46,7 +48,11 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             '4716b66644f7433b54383917d325e7c91056feecb067da1167a8ce937a8dac3a'
             '98d90fd10e806d37f33337adbe21442987a3b66cb54b9a4b28ec135578a4c7b4'
             'baa027d4d10820e45038b4b133f5ce73dedc5ac1d52f1f27e56737237590c0eb'
-            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a')
+            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a'
+            '5175daeea50f12cb57b82428bd11e9719dc4039b244fc0cfcff85c50c994ce8f'
+            'c3f57052397a06a194d6669b735849f5815f86247f6c63932ff6f5b7b8a4a462'
+            'd80451d43f2881e73ca8b2c6d6cb61d1ca3691b8acd5e9fb3a4adfcbd0e7ec56'
+            'c70bab1a0dcd3d51752a40d85ccd927e80ae2f265194b0c60e46cd635a04780c')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -57,8 +63,14 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0004-snapped-borders.patch
   patch -d "labwc-${_labwc}" -Np1 < 0005-window-animations.patch
   patch -d "labwc-${_labwc}" -Np1 < 0006-exit-stacking.patch
-  # 0007 is the separate, unaccepted shadow repair; never include it implicitly.
   patch -d "labwc-${_labwc}" -Np1 < 0009-fractional-geometry.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0007-rounded-shadow-corners.patch
+  cp test-shadow-corners.c "labwc-${_labwc}/t/wfde-shadow-corners.c"
+  for theme in WFDE WFDE-Dark; do
+    install -Dm644 "test-shadow-${theme}.themerc" \
+      "labwc-${_labwc}/t/shadow-data/themes/${theme}/labwc/themerc"
+  done
+  mkdir -p "labwc-${_labwc}/t/shadow-config"
   cp test-fractional-scene.c "labwc-${_labwc}/t/wfde-fractional-scene.c"
   cp test-fractional-ssd.c "labwc-${_labwc}/t/wfde-fractional-ssd.c"
   cp test-scene-clip.c "labwc-${_labwc}/t/wfde-scene-clip.c"
