@@ -174,7 +174,8 @@ Wayfire's existing native preview path is retained when supported.
 
 ## Remaining gaps
 
-- Compositor-rendered taskbar previews and Task View.
+- Compositor-rendered taskbar previews and Task View. The overview port is
+  scoped in [overview port plan](labwc-overview-port.md).
 - Per-window workspace metadata/control and geometry unavailable through the
   foreign-toplevel protocol; current-desktop filtering does not invent them.
 - Old kinetic animations and custom Wayfire snapping controller (native labwc
