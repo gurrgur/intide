@@ -15,7 +15,7 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-21`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-22`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
 ## Fractional geometry and physical outlines (pkgrel 17)
 
@@ -43,8 +43,13 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009, then 0007**. The shadow repair
+The current patch series is **0001–0006, then 0009, then 0007, then 0010**. The shadow repair
 is rebased onto fractional geometry in pkgrel 21. No new user configuration is required.
+
+The series also lives as commits in the in-tree fork at [`labwc/`](../../labwc): a pristine
+import of both pinned sources followed by one commit per patch (`git log -- labwc`).
+Develop there, then re-export a patch with
+`git diff <base> <head> --relative=labwc -- labwc > NNNN-name.patch`.
 
 Historical pkgrel 17 validation passed 8/8 Meson tests and 2/2 helper CTest checks,
 rounded geometry, standalone source portability and private-ABI/dependency audits.
@@ -58,6 +63,32 @@ Physical-display/other-GPU/HDR/performance certification remains unclaimed.
 See [fractional scaling tests and limits](../../docs/labwc-fractional-scaling.md) for
 reproduction, the original failing baseline, archive hashes and final validation
 evidence (`/tmp/wfde-frac17.DuPP4H/v/REPORT.md`).
+
+## Interactive move/resize performance (pkgrel 22)
+
+Moving outline-only CSD windows stuttered, and shadows made every rounded window
+slower. Interactive moves place windows at fractional cursor positions, so the
+corner cache's sub-pixel phase check failed on almost every frame: 8×8-supersampled
+coverage and the Gaussian shadow were recomputed and re-uploaded for each corner
+(four extended tiles for outlines), and each corner was re-rendered offscreen in two
+passes with explicit-sync bookkeeping.
+
+`0010-move-performance.patch`:
+
+- reuses corner coverage on pure translation (the group origin is already snapped to
+  device pixels, so coverage only depends on projected size and orientation);
+- reuses produced corner tiles while a signature of content revisions and content
+  boxes relative to that origin is unchanged, so moves run no offscreen passes;
+- reshapes corner caches in place on resize instead of reallocating render targets;
+- tabulates the separable shadow kernel (bit-identical results).
+
+`wfde-move-bench` (manual, not built by default) on GL with explicit sync, moving
+outline + shadow: 0.75 → 0.10 ms/frame and 8 → 0 corner passes per frame, after the
+coverage fix had already taken it from 1.66 ms (plain window: 0.04 ms). Resizing
+outline + shadow: 3.1 → 2.1 ms/frame at scale 1. `wfde-corner-reuse` compares a
+persistent output with freshly created outputs at every step of fractional moves,
+resizes, radius changes, buffer swaps and child moves across four scales, two
+transforms, native/outline frames and shadows.
 
 ## Rounded client shadows (pkgrel 21)
 

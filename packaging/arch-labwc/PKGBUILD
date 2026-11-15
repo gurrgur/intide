@@ -1,7 +1,7 @@
 # Pinned labwc 0.20.2 + WFDE frames, fractional geometry and motion.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=21
+pkgrel=22
 pkgdesc='labwc with pixel-aligned WFDE frames, fractional geometry and window motion'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -29,7 +29,8 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0006-exit-stacking.patch' 'test-window-exit.c'
         '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c'
         '0007-rounded-shadow-corners.patch' 'test-shadow-corners.c'
-        'test-shadow-WFDE.themerc' 'test-shadow-WFDE-Dark.themerc')
+        'test-shadow-WFDE.themerc' 'test-shadow-WFDE-Dark.themerc'
+        '0010-move-performance.patch')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -52,7 +53,8 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             '5175daeea50f12cb57b82428bd11e9719dc4039b244fc0cfcff85c50c994ce8f'
             'c3f57052397a06a194d6669b735849f5815f86247f6c63932ff6f5b7b8a4a462'
             'd80451d43f2881e73ca8b2c6d6cb61d1ca3691b8acd5e9fb3a4adfcbd0e7ec56'
-            'c70bab1a0dcd3d51752a40d85ccd927e80ae2f265194b0c60e46cd635a04780c')
+            'c70bab1a0dcd3d51752a40d85ccd927e80ae2f265194b0c60e46cd635a04780c'
+            'fc3b418ccbac860c581b10897f1b51c5dfc59c5c0e2341c90571e66c32ddcd93')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -65,6 +67,7 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0006-exit-stacking.patch
   patch -d "labwc-${_labwc}" -Np1 < 0009-fractional-geometry.patch
   patch -d "labwc-${_labwc}" -Np1 < 0007-rounded-shadow-corners.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0010-move-performance.patch
   cp test-shadow-corners.c "labwc-${_labwc}/t/wfde-shadow-corners.c"
   for theme in WFDE WFDE-Dark; do
     install -Dm644 "test-shadow-${theme}.themerc" \
