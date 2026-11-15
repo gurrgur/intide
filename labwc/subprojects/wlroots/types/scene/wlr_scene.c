@@ -376,6 +376,22 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 		pixman_region32_copy(opaque, &inset);
 		pixman_region32_fini(&inset);
 	}
+	if (node->type == WLR_SCENE_NODE_BUFFER) {
+		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(node);
+		struct wlr_fbox box = scene_node_box(node, x, y);
+		double r = fmin(buffer->corner_radius, fmin(box.width, box.height) / 2);
+		for (int i = 0; r > 0 && i < 4; i++) {
+			struct wlr_box corner = geometry_bounds((struct wlr_fbox){
+				.x = box.x + (i & 1 ? box.width - r : 0),
+				.y = box.y + (i & 2 ? box.height - r : 0),
+				.width = r, .height = r,
+			}, false);
+			pixman_region32_t cut;
+			pixman_region32_init_rect(&cut, corner.x, corner.y, corner.width, corner.height);
+			pixman_region32_subtract(opaque, opaque, &cut);
+			pixman_region32_fini(&cut);
+		}
+	}
 	rounded_opaque(node, opaque);
 }
 
@@ -1316,6 +1332,16 @@ void wlr_scene_buffer_set_filter_mode(struct wlr_scene_buffer *scene_buffer,
 	scene_node_update(&scene_buffer->node, NULL);
 }
 
+void wlr_scene_buffer_set_corner_radius(struct wlr_scene_buffer *scene_buffer,
+		float radius) {
+	assert(isfinite(radius) && radius >= 0);
+	if (scene_buffer->corner_radius == radius) {
+		return;
+	}
+	scene_buffer->corner_radius = radius;
+	scene_node_update(&scene_buffer->node, NULL);
+}
+
 void wlr_scene_buffer_set_transfer_function(struct wlr_scene_buffer *scene_buffer,
 		enum wlr_color_transfer_function transfer_function) {
 	if (scene_buffer->transfer_function == transfer_function) {
@@ -1834,8 +1860,10 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.clip = &render_region,
 			.alpha = &opacity,
 			.filter_mode = scene_buffer->filter_mode,
+			.corner_radius = scene_buffer->corner_radius * data->scale,
 			/* Clamp-to-edge preserves alpha one, even outside conservative coverage. */
-			.blend_mode = scene_buffer->buffer_is_opaque && scene_buffer->opacity == 1 && !data->frame_masked ?
+			.blend_mode = scene_buffer->buffer_is_opaque && scene_buffer->opacity == 1 &&
+					scene_buffer->corner_radius == 0 && !data->frame_masked ?
 				WLR_RENDER_BLEND_MODE_NONE :
 				data->frame_masked || data->snapshot || data->raw_corner || !data->output->scene->calculate_visibility ||
 					!pixman_region32_empty(&opaque) ?

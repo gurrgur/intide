@@ -238,7 +238,8 @@ static void rounded_card(float scale, enum wl_output_transform transform) {
 	assert(card && frame);
 	wlr_scene_node_set_position(&card->node, 20.375, 18.625);
 	wlr_scene_node_set_position(&frame->node, 20.375, 18.625);
-	assert(wlr_scene_rect_create(card, 32, 24, (float[4]){0, 1, 0, 1}));
+	struct wlr_scene_rect *fill = wlr_scene_rect_create(card, 32, 24, (float[4]){0, 1, 0, 1});
+	assert(fill);
 	struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&image, card, output);
 	assert(proxy);
 	wlr_scene_node_set_position(&proxy->node, 0, 0);
@@ -261,6 +262,20 @@ static void rounded_card(float scale, enum wl_output_transform transform) {
 		partial += coverage > 0 && coverage < 64;
 	}
 	assert(partial > 0);
+	if (renderer->features.rounded_texture) {
+		wlr_scene_tree_set_rounded(card, NULL, 0, 0, 0, 0, true, (float[4]){0});
+		wlr_scene_node_set_enabled(&fill->node, false);
+		wlr_scene_buffer_set_corner_radius(proxy, 8);
+		uint32_t *direct = capture(so);
+		assert(so->rounded_stats.passes == 0);
+		for (int i = 0; i < output->width * output->height; i++) {
+			for (int shift = 0; shift < 32; shift += 8) {
+				assert(abs((int)((pixels[i] >> shift) & 255) -
+					(int)((direct[i] >> shift) & 255)) <= 4);
+			}
+		}
+		free(direct);
+	}
 	free(pixels);
 	/* Rounded presentation must also survive being captured for another proxy. */
 	assert(wlr_scene_tree_snapshot_image(card, output, scale, &image));
@@ -274,6 +289,37 @@ static void rounded_card(float scale, enum wl_output_transform transform) {
 	assert(pixel(pixels, output, ox, oy) == 0xff0000ff);
 	free(pixels);
 	wlr_scene_tree_set_rounded(card, NULL, 0, 0, 0, 0, true, (float[4]){0});
+	wlr_scene_node_destroy(&scene->tree.node);
+	wlr_output_destroy(output);
+}
+
+/* Flattening backgrounds must copy the captured device pixels, not blur them. */
+static void native_copy(float scale) {
+	struct wlr_output *output = output_create(scale, WL_OUTPUT_TRANSFORM_NORMAL);
+	struct wlr_scene *scene = wlr_scene_create();
+	struct wlr_scene_tree *source = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *copy = wlr_scene_tree_create(&scene->tree);
+	assert(source && copy);
+	assert(wlr_scene_rect_create(source, 64, 48, (float[4]){0, 0, 1, 1}));
+	for (int y = 0; y < 24; y++) for (int x = 0; x < 32; x++) {
+		float v = (x + y) % 2 ? 1 : 0;
+		struct wlr_scene_rect *dot = wlr_scene_rect_create(source, 1, 1, (float[4]){v, 1 - v, 0, 1});
+		assert(dot);
+		wlr_scene_node_set_position(&dot->node, x + .375, y + .625);
+	}
+	struct wlr_scene_snapshot_image original, flattened;
+	assert(wlr_scene_tree_snapshot_image(source, output, scale, &original));
+	struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&original, copy, output);
+	assert(proxy);
+	proxy->native_size = false;
+	assert(wlr_scene_tree_snapshot_image(copy, output, scale, &flattened));
+	assert(original.buffer->width == flattened.buffer->width &&
+		original.buffer->height == flattened.buffer->height);
+	uint32_t *before = read_buffer(original.buffer), *after = read_buffer(flattened.buffer);
+	assert(!memcmp(before, after, (size_t)original.buffer->width * original.buffer->height * 4));
+	free(before); free(after);
+	wlr_scene_snapshot_image_finish(&original);
+	wlr_scene_snapshot_image_finish(&flattened);
 	wlr_scene_node_destroy(&scene->tree.node);
 	wlr_output_destroy(output);
 }
@@ -561,8 +607,10 @@ int main(void) {
 	for (size_t i = 0; i < sizeof(card_scales) / sizeof(card_scales[0]); i++) {
 		for (int transform = 0; transform < 8; transform++) rounded_card(card_scales[i], transform);
 	}
-	for (size_t i = 0; i < sizeof(card_scales) / sizeof(card_scales[0]); i++)
+	for (size_t i = 0; i < sizeof(card_scales) / sizeof(card_scales[0]); i++) {
 		opacity_coverage(card_scales[i]);
+		native_copy(card_scales[i]);
+	}
 	rejection_and_budget();
 	downsample_and_crop();
 	rounded_noop();

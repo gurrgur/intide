@@ -210,6 +210,7 @@ struct wlr_scene_buffer {
 	struct wlr_scene_output *primary_output;
 
 	float opacity;
+	float corner_radius; // private: direct rounded texture, requires renderer support
 	enum wlr_scale_filter_mode filter_mode;
 	struct wlr_fbox src_box;
 	double dst_width, dst_height;
@@ -637,6 +638,10 @@ void wlr_scene_buffer_set_opacity(struct wlr_scene_buffer *scene_buffer,
 */
 void wlr_scene_buffer_set_filter_mode(struct wlr_scene_buffer *scene_buffer,
 	enum wlr_scale_filter_mode filter_mode);
+
+/* Private: logical radius; caller must check renderer->features.rounded_texture. */
+void wlr_scene_buffer_set_corner_radius(struct wlr_scene_buffer *scene_buffer,
+	float radius);
 
 void wlr_scene_buffer_set_transfer_function(struct wlr_scene_buffer *scene_buffer,
 	enum wlr_color_transfer_function transfer_function);
