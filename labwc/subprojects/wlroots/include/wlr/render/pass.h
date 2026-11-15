@@ -125,6 +125,11 @@ struct wlr_render_texture_options {
 	struct wlr_drm_syncobj_timeline *wait_timeline;
 	uint64_t wait_point;
 
+	/* Private GLES2 rounded quad clip, in framebuffer pixels; zero disables.
+	 * Requires features.rounded_texture. Clamped to half the smaller dst_box
+	 * dimension; always antialiased and premultiplied-blended. Other renderers ignore it. */
+	float corner_radius;
+
 	/* Private cached-corner submission boundary; count actual GLES DCC flushes. */
 	size_t *private_corner_flushes;
 };

@@ -35,6 +35,8 @@ struct wlr_gles2_tex_shader {
 	GLint tex;
 	GLint alpha;
 	GLint pos_attrib;
+	GLint corner_size;
+	GLint corner_radius;
 };
 
 struct wlr_gles2_renderer {
@@ -83,6 +85,7 @@ struct wlr_gles2_renderer {
 		struct wlr_gles2_tex_shader tex_rgba;
 		struct wlr_gles2_tex_shader tex_rgbx;
 		struct wlr_gles2_tex_shader tex_ext;
+		struct wlr_gles2_tex_shader rounded[3]; // RGBA, RGBX, external
 	} shaders;
 
 	struct wl_list buffers; // wlr_gles2_buffer.link

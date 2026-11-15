@@ -57,6 +57,8 @@ struct wlr_renderer {
 		 * See struct wlr_drm_syncobj_timeline.
 		 */
 		bool timeline;
+		/* Private rounded textured quad clipping (corner_radius render option). */
+		bool rounded_texture;
 	} features;
 
 	struct {

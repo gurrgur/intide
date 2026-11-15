@@ -198,6 +198,10 @@ subdir('clients')
 test('wfde-scene-clip', executable('wfde-scene-clip',
   't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
+test('wfde-rounded-texture', executable('wfde-rounded-texture',
+  't/wfde-rounded-texture.c', dependencies: [wlroots, math],
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+
 test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
   't/wfde-antialiased-corners.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
