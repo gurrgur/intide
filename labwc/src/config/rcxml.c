@@ -1156,6 +1156,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		rc.gap = atoi(content);
 	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
 		set_adaptive_sync_mode(content, &rc.adaptive_sync);
+	} else if (!strcasecmp(nodename, "windowAnimations.core")) {
+		set_bool(content, &rc.window_animations);
 	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
 		if (!repaint_parse_budget(content, &rc.max_render_time)) {
 			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
@@ -1540,6 +1542,7 @@ rcxml_init(void)
 	rc.gap = 0;
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
 	rc.max_render_time = 0;
+	rc.window_animations = true;
 	rc.allow_tearing = LAB_TEARING_DISABLED;
 	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
 	rc.auto_enable_outputs = true;

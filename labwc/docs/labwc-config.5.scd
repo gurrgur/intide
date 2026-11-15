@@ -174,6 +174,7 @@ this is for compatibility with Openbox.
   <gap>0</gap>
   <adaptiveSync>no</adaptiveSync>
   <maxRenderTime>0</maxRenderTime>
+  <windowAnimations>yes</windowAnimations>
   <allowTearing>no</allowTearing>
   <autoEnableOutputs>yes</autoEnableOutputs>
   <hdr>no</hdr>
@@ -193,6 +194,12 @@ this is for compatibility with Openbox.
 *<core><gap>*
 	The distance in pixels between windows and output edges when using
 	movement actions, for example MoveToEdge. Default is 0.
+
+*<core><windowAnimations>* [yes|no]
+	Enable focused translate/fade window animations, without resizing/scaling.
+	The desktop org.gnome.desktop.interface enable-animations preference also
+	disables these effects when its schema is installed. Disabling either setting
+	restores normal rendering and removes active visual tails. Default yes.
 
 *<core><maxRenderTime>* [0..1000]
 	Constant render budget in integer milliseconds before the next predicted

@@ -31,6 +31,7 @@
 #include "ssd.h"
 #include "theme.h"
 #include "window-rules.h"
+#include "window-animation.h"
 #include "wlr/util/log.h"
 #include "workspaces.h"
 
@@ -563,6 +564,7 @@ view_moved(struct view *view)
 	}
 	view_update_outputs(view);
 	ssd_update_geometry(view->ssd);
+	window_animation_geometry(view);
 	cursor_update_focus();
 	if (rc.resize_indicator && server.grabbed_view == view) {
 		resize_indicator_update(view);
@@ -734,6 +736,7 @@ _minimize(struct view *view, bool minimized, bool *need_refocus)
 		return;
 	}
 
+	if (minimized) window_animation_close(view, false);
 	if (view->impl->minimize) {
 		view->impl->minimize(view, minimized);
 	}
@@ -741,6 +744,7 @@ _minimize(struct view *view, bool minimized, bool *need_refocus)
 	view->minimized = minimized;
 	wl_signal_emit_mutable(&view->events.minimized, NULL);
 	view_update_visibility(view);
+	if (!minimized) window_animation_open(view);
 
 	/*
 	 * Need to focus a different view when:
@@ -1425,6 +1429,7 @@ view_maximize(struct view *view, enum view_axis axis)
 		return;
 	}
 
+	window_animation_maximize(view, axis == VIEW_AXIS_NONE);
 	bool store_natural_geometry = !in_interactive_move(view);
 	view_set_shade(view, false);
 
@@ -1461,6 +1466,7 @@ view_maximize(struct view *view, enum view_axis axis)
 	} else {
 		view_apply_special_geometry(view);
 	}
+	window_animation_geometry(view);
 }
 
 void
@@ -2515,6 +2521,8 @@ void
 view_destroy(struct view *view)
 {
 	assert(view);
+	if (view->mapped) window_animation_close(view, true);
+	window_animation_finish(view);
 
 	wl_signal_emit_mutable(&view->events.destroy, NULL);
 	snap_constraints_invalidate(view);

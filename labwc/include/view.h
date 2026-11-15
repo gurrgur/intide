@@ -137,6 +137,9 @@ struct view_impl {
 };
 
 struct view {
+	struct window_animation *animation;
+	struct wl_listener animation_unmap;
+	bool animation_unmap_connected;
 	enum view_type type;
 	const struct view_impl *impl;
 	struct wl_list link;

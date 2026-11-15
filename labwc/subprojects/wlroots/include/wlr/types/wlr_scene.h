@@ -71,6 +71,10 @@ struct wlr_scene_node {
 	// Private subtree clip in node-local coordinates.
 	pixman_region32_t *clip_region;
 	struct scene_rounded *rounded_owner; // private frame/client corner group
+	bool render_suppressed; // private: rendering only, never hit testing
+	bool animation_snapshot; // private: never direct-scanout retained visuals
+	float snapshot_scale; // private immutable snapshot provenance
+	uint64_t visual_revision; // descendant damage/state changes
 
 	struct {
 		struct wl_signal destroy;
@@ -397,6 +401,17 @@ struct wlr_scene_tree *wlr_scene_tree_create(struct wlr_scene_tree *parent);
 /** Copy a tree-local render/input mask; NULL disables it, empty hides all. */
 void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
 	const pixman_region32_t *region);
+
+/* Private bounded SDR snapshot, including frame/AA/shadows. NULL on failure.
+ * No scene/client pointers retained; caller owns returned input-transparent node. */
+struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
+	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
+void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed);
+/* Private SDR premultiplied OLD*(1-t)+NEW*t, then ordinary scene OVER once.
+ * Sources keep opacity1; positions may translate, logical dimensions never scale. */
+struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
+	struct wlr_scene_buffer *new, struct wlr_scene_tree *parent,
+	struct wlr_output *output, float scale, float t);
 
 /* Private SDR corner group; NULL frame disables. Input retains clip_region. */
 void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,

@@ -264,8 +264,7 @@ static bool corner_allocate(struct corner_tile *tile, struct wlr_output *output,
 	return tile->raw_texture && tile->texture;
 }
 
-static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry *entries,
-		int len, const struct wlr_output_state *state, struct wlr_output *output) {
+static bool scene_output_sdr(const struct wlr_output_state *state, struct wlr_output *output) {
 	/* shortcut: Vulkan target readback control fails on this builder; enable
 	 * only after its group/color/synchronization pixel tests pass. */
 	if (wlr_renderer_is_vk(output->renderer)) {
@@ -284,6 +283,12 @@ static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry 
 			desc->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_GAMMA22))) {
 		return false;
 	}
+	return true;
+}
+
+static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry *entries,
+		int len, const struct wlr_output_state *state, struct wlr_output *output) {
+	if (!scene_output_sdr(state, output)) return false;
 	for (int i = 0; i < len; i++) {
 		if (!rounded_content(rounded, entries[i].node) || entries[i].node->type != WLR_SCENE_NODE_BUFFER) {
 			continue;
@@ -434,7 +439,8 @@ static bool rounded_produce(struct rounded_cache *cache, struct render_list_entr
 			if (entries[j].sampled_corner) {
 				struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(entries[j].node);
 				struct wlr_scene_output_sample_event event = {
-					.output = data->output, .release_timeline = cache->timeline,
+					.output = data->snapshot && buffer->primary_output ? buffer->primary_output : data->output,
+					.release_timeline = cache->timeline,
 					.release_point = cache->raw_point[i],
 				};
 				wl_signal_emit_mutable(&buffer->events.output_sample, &event);
