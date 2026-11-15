@@ -15,9 +15,9 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-25`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, version **`0.20.2-26`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Native overview (pkgrel 25)
+## Native overview (pkgrel 26)
 
 `0011-overview.patch` ports `plugin/overview` into the compositor: scaled live
 window snapshots, rounded desktop cards over a solid light/dark theme backdrop,
@@ -38,37 +38,47 @@ Motion is paced to the output's fractional refresh. Idle ticks back off to 50 ms
 and repeating an unchanged rounded shape no longer damages the scene. Content
 snapshots and client frame callbacks are capped at 60 Hz for one or two visible
 windows and 30 Hz for larger sets; off-screen cards keep their last proxy until
-they are within one screen of the viewport. In a private 2880x1800@120 Hz Pixman
-benchmark with six clients on a square-corner test theme, overview idle CPU fell
-from 16.5% to 0.0-0.5% of one core; one 120 fps live client cost 10.5% and six cost 26.4% (down from 37%).
+they are within one screen of the viewport. Content snapshots pause during
+opening/closing/dragging, and card corners stay square while the card size
+changes so GLES2 does not reshape rounded caches every frame. In a private
+2880x1800@120 Hz Pixman benchmark with six clients on a square-corner test theme,
+overview idle CPU fell from 16.5% to 0.0-0.5% of one core; one 120 fps live
+client cost 10.5% and six cost 26.4% (down from 37%). A hardware-GLES2 run with
+radius 8 and six clients reduced animation CPU from about 29% to 7% of one core
+and dropped output frames in the sampled run from 102 to 14.
 
-Source: fork commit `46461fc`, exported relative to `labwc/` after `0010`.
+Selecting a window commits activation immediately: its desktop is switched, it
+is raised/focused, and a minimized window is restored without the regular
+minimize animation while the overview exit animation runs.
+
+Source: fork commit `e75c6dd`, exported relative to `labwc/` after `0010`.
 A clean build from both pinned archives applies the complete checksummed series,
 passes all 12 Meson tests and package checks (layout, gesture physics, actual
 production gesture/touch handlers under deterministic fake events). New Meson
 checks cover shared proxy pixels/ownership/downsample/rounded no-op/budget and
 real two-client pointer-gesture protocol routing after focus changes.
 
-The staged, stripped pkgrel 25 package binary passes the full isolated overview
+The staged, stripped pkgrel 26 package binary passes the full isolated overview
 smoke matrix: **18/18 on Pixman and 18/18 on GLES2**, including modal input, live
 updates, minimized activation, desktop DND/cancellation, lock, output
 destruction, capability/policy changes, rounded cards/highlights, focus
 destruction/moves, fractional/rotated outputs and negative-origin adjacent-output
 clipping. The GLES2 run uses the AMD render node.
-Local-only, gitignored artifacts: `dev/share/overview-validation/overview-p3w3j_h9`
-(pkgrel 25 package, Pixman), `overview-o7a1_fgk` (pkgrel 25 package, GLES2) and
-`overview-f2bpt3rs` (fork binary, Pixman).
+Local-only, gitignored artifacts: `dev/share/overview-validation/overview-boj8bhdg`
+(pkgrel 26 package, Pixman), `overview-3miophv2` (pkgrel 26 package, GLES2),
+`overview-c7ciuyhp` (fork binary, Pixman) and `overview-3ky2jjai` (fork binary,
+GLES2).
 Proxy pixel checks also pass GLES2 and Pixman
 Valgrind (zero reported errors/lost allocations); gesture/touch handler checks
 pass ASan/UBSan. The real WFDE helper negotiates and toggles against a private
 compositor with exact-output success and invalid-output errors.
 
-Built artifacts (not installed): `labwc-wfde-0.20.2-25-x86_64.pkg.tar.zst` and
+Built artifacts (not installed): `labwc-wfde-0.20.2-26-x86_64.pkg.tar.zst` and
 `../arch/wfde-0.1.0-22-x86_64.pkg.tar.zst`. WFDE passes 225 discovered tests
 (219 pass, 6 skip) and 15/15 Meson tests. Physical touchpad/tablet feel, real GPU
 explicit-sync deadline margin and all XWayland applications remain unverified;
 headless GLES2 results are not hardware calibration. No live desktop was changed.
-Keep pkgrel 24 and an alternative session for rollback.
+Keep pkgrel 25 and an alternative session for rollback.
 
 ## Fractional geometry and physical outlines (pkgrel 17)
 

@@ -20,6 +20,10 @@ libinput daemon is involved.
   and labels a window.
 - Arrow keys select; Enter/Space activates; Escape dismisses. Left click
   restores/focuses the chosen window; optional middle click requests close.
+  Activation is committed when the selection is made: the target desktop is
+  switched, the window is raised/focused and a minimized window is restored
+  without the regular minimize animation, while the exit animation runs over
+  already-active content.
   Drag a preview between cards to move its window. Touch follows pointer-style
   activation/dragging; modal input does not pass to applications or panels.
 - Three-finger up/down follows opening/closing progress. Horizontal swipes move
@@ -56,8 +60,11 @@ interval while opening, closing, dragging, gesturing or streaming content, and
 backs off to 50 ms once settled. Content snapshots and client frame callbacks are
 capped at 60 Hz for one or two visible windows and at 30 Hz as more windows are
 shown; cards outside one screen of look-ahead keep their last proxy until they
-are about to become visible. Repeating an unchanged rounded-shape update no
-longer damages the scene, so an idle overview does not repaint.
+are about to become visible. Content snapshots are skipped while opening,
+closing, dragging or gesturing. Repeating an unchanged rounded-shape update no
+longer damages the scene, so an idle overview does not repaint. Card corners are
+square while the card size is changing and return when it settles, avoiding
+per-frame rounded-cache reshaping on GLES2.
 
 Snapshot support is limited to the fork's **SDR Pixman/GLES2 paths**. HDR,
 Vulkan and unsupported formats refuse entry rather than hide windows or pretend
@@ -171,6 +178,16 @@ and six cost 26.4%, down from 37%. The regenerated patch applies cleanly to a
 clean source extraction, 12/12 compositor Meson tests pass, the package builds,
 and its stripped binary passes 18/18 Pixman and 18/18 GLES2 smoke cases.
 
+Selection/GLES2 follow-up (compositor pkgrel 26): overview selection is
+committed at close start, including immediate raise/focus and a minimized
+restore without the regular window animation. Card corners are square only
+while the card scales, and content snapshots pause during motion. In a private
+2880x1800@120 Hz hardware GLES2 benchmark (radeonsi, six clients, radius 8),
+animation CPU fell from about 29% to 7% of one core and the 102 dropped output
+frames in the sampled run fell to 14. The regenerated patch applies cleanly to a
+clean source extraction, 12/12 compositor Meson tests pass, the package builds,
+and its stripped binary passes 18/18 Pixman and 18/18 GLES2 smoke cases.
+
 Physical touchpad/tablet feel, real GPU explicit-sync/deadline margin, HDR/Vulkan
 support and all real-world XWayland applications are not established by headless
 tests. Capture trees may show overview proxies rather than normal windows; no
@@ -179,5 +196,5 @@ bounded snapshot memory and rendering time; software-renderer results are not
 hardware calibration.
 
 Building never installs or changes the running compositor. Keep compositor
-pkgrel 24 and a working alternative session for rollback; log out before changing
+pkgrel 25 and a working alternative session for rollback; log out before changing
 the installed compositor binary.

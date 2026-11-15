@@ -368,7 +368,7 @@ index 27e6a26..144daf8 100644
  void touch_finish(struct seat *seat);
  
 diff --git a/include/labwc.h b/include/labwc.h
-index b1ed884..791c191 100644
+index b1ed884..ea59ed3 100644
 --- a/include/labwc.h
 +++ b/include/labwc.h
 @@ -20,6 +20,7 @@ enum input_mode {
@@ -379,6 +379,15 @@ index b1ed884..791c191 100644
  };
  
  struct seat {
+@@ -399,6 +400,8 @@ void seat_finish(void);
+ void seat_reconfigure(void);
+ void seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface);
+ void seat_focus_surface(struct seat *seat, struct wlr_surface *surface);
++/* Focus a view for the modal overview; updates activation despite the grab. */
++void seat_focus_view_during_overview(struct seat *seat, struct view *view);
+ 
+ void seat_pointer_end_grab(struct seat *seat, struct wlr_surface *surface);
+ 
 diff --git a/include/overview-control.h b/include/overview-control.h
 new file mode 100644
 index 0000000..5d9d9e9
@@ -533,6 +542,19 @@ index 0000000..c1a8938
 +	double spacing, double max_scale, struct overview_layout_slot *out);
 +
 +#endif /* LABWC_OVERVIEW_H */
+diff --git a/include/view.h b/include/view.h
+index 44812ba..844cb23 100644
+--- a/include/view.h
++++ b/include/view.h
+@@ -508,6 +508,8 @@ void view_move_resize_fractional(struct view *view, struct wlr_box geometry,
+ 	double offset_x, double offset_y);
+ void view_moved(struct view *view);
+ void view_minimize(struct view *view, bool minimized);
++/* Restore a minimized view without window_animation_open(). */
++void view_restore_without_animation(struct view *view);
+ bool view_compute_centered_position(struct view *view,
+ 	const struct wlr_box *ref, int w, int h, int *x, int *y);
+ struct wlr_box view_get_fallback_natural_geometry(struct view *view);
 diff --git a/include/window-animation.h b/include/window-animation.h
 index 3984d69..4d2f7e6 100644
 --- a/include/window-animation.h
@@ -1860,10 +1882,10 @@ index 0000000..86b5e10
 +}
 diff --git a/src/overview.c b/src/overview.c
 new file mode 100644
-index 0000000..8ee83e0
+index 0000000..1682999
 --- /dev/null
 +++ b/src/overview.c
-@@ -0,0 +1,2534 @@
+@@ -0,0 +1,2572 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Compositor-side window overview (port of the Wayfire overview plugin).
@@ -2033,6 +2055,7 @@ index 0000000..8ee83e0
 +
 +	struct workspace *workspace_at_open;
 +	bool focus_at_open; /* a surface had keyboard focus when we opened */
++	bool activated; /* selected view already raised/focused */
 +	struct view *activate; /* pending activation at close */
 +	struct view *selected;
 +	struct view *pressed;
@@ -2062,6 +2085,7 @@ index 0000000..8ee83e0
 +
 +static void finalize(bool restore_focus);
 +static void schedule(void);
++static bool animating(void);
 +
 +/* ---------------------------------------------------------------------- */
 +/* Small helpers                                                           */
@@ -2805,6 +2829,8 @@ index 0000000..8ee83e0
 +	}
 +
 +	double factor = budget_factor();
++	/* Snapshot passes during motion steal the frame budget on GLES2. */
++	bool motion = animating() || state.gesture.active || state.drag.dragging;
 +	wl_list_for_each(item, &state.items, link) {
 +		if (!item_on_screen(item)) {
 +			continue;
@@ -2821,7 +2847,7 @@ index 0000000..8ee83e0
 +		}
 +		go_live();
 +		/* Content updates are capped; motion stays at output frame rate. */
-+		if (item->captured && !force && !state.content_due) {
++		if (item->captured && !force && (!state.content_due || motion)) {
 +			continue;
 +		}
 +		struct rect old_frame = item->frame;
@@ -3126,6 +3152,9 @@ index 0000000..8ee83e0
 +	place_rect(state.base, full);
 +
 +	double radius = card_radius() * pc;
++	/* Reshaping rounded caches every frame makes the scale animation drop
++	 * frames on GLES2; corners return when the card size settles. */
++	bool round_cards = !state.progress.running && !state.gesture.active;
 +	for (int i = 0; i < state.nr_cards; i++) {
 +		struct card *card = &state.cards[i];
 +		struct rect rect = card_rect(i, p, pos);
@@ -3147,8 +3176,9 @@ index 0000000..8ee83e0
 +		/* Real antialiased corner mask (same SDR corner group as frames).
 +		 * Below one logical pixel the group is disabled (square card). */
 +		int ir = (int)lround(radius);
-+		wlr_scene_tree_set_rounded(card->tree, ir >= 1 && w > 2 * ir && h > 2 * ir
-+			? card->frame : NULL, w, h, ir, 0, true, card_fill);
++		wlr_scene_tree_set_rounded(card->tree,
++			round_cards && ir >= 1 && w > 2 * ir && h > 2 * ir
++				? card->frame : NULL, w, h, ir, 0, true, card_fill);
 +		for (int k = 0; k < 2; k++) {
 +			if (!card->wallpaper[k]) {
 +				continue;
@@ -3463,6 +3493,7 @@ index 0000000..8ee83e0
 +	state.last_content_ms = 0;
 +	state.live_until_ms = 0;
 +	state.frame_phase_valid = false;
++	state.activated = false;
 +	if (state.wlr_output) {
 +		wl_list_remove(&state.output_destroy.link);
 +		state.wlr_output = NULL;
@@ -3491,6 +3522,7 @@ index 0000000..8ee83e0
 +	struct view *activate = state.activate;
 +	struct workspace *at_open = state.workspace_at_open;
 +	bool focus_at_open = state.focus_at_open;
++	bool activated = state.activated;
 +	state.activate = NULL;
 +	teardown();
 +
@@ -3499,7 +3531,11 @@ index 0000000..8ee83e0
 +	if (server.input_mode != LAB_INPUT_STATE_OVERVIEW) {
 +		return;
 +	}
-+	if (activate && !locked) {
++	if (activated && !locked) {
++		/* Activation already raised/focused the selection at close start. */
++		seat_focus_override_end(seat, /*restore_focus*/ false);
++		cursor_update_focus();
++	} else if (activate && !locked) {
 +		seat_focus_override_end(seat, /*restore_focus*/ false);
 +		if (activate->workspace && activate->workspace != server.workspaces.current) {
 +			workspaces_switch_to(activate->workspace, /*update_focus*/ false);
@@ -3573,6 +3609,7 @@ index 0000000..8ee83e0
 +	state.content_due = true;
 +	state.live_until_ms = 0;
 +	state.frame_phase_valid = false;
++	state.activated = false;
 +	end_drag();
 +
 +	state.stage = lab_wlr_scene_tree_create(&server.scene->tree);
@@ -3615,13 +3652,29 @@ index 0000000..8ee83e0
 +		return false;
 +	}
 +	wlr_scene_node_set_enabled(&state.stage->node, true);
-+
 +	state.focus_at_open = server.seat.wlr_seat->keyboard_state.focused_surface != NULL;
 +	seat_focus_override_begin(&server.seat, LAB_INPUT_STATE_OVERVIEW, LAB_CURSOR_DEFAULT);
 +	apply();
 +	go_live();
 +	schedule();
 +	return true;
++}
++
++/* Selection is a commitment: raise/unminimize/focus now so the exit
++ * animation reveals an already-active window. */
++static void
++activate_now(struct view *view)
++{
++	if (!view || state.activated) {
++		return;
++	}
++	state.activated = true;
++	if (view->minimized) {
++		view_restore_without_animation(view);
++	}
++	desktop_focus_view(view, /* raise */ true);
++	struct view *focus = view_get_modal_dialog(view);
++	seat_focus_view_during_overview(&server.seat, focus ? focus : view);
 +}
 +
 +static void
@@ -3640,6 +3693,9 @@ index 0000000..8ee83e0
 +		if (index >= 0) {
 +			anim_start(&state.pos, index, duration_ms);
 +		}
++	}
++	if (activate) {
++		activate_now(activate);
 +	}
 +	anim_start(&state.progress, 0, duration_ms);
 +	schedule();
@@ -3671,6 +3727,10 @@ index 0000000..8ee83e0
 +	}
 +	if (state.active) {
 +		if (!state.target_open && !state.gesture.active && output == state.output) {
++			/* A selected window has already committed the close. */
++			if (state.activated) {
++				return false;
++			}
 +			/* Reverse a running close. */
 +			state.target_open = true;
 +			state.activate = NULL;
@@ -4399,7 +4459,7 @@ index 0000000..8ee83e0
 +	}
 +}
 diff --git a/src/seat.c b/src/seat.c
-index fe85dc2..79470d2 100644
+index fe85dc2..aa94e98 100644
 --- a/src/seat.c
 +++ b/src/seat.c
 @@ -25,6 +25,8 @@
@@ -4411,7 +4471,37 @@ index fe85dc2..79470d2 100644
  #include "input/key-state.h"
  #include "labwc.h"
  #include "output.h"
-@@ -916,6 +918,13 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
+@@ -776,6 +778,29 @@ seat_reconfigure(void)
+ 	}
+ }
+ 
++static void seat_focus(struct seat *seat, struct wlr_surface *surface,
++	bool replace_exclusive_layer, bool is_lock_surface);
++
++void
++seat_focus_view_during_overview(struct seat *seat, struct view *view)
++{
++	if (!view || !view->surface) {
++		return;
++	}
++	seat_focus(seat, view->surface, /*replace_exclusive_layer*/ false,
++		/*is_lock_surface*/ false);
++	if (seat->wlr_seat->keyboard_state.focused_surface != view->surface) {
++		return;
++	}
++	if (view != server.active_view) {
++		if (server.active_view) {
++			view_set_activated(server.active_view, false);
++		}
++		view_set_activated(view, true);
++		server.active_view = view;
++	}
++}
++
+ void
+ seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface)
+ {
+@@ -916,6 +941,13 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
  	assert(server.input_mode == LAB_INPUT_STATE_PASSTHROUGH);
  
  	server.input_mode = input_mode;
@@ -4425,7 +4515,7 @@ index fe85dc2..79470d2 100644
  
  	seat->focus_override.surface = seat->wlr_seat->keyboard_state.focused_surface;
  	if (seat->focus_override.surface) {
-@@ -934,6 +943,9 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
+@@ -934,6 +966,9 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
  void
  seat_focus_override_end(struct seat *seat, bool restore_focus)
  {
@@ -4537,7 +4627,7 @@ index 3cb0157..34d1896 100644
  
  	/*
 diff --git a/src/view.c b/src/view.c
-index 7e65c07..067e8c9 100644
+index 7e65c07..be73700 100644
 --- a/src/view.c
 +++ b/src/view.c
 @@ -23,6 +23,7 @@
@@ -4548,15 +4638,89 @@ index 7e65c07..067e8c9 100644
  #include "placement.h"
  #include "regions.h"
  #include "resize-indicator.h"
-@@ -756,6 +757,7 @@ _minimize(struct view *view, bool minimized, bool *need_refocus)
+@@ -742,22 +743,23 @@ view_adjust_size(struct view *view, int *w, int *h)
+ }
+ 
+ static void
+-_minimize(struct view *view, bool minimized, bool *need_refocus)
++_minimize(struct view *view, bool minimized, bool *need_refocus, bool animate)
+ {
+ 	assert(view);
+ 	if (view->minimized == minimized) {
+ 		return;
+ 	}
+ 
+-	if (minimized) window_animation_close(view, false);
++	if (minimized && animate) window_animation_close(view, false);
+ 	if (view->impl->minimize) {
+ 		view->impl->minimize(view, minimized);
+ 	}
  
  	view->minimized = minimized;
  	wl_signal_emit_mutable(&view->events.minimized, NULL);
 +	overview_view_changed(view);
  	view_update_visibility(view);
- 	if (!minimized) window_animation_open(view);
+-	if (!minimized) window_animation_open(view);
++	if (!minimized && animate) window_animation_open(view);
  
-@@ -1627,6 +1629,7 @@ view_move_to_workspace(struct view *view, struct workspace *workspace)
+ 	/*
+ 	 * Need to focus a different view when:
+@@ -778,7 +780,8 @@ view_append_children(struct view *view, struct wl_array *children)
+ }
+ 
+ static void
+-minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
++minimize_sub_views(struct view *view, bool minimized, bool *need_refocus,
++		bool animate)
+ {
+ 	struct view **child;
+ 	struct wl_array children;
+@@ -786,8 +789,8 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
+ 	wl_array_init(&children);
+ 	view_append_children(view, &children);
+ 	wl_array_for_each(child, &children) {
+-		_minimize(*child, minimized, need_refocus);
+-		minimize_sub_views(*child, minimized, need_refocus);
++		_minimize(*child, minimized, need_refocus, animate);
++		minimize_sub_views(*child, minimized, need_refocus, animate);
+ 	}
+ 	wl_array_release(&children);
+ }
+@@ -815,8 +818,8 @@ view_minimize(struct view *view, bool minimized)
+ 	 * 'open file' dialog), so it saves trying to unmap them twice
+ 	 */
+ 	struct view *root = view_get_root(view);
+-	_minimize(root, minimized, &need_refocus);
+-	minimize_sub_views(root, minimized, &need_refocus);
++	_minimize(root, minimized, &need_refocus, true);
++	minimize_sub_views(root, minimized, &need_refocus, true);
+ 
+ 	/*
+ 	 * Update focus only at the end to avoid repeated focus changes.
+@@ -831,6 +834,22 @@ view_minimize(struct view *view, bool minimized)
+ 	}
+ }
+ 
++/* Restore from a compositor-owned surface (overview) without the regular
++ * minimize/open animation: the caller owns the visual transition. */
++void
++view_restore_without_animation(struct view *view)
++{
++	assert(view);
++	bool need_refocus = false;
++	window_animation_finish(view);
++	struct view *root = view_get_root(view);
++	_minimize(root, false, &need_refocus, false);
++	minimize_sub_views(root, false, &need_refocus, false);
++	if (need_refocus) {
++		desktop_focus_view(view, /* raise */ true);
++	}
++}
++
+ bool
+ view_compute_centered_position(struct view *view, const struct wlr_box *ref,
+ 		int w, int h, int *x, int *y)
+@@ -1627,6 +1646,7 @@ view_move_to_workspace(struct view *view, struct workspace *workspace)
  		view->workspace = workspace;
  		wlr_scene_node_reparent(&view->scene_tree->node,
  			workspace->view_trees[view->layer]);
@@ -4564,7 +4728,7 @@ index 7e65c07..067e8c9 100644
  	}
  }
  
-@@ -2350,6 +2353,7 @@ view_set_title(struct view *view, const char *title)
+@@ -2350,6 +2370,7 @@ view_set_title(struct view *view, const char *title)
  
  	ssd_update_title(view->ssd);
  	wl_signal_emit_mutable(&view->events.new_title, NULL);
@@ -4572,7 +4736,7 @@ index 7e65c07..067e8c9 100644
  }
  
  void
-@@ -2548,6 +2552,7 @@ void
+@@ -2548,6 +2569,7 @@ void
  view_destroy(struct view *view)
  {
  	assert(view);

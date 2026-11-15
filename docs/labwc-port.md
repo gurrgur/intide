@@ -244,12 +244,23 @@ Pixman benchmark with six clients on a square-corner test theme, overview idle
 CPU fell from 16.5% to 0.0-0.5% of one core; one 120 fps live client cost 10.5%
 and six cost 26.4% (down from 37%). No packages were installed.
 
+Selection/GLES2 follow-up (compositor pkgrel 26): 12/12 compositor Meson tests
+pass, the regenerated overview patch applies cleanly to a clean source
+extraction, the package builds, and the stripped package binary passes all 18
+Pixman and all 18 GLES2 overview smoke cases. Overview selection now commits
+activation at close start, including an immediate raise/focus and a minimized
+restore without the regular window animation. Card corners stay square while
+the card scales, and content snapshots pause during motion. In a private
+2880x1800@120 Hz hardware GLES2 benchmark (radeonsi, six clients, radius 8),
+animation CPU fell from about 29% to 7% of one core and sampled dropped output
+frames fell from 102 to 14. No packages were installed.
+
 Updated artifacts:
 
+- `packaging/arch-labwc/labwc-wfde-0.20.2-26-x86_64.pkg.tar.zst` (overview activation/GLES2)
 - `packaging/arch-labwc/labwc-wfde-0.20.2-25-x86_64.pkg.tar.zst` (efficient overview)
 - `packaging/arch-labwc/labwc-wfde-0.20.2-24-x86_64.pkg.tar.zst` (solid overview backdrop)
 - `packaging/arch-labwc/labwc-wfde-0.20.2-23-x86_64.pkg.tar.zst` (blurred backdrop)
-- `packaging/arch/wfde-0.1.0-22-x86_64.pkg.tar.zst`
 
 Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
 install path was wrong. Labwc pkgrel 1 also had an XWayland outline-reload bug
