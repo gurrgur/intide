@@ -1,0 +1,221 @@
+/* Corner tiles reused across moves must equal freshly produced ones.
+ * A persistent output keeps its rounded corner caches while the window moves by
+ * fractional steps and its content changes; every frame is compared with a
+ * newly created output at the same place, which always produces from scratch. */
+#define _POSIX_C_SOURCE 200809L
+#include <assert.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <drm_fourcc.h>
+#include <GLES2/gl2.h>
+#include <wayland-server-core.h>
+#include <wlr/backend/headless.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/drm_format_set.h>
+#include <wlr/render/gles2.h>
+#include <wlr/render/pass.h>
+#include <wlr/render/pixman.h>
+#include <wlr/render/wlr_renderer.h>
+#include <wlr/render/wlr_texture.h>
+#include "render/wlr_renderer.h"
+#include "render/gles2.h"
+#include "render/egl.h"
+#include <wlr/types/wlr_buffer.h>
+#include <wlr/types/wlr_output.h>
+#include <wlr/types/wlr_scene.h>
+#include <wlr/util/rounded_shadow.h>
+
+static struct wlr_backend *backend;
+static struct wlr_renderer *renderer;
+static struct wlr_allocator *allocator;
+
+static struct wlr_output *make_output(int w, int h, double scale, enum wl_output_transform transform) {
+	struct wlr_output *output = wlr_headless_add_output(backend, w, h);
+	assert(output && wlr_output_init_render(output, allocator, renderer));
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, true);
+	wlr_output_state_set_custom_mode(&state, w, h, 60000);
+	wlr_output_state_set_scale(&state, scale);
+	wlr_output_state_set_transform(&state, transform);
+	assert(wlr_output_commit_state(output, &state));
+	wlr_output_state_finish(&state);
+	return output;
+}
+
+static uint32_t *capture(struct wlr_scene_output *scene_output, size_t *passes) {
+	struct wlr_output *output = scene_output->output;
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	assert(wlr_scene_output_build_state(scene_output, &state, NULL) && state.buffer);
+	*passes = scene_output->rounded_stats.passes;
+	uint32_t *pixels = calloc((size_t)output->width * output->height, 4);
+	assert(pixels);
+	if (wlr_renderer_is_gles2(output->renderer)) {
+		struct wlr_gles2_renderer *gles = gles2_get_renderer(output->renderer);
+		struct wlr_egl_context previous;
+		assert(wlr_egl_make_current(gles->egl, &previous));
+		struct wlr_gles2_buffer *buffer = gles2_buffer_get_or_create(gles, state.buffer);
+		assert(buffer);
+		glBindFramebuffer(GL_FRAMEBUFFER, gles2_buffer_get_fbo(buffer));
+		glFinish();
+		glPixelStorei(GL_PACK_ALIGNMENT, 1);
+		glReadPixels(0, 0, output->width, output->height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+		assert(glGetError() == GL_NO_ERROR);
+		glBindFramebuffer(GL_FRAMEBUFFER, 0);
+		wlr_egl_restore_context(&previous);
+	} else {
+		struct wlr_texture *texture = wlr_texture_from_buffer(output->renderer, state.buffer);
+		assert(texture && wlr_texture_read_pixels(texture, &(struct wlr_texture_read_pixels_options){
+			.data = pixels, .format = DRM_FORMAT_ARGB8888, .stride = output->width * 4}));
+		wlr_texture_destroy(texture);
+	}
+	assert(wlr_output_commit_state(output, &state));
+	wlr_output_state_finish(&state);
+	return pixels;
+}
+
+static void paint(struct wlr_buffer *buffer, int seed) {
+	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, buffer, NULL);
+	assert(pass);
+	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+		.box = {0, 0, buffer->width, buffer->height}, .color = {.9f, .9f, seed ? .2f : .7f, 1},
+		.blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+	/* Distinct per-cell content in the corners exposes stale or shifted tiles. */
+	for (int y = 0; y < buffer->height; y += 3) {
+		for (int x = 0; x < buffer->width; x += 3) {
+			if ((x >= 24 && x < buffer->width - 24) || (y >= 24 && y < buffer->height - 24)) continue;
+			float v = ((x / 3 + y / 3 + seed) % 5) / 4.0f;
+			wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+				.box = {x, y, 3, 3}, .color = {v, 1 - v, seed ? .2f : .7f, 1},
+				.blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+		}
+	}
+	assert(wlr_render_pass_submit(pass));
+}
+
+static size_t check(double scale, enum wl_output_transform transform, bool four, bool shadow) {
+	int lw = 260, lh = 200;
+	int tw = ceil(lw * scale), th = ceil(lh * scale);
+	int ow = transform & WL_OUTPUT_TRANSFORM_90 ? th : tw;
+	int oh = transform & WL_OUTPUT_TRANSFORM_90 ? tw : th;
+	struct wlr_output *output = make_output(ow, oh, scale, transform);
+	struct wlr_output *fresh_output = make_output(ow, oh, scale, transform);
+
+	struct wlr_scene *scene = wlr_scene_create();
+	wlr_scene_rect_create(&scene->tree, lw, lh, (float[4]){.1, .3, .5, 1});
+	struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *shadow_tree = wlr_scene_tree_create(window);
+	struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
+	struct wlr_scene_tree *content = wlr_scene_tree_create(window);
+	content->node.projection_anchor = true;
+	int w = 120, h = 90;
+	struct wlr_scene_rect *shade = wlr_scene_rect_create(shadow_tree, w + 40, h + 40, (float[4]){0, 0, 0, .25});
+	wlr_scene_node_set_position(&shade->node, -20, -20);
+	struct wlr_scene_rect *stroke = wlr_scene_rect_create(frame, w, h, (float[4]){.6, .6, .6, 1});
+	stroke->node.input_disabled = true;
+	stroke->node.frame_reference = window;
+	stroke->node.frame_client = (struct wlr_fbox){0, 0, w, h};
+	window->node.frame_reference_root = true;
+	wlr_scene_node_set_frame(&stroke->node, 10, 1, true, false);
+
+	const struct wlr_drm_format *format = wlr_drm_format_set_get(
+		wlr_renderer_get_render_formats(renderer), DRM_FORMAT_ARGB8888);
+	assert(format);
+	struct wlr_buffer *buffers[2];
+	for (int i = 0; i < 2; i++) {
+		buffers[i] = wlr_allocator_create_buffer(allocator, round(w * scale), round(h * scale), format);
+		assert(buffers[i]);
+		paint(buffers[i], i);
+	}
+	struct wlr_scene_buffer *client = wlr_scene_buffer_create(content, buffers[0]);
+	client->native_size = true;
+	wlr_scene_buffer_set_dest_size(client, w, h);
+	/* A subsurface-like child near a corner moves relative to the group. */
+	struct wlr_scene_rect *child = wlr_scene_rect_create(content, 9, 7, (float[4]){1, 0, 1, 1});
+	wlr_scene_node_set_position(&child->node, 2, 3);
+
+	pixman_region32_t clip;
+	pixman_region32_init(&clip);
+	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+		if (wlr_rounded_inside(x + .5, y + .5, w, h, 9, four)) {
+			pixman_region32_union_rect(&clip, &clip, x, y, 1, 1);
+		}
+	}
+	wlr_scene_tree_set_clip_region(content, &clip);
+	pixman_region32_fini(&clip);
+	wlr_scene_tree_set_rounded(content, frame, w, h, 10, 1, four, (float[4]){.6, .6, .6, 1});
+	struct wlr_rounded_shadow material = {.size = 20, .inset = 6, .color = {0, 0, 0, .4}};
+	wlr_scene_tree_set_rounded_shadow(content, shadow ? shadow_tree : NULL, &material);
+	wlr_scene_node_set_enabled(&shadow_tree->node, shadow);
+
+	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
+	assert(so);
+	size_t reused = 0, passes, fresh_passes;
+	double x = 40, y = 30;
+	for (int step = 0; step < 40; step++) {
+		/* Fractional, integral and backwards motion, sometimes no motion at all. */
+		static const double dx[] = {.37, 1, -.625, 0, 2.125, .5, -1, .875};
+		x += dx[step % 8]; y += dx[(step + 3) % 8] * .7;
+		wlr_scene_node_set_position(&window->node, x, y);
+		if (step % 7 == 3) {
+			/* Same-size buffer swap: pixel damage only, no geometry change. */
+			pixman_region32_t damage;
+			pixman_region32_init_rect(&damage, 0, 0, buffers[0]->width, buffers[0]->height);
+			wlr_scene_buffer_set_buffer_with_damage(client, buffers[step % 2], &damage);
+			pixman_region32_fini(&damage);
+		}
+		if (step % 11 == 5) {
+			wlr_scene_node_set_position(&child->node, 2 + step % 3, 3 + step % 2);
+		}
+		uint32_t *cached = capture(so, &passes);
+		struct wlr_scene_output *fso = wlr_scene_output_create(scene, fresh_output);
+		assert(fso);
+		uint32_t *fresh = capture(fso, &fresh_passes);
+		wlr_scene_output_destroy(fso);
+		if (step > 0 && passes == 0) reused++;
+		for (int i = 0; i < ow * oh; i++) {
+			if (cached[i] != fresh[i]) {
+				fprintf(stderr, "mismatch scale=%g transform=%d four=%d shadow=%d step=%d pixel=%d,%d cached=%08x fresh=%08x\n",
+					scale, transform, four, shadow, step, i % ow, i / ow, cached[i], fresh[i]);
+				abort();
+			}
+		}
+		free(cached);
+		free(fresh);
+	}
+	wlr_scene_output_destroy(so);
+	wlr_scene_node_destroy(&scene->tree.node);
+	for (int i = 0; i < 2; i++) wlr_buffer_drop(buffers[i]);
+	wlr_output_destroy(output);
+	wlr_output_destroy(fresh_output);
+	return reused;
+}
+
+int main(void) {
+	struct wl_display *display = wl_display_create();
+	backend = wlr_headless_backend_create(wl_display_get_event_loop(display));
+	renderer = getenv("WFDE_TEST_RENDERER") ? wlr_renderer_autocreate(backend) : wlr_pixman_renderer_create();
+	assert(renderer);
+	allocator = wlr_allocator_autocreate(backend, renderer);
+	assert(allocator && wlr_backend_start(backend));
+	const double scales[] = {1, 1.25, 1.5, 2};
+	const enum wl_output_transform transforms[] = {WL_OUTPUT_TRANSFORM_NORMAL, WL_OUTPUT_TRANSFORM_90};
+	size_t reused = 0;
+	for (size_t s = 0; s < 4; s++) for (size_t t = 0; t < 2; t++) {
+		for (int four = 0; four < 2; four++) for (int shadow = 0; shadow < 2; shadow++) {
+			reused += check(scales[s], transforms[t], four, shadow);
+		}
+	}
+	/* Moves without content changes must not run offscreen corner passes. */
+	printf("corner reuse: %zu frames without producer passes\n", reused);
+	assert(reused > 4 * 2 * 4 * 20);
+	wlr_backend_destroy(backend);
+	wlr_allocator_destroy(allocator);
+	wlr_renderer_destroy(renderer);
+	wl_display_destroy(display);
+	puts("corner reuse: cached tiles equal fresh tiles across moves and content changes OK");
+	return 0;
+}

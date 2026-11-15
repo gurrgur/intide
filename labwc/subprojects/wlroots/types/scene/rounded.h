@@ -11,6 +11,8 @@ struct corner_tile {
 	struct wlr_buffer *raw, *result;
 	struct wlr_texture *raw_texture, *texture, *shadow_texture;
 	pixman_region32_t client[AA_BINS], border[AA_BINS];
+	/* Content signature the result was produced from; 0 forces a producer pass. */
+	uint64_t content;
 };
 struct rounded_cache {
 	struct wl_list link, output_link;

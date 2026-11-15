@@ -205,6 +205,9 @@ test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
 test('wfde-fractional-scene', executable('wfde-fractional-scene',
   't/wfde-fractional-scene.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+test('wfde-corner-reuse', executable('wfde-corner-reuse', 't/wfde-corner-reuse.c',
+  dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+
 # Manual benchmark (not a test): interactive-move frame cost.
 executable('wfde-move-bench', 't/wfde-move-bench.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], build_by_default: false)

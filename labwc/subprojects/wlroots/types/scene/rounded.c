@@ -532,15 +532,43 @@ static bool corner_damaged(struct corner_tile *tile, const struct render_data *d
 	return pixman_region32_contains_rectangle(&data->damage, &box) != PIXMAN_REGION_OUT;
 }
 
+/* Raw tiles hold only the group's own content, cleared to transparency, and every
+ * content box is projected relative to the snapped group origin. While no content
+ * revision changes and the content boxes keep their offset to that origin, a
+ * produced result only translates with the group, so it can be drawn again
+ * without offscreen passes. This is what keeps interactive moves cheap. */
+static uint64_t rounded_signature_mix(uint64_t hash, uint64_t value) {
+	hash ^= value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2);
+	return hash;
+}
+
+static uint64_t rounded_content_signature(struct scene_rounded *rounded,
+		struct render_list_entry *entries, int len, const struct render_data *data,
+		struct wlr_box inner) {
+	uint64_t hash = rounded_signature_mix(1, rounded->node->visual_revision);
+	if (rounded->extra) hash = rounded_signature_mix(hash, rounded->extra->visual_revision);
+	for (int i = 0; i < len; i++) {
+		struct wlr_scene_node *node = entries[i].node;
+		if (!rounded_content(rounded, node)) continue;
+		struct wlr_box box = scene_project_box(node, entries[i].x - data->logical.x,
+			entries[i].y - data->logical.y, data->scale);
+		hash = rounded_signature_mix(hash, (uintptr_t)node);
+		hash = rounded_signature_mix(hash, (uint32_t)(box.x - inner.x) | (uint64_t)(uint32_t)(box.y - inner.y) << 32);
+		hash = rounded_signature_mix(hash, (uint32_t)box.width | (uint64_t)(uint32_t)box.height << 32);
+	}
+	return hash ? hash : 1;
+}
+
 static bool rounded_produce(struct rounded_cache *cache, struct render_list_entry *entries,
-		int len, const struct render_data *data) {
+		int len, const struct render_data *data, uint64_t content) {
 	struct scene_rounded *rounded = cache->rounded;
 	struct wlr_renderer *renderer = data->output->output->renderer;
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
 		struct corner_tile *tile = &cache->tiles[i];
-		if (!corner_damaged(tile, data)) {
+		if (!corner_damaged(tile, data) || tile->content == content) {
 			continue;
 		}
+		tile->content = 0;
 		if (!rounded_reuse(tile->raw, cache->timeline, cache->result_point[i]) ||
 				!rounded_reuse(tile->result, data->output->in_timeline, cache->output_point)) {
 			return false;
@@ -634,6 +662,7 @@ static bool rounded_produce(struct rounded_cache *cache, struct render_list_entr
 		if (!wlr_render_pass_submit(pass)) {
 			return false;
 		}
+		tile->content = content;
 	}
 	return true;
 }
@@ -695,6 +724,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 				if (same_phase) {
 					continue;
 				}
+				tile->content = 0;
 				for (int bin = 0; bin < AA_BINS; bin++) {
 					pixman_region32_clear(&tile->client[bin]);
 					pixman_region32_clear(&tile->border[bin]);
@@ -712,7 +742,8 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 		if (!cache) {
 			continue; // hard-clip fallback, never expose unrounded pixels
 		}
-		if (!rounded_produce(cache, entries, len, data)) {
+		uint64_t content = rounded_content_signature(rounded, entries, len, data, cache->inner);
+		if (!rounded_produce(cache, entries, len, data, content)) {
 			/* Submitted raw reads have independent producer release points. */
 			rounded_cache_destroy(cache);
 			continue;
