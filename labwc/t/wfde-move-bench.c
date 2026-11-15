@@ -32,7 +32,8 @@ static double now_ms(void) {
 	return ts.tv_sec * 1e3 + ts.tv_nsec / 1e6;
 }
 
-static void bench(const char *name, double scale, bool rounded, bool four, bool shadow, double step) {
+static void bench(const char *name, double scale, bool rounded, bool four, bool shadow, double step,
+		bool resize) {
 	int ow = ceil(1280 * scale), oh = ceil(800 * scale);
 	struct wlr_output *output = wlr_headless_add_output(backend, ow, oh);
 	assert(output && wlr_output_init_render(output, allocator, renderer));
@@ -98,8 +99,21 @@ static void bench(const char *name, double scale, bool rounded, bool four, bool 
 	size_t passes = 0, pixels = 0;
 	for (int i = -10; i < frames; i++) {
 		x += step; y += step * .61;
-		wlr_scene_node_set_position(&window->node, x, y);
 		double t0 = now_ms();
+		if (resize) {
+			/* Interactive resize: the client grows by one logical pixel per frame. */
+			int rw = w - 40 + (i + 10) % 40;
+			wlr_scene_buffer_set_dest_size(client, rw, h);
+			wlr_scene_rect_set_size(stroke, rw, h);
+			stroke->node.frame_client = (struct wlr_fbox){0, 0, rw, h};
+			if (rounded) {
+				wlr_scene_tree_set_rounded(content, frame, rw, h, 8, 1, four, (float[4]){.5, .5, .5, 1});
+				struct wlr_rounded_shadow material = {.size = 50, .inset = 15, .color = {0, 0, 0, .37}};
+				wlr_scene_tree_set_rounded_shadow(content, shadow ? shadow_tree : NULL, &material);
+			}
+		} else {
+			wlr_scene_node_set_position(&window->node, x, y);
+		}
 		struct wlr_output_state frame_state;
 		wlr_output_state_init(&frame_state);
 		assert(wlr_scene_output_build_state(so, &frame_state, NULL));
@@ -132,12 +146,14 @@ int main(int argc, char **argv) {
 	const double scales[] = {1, 1.25};
 	for (size_t i = 0; i < sizeof(scales) / sizeof(scales[0]); i++) {
 		double s = scales[i];
-		bench("plain", s, false, false, false, 1.37);
-		bench("rounded native (2 tiles)", s, true, false, false, 1.37);
-		bench("rounded native + shadow", s, true, false, true, 1.37);
-		bench("outline", s, true, true, false, 1.37);
-		bench("outline + shadow", s, true, true, true, 1.37);
-		bench("outline + shadow int-step", s, true, true, true, 1);
+		bench("plain", s, false, false, false, 1.37, false);
+		bench("rounded native (2 tiles)", s, true, false, false, 1.37, false);
+		bench("rounded native + shadow", s, true, false, true, 1.37, false);
+		bench("outline", s, true, true, false, 1.37, false);
+		bench("outline + shadow", s, true, true, true, 1.37, false);
+		bench("outline + shadow int-step", s, true, true, true, 1, false);
+		bench("resize plain", s, false, false, false, 0, true);
+		bench("resize outline + shadow", s, true, true, true, 0, true);
 	}
 	wlr_backend_destroy(backend);
 	wlr_allocator_destroy(allocator);
