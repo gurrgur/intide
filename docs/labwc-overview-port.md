@@ -205,6 +205,18 @@ the no-wallpaper baseline. The patch applies cleanly to a clean source
 extraction, 12/12 compositor Meson tests pass, the package builds, and its
 stripped binary passes 18/18 Pixman and 18/18 GLES2 smoke cases.
 
+Direct-quad follow-up (unbuilt compositor pkgrel 28): both visual shortcuts above
+are reverted. Full-resolution backgrounds are composed once and GLES2 clips each
+card directly in the fragment shader, retaining 8×8 antialiasing without offscreen
+corner producers. The controlled scene benchmark reduces opening/scaling render
+cost from 3.743 to 0.764 ms median on Radeon 780M. In separate full-compositor
+120 Hz headless runs bracketed by stable baselines, opening cadence improves from
+12.66–12.76 to 8.42 ms median, and CPU from 40% to 10% of one core. These measure
+different things; neither is a physical-display latency guarantee. Commands and
+full results are in [the package notes](../packaging/arch-labwc/README.md).
+The direct route is debugger-confirmed; 13/13 GLES2 tests and 18/18 smoke checks
+on both GLES2 and Pixman pass. No package was installed or live session changed.
+
 Physical touchpad/tablet feel, real GPU explicit-sync/deadline margin, HDR/Vulkan
 support and all real-world XWayland applications are not established by headless
 tests. Capture trees may show overview proxies rather than normal windows; no

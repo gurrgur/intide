@@ -37,6 +37,48 @@ back. Shader tests cover alpha, RGBX/RGBA, all transforms, scissor regions,
 large coordinates and tiny/clamped radii. The suite passes 13/13 on hardware
 GLES2; Pixman passes 12 checks and skips the GLES2-only shader test.
 
+A controlled production-linked scene benchmark on Radeon 780M/radeonsi at
+2880×1800 compares the legacy corner group with direct rounded quads, alternating
+four rounds of 120 frames. It includes GPU completion, scene updates and submit
+cost (serialized CPU+GPU totals, **not** pure GPU time or whole-compositor
+presentation latency):
+
+| Scenario | Legacy median / p95 | Direct median / p95 |
+| --- | --- | --- |
+| Opening/scaling | 3.743 / 7.649 ms | 0.764 / 1.040 ms |
+| Workspace slide | 0.635 / 1.361 ms | 0.596 / 0.842 ms |
+
+Opening drops about 80% in this fixture; a repeat confirms it. Average offscreen
+corner passes fall from 15.6 to zero, and corner draws from 103 to zero.
+Sliding gains are modest (6–8% median); do not extrapolate the opening result to
+all compositor frames. Reproduce with:
+
+```sh
+ninja -C build-labwc-fork wfde-overview-render-bench
+WFDE_TEST_RENDERER=1 WLR_RENDERER=gles2 WLR_RENDER_DRM_DEVICE=/dev/dri/renderD128 \\
+  build-labwc-fork/wfde-overview-render-bench
+```
+
+Local evidence: `/tmp/wfde-overview-render-bench-ePIzlv/benchmark-final.log` and
+`benchmark-repeat.log`. No live session or system GPU settings were changed.
+
+The separate full-compositor benchmark brackets the direct build with two
+stable quality-restored baseline runs (ten repeats each). First-300ms median
+presentation intervals at 120 Hz:
+
+| Action | Baseline before / after | Direct |
+| --- | --- | --- |
+| Open | 12.66 / 12.76 ms | 8.42 ms |
+| Slide right | 9.34 / 9.41 ms | 8.40 ms |
+| Slide left | 9.52 / 9.49 ms | 8.45 ms |
+| Close | 9.52 / 9.59 ms | 8.42 ms |
+
+Opening p95 falls from 14.96–15.57 to 8.73 ms, with compositor CPU falling
+from 40% to 10% of one core. This is a **34% opening-cadence improvement**, not
+the renderer fixture's 80% cost reduction; direct cadence approaches the
+8.33 ms refresh interval. Headless cadence is synthetic, not physical scanout.
+Evidence: `/tmp/overview-direct-comparison/{overview-41edaies,overview-9if5c5mc,overview-_54cqb21}/results.json`.
+
 Direct movement of a rounded root now reuses produced corner tiles rather than
 counting its own translation as content damage. Effective corner-local clipping
 is part of the signature, so fixed ancestor clipping and occlusion still refresh
