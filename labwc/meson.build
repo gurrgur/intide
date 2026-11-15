@@ -193,6 +193,9 @@ subdir('src')
 subdir('docs')
 subdir('clients')
 
+test('wfde-scene-clip', executable('wfde-scene-clip',
+  't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
+
 dep_cmocka = dependency('cmocka', required: get_option('test'))
 if dep_cmocka.found()
   subdir('t')

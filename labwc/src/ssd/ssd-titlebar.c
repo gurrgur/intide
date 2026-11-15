@@ -41,7 +41,7 @@ ssd_titlebar_create(struct ssd *ssd)
 		subtree->tree = lab_wlr_scene_tree_create(ssd->titlebar.tree);
 		struct wlr_scene_tree *parent = subtree->tree;
 		wlr_scene_node_set_enabled(&parent->node, active);
-		wlr_scene_node_set_position(&parent->node, 0, -theme->titlebar_height);
+		wlr_scene_node_set_position(&parent->node, 0, -ssd_titlebar_height(view));
 
 		struct wlr_buffer *titlebar_fill =
 			&theme->window[active].titlebar_fill->base;
@@ -74,7 +74,7 @@ ssd_titlebar_create(struct ssd *ssd)
 
 		/* Title */
 		subtree->title = scaled_font_buffer_create_for_titlebar(
-			subtree->tree, theme->titlebar_height,
+			subtree->tree, ssd_titlebar_height(view),
 			theme->window[active].titlebar_pattern);
 		assert(subtree->title);
 		node_descriptor_create(&subtree->title->scene_buffer->node,
@@ -83,8 +83,9 @@ ssd_titlebar_create(struct ssd *ssd)
 		/* Buttons */
 		int x = theme->window_titlebar_padding_width;
 
-		/* Center vertically within titlebar */
-		int y = (theme->titlebar_height - theme->window_button_height) / 2;
+		/* Independent glyph size makes the target span the full caption. */
+		int y = theme->window_button_icon_size ? 0
+			: (ssd_titlebar_height(view) - theme->window_button_height) / 2;
 
 		wl_list_init(&subtree->buttons_left);
 		wl_list_init(&subtree->buttons_right);
@@ -142,6 +143,20 @@ update_button_state(struct ssd_button *button, enum lab_button_state state,
 	} else {
 		button->state_set &= ~state;
 	}
+	if (button->hover_bg) {
+		wlr_scene_node_set_enabled(&button->hover_bg->node,
+			button->state_set & LAB_BS_HOVERED);
+		float *color = button->pressed
+			? (button->type == LAB_NODE_BUTTON_CLOSE
+				? rc.theme->window_button_close_pressed_bg_color
+				: rc.theme->window_button_pressed_bg_color)
+			: (button->type == LAB_NODE_BUTTON_CLOSE
+				? rc.theme->window_button_close_hover_bg_color
+				: rc.theme->window_button_hover_bg_color);
+		wlr_scene_rect_set_color(button->hover_bg, color);
+	}
+	uint8_t displayed = rc.theme->window_button_icon_size
+		? button->state_set & ~LAB_BS_ROUNDED : button->state_set;
 	/* Switch the displayed icon buffer to the new one */
 	for (uint8_t state_set = LAB_BS_DEFAULT;
 			state_set <= LAB_BS_ALL; state_set++) {
@@ -150,7 +165,11 @@ update_button_state(struct ssd_button *button, enum lab_button_state state,
 			continue;
 		}
 		wlr_scene_node_set_enabled(&buffer->scene_buffer->node,
-			state_set == button->state_set);
+			state_set == displayed);
+		if (rc.theme->window_button_icon_size) {
+			wlr_scene_buffer_set_opacity(buffer->scene_buffer,
+				button->pressed && button->type == LAB_NODE_BUTTON_CLOSE ? 0.7f : 1.0f);
+		}
 	}
 }
 
@@ -160,8 +179,6 @@ set_squared_corners(struct ssd *ssd, bool enable)
 	struct view *view = ssd->view;
 	int width = view->current.width;
 	int corner_width = ssd_get_corner_width();
-	struct theme *theme = rc.theme;
-
 	int x = enable ? 0 : corner_width;
 
 	enum ssd_active_state active;
@@ -170,7 +187,7 @@ set_squared_corners(struct ssd *ssd, bool enable)
 
 		wlr_scene_node_set_position(&subtree->bar->node, x, 0);
 		wlr_scene_buffer_set_dest_size(subtree->bar,
-			MAX(width - 2 * x, 0), theme->titlebar_height);
+			MAX(width - 2 * x, 0), ssd_titlebar_height(ssd->view));
 
 		wlr_scene_node_set_enabled(&subtree->corner_left->node, !enable);
 
@@ -305,8 +322,9 @@ ssd_titlebar_update(struct ssd *ssd)
 
 	update_visible_buttons(ssd);
 
-	/* Center buttons vertically within titlebar */
-	int y = (theme->titlebar_height - theme->window_button_height) / 2;
+	/* Independent glyph size makes the target span the full caption. */
+	int y = theme->window_button_icon_size ? 0
+		: (ssd_titlebar_height(view) - theme->window_button_height) / 2;
 	int x;
 	int bg_offset = maximized || squared ? 0 : corner_width;
 
@@ -314,7 +332,7 @@ ssd_titlebar_update(struct ssd *ssd)
 	FOR_EACH_ACTIVE_STATE(active) {
 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
 		wlr_scene_buffer_set_dest_size(subtree->bar,
-			MAX(width - bg_offset * 2, 0), theme->titlebar_height);
+			MAX(width - bg_offset * 2, 0), ssd_titlebar_height(view));
 
 		x = theme->window_titlebar_padding_width;
 		struct ssd_button *button;
@@ -376,7 +394,7 @@ ssd_update_title_positions(struct ssd *ssd, int offset_left, int offset_right)
 		int x, y;
 
 		x = offset_left;
-		y = (theme->titlebar_height - title->height) / 2;
+		y = (ssd_titlebar_height(ssd->view) - title->height) / 2;
 
 		if (title_bg_width <= 0) {
 			wlr_scene_node_set_enabled(&title->scene_buffer->node, false);
@@ -487,6 +505,15 @@ ssd_update_title(struct ssd *ssd)
 }
 
 void
+ssd_set_button_pressed(bool pressed)
+{
+	if (server.hovered_button) {
+		server.hovered_button->pressed = pressed;
+		update_button_state(server.hovered_button, LAB_BS_HOVERED, true);
+	}
+}
+
+void
 ssd_update_hovered_button(struct wlr_scene_node *node)
 {
 	struct ssd_button *button = NULL;
@@ -501,6 +528,7 @@ ssd_update_hovered_button(struct wlr_scene_node *node)
 
 	/* Disable old hover */
 	if (server.hovered_button) {
+		server.hovered_button->pressed = false;
 		update_button_state(server.hovered_button, LAB_BS_HOVERED, false);
 	}
 	server.hovered_button = button;

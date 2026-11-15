@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <wlr/types/wlr_scene.h>
 #include "common/macros.h"
+#include "common/rounded-bottom.h"
 #include "common/scene-helpers.h"
 #include "config/rcxml.h"
 #include "ssd.h"
@@ -43,6 +44,11 @@ ssd_border_create(struct ssd *ssd)
 		wlr_scene_node_set_position(&subtree->right->node,
 			theme->border_width + width, 0);
 
+		subtree->bottom_curve = lab_wlr_scene_tree_create(parent);
+		subtree->bottom_curve_fill = lab_wlr_scene_rect_create(
+			subtree->bottom_curve, 0, 0, color);
+		wlr_scene_node_set_enabled(&subtree->bottom_curve->node, false);
+
 		subtree->bottom = lab_wlr_scene_rect_create(parent,
 			full_width, theme->border_width, color);
 		wlr_scene_node_set_position(&subtree->bottom->node,
@@ -75,6 +81,37 @@ ssd_border_update(struct ssd *ssd)
 	assert(ssd->border.tree);
 
 	struct view *view = ssd->view;
+	struct theme *theme = rc.theme;
+	int height = view_effective_height(view, /* use_pending */ false);
+	bool outline = view->outline_frame;
+	bool rounded = (view_titlebar_visible(view) || outline) && !view->fullscreen
+		&& !view->shaded && view->maximized != VIEW_AXIS_BOTH
+		&& !ssd_should_be_squared(ssd) && rc.corner_radius > 0
+		&& view->current.width > 0 && height > 0;
+	int radius = rounded ? MIN(rc.corner_radius,
+		MIN((view->current.width + 2 * theme->border_width) / 2,
+			height + theme->border_width)) : 0;
+	pixman_region32_t inner;
+	pixman_region32_init(&inner);
+	if (outline) {
+		rounded_frame_region(&inner, 0, 0, view->current.width, height,
+			MAX(radius - theme->border_width, 0));
+	} else {
+		rounded_bottom_region(&inner, 0, 0, view->current.width, height,
+			MAX(radius - theme->border_width, 0));
+	}
+	if (view->content_tree) {
+		wlr_scene_tree_set_clip_region(view->content_tree, rounded ? &inner : NULL);
+	}
+	/* Full-size hover rectangles must respect the native top corners too. */
+	rounded_frame_region(&inner, -theme->border_width,
+		-ssd->titlebar.height - theme->border_width,
+		view->current.width + 2 * theme->border_width,
+		height + ssd->titlebar.height + 2 * theme->border_width, radius);
+	wlr_scene_tree_set_clip_region(ssd->titlebar.tree,
+		rounded && theme->window_button_icon_size ? &inner : NULL);
+	pixman_region32_fini(&inner);
+
 	if (view->maximized == VIEW_AXIS_BOTH
 			&& ssd->border.tree->node.enabled) {
 		/* Disable borders on maximize */
@@ -90,10 +127,7 @@ ssd_border_update(struct ssd *ssd)
 		ssd->margin = ssd_thickness(ssd->view);
 	}
 
-	struct theme *theme = rc.theme;
-
 	int width = view->current.width;
-	int height = view_effective_height(view, /* use_pending */ false);
 	int full_width = width + 2 * theme->border_width;
 	int corner_width = ssd_get_corner_width();
 
@@ -129,9 +163,39 @@ ssd_border_update(struct ssd *ssd)
 		? 0
 		: theme->border_width + corner_width;
 
+	int curve_height = MAX(radius, theme->border_width);
+	int curve_y = height + theme->border_width - curve_height;
+	if (rounded) {
+		side_height = MIN(side_height, curve_y);
+	}
+	pixman_region32_t ring, hole;
+	pixman_region32_init(&ring);
+	pixman_region32_init(&hole);
+	rounded_bottom_region(&ring, 0, 0, full_width,
+		height + theme->border_width, radius);
+	rounded_bottom_region(&hole, theme->border_width, 0, width, height,
+		MAX(radius - theme->border_width, 0));
+	if (outline && rounded) {
+		curve_y = -theme->border_width;
+		curve_height = height + 2 * theme->border_width;
+		rounded_frame_region(&ring, 0, curve_y, full_width, curve_height, radius);
+		rounded_frame_region(&hole, theme->border_width, 0, width, height,
+			MAX(radius - theme->border_width, 0));
+	}
+	pixman_region32_subtract(&ring, &ring, &hole);
+
 	enum ssd_active_state active;
 	FOR_EACH_ACTIVE_STATE(active) {
 		struct ssd_border_subtree *subtree = &ssd->border.subtrees[active];
+		wlr_scene_node_set_enabled(&subtree->bottom_curve->node, rounded);
+		wlr_scene_node_set_enabled(&subtree->bottom->node, !rounded);
+		wlr_scene_node_set_enabled(&subtree->left->node, !(outline && rounded));
+		wlr_scene_node_set_enabled(&subtree->right->node, !(outline && rounded));
+		wlr_scene_node_set_enabled(&subtree->top->node, !(outline && rounded));
+		wlr_scene_rect_set_size(subtree->bottom_curve_fill,
+			full_width, curve_height);
+		wlr_scene_node_set_position(&subtree->bottom_curve_fill->node, 0, curve_y);
+		wlr_scene_tree_set_clip_region(subtree->bottom_curve, rounded ? &ring : NULL);
 
 		wlr_scene_rect_set_size(subtree->left,
 			theme->border_width, side_height);
@@ -153,6 +217,8 @@ ssd_border_update(struct ssd *ssd)
 		wlr_scene_node_set_position(&subtree->top->node,
 			top_x, -(ssd->titlebar.height + theme->border_width));
 	}
+	pixman_region32_fini(&ring);
+	pixman_region32_fini(&hole);
 }
 
 void

@@ -115,6 +115,8 @@ struct ssd {
 		struct ssd_border_subtree {
 			struct wlr_scene_tree *tree;
 			struct wlr_scene_rect *top, *bottom, *left, *right;
+			struct wlr_scene_tree *bottom_curve;
+			struct wlr_scene_rect *bottom_curve_fill;
 		} subtrees[2]; /* indexed by enum ssd_active_state */
 	} border;
 
@@ -155,6 +157,8 @@ struct ssd_button {
 	struct scaled_img_buffer *img_buffers[LAB_BS_ALL + 1];
 
 	struct scaled_icon_buffer *window_icon;
+	struct wlr_scene_rect *hover_bg;
+	bool pressed;
 
 	struct wl_list link; /* ssd_titlebar_subtree.buttons_{left,right} */
 };

@@ -1496,6 +1496,10 @@ view_wants_decorations(struct view *view)
 		break;
 	}
 
+	if (view->impl->wants_decorations) {
+		return view->impl->wants_decorations(view);
+	}
+
 	/*
 	 * view->ssd_preference may be set by the decoration implementation
 	 * e.g. src/decorations/xdg-deco.c or src/decorations/kde-deco.c.
@@ -1626,6 +1630,15 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
 {
 	assert(view);
 
+	bool outline = mode == LAB_SSD_MODE_NONE
+		&& window_rules_get_property(view, "outlineFrame") == LAB_PROP_TRUE;
+	if (outline) {
+		mode = LAB_SSD_MODE_BORDER;
+	}
+	if (!view->shaded && !view->fullscreen) {
+		view->outline_frame = outline;
+	}
+
 	if (view->shaded || view->fullscreen
 			|| mode == view->ssd_mode) {
 		return;
@@ -1679,8 +1692,8 @@ set_fullscreen(struct view *view, bool fullscreen)
 	wl_signal_emit_mutable(&view->events.fullscreened, NULL);
 
 	/* Re-show decorations when no longer fullscreen */
-	if (!fullscreen && view->ssd_mode) {
-		decorate(view);
+	if (!fullscreen) {
+		view_reload_ssd(view);
 	}
 
 	/* Show fullscreen views above top-layer */
@@ -2323,6 +2336,13 @@ void
 view_reload_ssd(struct view *view)
 {
 	assert(view);
+	if (!view->fullscreen && !view->shaded) {
+		bool selected = window_rules_get_property(view, "outlineFrame") == LAB_PROP_TRUE;
+		if (view->outline_frame || (selected && view->ssd_mode == LAB_SSD_MODE_NONE)) {
+			view_set_ssd_mode(view, view_wants_decorations(view)
+				? LAB_SSD_MODE_FULL : LAB_SSD_MODE_NONE);
+		}
+	}
 	if (view->ssd_mode && !view->fullscreen) {
 		undecorate(view);
 		decorate(view);

@@ -82,6 +82,9 @@ window_rules_get_property(struct view *view, const char *property)
 		 * for.
 		 */
 		if (view_matches_rule(rule, view)) {
+			if (rule->outline_frame && !strcasecmp(property, "outlineFrame")) {
+				return rule->outline_frame;
+			}
 			if (rule->server_decoration
 					&& !strcasecmp(property, "serverDecoration")) {
 				return rule->server_decoration;

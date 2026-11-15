@@ -69,6 +69,8 @@ struct theme {
 	int window_titlebar_padding_height;
 
 	int titlebar_height;
+	int titlebar_height_explicit;
+	int titlebar_height_maximized;
 
 	float window_toggled_keybinds_color[4];
 	enum lab_justification window_label_text_justify;
@@ -77,6 +79,10 @@ struct theme {
 	int window_button_width;
 	int window_button_height;
 	int window_button_spacing;
+	int window_button_icon_size;
+	float window_button_close_hover_bg_color[4];
+	float window_button_pressed_bg_color[4];
+	float window_button_close_pressed_bg_color[4];
 
 	/* button hover effect */
 	float window_button_hover_bg_color[4];

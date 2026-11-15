@@ -3,12 +3,14 @@
 #include "view-impl-common.h"
 #include "foreign-toplevel/foreign.h"
 #include "labwc.h"
+#include "ssd.h"
 #include "view.h"
 #include "window-rules.h"
 
 void
 view_impl_map(struct view *view)
 {
+	ssd_update_geometry(view->ssd);
 	view_update_visibility(view);
 
 	/* Leave minimized, if minimized before map */

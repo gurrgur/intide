@@ -161,6 +161,10 @@ void wlr_scene_node_destroy(struct wlr_scene_node *node) {
 	assert(wl_list_empty(&node->events.destroy.listener_list));
 
 	wl_list_remove(&node->link);
+	if (node->clip_region) {
+		pixman_region32_fini(node->clip_region);
+		free(node->clip_region);
+	}
 	pixman_region32_fini(&node->visible);
 	free(node);
 }
@@ -256,7 +260,7 @@ static bool scene_nodes_in_box(struct wlr_scene_node *node, struct wlr_box *box,
 	return _scene_nodes_in_box(node, box, iterator, user_data, x, y);
 }
 
-static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
+static void scene_node_opaque_region_unclipped(struct wlr_scene_node *node, int x, int y,
 		pixman_region32_t *opaque) {
 	int width, height;
 	scene_node_get_size(node, &width, &height);
@@ -287,6 +291,30 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
 
 	pixman_region32_fini(opaque);
 	pixman_region32_init_rect(opaque, x, y, width, height);
+}
+
+static void scene_node_clip_region(struct wlr_scene_node *node,
+		pixman_region32_t *region) {
+	for (struct wlr_scene_node *ancestor = node; ancestor;
+			ancestor = ancestor->parent ? &ancestor->parent->node : NULL) {
+		if (!ancestor->clip_region) {
+			continue;
+		}
+		int x, y;
+		wlr_scene_node_coords(ancestor, &x, &y);
+		pixman_region32_t clip;
+		pixman_region32_init(&clip);
+		pixman_region32_copy(&clip, ancestor->clip_region);
+		pixman_region32_translate(&clip, x, y);
+		pixman_region32_intersect(region, region, &clip);
+		pixman_region32_fini(&clip);
+	}
+}
+
+static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
+		pixman_region32_t *opaque) {
+	scene_node_opaque_region_unclipped(node, x, y, opaque);
+	scene_node_clip_region(node, opaque);
 }
 
 struct scene_update_data {
@@ -590,6 +618,7 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 	pixman_region32_union(&node->visible, &node->visible, data->visible);
 	pixman_region32_intersect_rect(&node->visible, &node->visible,
 		lx, ly, box.width, box.height);
+	scene_node_clip_region(node, &node->visible);
 
 	if (data->calculate_visibility) {
 		pixman_region32_t opaque;
@@ -756,6 +785,32 @@ static void scene_node_update(struct wlr_scene_node *node,
 	scene_node_visibility(node, damage);
 	scene_damage_outputs(scene, damage);
 	pixman_region32_fini(damage);
+}
+
+void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
+		const pixman_region32_t *region) {
+	struct wlr_scene_node *node = &tree->node;
+	if ((!region && !node->clip_region) ||
+			(region && node->clip_region &&
+			pixman_region32_equal(region, node->clip_region))) {
+		return;
+	}
+	if (region) {
+		if (!node->clip_region) {
+			node->clip_region = malloc(sizeof(*node->clip_region));
+			if (!node->clip_region) {
+				abort(); // Never silently expose pixels outside the client mask.
+			}
+			pixman_region32_init(node->clip_region);
+		}
+		pixman_region32_copy(node->clip_region, region);
+	} else {
+		pixman_region32_fini(node->clip_region);
+		free(node->clip_region);
+		node->clip_region = NULL;
+	}
+	// Old visibility plus new bounds damages both hidden and revealed pixels.
+	scene_node_update(node, NULL);
 }
 
 struct wlr_scene_rect *wlr_scene_rect_create(struct wlr_scene_tree *parent,
@@ -1391,6 +1446,14 @@ struct node_at_data {
 static bool scene_node_at_iterator(struct wlr_scene_node *node,
 		int lx, int ly, void *data) {
 	struct node_at_data *at_data = data;
+	pixman_region32_t point;
+	pixman_region32_init_rect(&point, floor(at_data->lx), floor(at_data->ly), 1, 1);
+	scene_node_clip_region(node, &point);
+	bool accepts = pixman_region32_not_empty(&point);
+	pixman_region32_fini(&point);
+	if (!accepts) {
+		return false;
+	}
 
 	double rx = at_data->lx - lx;
 	double ry = at_data->ly - ly;
@@ -2066,6 +2129,12 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
 
 	if (!scene_output->scene->direct_scanout) {
 		return SCANOUT_INELIGIBLE;
+	}
+	for (struct wlr_scene_node *ancestor = node; ancestor;
+			ancestor = ancestor->parent ? &ancestor->parent->node : NULL) {
+		if (ancestor->clip_region) {
+			return SCANOUT_INELIGIBLE;
+		}
 	}
 
 	if (node->type != WLR_SCENE_NODE_BUFFER) {

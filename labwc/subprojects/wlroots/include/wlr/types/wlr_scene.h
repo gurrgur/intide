@@ -68,6 +68,9 @@ struct wlr_scene_node {
 	bool enabled;
 	int x, y; // relative to parent
 
+	// Private subtree clip in node-local coordinates.
+	pixman_region32_t *clip_region;
+
 	struct {
 		struct wl_signal destroy;
 	} events;
@@ -387,6 +390,10 @@ void wlr_scene_set_color_manager_v1(struct wlr_scene *scene, struct wlr_color_ma
  * Add a node displaying nothing but its children.
  */
 struct wlr_scene_tree *wlr_scene_tree_create(struct wlr_scene_tree *parent);
+
+/** Copy a tree-local render/input mask; NULL disables it, empty hides all. */
+void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
+	const pixman_region32_t *region);
 
 /**
  * Add a node displaying a single surface to the scene-graph.

@@ -121,6 +121,8 @@ struct view_impl {
 	struct view *(*get_root)(struct view *self);
 	void (*append_children)(struct view *self, struct wl_array *children);
 	bool (*is_modal_dialog)(struct view *self);
+	/* Backend-specific client preference, after serverDecoration rule overrides. */
+	bool (*wants_decorations)(struct view *view);
 	struct view_size_hints (*get_size_hints)(struct view *self);
 	/* if not implemented, VIEW_WANTS_FOCUS_ALWAYS is assumed */
 	enum view_wants_focus (*wants_focus)(struct view *self);
@@ -187,6 +189,7 @@ struct view {
 	bool been_mapped;
 	uint64_t creation_id;
 	enum lab_ssd_mode ssd_mode;
+	bool outline_frame; /* BORDER added around a selected CSD, not a titlebar. */
 	enum ssd_preference ssd_preference;
 	bool shaded;
 	bool minimized;

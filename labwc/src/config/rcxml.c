@@ -317,6 +317,8 @@ fill_window_rule(xmlNode *node)
 			}
 
 		/* Properties */
+		} else if (!strcasecmp(key, "outlineFrame")) {
+			set_property(content, &window_rule->outline_frame);
 		} else if (!strcasecmp(key, "serverDecoration")) {
 			set_property(content, &window_rule->server_decoration);
 		} else if (!strcasecmp(key, "iconPriority")) {

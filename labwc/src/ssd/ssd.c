@@ -20,6 +20,13 @@
 #include "theme.h"
 #include "view.h"
 
+int
+ssd_titlebar_height(struct view *view)
+{
+	return view->maximized == VIEW_AXIS_BOTH && rc.theme->titlebar_height_maximized
+		? rc.theme->titlebar_height_maximized : rc.theme->titlebar_height;
+}
+
 struct border
 ssd_thickness(struct view *view)
 {
@@ -44,20 +51,20 @@ ssd_thickness(struct view *view)
 	if (view->maximized == VIEW_AXIS_BOTH) {
 		struct border thickness = { 0 };
 		if (view_titlebar_visible(view)) {
-			thickness.top += theme->titlebar_height;
+			thickness.top += ssd_titlebar_height(view);
 		}
 		return thickness;
 	}
 
 	struct border thickness = {
-		.top = theme->titlebar_height + theme->border_width,
+		.top = ssd_titlebar_height(view) + theme->border_width,
 		.right = theme->border_width,
 		.bottom = theme->border_width,
 		.left = theme->border_width,
 	};
 
 	if (!view_titlebar_visible(view)) {
-		thickness.top -= theme->titlebar_height;
+		thickness.top -= ssd_titlebar_height(view);
 	}
 	return thickness;
 }
@@ -101,7 +108,7 @@ ssd_get_resizing_type(const struct ssd *ssd, struct wlr_cursor *cursor)
 
 	if (view_titlebar_visible(view)) {
 		/* If the titlebar is visible, consider it part of the view */
-		int titlebar_height = rc.theme->titlebar_height;
+		int titlebar_height = ssd_titlebar_height(view);
 		view_box.y -= titlebar_height;
 		view_box.height += titlebar_height;
 	}
@@ -156,7 +163,7 @@ ssd_create(struct view *view, bool active)
 		LAB_NODE_SSD_ROOT, view, /*data*/ NULL);
 
 	wlr_scene_node_lower_to_bottom(&ssd->tree->node);
-	ssd->titlebar.height = rc.theme->titlebar_height;
+	ssd->titlebar.height = ssd_titlebar_height(view);
 	ssd_shadow_create(ssd);
 	ssd_extents_create(ssd);
 	/*
@@ -211,6 +218,13 @@ ssd_update_geometry(struct ssd *ssd)
 	struct view *view = ssd->view;
 	assert(view);
 
+	int titlebar_height = view_titlebar_visible(view) ? ssd_titlebar_height(view) : 0;
+	if (ssd->titlebar.height != titlebar_height) {
+		/* Recreate fixed-height title/glyph buffers before updating dependent geometry. */
+		view_reload_ssd(view);
+		return;
+	}
+
 	struct wlr_box cached = ssd->state.geometry;
 	struct wlr_box current = view->current;
 
@@ -241,9 +255,10 @@ ssd_update_geometry(struct ssd *ssd)
 
 	if (update_area || state_changed) {
 		ssd_titlebar_update(ssd);
-		ssd_border_update(ssd);
 		ssd_shadow_update(ssd);
 	}
+	/* Also applies the client mask after Xwayland recreates its content tree. */
+	ssd_border_update(ssd);
 
 	if (update_extents) {
 		ssd->state.geometry = current;
@@ -257,7 +272,7 @@ ssd_set_titlebar(struct ssd *ssd, bool enabled)
 		return;
 	}
 	wlr_scene_node_set_enabled(&ssd->titlebar.tree->node, enabled);
-	ssd->titlebar.height = enabled ? rc.theme->titlebar_height : 0;
+	ssd->titlebar.height = enabled ? ssd_titlebar_height(ssd->view) : 0;
 	ssd_border_update(ssd);
 	ssd_extents_update(ssd);
 	ssd_shadow_update(ssd);
@@ -276,6 +291,10 @@ ssd_destroy(struct ssd *ssd)
 	if (server.hovered_button && node_view_from_node(
 			server.hovered_button->node) == view) {
 		server.hovered_button = NULL;
+	}
+
+	if (view->content_tree) {
+		wlr_scene_tree_set_clip_region(view->content_tree, NULL);
 	}
 
 	/* Destroy subcomponents */

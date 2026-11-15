@@ -218,8 +218,9 @@ load_button(struct theme *theme, struct button *b, enum ssd_active_state active)
 		struct lab_img *non_hover_img =
 			button_imgs[b->type][b->state_set & ~LAB_BS_HOVERED];
 		*img = lab_img_copy(non_hover_img);
-		lab_img_add_modifier(*img,
-			draw_hover_overlay_on_button);
+		if (!theme->window_button_icon_size) {
+			lab_img_add_modifier(*img, draw_hover_overlay_on_button);
+		}
 	}
 
 	/*
@@ -229,12 +230,12 @@ load_button(struct theme *theme, struct button *b, enum ssd_active_state active)
 	struct lab_img **rounded_img =
 		&button_imgs[b->type][b->state_set | LAB_BS_ROUNDED];
 
-	if (rc.nr_title_buttons_left > 0
+	if (!theme->window_button_icon_size && rc.nr_title_buttons_left > 0
 			&& b->type == rc.title_buttons_left[0]) {
 		*rounded_img = lab_img_copy(*img);
 		lab_img_add_modifier(*rounded_img, round_left_corner_button);
 	}
-	if (rc.nr_title_buttons_right > 0
+	if (!theme->window_button_icon_size && rc.nr_title_buttons_right > 0
 			&& b->type == rc.title_buttons_right
 				[rc.nr_title_buttons_right - 1]) {
 		*rounded_img = lab_img_copy(*img);
@@ -555,6 +556,12 @@ theme_builtin(struct theme *theme)
 	parse_hexstr("#000000", theme->window[SSD_INACTIVE].label_text_color);
 	theme->window_label_text_justify = parse_justification("Center");
 
+	theme->titlebar_height_explicit = 0;
+	theme->titlebar_height_maximized = 0;
+	theme->window_button_icon_size = 0;
+	parse_hexstr("#c42b1c", theme->window_button_close_hover_bg_color);
+	parse_hexstr("#00000033", theme->window_button_pressed_bg_color);
+	parse_hexstr("#c42b1ce6", theme->window_button_close_pressed_bg_color);
 	theme->window_button_width = 26;
 	theme->window_button_height = 26;
 	theme->window_button_spacing = 0;
@@ -767,6 +774,24 @@ entry(struct theme *theme, const char *key, const char *value)
 		theme->window_label_text_justify = parse_justification(value);
 	}
 
+	if (match_glob(key, "window.titlebar.height")) {
+		theme->titlebar_height_explicit = MAX(1, MIN(atoi(value), 256));
+	}
+	if (match_glob(key, "window.titlebar.height.maximized")) {
+		theme->titlebar_height_maximized = MAX(1, MIN(atoi(value), 256));
+	}
+	if (match_glob(key, "window.button.icon.size")) {
+		theme->window_button_icon_size = MAX(0, MIN(atoi(value), 128));
+	}
+	if (match_glob(key, "window.button.close.hover.bg.color")) {
+		parse_color(value, theme->window_button_close_hover_bg_color);
+	}
+	if (match_glob(key, "window.button.pressed.bg.color")) {
+		parse_color(value, theme->window_button_pressed_bg_color);
+	}
+	if (match_glob(key, "window.button.close.pressed.bg.color")) {
+		parse_color(value, theme->window_button_close_pressed_bg_color);
+	}
 	if (match_glob(key, "window.button.width")) {
 		theme->window_button_width = atoi(value);
 		if (theme->window_button_width < 1) {
@@ -1681,7 +1706,8 @@ post_processing(struct theme *theme)
 	struct window_switcher_thumbnail_theme *switcher_thumb_theme =
 		&theme->osd_window_switcher_thumbnail;
 
-	theme->titlebar_height = get_titlebar_height(theme);
+	theme->titlebar_height = theme->titlebar_height_explicit
+		? theme->titlebar_height_explicit : get_titlebar_height(theme);
 
 	fill_background_colors(&theme->window[SSD_INACTIVE].title_bg);
 	fill_background_colors(&theme->window[SSD_ACTIVE].title_bg);

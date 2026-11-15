@@ -198,21 +198,10 @@ top_parent_of(struct view *view)
 }
 
 static bool
-want_deco(struct wlr_xwayland_surface *xwayland_surface)
+xwayland_view_wants_decorations(struct view *view)
 {
-	struct view *view = (struct view *)xwayland_surface->data;
-
-	/* Window-rules take priority if they exist for this view */
-	switch (window_rules_get_property(view, "serverDecoration")) {
-	case LAB_PROP_TRUE:
-		return true;
-	case LAB_PROP_FALSE:
-		return false;
-	default:
-		break;
-	}
-
-	return xwayland_surface->decorations ==
+	/* Query current Motif hints, not the Wayland-only ssd_preference fallback. */
+	return xwayland_surface_from_view(view)->decorations ==
 		WLR_XWAYLAND_SURFACE_DECORATIONS_ALL;
 }
 
@@ -270,7 +259,7 @@ ensure_initial_geometry_and_output(struct view *view)
 		view_set_output(view, output_nearest_to_cursor());
 	}
 
-	if (want_deco(xsurface)) {
+	if (view_wants_decorations(view)) {
 		view_set_ssd_mode(view, LAB_SSD_MODE_FULL);
 	} else {
 		view_set_ssd_mode(view, LAB_SSD_MODE_NONE);
@@ -374,7 +363,7 @@ handle_associate(struct wl_listener *listener, void *data)
 	 */
 	view_set_fullscreen(view, xsurface->fullscreen);
 	if (!view->been_mapped) {
-		if (want_deco(xsurface)) {
+		if (view_wants_decorations(view)) {
 			view_set_ssd_mode(view, LAB_SSD_MODE_FULL);
 		} else {
 			view_set_ssd_mode(view, LAB_SSD_MODE_NONE);
@@ -612,7 +601,7 @@ handle_set_decorations(struct wl_listener *listener, void *data)
 		wl_container_of(listener, xwayland_view, set_decorations);
 	struct view *view = &xwayland_view->base;
 
-	if (want_deco(xwayland_view->xwayland_surface)) {
+	if (view_wants_decorations(view)) {
 		view_set_ssd_mode(view, LAB_SSD_MODE_FULL);
 	} else {
 		view_set_ssd_mode(view, LAB_SSD_MODE_NONE);
@@ -964,6 +953,7 @@ static const struct view_impl xwayland_view_impl = {
 	.get_root = xwayland_view_get_root,
 	.append_children = xwayland_view_append_children,
 	.is_modal_dialog = xwayland_view_is_modal_dialog,
+	.wants_decorations = xwayland_view_wants_decorations,
 	.get_size_hints = xwayland_view_get_size_hints,
 	.wants_focus = xwayland_view_wants_focus,
 	.offer_focus = xwayland_view_offer_focus,

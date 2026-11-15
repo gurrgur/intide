@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "input/cursor.h"
 #include <assert.h>
+#include <linux/input-event-codes.h>
 #include <time.h>
 #include <wlr/config.h>
 #include <wlr/types/wlr_cursor.h>
@@ -1141,6 +1142,10 @@ cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_ms
 {
 	struct cursor_context ctx = get_cursor_context();
 
+	if (button == BTN_LEFT) {
+		ssd_set_button_pressed(true);
+	}
+
 	/* Used on next button release to check if it can close menu or select menu item */
 	press_msec = time_msec;
 
@@ -1212,6 +1217,9 @@ cursor_process_button_release(struct seat *seat, uint32_t button,
 {
 	struct cursor_context ctx = get_cursor_context();
 	struct wlr_surface *pressed_surface = seat->pressed.ctx.surface;
+	if (button == BTN_LEFT) {
+		ssd_set_button_pressed(false);
+	}
 
 	/* Always notify button release event when it's not bound */
 	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
