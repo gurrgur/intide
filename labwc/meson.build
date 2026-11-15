@@ -196,6 +196,10 @@ subdir('clients')
 test('wfde-scene-clip', executable('wfde-scene-clip',
   't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
+test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
+  't/wfde-antialiased-corners.c', dependencies: [wlroots, math],
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
+
 test('wfde-repaint', executable('wfde-repaint', 't/wfde-repaint.c',
   include_directories: labwc_inc, c_args: ['-UNDEBUG']))
 

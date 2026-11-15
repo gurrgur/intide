@@ -70,6 +70,7 @@ struct wlr_scene_node {
 
 	// Private subtree clip in node-local coordinates.
 	pixman_region32_t *clip_region;
+	struct scene_rounded *rounded_owner; // private frame/client corner group
 
 	struct {
 		struct wl_signal destroy;
@@ -268,6 +269,8 @@ struct wlr_scene_output {
 		struct wl_list damage_highlight_regions;
 
 		struct wl_array render_list;
+		/* Last composed frame, for isolated cost regression tests. */
+		struct { size_t passes, draws, allocations, pixels; } rounded_stats;
 
 		struct wlr_drm_syncobj_timeline *in_timeline;
 		uint64_t in_point;
@@ -394,6 +397,11 @@ struct wlr_scene_tree *wlr_scene_tree_create(struct wlr_scene_tree *parent);
 /** Copy a tree-local render/input mask; NULL disables it, empty hides all. */
 void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
 	const pixman_region32_t *region);
+
+/* Private SDR corner group; NULL frame disables. Input retains clip_region. */
+void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
+	struct wlr_scene_tree *frame, int width, int height, int radius,
+	int border, bool four, const float color[static 4]);
 
 /**
  * Add a node displaying a single surface to the scene-graph.

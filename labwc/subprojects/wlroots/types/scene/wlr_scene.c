@@ -1,5 +1,9 @@
 #include <assert.h>
 #include <stdlib.h>
+#include <drm_fourcc.h>
+#include <wlr/render/allocator.h>
+#include <wlr/render/drm_format_set.h>
+#include "render/wlr_renderer.h"
 #include <string.h>
 #include <wlr/backend.h>
 #include <wlr/render/swapchain.h>
@@ -21,6 +25,10 @@
 #include "util/array.h"
 #include "util/env.h"
 #include "util/time.h"
+
+struct render_data;
+struct render_list_entry;
+#include "rounded.h"
 
 #include <wlr/config.h>
 
@@ -161,6 +169,13 @@ void wlr_scene_node_destroy(struct wlr_scene_node *node) {
 	assert(wl_list_empty(&node->events.destroy.listener_list));
 
 	wl_list_remove(&node->link);
+	if (node->rounded_owner) {
+		if (node->rounded_owner->node == node) {
+			rounded_destroy(node->rounded_owner);
+		} else {
+			node->rounded_owner->frame = NULL;
+		}
+	}
 	if (node->clip_region) {
 		pixman_region32_fini(node->clip_region);
 		free(node->clip_region);
@@ -294,7 +309,7 @@ static void scene_node_opaque_region_unclipped(struct wlr_scene_node *node, int 
 }
 
 static void scene_node_clip_region(struct wlr_scene_node *node,
-		pixman_region32_t *region) {
+		pixman_region32_t *region, bool input) {
 	for (struct wlr_scene_node *ancestor = node; ancestor;
 			ancestor = ancestor->parent ? &ancestor->parent->node : NULL) {
 		if (!ancestor->clip_region) {
@@ -304,7 +319,12 @@ static void scene_node_clip_region(struct wlr_scene_node *node,
 		wlr_scene_node_coords(ancestor, &x, &y);
 		pixman_region32_t clip;
 		pixman_region32_init(&clip);
-		pixman_region32_copy(&clip, ancestor->clip_region);
+		struct scene_rounded *rounded = rounded_owner(ancestor);
+		if (!input && rounded && rounded->node == ancestor) {
+			pixman_region32_union_rect(&clip, &clip, 0, 0, rounded->width, rounded->height);
+		} else {
+			pixman_region32_copy(&clip, ancestor->clip_region);
+		}
 		pixman_region32_translate(&clip, x, y);
 		pixman_region32_intersect(region, region, &clip);
 		pixman_region32_fini(&clip);
@@ -314,7 +334,8 @@ static void scene_node_clip_region(struct wlr_scene_node *node,
 static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
 		pixman_region32_t *opaque) {
 	scene_node_opaque_region_unclipped(node, x, y, opaque);
-	scene_node_clip_region(node, opaque);
+	scene_node_clip_region(node, opaque, false);
+	rounded_opaque(node, opaque);
 }
 
 struct scene_update_data {
@@ -360,6 +381,8 @@ struct render_data {
 
 	struct wlr_render_pass *render_pass;
 	pixman_region32_t damage;
+	int tile_x, tile_y;
+	bool raw_corner;
 };
 
 static void logical_to_buffer_coords(pixman_region32_t *region, const struct render_data *data,
@@ -367,6 +390,7 @@ static void logical_to_buffer_coords(pixman_region32_t *region, const struct ren
 	enum wl_output_transform transform = wlr_output_transform_invert(data->transform);
 	scale_region(region, data->scale, round_up);
 	wlr_region_transform(region, region, transform, data->trans_width, data->trans_height);
+	pixman_region32_translate(region, -data->tile_x, -data->tile_y);
 }
 
 static void output_to_buffer_coords(pixman_region32_t *damage, struct wlr_output *output) {
@@ -392,6 +416,8 @@ static void transform_output_box(struct wlr_box *box, const struct render_data *
 	enum wl_output_transform transform = wlr_output_transform_invert(data->transform);
 	scale_box(box, data->scale);
 	wlr_box_transform(box, box, transform, data->trans_width, data->trans_height);
+	box->x -= data->tile_x;
+	box->y -= data->tile_y;
 }
 
 static void scene_output_damage(struct wlr_scene_output *scene_output,
@@ -618,7 +644,7 @@ static bool scene_node_update_iterator(struct wlr_scene_node *node,
 	pixman_region32_union(&node->visible, &node->visible, data->visible);
 	pixman_region32_intersect_rect(&node->visible, &node->visible,
 		lx, ly, box.width, box.height);
-	scene_node_clip_region(node, &node->visible);
+	scene_node_clip_region(node, &node->visible, false);
 
 	if (data->calculate_visibility) {
 		pixman_region32_t opaque;
@@ -751,6 +777,9 @@ static void scene_node_cleanup_when_disabled(struct wlr_scene_node *node,
 static void scene_node_update(struct wlr_scene_node *node,
 		pixman_region32_t *damage) {
 	struct wlr_scene *scene = scene_node_get_root(node);
+	if (damage) {
+		rounded_damage_region(node, damage);
+	}
 
 	int x, y;
 	if (!wlr_scene_node_coords(node, &x, &y)) {
@@ -772,6 +801,7 @@ static void scene_node_update(struct wlr_scene_node *node,
 		pixman_region32_init(&visible);
 		scene_node_visibility(node, &visible);
 		damage = &visible;
+		rounded_damage_region(node, damage);
 	}
 
 	pixman_region32_t update_region;
@@ -1448,7 +1478,7 @@ static bool scene_node_at_iterator(struct wlr_scene_node *node,
 	struct node_at_data *at_data = data;
 	pixman_region32_t point;
 	pixman_region32_init_rect(&point, floor(at_data->lx), floor(at_data->ly), 1, 1);
-	scene_node_clip_region(node, &point);
+	scene_node_clip_region(node, &point, true);
 	bool accepts = pixman_region32_not_empty(&point);
 	pixman_region32_fini(&point);
 	if (!accepts) {
@@ -1503,6 +1533,7 @@ struct wlr_scene_node *wlr_scene_node_at(struct wlr_scene_node *node,
 struct render_list_entry {
 	struct wlr_scene_node *node;
 	bool highlight_transparent_region;
+	bool sampled_corner;
 	int x, y;
 };
 
@@ -1520,9 +1551,15 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	pixman_region32_translate(&render_region, -data->logical.x, -data->logical.y);
 	logical_to_buffer_coords(&render_region, data, true);
 	pixman_region32_intersect(&render_region, &render_region, &data->damage);
+	if (!data->raw_corner) {
+		rounded_render_clip(node, data, &render_region);
+	}
 	if (pixman_region32_empty(&render_region)) {
 		pixman_region32_fini(&render_region);
 		return;
+	}
+	if (data->raw_corner) {
+		data->output->rounded_stats.draws++;
 	}
 
 	int x = entry->x - data->logical.x;
@@ -1567,9 +1604,9 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
 				.box = dst_box,
 				.color = {
-					.r = (float)scene_buffer->single_pixel_buffer_color[0] / (float)UINT32_MAX,
-					.g = (float)scene_buffer->single_pixel_buffer_color[1] / (float)UINT32_MAX,
-					.b = (float)scene_buffer->single_pixel_buffer_color[2] / (float)UINT32_MAX,
+					.r = (float)scene_buffer->single_pixel_buffer_color[0] / (float)UINT32_MAX * scene_buffer->opacity,
+					.g = (float)scene_buffer->single_pixel_buffer_color[1] / (float)UINT32_MAX * scene_buffer->opacity,
+					.b = (float)scene_buffer->single_pixel_buffer_color[2] / (float)UINT32_MAX * scene_buffer->opacity,
 					.a = (float)scene_buffer->single_pixel_buffer_color[3] /
 						(float)UINT32_MAX * scene_buffer->opacity,
 				},
@@ -1609,7 +1646,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.clip = &render_region,
 			.alpha = &scene_buffer->opacity,
 			.filter_mode = scene_buffer->filter_mode,
-			.blend_mode = !data->output->scene->calculate_visibility ||
+			.blend_mode = data->raw_corner || !data->output->scene->calculate_visibility ||
 					!pixman_region32_empty(&opaque) ?
 				WLR_RENDER_BLEND_MODE_PREMULTIPLIED : WLR_RENDER_BLEND_MODE_NONE,
 			.transfer_function = scene_buffer->transfer_function,
@@ -1627,7 +1664,11 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.release_timeline = data->output->in_timeline,
 			.release_point = data->output->in_point,
 		};
-		wl_signal_emit_mutable(&scene_buffer->events.output_sample, &sample_event);
+		if (data->raw_corner) {
+			entry->sampled_corner = true;
+		} else {
+			wl_signal_emit_mutable(&scene_buffer->events.output_sample, &sample_event);
+		}
 
 		if (entry->highlight_transparent_region) {
 			wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
@@ -1643,6 +1684,8 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 	pixman_region32_fini(&opaque);
 	pixman_region32_fini(&render_region);
 }
+
+#include "rounded.c"
 
 static void scene_handle_linux_dmabuf_v1_destroy(struct wl_listener *listener,
 		void *data) {
@@ -2586,6 +2629,12 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 	}
 
 	scene_output->in_point++;
+	pixman_region32_init(&render_data.damage);
+	wlr_damage_ring_rotate_buffer(&scene_output->damage_ring, buffer,
+		&render_data.damage);
+	memset(&scene_output->rounded_stats, 0, sizeof(scene_output->rounded_stats));
+	/* Tile producers must submit before beginning the output pass (GL state). */
+	rounded_prepare(list_data, list_len, &render_data, state);
 	struct wlr_render_pass *render_pass = wlr_renderer_begin_buffer_pass(output->renderer, buffer,
 			&(struct wlr_buffer_pass_options){
 		.timer = timer ? timer->render_timer : NULL,
@@ -2594,15 +2643,13 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 		.signal_point = scene_output->in_point,
 	});
 	if (render_pass == NULL) {
+		pixman_region32_fini(&render_data.damage);
+		wlr_damage_ring_add_whole(&scene_output->damage_ring);
 		wlr_buffer_unlock(buffer);
 		return false;
 	}
 
 	render_data.render_pass = render_pass;
-
-	pixman_region32_init(&render_data.damage);
-	wlr_damage_ring_rotate_buffer(&scene_output->damage_ring, buffer,
-		&render_data.damage);
 
 	pixman_region32_t background;
 	pixman_region32_init(&background);
@@ -2649,6 +2696,10 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
 
 	for (int i = list_len - 1; i >= 0; i--) {
 		struct render_list_entry *entry = &list_data[i];
+		struct scene_rounded *rounded = rounded_owner(entry->node);
+		if (rounded && rounded_content(rounded, entry->node)) {
+			rounded_render(rounded, &render_data);
+		}
 		scene_entry_render(entry, &render_data);
 
 		if (entry->node->type == WLR_SCENE_NODE_BUFFER) {

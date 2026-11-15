@@ -1,0 +1,579 @@
+/* SPDX-License-Identifier: MIT
+ * Included here to reuse the scene's sampling, transform and release contracts. */
+#include "render/drm_format_set.h"
+#include "render/dmabuf.h"
+#include <linux/dma-buf.h>
+#include <unistd.h>
+#include <wlr/render/vulkan.h>
+static void corner_finish(struct corner_tile *tile) {
+	wlr_texture_destroy(tile->raw_texture);
+	wlr_texture_destroy(tile->texture);
+	wlr_buffer_drop(tile->raw);
+	wlr_buffer_drop(tile->result);
+	for (int i = 0; i < AA_BINS; i++) {
+		pixman_region32_fini(&tile->client[i]);
+		pixman_region32_fini(&tile->border[i]);
+	}
+}
+
+static void rounded_cache_destroy(struct rounded_cache *cache) {
+	for (int i = 0; i < 4; i++) {
+		corner_finish(&cache->tiles[i]);
+	}
+	wlr_drm_syncobj_timeline_unref(cache->timeline);
+	wl_list_remove(&cache->destroy.link);
+	wl_list_remove(&cache->link);
+	free(cache);
+}
+
+static void rounded_output_destroy(struct wl_listener *listener, void *data) {
+	struct rounded_cache *cache = wl_container_of(listener, cache, destroy);
+	rounded_cache_destroy(cache);
+}
+
+static void rounded_destroy(struct scene_rounded *rounded) {
+	pixman_region32_t damage;
+	pixman_region32_init(&damage);
+	rounded_damage_region(rounded->node, &damage);
+	struct wlr_scene *scene = scene_node_get_root(rounded->node);
+	scene_update_region(scene, &damage);
+	scene_damage_outputs(scene, &damage);
+	pixman_region32_fini(&damage);
+	struct rounded_cache *cache, *tmp;
+	wl_list_for_each_safe(cache, tmp, &rounded->caches, link) {
+		rounded_cache_destroy(cache);
+	}
+	rounded->node->rounded_owner = NULL;
+	if (rounded->frame) {
+		rounded->frame->rounded_owner = NULL;
+	}
+	free(rounded);
+}
+
+void wlr_scene_tree_set_rounded(struct wlr_scene_tree *tree,
+		struct wlr_scene_tree *frame, int width, int height, int radius,
+		int border, bool four, const float color[static 4]) {
+	struct scene_rounded *rounded = tree->node.rounded_owner;
+	assert(!rounded || rounded->node == &tree->node);
+	if (rounded && frame && rounded->frame == &frame->node &&
+			width == rounded->width && height == rounded->height &&
+			radius == rounded->radius && border == rounded->border &&
+			four == rounded->four) {
+		if (memcmp(color, rounded->color, sizeof(rounded->color)) != 0) {
+			memcpy(rounded->color, color, sizeof(rounded->color));
+			scene_node_update(&tree->node, NULL);
+			scene_node_update(&frame->node, NULL);
+		}
+		return;
+	}
+	if (rounded) {
+		rounded_destroy(rounded);
+	}
+	if (frame && width > 0 && height > 0 && radius > 0) {
+		rounded = calloc(1, sizeof(*rounded));
+		if (rounded) {
+			rounded->node = &tree->node;
+			rounded->frame = &frame->node;
+			rounded->width = width;
+			rounded->height = height;
+			rounded->radius = radius;
+			rounded->border = border;
+			rounded->four = four;
+			memcpy(rounded->color, color, sizeof(rounded->color));
+			wl_list_init(&rounded->caches);
+			tree->node.rounded_owner = frame->node.rounded_owner = rounded;
+		}
+	}
+	/* Allocation failure retains the original hard input/render mask. */
+	scene_node_update(&tree->node, NULL);
+	if (frame) {
+		scene_node_update(&frame->node, NULL);
+	}
+}
+
+static struct wlr_box rounded_box(struct scene_rounded *rounded, int corner) {
+	int x, y;
+	wlr_scene_node_coords(rounded->node, &x, &y);
+	int b = rounded->border, r = rounded->radius;
+	return (struct wlr_box) {
+		.x = x + (corner & 1 ? rounded->width + b - r : -b),
+		.y = y + (corner & 2 ? rounded->height + b - r : -b),
+		.width = r, .height = r,
+	};
+}
+
+/* A frame mask can change while its sibling content moves. Cached positions
+ * retain the last pixels actually drawn, including fringe outside binary masks. */
+static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t *damage) {
+	struct scene_rounded *rounded = rounded_owner(node);
+	if (!rounded) {
+		if (node->type == WLR_SCENE_NODE_TREE) {
+			struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
+			struct wlr_scene_node *child;
+			wl_list_for_each(child, &tree->children, link) {
+				rounded_damage_region(child, damage);
+			}
+		}
+		return;
+	}
+	int x, y;
+	wlr_scene_node_coords(rounded->node, &x, &y);
+	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+		struct wlr_box box = rounded_box(rounded, i);
+		pixman_region32_union_rect(damage, damage, box.x, box.y, box.width, box.height);
+		struct rounded_cache *cache;
+		wl_list_for_each(cache, &rounded->caches, link) {
+			pixman_region32_union_rect(damage, damage,
+				box.x + cache->x + cache->output->x - x,
+				box.y + cache->y + cache->output->y - y, box.width, box.height);
+		}
+	}
+}
+
+static void rounded_opaque(struct wlr_scene_node *node, pixman_region32_t *opaque) {
+	struct scene_rounded *rounded = rounded_owner(node);
+	if (!rounded) {
+		return;
+	}
+	pixman_region32_t corners;
+	pixman_region32_init(&corners);
+	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+		struct wlr_box box = rounded_box(rounded, i);
+		pixman_region32_union_rect(&corners, &corners, box.x, box.y, box.width, box.height);
+	}
+	pixman_region32_subtract(opaque, opaque, &corners);
+	pixman_region32_fini(&corners);
+}
+
+static struct rounded_cache *rounded_cache_get(struct scene_rounded *rounded,
+		struct wlr_scene_output *output) {
+	struct rounded_cache *cache;
+	wl_list_for_each(cache, &rounded->caches, link) {
+		if (cache->output == output) {
+			return cache;
+		}
+	}
+	return NULL;
+}
+
+static void rounded_render_clip(struct wlr_scene_node *node,
+		const struct render_data *data, pixman_region32_t *region) {
+	struct scene_rounded *rounded = rounded_owner(node);
+	if (!rounded) {
+		return;
+	}
+	struct rounded_cache *cache = rounded_cache_get(rounded, data->output);
+	if (cache && cache->ready) {
+		pixman_region32_t corners;
+		pixman_region32_init(&corners);
+		for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+			struct wlr_box box = cache->tiles[i].box;
+			pixman_region32_union_rect(&corners, &corners, box.x, box.y, box.width, box.height);
+		}
+		pixman_region32_subtract(region, region, &corners);
+		pixman_region32_fini(&corners);
+	} else {
+		/* Unsupported color/format or resource failure: original hard clip. */
+		pixman_region32_t clip;
+		pixman_region32_init_rect(&clip, data->logical.x, data->logical.y,
+			data->logical.width, data->logical.height);
+		scene_node_clip_region(node, &clip, true);
+		pixman_region32_translate(&clip, -data->logical.x, -data->logical.y);
+		logical_to_buffer_coords(&clip, data, true);
+		pixman_region32_intersect(region, region, &clip);
+		pixman_region32_fini(&clip);
+	}
+}
+
+static bool rounded_inside(double x, double y, double width, double height,
+		double radius, bool four) {
+	if (x < 0 || y < 0 || x >= width || y >= height) {
+		return false;
+	}
+	double r = fmin(radius, fmin(width / 2, four ? height / 2 : height));
+	if (r <= 0) {
+		return true;
+	}
+	double dx = x < r ? r - x : (x > width - r ? x - width + r : 0);
+	double dy = y > height - r ? y - height + r : (four && y < r ? r - y : 0);
+	return dx * dx + dy * dy <= r * r;
+}
+
+static void rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded,
+		const struct render_data *data) {
+	int nx, ny;
+	wlr_scene_node_coords(rounded->node, &nx, &ny);
+	for (int y = 0; y < tile->box.height; y++) {
+		for (int x = 0; x < tile->box.width; x++) {
+			int client = 0, outer = 0;
+			for (int sy = 0; sy < AA_SAMPLES; sy++) {
+				for (int sx = 0; sx < AA_SAMPLES; sx++) {
+					struct wlr_fbox point = {
+						.x = tile->box.x + x + (sx + .5) / AA_SAMPLES,
+						.y = tile->box.y + y + (sy + .5) / AA_SAMPLES,
+					};
+					int bw = data->transform & WL_OUTPUT_TRANSFORM_90 ? data->trans_height : data->trans_width;
+					int bh = data->transform & WL_OUTPUT_TRANSFORM_90 ? data->trans_width : data->trans_height;
+					wlr_fbox_transform(&point, &point, data->transform, bw, bh);
+					double px = point.x / data->scale + data->logical.x - nx;
+					double py = point.y / data->scale + data->logical.y - ny;
+					int b = rounded->border;
+					bool in_outer = rounded_inside(px + b, py + b,
+						rounded->width + 2 * b, rounded->height + 2 * b,
+						rounded->radius, rounded->four);
+					outer += in_outer;
+					client += in_outer && rounded_inside(px, py, rounded->width,
+						rounded->height, fmax(rounded->radius - b, 0), rounded->four);
+				}
+			}
+			if (client) {
+				pixman_region32_union_rect(&tile->client[client], &tile->client[client], x, y, 1, 1);
+			}
+			if (outer > client) {
+				int ring = outer - client;
+				pixman_region32_union_rect(&tile->border[ring], &tile->border[ring], x, y, 1, 1);
+			}
+		}
+	}
+}
+
+static bool corner_allocate(struct corner_tile *tile, struct wlr_output *output, int side) {
+	const struct wlr_drm_format_set *render = wlr_renderer_get_render_formats(output->renderer);
+	const struct wlr_drm_format_set *sample = wlr_renderer_get_texture_formats(
+		output->renderer, output->allocator->buffer_caps);
+	if (!render || !sample) {
+		return false;
+	}
+	const struct wlr_drm_format *rf = wlr_drm_format_set_get(render, DRM_FORMAT_ARGB8888);
+	const struct wlr_drm_format *sf = wlr_drm_format_set_get(sample, DRM_FORMAT_ARGB8888);
+	if (!rf || !sf) {
+		return false;
+	}
+	struct wlr_drm_format format = {0};
+	if (!wlr_drm_format_intersect(&format, rf, sf)) {
+		return false;
+	}
+	tile->raw = wlr_allocator_create_buffer(output->allocator, side, side, &format);
+	tile->result = wlr_allocator_create_buffer(output->allocator, side, side, &format);
+	wlr_drm_format_finish(&format);
+	if (!tile->raw || !tile->result) {
+		return false;
+	}
+	tile->raw_texture = wlr_texture_from_buffer(output->renderer, tile->raw);
+	tile->texture = wlr_texture_from_buffer(output->renderer, tile->result);
+	return tile->raw_texture && tile->texture;
+}
+
+static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry *entries,
+		int len, const struct wlr_output_state *state, struct wlr_output *output) {
+	/* shortcut: Vulkan target readback control fails on this builder; enable
+	 * only after its group/color/synchronization pixel tests pass. */
+	if (wlr_renderer_is_vk(output->renderer)) {
+		return false;
+	}
+	uint32_t format = state->committed & WLR_OUTPUT_STATE_RENDER_FORMAT ?
+		state->render_format : output->render_format;
+	if (format != DRM_FORMAT_XRGB8888 && format != DRM_FORMAT_ARGB8888 &&
+			format != DRM_FORMAT_XBGR8888 && format != DRM_FORMAT_ABGR8888) {
+		return false;
+	}
+	const struct wlr_output_image_description *desc = state->committed & WLR_OUTPUT_STATE_IMAGE_DESCRIPTION ?
+		state->image_description : output->image_description;
+	if (desc && (desc->primaries != WLR_COLOR_NAMED_PRIMARIES_SRGB ||
+			(desc->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_SRGB &&
+			desc->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_GAMMA22))) {
+		return false;
+	}
+	for (int i = 0; i < len; i++) {
+		if (!rounded_content(rounded, entries[i].node) || entries[i].node->type != WLR_SCENE_NODE_BUFFER) {
+			continue;
+		}
+		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(entries[i].node);
+		if ((buffer->primaries && buffer->primaries != WLR_COLOR_NAMED_PRIMARIES_SRGB) ||
+				(buffer->transfer_function && buffer->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_SRGB &&
+				buffer->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_GAMMA22)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
+		const struct render_data *data) {
+	if (rounded->radius * data->scale > AA_MAX_TILE - 1) {
+		return NULL;
+	}
+	struct rounded_cache *cache = calloc(1, sizeof(*cache));
+	if (!cache) {
+		return NULL;
+	}
+	cache->rounded = rounded;
+	cache->output = data->output;
+	cache->scale = data->scale;
+	cache->transform = data->transform;
+	cache->width = data->trans_width;
+	cache->height = data->trans_height;
+	wlr_scene_node_coords(rounded->node, &cache->x, &cache->y);
+	cache->x -= data->logical.x;
+	cache->y -= data->logical.y;
+	wl_list_insert(&rounded->caches, &cache->link);
+	cache->destroy.notify = rounded_output_destroy;
+	wl_signal_add(&data->output->events.destroy, &cache->destroy);
+	for (int i = 0; i < 4; i++) {
+		for (int j = 0; j < AA_BINS; j++) {
+			pixman_region32_init(&cache->tiles[i].client[j]);
+			pixman_region32_init(&cache->tiles[i].border[j]);
+		}
+	}
+	if (data->output->in_timeline) {
+		cache->timeline = wlr_drm_syncobj_timeline_create(
+			wlr_renderer_get_drm_fd(data->output->output->renderer));
+		if (!cache->timeline) {
+			rounded_cache_destroy(cache);
+			return NULL;
+		}
+	}
+	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+		struct corner_tile *tile = &cache->tiles[i];
+		tile->box = rounded_box(rounded, i);
+		tile->box.x -= data->logical.x;
+		tile->box.y -= data->logical.y;
+		transform_output_box(&tile->box, data);
+		if (tile->box.width <= 0 || tile->box.height <= 0 ||
+				tile->box.width > AA_MAX_TILE || tile->box.height > AA_MAX_TILE ||
+				!corner_allocate(tile, data->output->output, ceil(rounded->radius * data->scale) + 1)) {
+			rounded_cache_destroy(cache);
+			return NULL;
+		}
+		data->output->rounded_stats.allocations += 2;
+		rounded_bins(tile, rounded, data);
+	}
+	return cache;
+}
+
+static void rounded_clear(struct wlr_render_pass *pass, struct corner_tile *tile) {
+	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options) {
+		.box = { .width = tile->raw->width, .height = tile->raw->height },
+		.color = {0}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE,
+	});
+}
+
+/* Explicit output passes omit implicit read fences. Bridge completion back
+ * into the cached DMA-BUF reservation before reusing it as a render target. */
+static bool rounded_reuse(struct wlr_buffer *buffer,
+		struct wlr_drm_syncobj_timeline *timeline, uint64_t point) {
+	if (!timeline || !point) {
+		return true;
+	}
+	struct wlr_dmabuf_attributes dmabuf;
+	if (!wlr_buffer_get_dmabuf(buffer, &dmabuf)) {
+		return false;
+	}
+	int fd = wlr_drm_syncobj_timeline_export_sync_file(timeline, point);
+	if (fd < 0) {
+		return false;
+	}
+	bool ok = true;
+	for (int i = 0; i < dmabuf.n_planes; i++) {
+		ok &= dmabuf_import_sync_file(dmabuf.fd[i], DMA_BUF_SYNC_READ, fd);
+	}
+	close(fd);
+	return ok;
+}
+
+static bool corner_damaged(struct corner_tile *tile, const struct render_data *data) {
+	pixman_box32_t box = { tile->box.x, tile->box.y,
+		tile->box.x + tile->box.width, tile->box.y + tile->box.height };
+	return pixman_region32_contains_rectangle(&data->damage, &box) != PIXMAN_REGION_OUT;
+}
+
+static bool rounded_produce(struct rounded_cache *cache, struct render_list_entry *entries,
+		int len, const struct render_data *data) {
+	struct scene_rounded *rounded = cache->rounded;
+	struct wlr_renderer *renderer = data->output->output->renderer;
+	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+		struct corner_tile *tile = &cache->tiles[i];
+		if (!corner_damaged(tile, data)) {
+			continue;
+		}
+		if (!rounded_reuse(tile->raw, cache->timeline, cache->result_point[i]) ||
+				!rounded_reuse(tile->result, data->output->in_timeline, cache->output_point)) {
+			return false;
+		}
+		cache->raw_point[i] = ++cache->point;
+		struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, tile->raw,
+			&(struct wlr_buffer_pass_options) {
+				.signal_timeline = cache->timeline, .signal_point = cache->raw_point[i],
+			});
+		if (!pass) {
+			return false;
+		}
+		data->output->rounded_stats.passes++;
+		data->output->rounded_stats.draws++;
+		data->output->rounded_stats.pixels += tile->raw->width * tile->raw->height;
+		rounded_clear(pass, tile);
+		struct render_data raw = *data;
+		raw.render_pass = pass;
+		raw.raw_corner = true;
+		raw.tile_x = tile->box.x;
+		raw.tile_y = tile->box.y;
+		pixman_region32_init_rect(&raw.damage, 0, 0, tile->box.width, tile->box.height);
+		for (int j = len - 1; j >= 0; j--) {
+			entries[j].sampled_corner = false;
+			if (rounded_content(rounded, entries[j].node)) {
+				scene_entry_render(&entries[j], &raw);
+			}
+		}
+		pixman_region32_fini(&raw.damage);
+		if (!wlr_render_pass_submit(pass)) {
+			return false;
+		}
+		/* Publish client release points only after the producer was submitted.
+		 * A later tile/output allocation failure cannot strand these points. */
+		for (int j = 0; j < len; j++) {
+			if (entries[j].sampled_corner) {
+				struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(entries[j].node);
+				struct wlr_scene_output_sample_event event = {
+					.output = data->output, .release_timeline = cache->timeline,
+					.release_point = cache->raw_point[i],
+				};
+				wl_signal_emit_mutable(&buffer->events.output_sample, &event);
+			}
+		}
+		cache->result_point[i] = ++cache->point;
+		pass = wlr_renderer_begin_buffer_pass(renderer, tile->result,
+			&(struct wlr_buffer_pass_options) {
+				.signal_timeline = cache->timeline, .signal_point = cache->result_point[i],
+			});
+		if (!pass) {
+			return false;
+		}
+		data->output->rounded_stats.passes++;
+		data->output->rounded_stats.draws++;
+		data->output->rounded_stats.pixels += tile->result->width * tile->result->height;
+		rounded_clear(pass, tile);
+		for (int bin = 1; bin < AA_BINS; bin++) {
+			float alpha = (float)bin / (AA_BINS - 1);
+			if (pixman_region32_not_empty(&tile->client[bin])) {
+				data->output->rounded_stats.draws++;
+				wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options) {
+					.texture = tile->raw_texture,
+					.alpha = &alpha, .clip = &tile->client[bin],
+					.filter_mode = WLR_SCALE_FILTER_NEAREST,
+					.transfer_function = WLR_COLOR_TRANSFER_FUNCTION_GAMMA22,
+					.blend_mode = WLR_RENDER_BLEND_MODE_ADD,
+					.wait_timeline = cache->timeline, .wait_point = cache->raw_point[i],
+				});
+			}
+			if (rounded->color[3] > 0 && pixman_region32_not_empty(&tile->border[bin])) {
+				data->output->rounded_stats.draws++;
+				wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options) {
+					.box = { .width = tile->box.width, .height = tile->box.height },
+					.color = { rounded->color[0] * alpha, rounded->color[1] * alpha,
+						rounded->color[2] * alpha, rounded->color[3] * alpha },
+					.clip = &tile->border[bin], .blend_mode = WLR_RENDER_BLEND_MODE_ADD,
+				});
+			}
+		}
+		if (!wlr_render_pass_submit(pass)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool rounded_prepare(struct render_list_entry *entries, int len,
+		const struct render_data *data, const struct wlr_output_state *state) {
+	/* Reset before visiting: each group is prepared once even with many leaves. */
+	for (int i = 0; i < len; i++) {
+		struct scene_rounded *rounded = rounded_owner(entries[i].node);
+		struct rounded_cache *cache = rounded ? rounded_cache_get(rounded, data->output) : NULL;
+		if (cache) {
+			cache->ready = false;
+			cache->drawn = false;
+		}
+	}
+	for (int i = 0; i < len; i++) {
+		struct scene_rounded *rounded = rounded_owner(entries[i].node);
+		if (!rounded || !rounded_content(rounded, entries[i].node)) {
+			continue;
+		}
+		struct rounded_cache *cache = rounded_cache_get(rounded, data->output);
+		if (cache && cache->ready) {
+			continue;
+		}
+		if (!rounded_sdr(rounded, entries, len, state, data->output->output)) {
+			continue;
+		}
+		int x, y;
+		wlr_scene_node_coords(rounded->node, &x, &y);
+		if (cache && cache->scale != data->scale) {
+			rounded_cache_destroy(cache);
+			cache = NULL;
+		}
+		if (cache && (cache->transform != data->transform || cache->width != data->trans_width ||
+				cache->height != data->trans_height || cache->x != x - data->logical.x ||
+				cache->y != y - data->logical.y)) {
+			double dx = (x - data->logical.x - cache->x) * data->scale;
+			double dy = (y - data->logical.y - cache->y) * data->scale;
+			bool same_phase = cache->transform == data->transform &&
+				fabs(dx - round(dx)) < 1e-6 && fabs(dy - round(dy)) < 1e-6;
+			cache->transform = data->transform;
+			cache->width = data->trans_width;
+			cache->height = data->trans_height;
+			cache->x = x - data->logical.x;
+			cache->y = y - data->logical.y;
+			for (int j = rounded->four ? 0 : 2; j < 4; j++) {
+				struct corner_tile *tile = &cache->tiles[j];
+				tile->box = rounded_box(rounded, j);
+				tile->box.x -= data->logical.x;
+				tile->box.y -= data->logical.y;
+				transform_output_box(&tile->box, data);
+				if (same_phase) {
+					continue;
+				}
+				for (int bin = 0; bin < AA_BINS; bin++) {
+					pixman_region32_clear(&tile->client[bin]);
+					pixman_region32_clear(&tile->border[bin]);
+				}
+				rounded_bins(tile, rounded, data);
+			}
+		}
+		if (!cache) {
+			cache = rounded_cache_create(rounded, data);
+		}
+		if (!cache) {
+			continue; // hard-clip fallback, never expose unrounded pixels
+		}
+		if (!rounded_produce(cache, entries, len, data)) {
+			/* Submitted raw reads have independent producer release points. */
+			rounded_cache_destroy(cache);
+			continue;
+		}
+		cache->ready = true;
+	}
+	return true;
+}
+
+static void rounded_render(struct scene_rounded *rounded, const struct render_data *data) {
+	struct rounded_cache *cache = rounded_cache_get(rounded, data->output);
+	if (!cache || !cache->ready || cache->drawn) {
+		return;
+	}
+	cache->drawn = true;
+	cache->output_point = data->output->in_point;
+	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+		struct corner_tile *tile = &cache->tiles[i];
+		if (!corner_damaged(tile, data)) {
+			continue;
+		}
+		data->output->rounded_stats.draws++;
+		wlr_render_pass_add_texture(data->render_pass, &(struct wlr_render_texture_options) {
+			.texture = tile->texture, .dst_box = tile->box,
+			.src_box = { .width = tile->box.width, .height = tile->box.height },
+			.clip = &data->damage, .filter_mode = WLR_SCALE_FILTER_NEAREST,
+			.transfer_function = WLR_COLOR_TRANSFER_FUNCTION_GAMMA22,
+			.wait_timeline = cache->timeline, .wait_point = cache->result_point[i],
+		});
+	}
+}

@@ -156,6 +156,11 @@ static void set_tex_matrix(GLint loc, enum wl_output_transform trans,
 static void setup_blending(enum wlr_render_blend_mode mode) {
 	switch (mode) {
 	case WLR_RENDER_BLEND_MODE_PREMULTIPLIED:
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		glEnable(GL_BLEND);
+		break;
+	case WLR_RENDER_BLEND_MODE_ADD:
+		glBlendFunc(GL_ONE, GL_ONE);
 		glEnable(GL_BLEND);
 		break;
 	case WLR_RENDER_BLEND_MODE_NONE:
@@ -223,7 +228,8 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		}
 	}
 
-	setup_blending(!texture->has_alpha && alpha == 1.0 ?
+	setup_blending(options->blend_mode != WLR_RENDER_BLEND_MODE_ADD &&
+		!texture->has_alpha && alpha == 1.0 ?
 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
 
 	glUseProgram(shader->program);
@@ -265,7 +271,8 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 
 	push_gles2_debug(renderer);
 	enum wlr_render_blend_mode blend_mode =
-		color->a == 1.0 ? WLR_RENDER_BLEND_MODE_NONE : options->blend_mode;
+		color->a == 1.0 && options->blend_mode != WLR_RENDER_BLEND_MODE_ADD ?
+		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode;
 	if (blend_mode == WLR_RENDER_BLEND_MODE_NONE &&
 			options->clip == NULL &&
 			box.x == 0 && box.y == 0 &&

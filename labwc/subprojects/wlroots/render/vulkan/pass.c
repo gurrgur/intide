@@ -722,6 +722,7 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 	wlr_render_rect_options_get_box(options, pass->render_buffer->wlr_buffer, &box);
 
 	switch (options->blend_mode) {
+	case WLR_RENDER_BLEND_MODE_ADD:
 	case WLR_RENDER_BLEND_MODE_PREMULTIPLIED:;
 		float proj[9], matrix[9];
 		wlr_matrix_identity(proj);
@@ -732,6 +733,7 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 			pass->render_setup,
 			&(struct wlr_vk_pipeline_key) {
 				.source = WLR_VK_SHADER_SOURCE_SINGLE_COLOR,
+				.blend_mode = options->blend_mode,
 				.layout = {0},
 			});
 		if (!pipe) {
@@ -882,7 +884,8 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 				.filter_mode = options->filter_mode,
 			},
 			.texture_transform = tex_transform,
-			.blend_mode = !texture->has_alpha && alpha == 1.0 ?
+			.blend_mode = options->blend_mode != WLR_RENDER_BLEND_MODE_ADD &&
+				!texture->has_alpha && alpha == 1.0 ?
 				WLR_RENDER_BLEND_MODE_NONE : options->blend_mode,
 		});
 	if (!pipe) {

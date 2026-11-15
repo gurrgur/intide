@@ -294,6 +294,8 @@ ssd_destroy(struct ssd *ssd)
 	}
 
 	if (view->content_tree) {
+		wlr_scene_tree_set_rounded(view->content_tree, NULL, 0, 0, 0, 0, false,
+			(float[4]){0});
 		wlr_scene_tree_set_clip_region(view->content_tree, NULL);
 	}
 
@@ -344,6 +346,7 @@ ssd_set_active(struct ssd *ssd, bool active)
 				active == active_state);
 		}
 	}
+	ssd_border_update(ssd);
 }
 
 void

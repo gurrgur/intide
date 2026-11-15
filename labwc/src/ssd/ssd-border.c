@@ -91,6 +91,9 @@ ssd_border_update(struct ssd *ssd)
 	int radius = rounded ? MIN(rc.corner_radius,
 		MIN((view->current.width + 2 * theme->border_width) / 2,
 			height + theme->border_width)) : 0;
+	if (outline) {
+		radius = MIN(radius, (height + 2 * theme->border_width) / 2);
+	}
 	pixman_region32_t inner;
 	pixman_region32_init(&inner);
 	if (outline) {
@@ -102,6 +105,11 @@ ssd_border_update(struct ssd *ssd)
 	}
 	if (view->content_tree) {
 		wlr_scene_tree_set_clip_region(view->content_tree, rounded ? &inner : NULL);
+		enum ssd_active_state state = ssd->border.subtrees[SSD_ACTIVE].tree->node.enabled
+			? SSD_ACTIVE : SSD_INACTIVE;
+		wlr_scene_tree_set_rounded(view->content_tree, rounded ? ssd->border.tree : NULL,
+			view->current.width, height, radius, theme->border_width, outline,
+			theme->window[state].border_color);
 	}
 	/* Full-size hover rectangles must respect the native top corners too. */
 	rounded_frame_region(&inner, -theme->border_width,

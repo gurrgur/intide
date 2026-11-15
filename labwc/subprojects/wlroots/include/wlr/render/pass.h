@@ -72,6 +72,8 @@ enum wlr_render_blend_mode {
 	WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
 	/* Blending is disabled */
 	WLR_RENDER_BLEND_MODE_NONE,
+	/* Private corner-group accumulation: sum premultiplied RGBA. */
+	WLR_RENDER_BLEND_MODE_ADD,
 };
 
 /**
