@@ -66,6 +66,15 @@ longer damages the scene, so an idle overview does not repaint. Card corners
 remain rounded during animation and gestures; wallpapers stay at full capture
 resolution throughout motion.
 
+On capable GLES2 renderers, the card fill and captured wallpaper layers are
+composed once into a full-resolution opaque texture. Native-phase nearest copies
+preserve captured pixels; capture margins are cropped to the output. Each card
+then draws as one textured quad with rounded clipping in the fragment shader,
+using the same 8×8 boundary coverage as the old corner producer. Moving/scaling
+cards no longer builds CPU coverage masks or submits offscreen corner passes.
+Ordinary texture shaders are unchanged. Pixman, GPUs without fragment highp,
+and capture/import failures retain the original full-quality rounded-group path.
+
 Snapshot support is limited to the fork's **SDR Pixman/GLES2 paths**. HDR,
 Vulkan and unsupported formats refuse entry rather than hide windows or pretend
 to provide an unimplemented live-transform fallback. Capability negotiation

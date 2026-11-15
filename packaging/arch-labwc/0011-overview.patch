@@ -567,10 +567,18 @@ index 3984d69..4d2f7e6 100644
 +bool window_animation_enabled(void);
  #endif
 diff --git a/meson.build b/meson.build
-index 54bb9cd..574cf65 100644
+index 54bb9cd..959575a 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -202,6 +202,19 @@ test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
+@@ -198,10 +198,27 @@ subdir('clients')
+ test('wfde-scene-clip', executable('wfde-scene-clip',
+   't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
+ 
++test('wfde-rounded-texture', executable('wfde-rounded-texture',
++  't/wfde-rounded-texture.c', dependencies: [wlroots, math],
++  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
++
+ test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
    't/wfde-antialiased-corners.c', dependencies: [wlroots, math],
    c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
  
@@ -1882,10 +1890,10 @@ index 0000000..86b5e10
 +}
 diff --git a/src/overview.c b/src/overview.c
 new file mode 100644
-index 0000000..5294b35
+index 0000000..fdaed3d
 --- /dev/null
 +++ b/src/overview.c
-@@ -0,0 +1,2575 @@
+@@ -0,0 +1,2642 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Compositor-side window overview (port of the Wayfire overview plugin).
@@ -2041,6 +2049,7 @@ index 0000000..5294b35
 +	int label_max_width;
 +
 +	struct wlr_scene_snapshot_image wallpaper[2]; /* workspace cards */
++	bool background_flattened;
 +
 +	struct card *cards;
 +	int nr_cards;
@@ -2907,6 +2916,7 @@ index 0000000..5294b35
 +drop_backgrounds(void)
 +{
 +	destroy_cards();
++	state.background_flattened = false;
 +	for (int i = 0; i < 2; i++) {
 +		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
 +	}
@@ -2925,6 +2935,64 @@ index 0000000..5294b35
 +	base[3] = card[3] = 1.0f;
 +}
 +
++/* Compose once at native pixel phase; nearest 1:1 copies do not resample.
++ * One opaque texture lets the shader mask the group without double-AA edges. */
++static bool
++flatten_backgrounds(const float color[4])
++{
++	struct wlr_scene_tree *tree = lab_wlr_scene_tree_create(state.cards_tree);
++	wlr_scene_node_set_enabled(&tree->node, false);
++	wlr_scene_node_set_position(&tree->node, state.layout_box.x, state.layout_box.y);
++	lab_wlr_scene_rect_create(tree, state.layout_box.width, state.layout_box.height, color);
++	pixman_region32_t clip;
++	pixman_region32_init_rect(&clip, 0, 0, state.layout_box.width, state.layout_box.height);
++	wlr_scene_tree_set_clip_region(tree, &clip);
++	pixman_region32_fini(&clip);
++	bool ok = true;
++	for (int i = 0; i < 2; i++) {
++		if (!state.wallpaper[i].buffer) {
++			continue;
++		}
++		struct wlr_scene_buffer *copy = wlr_scene_snapshot_image_present(
++			&state.wallpaper[i], tree, state.wlr_output);
++		if (!copy) {
++			ok = false;
++			continue;
++		}
++		/* Drop capture margins outside this output, without resampling pixels. */
++		struct wlr_fbox box = state.wallpaper[i].box;
++		double x = fmax(box.x, state.layout_box.x), y = fmax(box.y, state.layout_box.y);
++		double right = fmin(box.x + box.width, state.layout_box.x + state.layout_box.width);
++		double bottom = fmin(box.y + box.height, state.layout_box.y + state.layout_box.height);
++		if (right <= x || bottom <= y) {
++			wlr_scene_node_destroy(&copy->node);
++			continue;
++		}
++		wlr_scene_buffer_set_source_box(copy, &(struct wlr_fbox){
++			(x - box.x) * state.scale, (y - box.y) * state.scale,
++			(right - x) * state.scale, (bottom - y) * state.scale });
++		wlr_scene_node_set_position(&copy->node, x - state.layout_box.x, y - state.layout_box.y);
++		wlr_scene_buffer_set_dest_size(copy, right - x, bottom - y);
++		/* Already pixel-aligned at this scale: no native-motion safety margin. */
++		copy->native_size = false;
++	}
++	struct wlr_scene_snapshot_image image = {0};
++	ok = ok && wlr_scene_tree_snapshot_image(tree, state.wlr_output, state.scale, &image);
++	wlr_scene_node_destroy(&tree->node);
++	if (!ok || fabs(image.box.x - state.layout_box.x) > 1e-6
++			|| fabs(image.box.y - state.layout_box.y) > 1e-6
++			|| fabs(image.box.width - state.layout_box.width) > 1e-6
++			|| fabs(image.box.height - state.layout_box.height) > 1e-6) {
++		wlr_scene_snapshot_image_finish(&image);
++		return false;
++	}
++	for (int i = 0; i < 2; i++) {
++		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
++	}
++	state.wallpaper[0] = image;
++	return true;
++}
++
 +static void
 +build_backgrounds(void)
 +{
@@ -2937,6 +3005,9 @@ index 0000000..5294b35
 +
 +	float base[4], card_color[4];
 +	theme_colors(base, card_color);
++	if (state.renderer->features.rounded_texture) {
++		state.background_flattened = flatten_backgrounds(card_color);
++	}
 +	state.nr_cards = wl_list_length(&server.workspaces.all);
 +	state.cards = xzalloc(sizeof(*state.cards) * state.nr_cards);
 +	for (int i = 0; i < state.nr_cards; i++) {
@@ -3174,13 +3245,15 @@ index 0000000..5294b35
 +		wlr_scene_node_set_position(&card->frame->node,
 +			state.layout_box.x + rect.x, state.layout_box.y + rect.y);
 +		int w = (int)lround(rect.width), h = (int)lround(rect.height);
++		bool direct = state.background_flattened && card->wallpaper[0];
 +		wlr_scene_node_set_position(&card->fill->node, 0, 0);
 +		wlr_scene_rect_set_size(card->fill, w > 0 ? w : 1, h > 0 ? h : 1);
++		wlr_scene_node_set_enabled(&card->fill->node, !direct);
 +		/* Real antialiased corner mask (same SDR corner group as frames).
 +		 * Below one logical pixel the group is disabled (square card). */
 +		int ir = (int)lround(radius);
 +		wlr_scene_tree_set_rounded(card->tree,
-+			ir >= 1 && w > 2 * ir && h > 2 * ir
++			!direct && ir >= 1 && w > 2 * ir && h > 2 * ir
 +				? card->frame : NULL, w, h, ir, 0, true, card_fill);
 +		for (int k = 0; k < 2; k++) {
 +			if (!card->wallpaper[k]) {
@@ -3195,6 +3268,8 @@ index 0000000..5294b35
 +			r.x -= origin.x + state.layout_box.x;
 +			r.y -= origin.y + state.layout_box.y;
 +			place_buffer(card->wallpaper[k], r, 1.0);
++			wlr_scene_buffer_set_corner_radius(card->wallpaper[k],
++				direct && ir >= 1 && w > 2 * ir && h > 2 * ir ? ir : 0);
 +		}
 +	}
 +
@@ -4798,6 +4873,56 @@ index b1c0546..f1257d3 100644
  }
  
  void
+diff --git a/subprojects/wlroots/include/render/gles2.h b/subprojects/wlroots/include/render/gles2.h
+index 6b852dc..05dcee1 100644
+--- a/subprojects/wlroots/include/render/gles2.h
++++ b/subprojects/wlroots/include/render/gles2.h
+@@ -35,6 +35,8 @@ struct wlr_gles2_tex_shader {
+ 	GLint tex;
+ 	GLint alpha;
+ 	GLint pos_attrib;
++	GLint corner_size;
++	GLint corner_radius;
+ };
+ 
+ struct wlr_gles2_renderer {
+@@ -83,6 +85,7 @@ struct wlr_gles2_renderer {
+ 		struct wlr_gles2_tex_shader tex_rgba;
+ 		struct wlr_gles2_tex_shader tex_rgbx;
+ 		struct wlr_gles2_tex_shader tex_ext;
++		struct wlr_gles2_tex_shader rounded[3]; // RGBA, RGBX, external
+ 	} shaders;
+ 
+ 	struct wl_list buffers; // wlr_gles2_buffer.link
+diff --git a/subprojects/wlroots/include/wlr/render/pass.h b/subprojects/wlroots/include/wlr/render/pass.h
+index 06a7a77..23ceb62 100644
+--- a/subprojects/wlroots/include/wlr/render/pass.h
++++ b/subprojects/wlroots/include/wlr/render/pass.h
+@@ -125,6 +125,11 @@ struct wlr_render_texture_options {
+ 	struct wlr_drm_syncobj_timeline *wait_timeline;
+ 	uint64_t wait_point;
+ 
++	/* Private GLES2 rounded quad clip, in framebuffer pixels; zero disables.
++	 * Requires features.rounded_texture. Clamped to half the smaller dst_box
++	 * dimension; always antialiased and premultiplied-blended. Other renderers ignore it. */
++	float corner_radius;
++
+ 	/* Private cached-corner submission boundary; count actual GLES DCC flushes. */
+ 	size_t *private_corner_flushes;
+ };
+diff --git a/subprojects/wlroots/include/wlr/render/wlr_renderer.h b/subprojects/wlroots/include/wlr/render/wlr_renderer.h
+index 902d756..90c1fdd 100644
+--- a/subprojects/wlroots/include/wlr/render/wlr_renderer.h
++++ b/subprojects/wlroots/include/wlr/render/wlr_renderer.h
+@@ -57,6 +57,8 @@ struct wlr_renderer {
+ 		 * See struct wlr_drm_syncobj_timeline.
+ 		 */
+ 		bool timeline;
++		/* Private rounded textured quad clipping (corner_radius render option). */
++		bool rounded_texture;
+ 	} features;
+ 
+ 	struct {
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h b/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
 index bd27151..780f6e9 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
@@ -4822,7 +4947,7 @@ index bd27151..780f6e9 100644
  	struct wlr_pointer_gestures_v1 *gestures,
  	struct wlr_seat *seat,
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_scene.h b/subprojects/wlroots/include/wlr/types/wlr_scene.h
-index cbd58b7..b39e3ff 100644
+index cbd58b7..980f44d 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
 @@ -85,6 +85,7 @@ struct wlr_scene_node {
@@ -4833,7 +4958,15 @@ index cbd58b7..b39e3ff 100644
  
  	struct {
  		struct wl_signal destroy;
-@@ -425,6 +426,25 @@ void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
+@@ -209,6 +210,7 @@ struct wlr_scene_buffer {
+ 	struct wlr_scene_output *primary_output;
+ 
+ 	float opacity;
++	float corner_radius; // private: direct rounded texture, requires renderer support
+ 	enum wlr_scale_filter_mode filter_mode;
+ 	struct wlr_fbox src_box;
+ 	double dst_width, dst_height;
+@@ -425,6 +427,26 @@ void wlr_scene_tree_set_clip_region(struct wlr_scene_tree *tree,
  struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
  	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
  void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed);
@@ -4846,6 +4979,7 @@ index cbd58b7..b39e3ff 100644
 +	struct wlr_renderer *renderer;
 +	struct wlr_fbox box; // captured logical extent, layout coordinates
 +	float scale; // device pixels per logical unit
++	bool opaque; // private: conservative source coverage proves every pixel opaque
 +};
 +bool wlr_scene_tree_snapshot_image(struct wlr_scene_tree *tree, struct wlr_output *output,
 +	float scale, struct wlr_scene_snapshot_image *image);
@@ -4859,6 +4993,283 @@ index cbd58b7..b39e3ff 100644
  /* Private SDR premultiplied OLD*(1-t)+NEW*t, then ordinary scene OVER once.
   * Sources keep opacity1; positions may translate, logical dimensions never scale. */
  struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
+@@ -617,6 +639,10 @@ void wlr_scene_buffer_set_opacity(struct wlr_scene_buffer *scene_buffer,
+ void wlr_scene_buffer_set_filter_mode(struct wlr_scene_buffer *scene_buffer,
+ 	enum wlr_scale_filter_mode filter_mode);
+ 
++/* Private: logical radius; caller must check renderer->features.rounded_texture. */
++void wlr_scene_buffer_set_corner_radius(struct wlr_scene_buffer *scene_buffer,
++	float radius);
++
+ void wlr_scene_buffer_set_transfer_function(struct wlr_scene_buffer *scene_buffer,
+ 	enum wlr_color_transfer_function transfer_function);
+ 
+diff --git a/subprojects/wlroots/render/gles2/pass.c b/subprojects/wlroots/render/gles2/pass.c
+index ae4e607..af920e3 100644
+--- a/subprojects/wlroots/render/gles2/pass.c
++++ b/subprojects/wlroots/render/gles2/pass.c
+@@ -1,4 +1,5 @@
+ #include <stdlib.h>
++#include <math.h>
+ #include <assert.h>
+ #include <drm_fourcc.h>
+ #include <wlr/types/wlr_buffer.h>
+@@ -202,6 +203,12 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
+ 	wlr_render_texture_options_get_src_box(options, &src_fbox);
+ 	wlr_render_texture_options_get_dst_box(options, &dst_box);
+ 	float alpha = wlr_render_texture_options_get_alpha(options);
++	float radius = options->corner_radius > 0 ?
++		fminf(options->corner_radius, fminf(dst_box.width, dst_box.height) / 2.0f) : 0;
++	if (radius > 0) {
++		shader = &renderer->shaders.rounded[texture->target == GL_TEXTURE_EXTERNAL_OES ?
++			2 : texture->has_alpha ? 0 : 1];
++	}
+ 
+ 	src_fbox.x /= options->texture->width;
+ 	src_fbox.y /= options->texture->height;
+@@ -240,7 +247,8 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
+ 			(*options->private_corner_flushes)++;
+ 		}
+ 	}
+-	setup_blending(options->blend_mode != WLR_RENDER_BLEND_MODE_ADD &&
++	setup_blending(radius > 0 ? WLR_RENDER_BLEND_MODE_PREMULTIPLIED :
++		options->blend_mode != WLR_RENDER_BLEND_MODE_ADD &&
+ 		!texture->has_alpha && alpha == 1.0 ?
+ 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
+ 
+@@ -262,6 +270,10 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
+ 
+ 	glUniform1i(shader->tex, 0);
+ 	glUniform1f(shader->alpha, alpha);
++	if (radius > 0) {
++		glUniform2f(shader->corner_size, dst_box.width, dst_box.height);
++		glUniform1f(shader->corner_radius, radius);
++	}
+ 	set_proj_matrix(shader->proj, pass->projection_matrix, &dst_box);
+ 	set_tex_matrix(shader->tex_proj, options->transform, &src_fbox);
+ 
+diff --git a/subprojects/wlroots/render/gles2/renderer.c b/subprojects/wlroots/render/gles2/renderer.c
+index e362dae..943d9e4 100644
+--- a/subprojects/wlroots/render/gles2/renderer.c
++++ b/subprojects/wlroots/render/gles2/renderer.c
+@@ -25,6 +25,8 @@
+ #include "tex_rgba_frag_src.h"
+ #include "tex_rgbx_frag_src.h"
+ #include "tex_external_frag_src.h"
++#include "tex_rounded_src.h"
++#include "tex_rounded_vert_src.h"
+ 
+ static const struct wlr_renderer_impl renderer_impl;
+ static const struct wlr_render_timer_impl render_timer_impl;
+@@ -219,6 +221,9 @@ static void gles2_destroy(struct wlr_renderer *wlr_renderer) {
+ 	glDeleteProgram(renderer->shaders.tex_rgba.program);
+ 	glDeleteProgram(renderer->shaders.tex_rgbx.program);
+ 	glDeleteProgram(renderer->shaders.tex_ext.program);
++	for (size_t i = 0; i < 3; i++) {
++		glDeleteProgram(renderer->shaders.rounded[i].program);
++	}
+ 	pop_gles2_debug(renderer);
+ 
+ 	if (renderer->exts.KHR_debug) {
+@@ -406,11 +411,16 @@ static void gles2_log(GLenum src, GLenum type, GLuint id, GLenum severity,
+ }
+ 
+ static GLuint compile_shader(struct wlr_gles2_renderer *renderer,
+-		GLenum type, const GLchar *src) {
++		GLenum type, const GLchar *src, bool rounded) {
+ 	push_gles2_debug(renderer);
+ 
+ 	GLuint shader = glCreateShader(type);
+-	glShaderSource(shader, 1, &src, NULL);
++	if (rounded) {
++		const GLchar *sources[] = {"#define main texture_main\n", src, tex_rounded_src};
++		glShaderSource(shader, 3, sources, NULL);
++	} else {
++		glShaderSource(shader, 1, &src, NULL);
++	}
+ 	glCompileShader(shader);
+ 
+ 	GLint ok;
+@@ -426,15 +436,15 @@ static GLuint compile_shader(struct wlr_gles2_renderer *renderer,
+ }
+ 
+ static GLuint link_program(struct wlr_gles2_renderer *renderer,
+-		const GLchar *vert_src, const GLchar *frag_src) {
++		const GLchar *vert_src, const GLchar *frag_src, bool rounded) {
+ 	push_gles2_debug(renderer);
+ 
+-	GLuint vert = compile_shader(renderer, GL_VERTEX_SHADER, vert_src);
++	GLuint vert = compile_shader(renderer, GL_VERTEX_SHADER, vert_src, false);
+ 	if (!vert) {
+ 		goto error;
+ 	}
+ 
+-	GLuint frag = compile_shader(renderer, GL_FRAGMENT_SHADER, frag_src);
++	GLuint frag = compile_shader(renderer, GL_FRAGMENT_SHADER, frag_src, rounded);
+ 	if (!frag) {
+ 		glDeleteShader(vert);
+ 		goto error;
+@@ -634,7 +644,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
+ 
+ 	GLuint prog;
+ 	renderer->shaders.quad.program = prog =
+-		link_program(renderer, common_vert_src, quad_frag_src);
++		link_program(renderer, common_vert_src, quad_frag_src, false);
+ 	if (!renderer->shaders.quad.program) {
+ 		goto error;
+ 	}
+@@ -643,7 +653,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
+ 	renderer->shaders.quad.pos_attrib = glGetAttribLocation(prog, "pos");
+ 
+ 	renderer->shaders.tex_rgba.program = prog =
+-		link_program(renderer, common_vert_src, tex_rgba_frag_src);
++		link_program(renderer, common_vert_src, tex_rgba_frag_src, false);
+ 	if (!renderer->shaders.tex_rgba.program) {
+ 		goto error;
+ 	}
+@@ -654,7 +664,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
+ 	renderer->shaders.tex_rgba.pos_attrib = glGetAttribLocation(prog, "pos");
+ 
+ 	renderer->shaders.tex_rgbx.program = prog =
+-		link_program(renderer, common_vert_src, tex_rgbx_frag_src);
++		link_program(renderer, common_vert_src, tex_rgbx_frag_src, false);
+ 	if (!renderer->shaders.tex_rgbx.program) {
+ 		goto error;
+ 	}
+@@ -666,7 +676,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
+ 
+ 	if (renderer->exts.OES_egl_image_external) {
+ 		renderer->shaders.tex_ext.program = prog =
+-			link_program(renderer, common_vert_src, tex_external_frag_src);
++			link_program(renderer, common_vert_src, tex_external_frag_src, false);
+ 		if (!renderer->shaders.tex_ext.program) {
+ 			goto error;
+ 		}
+@@ -677,6 +687,28 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
+ 		renderer->shaders.tex_ext.pos_attrib = glGetAttribLocation(prog, "pos");
+ 	}
+ 
++	GLint range[2], precision;
++	glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range, &precision);
++	const char *rounded_sources[] = {tex_rgba_frag_src, tex_rgbx_frag_src, tex_external_frag_src};
++	for (size_t i = 0; precision > 0 && i < 3; i++) {
++		if (i == 2 && !renderer->exts.OES_egl_image_external) {
++			continue;
++		}
++		struct wlr_gles2_tex_shader *shader = &renderer->shaders.rounded[i];
++		shader->program = prog = link_program(renderer, tex_rounded_vert_src, rounded_sources[i], true);
++		if (!prog) {
++			goto error;
++		}
++		shader->proj = glGetUniformLocation(prog, "proj");
++		shader->tex_proj = glGetUniformLocation(prog, "tex_proj");
++		shader->tex = glGetUniformLocation(prog, i == 2 ? "texture0" : "tex");
++		shader->alpha = glGetUniformLocation(prog, "alpha");
++		shader->pos_attrib = glGetAttribLocation(prog, "pos");
++		shader->corner_size = glGetUniformLocation(prog, "corner_size");
++		shader->corner_radius = glGetUniformLocation(prog, "corner_radius");
++	}
++	renderer->wlr_renderer.features.rounded_texture = precision > 0;
++
+ 	pop_gles2_debug(renderer);
+ 
+ 	wlr_egl_unset_current(renderer->egl);
+@@ -697,6 +729,9 @@ error:
+ 	glDeleteProgram(renderer->shaders.tex_rgba.program);
+ 	glDeleteProgram(renderer->shaders.tex_rgbx.program);
+ 	glDeleteProgram(renderer->shaders.tex_ext.program);
++	for (size_t i = 0; i < 3; i++) {
++		glDeleteProgram(renderer->shaders.rounded[i].program);
++	}
+ 
+ 	pop_gles2_debug(renderer);
+ 
+diff --git a/subprojects/wlroots/render/gles2/shaders/meson.build b/subprojects/wlroots/render/gles2/shaders/meson.build
+index 1e649f7..576be19 100644
+--- a/subprojects/wlroots/render/gles2/shaders/meson.build
++++ b/subprojects/wlroots/render/gles2/shaders/meson.build
+@@ -3,6 +3,7 @@ embed = find_program('./embed.sh', native: true)
+ 
+ shaders = [
+ 	'common.vert',
++	'tex_rounded.vert',
+ 	'quad.frag',
+ 	'tex_rgba.frag',
+ 	'tex_rgbx.frag',
+@@ -30,3 +31,12 @@ foreach name : shaders
+ 		capture: true,
+ 	)
+ endforeach
++
++# Appended to each existing texture fragment shader for rounded draws only.
++wlr_files += custom_target('tex_rounded_src.h',
++	command: [embed, 'tex_rounded_src'],
++	input: 'tex_rounded.glsl',
++	output: 'tex_rounded_src.h',
++	feed: true,
++	capture: true,
++)
+diff --git a/subprojects/wlroots/render/gles2/shaders/tex_rounded.glsl b/subprojects/wlroots/render/gles2/shaders/tex_rounded.glsl
+new file mode 100644
+index 0000000..b38a330
+--- /dev/null
++++ b/subprojects/wlroots/render/gles2/shaders/tex_rounded.glsl
+@@ -0,0 +1,36 @@
++#undef main
++
++uniform highp vec2 corner_size;
++varying highp vec2 v_corner_pos;
++uniform highp float corner_radius;
++
++highp float corner_coverage() {
++	// A highp varying avoids gl_FragCoord's GLES2 mediump precision floor.
++	highp vec2 source_pixel = floor(v_corner_pos);
++	highp vec2 pixel = min(source_pixel, corner_size - vec2(1.0) - source_pixel);
++	highp vec2 near_delta = max(vec2(corner_radius) - pixel - vec2(0.9375), vec2(0.0));
++	highp vec2 far_delta = max(vec2(corner_radius) - pixel - vec2(0.0625), vec2(0.0));
++	highp float radius2 = corner_radius * corner_radius;
++	if (dot(far_delta, far_delta) <= radius2) {
++		return 1.0;
++	}
++	if (dot(near_delta, near_delta) > radius2) {
++		return 0.0;
++	}
++	highp float covered = 0.0;
++	for (int y = 0; y < 8; y++) {
++		for (int x = 0; x < 8; x++) {
++			highp vec2 sample_pos = source_pixel + (vec2(float(x), float(y)) + vec2(0.5)) / 8.0;
++			// Odd-sized central pixels can straddle the mirroring midpoint.
++			sample_pos = min(sample_pos, corner_size - sample_pos);
++			highp vec2 delta = max(vec2(corner_radius) - sample_pos, vec2(0.0));
++			covered += dot(delta, delta) <= radius2 ? 1.0 : 0.0;
++		}
++	}
++	return covered / 64.0;
++}
++
++void main() {
++	texture_main();
++	gl_FragColor *= corner_coverage();
++}
+diff --git a/subprojects/wlroots/render/gles2/shaders/tex_rounded.vert b/subprojects/wlroots/render/gles2/shaders/tex_rounded.vert
+new file mode 100644
+index 0000000..44a881f
+--- /dev/null
++++ b/subprojects/wlroots/render/gles2/shaders/tex_rounded.vert
+@@ -0,0 +1,13 @@
++uniform mat3 proj;
++uniform mat3 tex_proj;
++uniform highp vec2 corner_size;
++attribute vec2 pos;
++varying vec2 v_texcoord;
++varying highp vec2 v_corner_pos;
++
++void main() {
++	vec3 pos3 = vec3(pos, 1.0);
++	gl_Position = vec4(pos3 * proj, 1.0);
++	v_texcoord = (pos3 * tex_proj).xy;
++	v_corner_pos = pos * corner_size;
++}
 diff --git a/subprojects/wlroots/types/scene/rounded.c b/subprojects/wlroots/types/scene/rounded.c
 index 5f97020..4347e97 100644
 --- a/subprojects/wlroots/types/scene/rounded.c
@@ -4957,10 +5368,29 @@ index 5f97020..4347e97 100644
  }
  
 diff --git a/subprojects/wlroots/types/scene/snapshot.c b/subprojects/wlroots/types/scene/snapshot.c
-index c46093a..589c162 100644
+index c46093a..c25375c 100644
 --- a/subprojects/wlroots/types/scene/snapshot.c
 +++ b/subprojects/wlroots/types/scene/snapshot.c
-@@ -118,17 +118,20 @@ static bool snapshot_collect(struct wlr_scene_node *node, double x, double y,
+@@ -60,7 +60,7 @@ static struct wlr_drm_syncobj_timeline *snapshot_timeline(struct wlr_output *out
+ 
+ static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
+ 		struct wlr_output *output, float scale, struct wlr_fbox box,
+-		struct wlr_buffer *target, struct wlr_drm_syncobj_timeline *timeline) {
++		struct wlr_buffer *target, struct wlr_drm_syncobj_timeline *timeline, bool opaque) {
+ 	struct wlr_scene_buffer *result = wlr_scene_buffer_create(parent, NULL);
+ 	if (!result) return NULL;
+ 	result->point_accepts_input = snapshot_input;
+@@ -69,6 +69,9 @@ static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
+ 	result->native_size = true;
+ 	wlr_scene_buffer_set_buffer_with_options(result, target,
+ 		&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = timeline, .wait_point = 1});
++	/* Private immutable pixels: set_buffer resets this on any replacement. */
++	result->buffer_is_opaque = opaque;
++	scene_node_update(&result->node, NULL);
+ 	/* Import before suppressing normal rendering: an empty ghost is not a fallback. */
+ 	if (!scene_buffer_get_texture(result, output->renderer)) {
+ 		wlr_scene_node_destroy(&result->node);
+@@ -118,17 +121,20 @@ static bool snapshot_collect(struct wlr_scene_node *node, double x, double y,
  	return true;
  }
  
@@ -4970,7 +5400,7 @@ index c46093a..589c162 100644
 + * on *out_target and one reference on *out_timeline (may be NULL). */
 +static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *output,
 +		float scale, struct wlr_fbox *out_box, struct wlr_buffer **out_target,
-+		struct wlr_drm_syncobj_timeline **out_timeline) {
++		struct wlr_drm_syncobj_timeline **out_timeline, bool *out_opaque) {
  	if (!output || !output->renderer || !output->allocator ||
  			!isfinite(scale) || scale <= 0) {
 -		return NULL;
@@ -4985,11 +5415,26 @@ index c46093a..589c162 100644
  	struct wlr_buffer *target = NULL;
  	struct wlr_scene_output capture = {
  		.output = output, .scene = scene_node_get_root(&tree->node), .in_point = 1,
-@@ -232,7 +235,12 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
+@@ -232,7 +238,27 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
  			wl_signal_emit_mutable(&buffer->events.output_sample, &event);
  		}
  	}
 -	result = snapshot_wrap(parent, output, scale, capture_box, target, capture.in_timeline);
++	/* Source-over cannot reduce alpha once opaque coverage fills the capture.
++	 * Keep the logical proof inward, including clips, AA and native margins. */
++	pixman_region32_t opaque, leaf;
++	pixman_region32_init(&opaque);
++	pixman_region32_init(&leaf);
++	for (int i = 0; i < len; i++) {
++		pixman_region32_clear(&leaf);
++		scene_node_opaque_region(list[i].node, list[i].x, list[i].y, &leaf);
++		pixman_region32_union(&opaque, &opaque, &leaf);
++	}
++	struct wlr_box full = geometry_bounds(capture_box, false);
++	pixman_box32_t full_box = {full.x, full.y, full.x + full.width, full.y + full.height};
++	*out_opaque = pixman_region32_contains_rectangle(&opaque, &full_box) == PIXMAN_REGION_IN;
++	pixman_region32_fini(&leaf);
++	pixman_region32_fini(&opaque);
 +	*out_box = capture_box;
 +	*out_target = target;
 +	*out_timeline = capture.in_timeline;
@@ -4999,7 +5444,7 @@ index c46093a..589c162 100644
   done:
  	/* Removes temporary AA caches even on allocation/pass failure. */
  	wl_signal_emit_mutable(&capture.events.destroy, NULL);
-@@ -241,9 +249,50 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
+@@ -241,9 +267,51 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
  	wlr_buffer_drop(target);
  	pixman_region32_fini(&bounds);
  	wl_array_release(&entries);
@@ -5011,8 +5456,9 @@ index c46093a..589c162 100644
 +	struct wlr_fbox box;
 +	struct wlr_buffer *target;
 +	struct wlr_drm_syncobj_timeline *timeline;
-+	if (!snapshot_render(tree, output, scale, &box, &target, &timeline)) return NULL;
-+	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline);
++	bool opaque;
++	if (!snapshot_render(tree, output, scale, &box, &target, &timeline, &opaque)) return NULL;
++	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline, opaque);
 +	wlr_drm_syncobj_timeline_unref(timeline);
 +	wlr_buffer_drop(target);
  	return result;
@@ -5021,7 +5467,7 @@ index c46093a..589c162 100644
 +bool wlr_scene_tree_snapshot_image(struct wlr_scene_tree *tree, struct wlr_output *output,
 +		float scale, struct wlr_scene_snapshot_image *image) {
 +	*image = (struct wlr_scene_snapshot_image){0};
-+	if (!snapshot_render(tree, output, scale, &image->box, &image->buffer, &image->timeline)) {
++	if (!snapshot_render(tree, output, scale, &image->box, &image->buffer, &image->timeline, &image->opaque)) {
 +		return false;
 +	}
 +	image->scale = scale;
@@ -5037,7 +5483,7 @@ index c46093a..589c162 100644
 +		return NULL;
 +	}
 +	return snapshot_wrap(parent, output, image->scale, image->box, image->buffer,
-+		image->timeline);
++		image->timeline, image->opaque);
 +}
 +
 +void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image) {
@@ -5050,7 +5496,14 @@ index c46093a..589c162 100644
  static bool snapshot_source_valid(struct wlr_scene_buffer *source,
  		struct wlr_output *output, float scale) {
  	return source && source->node.animation_snapshot && source->node.snapshot_scale == scale &&
-@@ -332,3 +381,8 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer
+@@ -326,9 +394,14 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer
+ 	if (wlr_render_pass_submit(pass)) result = snapshot_wrap(parent, output, scale,
+ 		(struct wlr_fbox){anchor->x + target_box.x / (double)scale,
+ 			anchor->y + target_box.y / (double)scale,
+-			target_box.width / (double)scale, target_box.height / (double)scale}, target, timeline);
++			target_box.width / (double)scale, target_box.height / (double)scale}, target, timeline, false);
+  done_pair:
+ 	wlr_drm_syncobj_timeline_unref(timeline);
  	wlr_buffer_drop(target);
  	return result;
  }
@@ -5097,10 +5550,50 @@ index b03c989..bacc8c2 100644
  
  static void handle_scene_buffer_frame_done(
 diff --git a/subprojects/wlroots/types/scene/wlr_scene.c b/subprojects/wlroots/types/scene/wlr_scene.c
-index 077d531..7f2cff4 100644
+index 077d531..c92440e 100644
 --- a/subprojects/wlroots/types/scene/wlr_scene.c
 +++ b/subprojects/wlroots/types/scene/wlr_scene.c
-@@ -1407,6 +1407,7 @@ void wlr_scene_node_set_position(struct wlr_scene_node *node, double x, double y
+@@ -376,6 +376,22 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
+ 		pixman_region32_copy(opaque, &inset);
+ 		pixman_region32_fini(&inset);
+ 	}
++	if (node->type == WLR_SCENE_NODE_BUFFER) {
++		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(node);
++		struct wlr_fbox box = scene_node_box(node, x, y);
++		double r = fmin(buffer->corner_radius, fmin(box.width, box.height) / 2);
++		for (int i = 0; r > 0 && i < 4; i++) {
++			struct wlr_box corner = geometry_bounds((struct wlr_fbox){
++				.x = box.x + (i & 1 ? box.width - r : 0),
++				.y = box.y + (i & 2 ? box.height - r : 0),
++				.width = r, .height = r,
++			}, false);
++			pixman_region32_t cut;
++			pixman_region32_init_rect(&cut, corner.x, corner.y, corner.width, corner.height);
++			pixman_region32_subtract(opaque, opaque, &cut);
++			pixman_region32_fini(&cut);
++		}
++	}
+ 	rounded_opaque(node, opaque);
+ }
+ 
+@@ -1316,6 +1332,16 @@ void wlr_scene_buffer_set_filter_mode(struct wlr_scene_buffer *scene_buffer,
+ 	scene_node_update(&scene_buffer->node, NULL);
+ }
+ 
++void wlr_scene_buffer_set_corner_radius(struct wlr_scene_buffer *scene_buffer,
++		float radius) {
++	assert(isfinite(radius) && radius >= 0);
++	if (scene_buffer->corner_radius == radius) {
++		return;
++	}
++	scene_buffer->corner_radius = radius;
++	scene_node_update(&scene_buffer->node, NULL);
++}
++
+ void wlr_scene_buffer_set_transfer_function(struct wlr_scene_buffer *scene_buffer,
+ 		enum wlr_color_transfer_function transfer_function) {
+ 	if (scene_buffer->transfer_function == transfer_function) {
+@@ -1407,6 +1433,7 @@ void wlr_scene_node_set_position(struct wlr_scene_node *node, double x, double y
  
  	node->x = x;
  	node->y = y;
@@ -5108,7 +5601,7 @@ index 077d531..7f2cff4 100644
  	scene_node_update(node, NULL);
  }
  
-@@ -1668,6 +1669,22 @@ static void scene_render_clip(struct wlr_scene_node *node, double nx, double ny,
+@@ -1668,6 +1695,22 @@ static void scene_render_clip(struct wlr_scene_node *node, double nx, double ny,
  	}
  }
  
@@ -5131,7 +5624,7 @@ index 077d531..7f2cff4 100644
  static void scene_entry_render(struct render_list_entry *entry, const struct render_data *data) {
  	struct wlr_scene_node *node = entry->node;
  	if (node->frame_shape && !data->frame_masked && !(data->raw_corner && !node->frame_ring)) {
-@@ -1714,17 +1731,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1714,17 +1757,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  
  	pixman_region32_t render_region;
  	pixman_region32_init(&render_region);
@@ -5150,6 +5643,20 @@ index 077d531..7f2cff4 100644
  	pixman_region32_intersect(&render_region, &render_region, &data->damage);
  	if (!data->raw_corner) {
  		rounded_render_clip(node, data, &render_region);
+@@ -1827,7 +1860,12 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+ 			.clip = &render_region,
+ 			.alpha = &opacity,
+ 			.filter_mode = scene_buffer->filter_mode,
+-			.blend_mode = data->frame_masked || data->snapshot || data->raw_corner || !data->output->scene->calculate_visibility ||
++			.corner_radius = scene_buffer->corner_radius * data->scale,
++			/* Clamp-to-edge preserves alpha one, even outside conservative coverage. */
++			.blend_mode = scene_buffer->buffer_is_opaque && scene_buffer->opacity == 1 &&
++					scene_buffer->corner_radius == 0 && !data->frame_masked ?
++				WLR_RENDER_BLEND_MODE_NONE :
++				data->frame_masked || data->snapshot || data->raw_corner || !data->output->scene->calculate_visibility ||
+ 					!pixman_region32_empty(&opaque) ?
+ 				WLR_RENDER_BLEND_MODE_PREMULTIPLIED : WLR_RENDER_BLEND_MODE_NONE,
+ 			.transfer_function = scene_buffer->transfer_function,
 diff --git a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c b/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
 index a027faa..6f971e3 100644
 --- a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
@@ -5661,10 +6168,10 @@ index 0000000..84747b1
 +}
 diff --git a/t/wfde-overview-proxy.c b/t/wfde-overview-proxy.c
 new file mode 100644
-index 0000000..ec8976d
+index 0000000..021f84b
 --- /dev/null
 +++ b/t/wfde-overview-proxy.c
-@@ -0,0 +1,471 @@
+@@ -0,0 +1,623 @@
 +/* Private overview image regression: isolated headless outputs, no client IPC. */
 +#include <assert.h>
 +#include <math.h>
@@ -5842,14 +6349,14 @@ index 0000000..ec8976d
 +	struct destruction watch = {.listener.notify = destroyed};
 +	wl_signal_add(&image.buffer->events.destroy, &watch.listener);
 +	wlr_scene_snapshot_image_finish(&image);
-+	assert(!image.buffer && !image.timeline && !image.renderer && !image.scale);
++	assert(!image.buffer && !image.timeline && !image.renderer && !image.scale && !image.opaque);
 +	wlr_scene_snapshot_image_finish(&image);
 +	assert(!watch.count);
 +	assert(!wlr_scene_snapshot_image_present(&image, parents[0], output));
 +	/* Suppressed sources remain capturable; capture never unsuppresses them. */
 +	wlr_scene_node_set_render_suppressed(&live->node, true);
 +	assert(wlr_scene_tree_snapshot_image(live, output, scale, &image));
-+	assert(live->node.render_suppressed);
++	assert(live->node.render_suppressed && !image.opaque);
 +	struct destruction image_watch = {.listener.notify = destroyed};
 +	wl_signal_add(&image.buffer->events.destroy, &image_watch.listener);
 +	struct wlr_scene_buffer *temporary = wlr_scene_snapshot_image_present(&image, parents[0], output);
@@ -5905,7 +6412,8 @@ index 0000000..ec8976d
 +	assert(card && frame);
 +	wlr_scene_node_set_position(&card->node, 20.375, 18.625);
 +	wlr_scene_node_set_position(&frame->node, 20.375, 18.625);
-+	assert(wlr_scene_rect_create(card, 32, 24, (float[4]){0, 1, 0, 1}));
++	struct wlr_scene_rect *fill = wlr_scene_rect_create(card, 32, 24, (float[4]){0, 1, 0, 1});
++	assert(fill);
 +	struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&image, card, output);
 +	assert(proxy);
 +	wlr_scene_node_set_position(&proxy->node, 0, 0);
@@ -5928,9 +6436,24 @@ index 0000000..ec8976d
 +		partial += coverage > 0 && coverage < 64;
 +	}
 +	assert(partial > 0);
++	if (renderer->features.rounded_texture) {
++		wlr_scene_tree_set_rounded(card, NULL, 0, 0, 0, 0, true, (float[4]){0});
++		wlr_scene_node_set_enabled(&fill->node, false);
++		wlr_scene_buffer_set_corner_radius(proxy, 8);
++		uint32_t *direct = capture(so);
++		assert(so->rounded_stats.passes == 0);
++		for (int i = 0; i < output->width * output->height; i++) {
++			for (int shift = 0; shift < 32; shift += 8) {
++				assert(abs((int)((pixels[i] >> shift) & 255) -
++					(int)((direct[i] >> shift) & 255)) <= 4);
++			}
++		}
++		free(direct);
++	}
 +	free(pixels);
 +	/* Rounded presentation must also survive being captured for another proxy. */
 +	assert(wlr_scene_tree_snapshot_image(card, output, scale, &image));
++	assert(!image.opaque);
 +	struct wlr_scene_buffer *retained = wlr_scene_snapshot_image_present(&image, &scene->tree, output);
 +	assert(retained);
 +	wlr_scene_snapshot_image_finish(&image);
@@ -5940,6 +6463,37 @@ index 0000000..ec8976d
 +	assert(pixel(pixels, output, ox, oy) == 0xff0000ff);
 +	free(pixels);
 +	wlr_scene_tree_set_rounded(card, NULL, 0, 0, 0, 0, true, (float[4]){0});
++	wlr_scene_node_destroy(&scene->tree.node);
++	wlr_output_destroy(output);
++}
++
++/* Flattening backgrounds must copy the captured device pixels, not blur them. */
++static void native_copy(float scale) {
++	struct wlr_output *output = output_create(scale, WL_OUTPUT_TRANSFORM_NORMAL);
++	struct wlr_scene *scene = wlr_scene_create();
++	struct wlr_scene_tree *source = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *copy = wlr_scene_tree_create(&scene->tree);
++	assert(source && copy);
++	assert(wlr_scene_rect_create(source, 64, 48, (float[4]){0, 0, 1, 1}));
++	for (int y = 0; y < 24; y++) for (int x = 0; x < 32; x++) {
++		float v = (x + y) % 2 ? 1 : 0;
++		struct wlr_scene_rect *dot = wlr_scene_rect_create(source, 1, 1, (float[4]){v, 1 - v, 0, 1});
++		assert(dot);
++		wlr_scene_node_set_position(&dot->node, x + .375, y + .625);
++	}
++	struct wlr_scene_snapshot_image original, flattened;
++	assert(wlr_scene_tree_snapshot_image(source, output, scale, &original));
++	struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&original, copy, output);
++	assert(proxy);
++	proxy->native_size = false;
++	assert(wlr_scene_tree_snapshot_image(copy, output, scale, &flattened));
++	assert(original.buffer->width == flattened.buffer->width &&
++		original.buffer->height == flattened.buffer->height);
++	uint32_t *before = read_buffer(original.buffer), *after = read_buffer(flattened.buffer);
++	assert(!memcmp(before, after, (size_t)original.buffer->width * original.buffer->height * 4));
++	free(before); free(after);
++	wlr_scene_snapshot_image_finish(&original);
++	wlr_scene_snapshot_image_finish(&flattened);
 +	wlr_scene_node_destroy(&scene->tree.node);
 +	wlr_output_destroy(output);
 +}
@@ -6108,6 +6662,107 @@ index 0000000..ec8976d
 +	wlr_scene_node_destroy(&scene->tree.node);
 +}
 +
++static struct wlr_scene_buffer *opaque_source(struct wlr_scene_tree *tree, uint32_t format) {
++	const struct wlr_drm_format_set *formats = wlr_renderer_get_render_formats(renderer);
++	const struct wlr_drm_format *drm = wlr_drm_format_set_get(formats, format);
++	assert(drm);
++	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, 16, 24, drm);
++	assert(buffer);
++	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, buffer, NULL);
++	assert(pass);
++	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
++		.box = {0, 0, 16, 24}, .color = {1, 0, 0, 1},
++		.blend_mode = WLR_RENDER_BLEND_MODE_NONE});
++	assert(wlr_render_pass_submit(pass));
++	uint32_t *pixels = read_buffer(buffer);
++	free(pixels);
++	struct wlr_scene_buffer *source = wlr_scene_buffer_create(tree, buffer);
++	wlr_buffer_drop(buffer);
++	assert(source);
++	return source;
++}
++
++static void opacity_coverage(float scale) {
++	struct wlr_output *output = output_create(scale, WL_OUTPUT_TRANSFORM_NORMAL);
++	struct wlr_scene *scene = wlr_scene_create();
++	assert(scene);
++	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
++	assert(wlr_scene_rect_create(&scene->tree, 128, 96, (float[4]){0, 0, 1, 1}));
++	struct wlr_scene_tree *source = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *stage = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *source_frame = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *stage_frame = wlr_scene_tree_create(&scene->tree);
++	assert(so && source && stage && source_frame && stage_frame);
++	/* Two leaves are needed to cover the image; neither covers it alone. */
++	struct wlr_scene_buffer *left = opaque_source(source, DRM_FORMAT_XRGB8888);
++	struct wlr_scene_buffer *right = opaque_source(source, DRM_FORMAT_XRGB8888);
++	wlr_scene_node_set_position(&right->node, 16, 0);
++	for (int mode = 0; mode < 9; mode++) {
++		pixman_region32_t clip;
++		pixman_region32_init_rect(&clip, 0, 0, 31, 24);
++		if (mode == 1) wlr_scene_node_set_position(&right->node, 17, 0); // hole
++		if (mode == 2) wlr_scene_tree_set_clip_region(source, &clip);
++		if (mode == 3) wlr_scene_tree_set_rounded(source, source_frame, 32, 24, 6, 0, true, (float[4]){0});
++		if (mode == 4) wlr_scene_buffer_set_opacity(right, .5);
++		if (mode == 5) wlr_scene_node_set_render_suppressed(&right->node, true);
++		if (mode == 6) left->native_size = true;
++		if (mode == 7) {
++			struct wlr_scene_buffer *argb = opaque_source(source, DRM_FORMAT_ARGB8888);
++			wlr_scene_buffer_set_buffer(left, argb->buffer);
++			wlr_scene_node_destroy(&argb->node);
++			assert(!left->buffer_is_opaque);
++		}
++		if (mode == 8) {
++			pixman_region32_t partial;
++			pixman_region32_init_rect(&partial, 1, 0, 15, 24);
++			wlr_scene_buffer_set_opaque_region(left, &partial);
++			pixman_region32_fini(&partial);
++		}
++		struct wlr_scene_snapshot_image image;
++		assert(wlr_scene_tree_snapshot_image(source, output, scale, &image));
++		assert(image.opaque == (mode == 0));
++		uint32_t *pixels = read_buffer(image.buffer);
++		if (image.opaque) for (int i = 0; i < image.buffer->width * image.buffer->height; i++)
++			assert(pixels[i] >> 24 == 255);
++		free(pixels);
++		struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&image, stage, output);
++		assert(proxy && proxy->buffer_is_opaque == image.opaque);
++		wlr_scene_node_set_position(&proxy->node, 0, 0);
++		wlr_scene_buffer_set_dest_size(proxy, 24, 18);
++		wlr_scene_buffer_set_filter_mode(proxy, WLR_SCALE_FILTER_BILINEAR);
++		wlr_scene_buffer_set_opacity(proxy, mode == 4 ? .5 : 1);
++		wlr_scene_tree_set_rounded(stage, stage_frame, 24, 18, 5, 0, true, (float[4]){0});
++		wlr_scene_node_set_position(&stage->node, 20.375, 18.625);
++		wlr_scene_node_set_position(&stage_frame->node, 20.375, 18.625);
++		/* Compare optimized metadata/visibility against forced blending. */
++		uint32_t *optimized = capture(so);
++		proxy->buffer_is_opaque = false;
++		scene->calculate_visibility = false;
++		uint32_t *blended = capture(so);
++		assert(!memcmp(optimized, blended, (size_t)output->width * output->height * 4));
++		free(optimized); free(blended);
++		scene->calculate_visibility = true;
++		if (mode == 0) {
++			proxy->buffer_is_opaque = true;
++			/* Replacing a private opaque snapshot must drop its provenance. */
++			wlr_scene_buffer_set_buffer(proxy, image.buffer);
++			assert(!proxy->buffer_is_opaque);
++		}
++		wlr_scene_node_destroy(&proxy->node);
++		wlr_scene_snapshot_image_finish(&image);
++		wlr_scene_node_set_position(&right->node, 16, 0);
++		wlr_scene_tree_set_clip_region(source, NULL);
++		wlr_scene_tree_set_rounded(source, NULL, 0, 0, 0, 0, true, (float[4]){0});
++		wlr_scene_buffer_set_opacity(right, 1);
++		wlr_scene_node_set_render_suppressed(&right->node, false);
++		left->native_size = false;
++		pixman_region32_fini(&clip);
++	}
++	wlr_scene_tree_set_rounded(stage, NULL, 0, 0, 0, 0, true, (float[4]){0});
++	wlr_scene_node_destroy(&scene->tree.node);
++	wlr_output_destroy(output);
++}
++
 +int main(void) {
 +	struct wl_display *display = wl_display_create();
 +	assert(display);
@@ -6126,6 +6781,10 @@ index 0000000..ec8976d
 +	for (size_t i = 0; i < sizeof(card_scales) / sizeof(card_scales[0]); i++) {
 +		for (int transform = 0; transform < 8; transform++) rounded_card(card_scales[i], transform);
 +	}
++	for (size_t i = 0; i < sizeof(card_scales) / sizeof(card_scales[0]); i++) {
++		opacity_coverage(card_scales[i]);
++		native_copy(card_scales[i]);
++	}
 +	rejection_and_budget();
 +	downsample_and_crop();
 +	rounded_noop();
@@ -6134,5 +6793,153 @@ index 0000000..ec8976d
 +	wlr_renderer_destroy(renderer);
 +	wl_display_destroy(display);
 +	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/suppression/rounded cards/downsample+crop/rounded no-op/format rejection/budget OK");
++	return 0;
++}
+diff --git a/t/wfde-rounded-texture.c b/t/wfde-rounded-texture.c
+new file mode 100644
+index 0000000..a8ec262
+--- /dev/null
++++ b/t/wfde-rounded-texture.c
+@@ -0,0 +1,142 @@
++/* Direct GLES2 quad coverage against the scene producer's 8x8 CPU rule. */
++#include <assert.h>
++#include <math.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <drm_fourcc.h>
++#include <wayland-server-core.h>
++#include <wlr/backend/headless.h>
++#include <wlr/render/allocator.h>
++#include <wlr/render/drm_format_set.h>
++#include <wlr/render/gles2.h>
++#include <wlr/render/pass.h>
++#include <wlr/render/wlr_renderer.h>
++#include <wlr/render/wlr_texture.h>
++#include <wlr/types/wlr_buffer.h>
++#include "render/wlr_renderer.h"
++
++static double coverage(int x, int y, struct wlr_box box, double radius)
++{
++	if (x < box.x || y < box.y || x >= box.x + box.width || y >= box.y + box.height) return 0;
++	if (!(radius > 0)) return 1;
++	radius = fmin(radius, fmin(box.width, box.height) / 2.0);
++	int covered = 0;
++	for (int sy = 0; sy < 8; sy++) for (int sx = 0; sx < 8; sx++) {
++		double px = x - box.x + (sx + .5) / 8, py = y - box.y + (sy + .5) / 8;
++		double dx = fmax(radius - fmin(px, box.width - px), 0);
++		double dy = fmax(radius - fmin(py, box.height - py), 0);
++		covered += dx * dx + dy * dy <= radius * radius;
++	}
++	return covered / 64.0;
++}
++
++static uint32_t *draw(struct wlr_renderer *renderer, struct wlr_buffer *target,
++		struct wlr_texture *texture, struct wlr_box box, int transform,
++		float radius, float alpha, pixman_region32_t *clip, bool background)
++{
++	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, target, NULL);
++	assert(pass);
++	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options) {
++		.color = background ? (struct wlr_render_color){.125, .25, .375, .5} :
++			(struct wlr_render_color){0}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE,
++	});
++	wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options) {
++		.texture = texture, .dst_box = box, .src_box = {2, 1, 11, 9},
++		.transform = transform, .corner_radius = radius, .alpha = &alpha, .clip = clip,
++		.filter_mode = WLR_SCALE_FILTER_NEAREST,
++		/* Rounded draws must override this opaque replacement request. */
++		.blend_mode = radius > 0 ? WLR_RENDER_BLEND_MODE_NONE : WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
++	});
++	assert(wlr_render_pass_submit(pass));
++	struct wlr_texture *result = wlr_texture_from_buffer(renderer, target);
++	assert(result);
++	uint32_t *pixels = calloc((size_t)target->width * target->height, 4);
++	assert(pixels && wlr_texture_read_pixels(result, &(struct wlr_texture_read_pixels_options) {
++		.data = pixels, .format = DRM_FORMAT_ARGB8888, .stride = target->width * 4,
++	}));
++	wlr_texture_destroy(result);
++	return pixels;
++}
++
++static void check(struct wlr_renderer *renderer, struct wlr_allocator *allocator,
++		bool opaque, bool large, int tiny)
++{
++	int width = large ? 2880 : 61, height = large ? 1800 : 53;
++	struct wlr_box box = large ? (struct wlr_box){2701, 1603, 151, 139} :
++		(struct wlr_box){7, 9, tiny ? tiny : 37, tiny ? tiny : 29};
++	const struct wlr_drm_format *format = wlr_drm_format_set_get(
++		wlr_renderer_get_render_formats(renderer), DRM_FORMAT_ARGB8888);
++	assert(format);
++	struct wlr_buffer *target = wlr_allocator_create_buffer(allocator, width, height, format);
++	assert(target);
++	uint32_t source[16 * 12];
++	for (int y = 0; y < 12; y++) for (int x = 0; x < 16; x++) {
++		int a = opaque ? 255 : 128;
++		source[y * 16 + x] = (a << 24) | ((x * 7) << 16) | ((y * 9) << 8) | 31;
++	}
++	struct wlr_texture *texture = wlr_texture_from_pixels(renderer,
++		opaque ? DRM_FORMAT_XRGB8888 : DRM_FORMAT_ARGB8888, 16 * 4, 16, 12, source);
++	assert(texture);
++	pixman_region32_t clip;
++	pixman_region32_init_rect(&clip, box.x, box.y, box.width, box.height);
++	/* Split draw geometry, cut through a corner and leave an interior hole. */
++	pixman_region32_t hole;
++	pixman_region32_init_rect(&hole, box.x + 3, box.y + 2, 2, tiny ? 0 : box.height - 4);
++	pixman_region32_subtract(&clip, &clip, &hole);
++	pixman_region32_fini(&hole);
++	float radii[] = {0, .3, 4.25, 14.5, 99, 37.375, .5};
++	for (int transform = 0; transform < (large ? 1 : 8); transform++) {
++		for (int opacity = 0; opacity < (large ? 1 : 2); opacity++) {
++			float alpha = opacity ? .625 : 1;
++			uint32_t *plain = draw(renderer, target, texture, box, transform, 0, alpha, &clip, false);
++			for (int r = large ? 5 : 0; r < (large ? 6 : 7); r++) {
++				uint32_t *pixels = draw(renderer, target, texture, box, transform, radii[r], alpha, &clip, true);
++				for (int y = 0; y < height; y++) for (int x = 0; x < width; x++) {
++					double c = coverage(x, y, box, radii[r]);
++					if (!pixman_region32_contains_point(&clip, x, y, NULL)) c = 0;
++					uint32_t src = plain[y * width + x], got = pixels[y * width + x];
++					double a = ((src >> 24) & 255) / 255.0 * c;
++					const double bg[] = {95.625, 63.75, 31.875, 127.5};
++					for (int k = 0; k < 4; k++) {
++						int expected = lround(((src >> (k * 8)) & 255) * c + bg[k] * (1 - a));
++						int actual = (got >> (k * 8)) & 255;
++						if (abs(actual - expected) > 2) {
++							fprintf(stderr, "opaque=%d transform=%d alpha=%g radius=%g xy=%d,%d channel=%d got=%d expected=%d coverage=%g\n",
++								opaque, transform, alpha, radii[r], x, y, k, actual, expected, c);
++							abort();
++						}
++					}
++				}
++				free(pixels);
++			}
++			free(plain);
++		}
++	}
++	pixman_region32_fini(&clip);
++	wlr_texture_destroy(texture);
++	wlr_buffer_drop(target);
++}
++
++int main(void)
++{
++	if (!getenv("WFDE_TEST_RENDERER")) return 77;
++	struct wl_display *display = wl_display_create();
++	struct wlr_backend *backend = wlr_headless_backend_create(wl_display_get_event_loop(display));
++	assert(backend);
++	struct wlr_renderer *renderer = wlr_renderer_autocreate(backend);
++	assert(renderer && wlr_renderer_is_gles2(renderer) && renderer->features.rounded_texture);
++	struct wlr_allocator *allocator = wlr_allocator_autocreate(backend, renderer);
++	assert(allocator);
++	check(renderer, allocator, false, false, 0);
++	check(renderer, allocator, true, false, 0);
++	check(renderer, allocator, true, true, 0);
++	check(renderer, allocator, false, false, 1);
++	check(renderer, allocator, true, false, 3);
++	wlr_allocator_destroy(allocator);
++	wlr_renderer_destroy(renderer);
++	wlr_backend_destroy(backend);
++	wl_display_destroy(display);
++	puts("rounded texture: CPU 8x8 coverage, transforms, crop, clip, alpha, RGBX, 2880x1800 passed");
 +	return 0;
 +}

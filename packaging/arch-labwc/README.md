@@ -17,12 +17,40 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 The real package is **`labwc-wfde`**, version **`0.20.2-27`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Overview quality restoration (pkgrel 28, unbuilt)
+## Direct rounded overview cards (pkgrel 28, unbuilt)
 
 The exported patch restores full-resolution card wallpapers throughout motion
 and rounded corners during scale animations and gestures. The quality-restored
 fork binary passes 18/18 isolated smoke checks on both Pixman and hardware AMD
 GLES2. This is not a package-binary or physical-input validation.
+
+GLES2 now bypasses the CPU coverage/offscreen corner pipeline for overview cards.
+The solid fill and wallpaper layers compose once at full resolution, with
+pixel-identical native-phase nearest copies. Each card then uses one textured
+quad with fragment-shader rounded clipping and the same 8×8 boundary coverage.
+Ordinary texture programs are unchanged. Unsupported fragment highp,
+capture/import failures and Pixman retain the original rounded-group path.
+
+An isolated debugger probe confirms the actual overview uses an opaque
+2880×1800 texture and direct radius-20 clipping, rather than silently falling
+back. Shader tests cover alpha, RGBX/RGBA, all transforms, scissor regions,
+large coordinates and tiny/clamped radii. The suite passes 13/13 on hardware
+GLES2; Pixman passes 12 checks and skips the GLES2-only shader test.
+
+Direct movement of a rounded root now reuses produced corner tiles rather than
+counting its own translation as content damage. Effective corner-local clipping
+is part of the signature, so fixed ancestor clipping and occlusion still refresh
+pixels. Both Pixman and AMD GLES2 pass 12/12 compositor tests; cached/fresh pixel
+comparisons include 1,056 zero-producer-pass frames. Initial headless overview
+comparisons show lower slide CPU but no established significant cadence win.
+
+Reproduce isolated cadence/CPU measurements with
+`python3 dev/bench-overview.py --binary build-labwc-fork/labwc --output /tmp/overview-bench`.
+This uses a full-resolution wallpaper, radius-8 cards and six clients at
+2880×1800@120 Hz; a continuously damaged 1×1 overlay observes presentation
+feedback. Results are synthetic headless cadence, not GPU duration or physical
+scanout, and include controlled probe overhead. Compare sequential runs on an
+otherwise idle GPU; host-load drift can dominate differences.
 
 ## Native overview (pkgrel 27)
 
