@@ -1860,10 +1860,10 @@ index 0000000..86b5e10
 +}
 diff --git a/src/overview.c b/src/overview.c
 new file mode 100644
-index 0000000..c0d674d
+index 0000000..8ee83e0
 --- /dev/null
 +++ b/src/overview.c
-@@ -0,0 +1,2428 @@
+@@ -0,0 +1,2534 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Compositor-side window overview (port of the Wayfire overview plugin).
@@ -1933,8 +1933,9 @@ index 0000000..c0d674d
 +#define SNAPSHOT_CAP_BYTES (128.0 * 1024 * 1024)
 +#define SNAPSHOT_MARGIN_BYTES (8.0 * 1024 * 1024)
 +#define SNAPSHOT_MAX_SIDE 4096.0
-+#define TICK_ANIMATING_MS 8
-+#define TICK_IDLE_MS 16
++#define TICK_IDLE_MS 50
++#define LIVE_GRACE_MS 400.0
++#define CONTENT_HZ 60.0
 +
 +struct rect {
 +	double x, y, width, height;
@@ -1991,6 +1992,13 @@ index 0000000..c0d674d
 +	struct wl_event_source *timer;
 +	bool tick_armed;
 +	double tick_due; /* CLOCK_MONOTONIC ms */
++	double tick_ms; /* output frame interval */
++	double frame_due_ms; /* fractional next-frame phase */
++	bool frame_phase_valid;
++	double content_interval_ms;
++	double last_content_ms;
++	bool content_due;
++	double live_until_ms;
 +
 +	struct wlr_box layout_box; /* output in layout coords */
 +	struct wlr_box usable;     /* output-local usable area */
@@ -2131,6 +2139,21 @@ index 0000000..c0d674d
 +	double ms = ((double)t.tv_sec - (double)start->tv_sec) * 1000.0
 +		+ ((double)t.tv_nsec - (double)start->tv_nsec) / 1e6;
 +	return fmax(ms, 0);
++}
++
++static double
++monotonic_ms(void)
++{
++	struct timespec t;
++	now(&t);
++	return (double)t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
++}
++
++/* Keep the tick at frame rate while content or input is still moving. */
++static void
++go_live(void)
++{
++	state.live_until_ms = monotonic_ms() + LIVE_GRACE_MS;
 +}
 +
 +static bool
@@ -2702,6 +2725,36 @@ index 0000000..c0d674d
 +	}
 +}
 +
++/* Cards outside the clipped output cannot show content updates. */
++static bool
++item_on_screen(struct item *item)
++{
++	int index = workspace_index(item->workspace);
++	if (index < 0) {
++		return false;
++	}
++	struct rect card = card_rect(index, progress_value(), pos_value());
++	struct rect full = full_rect();
++	/* One card of look-ahead keeps sliding neighbours ready. */
++	return card.x + card.width > -full.width && card.x < 2 * full.width;
++}
++
++/* More windows share the same snapshot budget: keep previews live without
++ * letting every content change force a full round of offscreen renders. */
++static void
++update_content_cadence(void)
++{
++	int on_screen = 0;
++	struct item *item;
++	wl_list_for_each(item, &state.items, link) {
++		if (!item->minimized && item_on_screen(item)) {
++			on_screen++;
++		}
++	}
++	double hz = fmin(CONTENT_HZ, fmax(30.0, 120.0 / fmax(1, on_screen)));
++	state.content_interval_ms = fmax(1000.0 / hz, state.tick_ms) * 0.9;
++}
++
 +/*
 + * Sync items with the wanted views. Returns false if @atomic and a required
 + * proxy (current desktop, not minimized) could not be captured.
@@ -2748,15 +2801,27 @@ index 0000000..c0d674d
 +		state.dirty = false;
 +		sort_items();
 +		layout();
++		go_live();
 +	}
 +
 +	double factor = budget_factor();
 +	wl_list_for_each(item, &state.items, link) {
++		if (!item_on_screen(item)) {
++			continue;
++		}
 +		float scale = wanted_capture_scale(item, factor);
-+		bool stale = !item->captured && !item->capture_failed_logged;
-+		stale |= item->revision != item->view->scene_tree->node.visual_revision;
-+		stale |= fabsf(scale - item->capture_scale) > 0.05f * item->capture_scale;
++		bool first = !item->captured && !item->capture_failed_logged;
++		bool scale_changed =
++			fabsf(scale - item->capture_scale) > 0.05f * item->capture_scale;
++		bool force = first || scale_changed;
++		bool stale = force
++			|| item->revision != item->view->scene_tree->node.visual_revision;
 +		if (!stale) {
++			continue;
++		}
++		go_live();
++		/* Content updates are capped; motion stays at output frame rate. */
++		if (item->captured && !force && !state.content_due) {
 +			continue;
 +		}
 +		struct rect old_frame = item->frame;
@@ -3234,16 +3299,28 @@ index 0000000..c0d674d
 +	if (!state.timer) {
 +		return;
 +	}
-+	int delay = animating() || state.gesture.active || state.drag.dragging
-+		? TICK_ANIMATING_MS : TICK_IDLE_MS;
-+	struct timespec t;
-+	now(&t);
-+	double due = (double)t.tv_sec * 1000.0 + t.tv_nsec / 1e6 + delay;
-+	if (state.tick_armed && state.tick_due <= due) {
++	double now_ms = monotonic_ms();
++	bool fast = animating() || state.gesture.active || state.drag.dragging
++		|| now_ms < state.live_until_ms;
++	double target;
++	if (fast) {
++		/* Carry the fractional frame phase so 120 Hz paces 8/9 ms. */
++		target = state.frame_phase_valid && state.frame_due_ms >= now_ms - 2 * state.tick_ms
++			? state.frame_due_ms + state.tick_ms : now_ms + state.tick_ms;
++	} else {
++		target = now_ms + TICK_IDLE_MS;
++	}
++	if (state.tick_armed && state.tick_due <= target) {
 +		return;
 +	}
++	int delay = (int)ceil(target - now_ms);
++	if (delay < 1) {
++		delay = 1;
++	}
 +	state.tick_armed = true;
-+	state.tick_due = due;
++	state.tick_due = now_ms + delay;
++	state.frame_due_ms = target;
++	state.frame_phase_valid = fast;
 +	wl_event_source_timer_update(state.timer, delay);
 +}
 +
@@ -3263,6 +3340,10 @@ index 0000000..c0d674d
 +	wlr_output_layout_get_box(server.output_layout, state.wlr_output, &state.layout_box);
 +	state.usable = state.output->usable_area;
 +	state.scale = state.wlr_output->scale;
++	double refresh_hz = state.wlr_output->refresh > 0
++		? state.wlr_output->refresh / 1000.0 : 60.0;
++	state.tick_ms = 1000.0 / refresh_hz;
++	state.content_interval_ms = state.tick_ms;
 +	if (state.stage) {
 +		/* Per-output stage: neighbour cards and spanning proxies must not
 +		 * draw on adjacent outputs. Stage is at the scene origin. */
@@ -3316,9 +3397,18 @@ index 0000000..c0d674d
 +		build_backgrounds();
 +		state.dirty = true;
 +	}
++	update_content_cadence();
++	double now_ms = monotonic_ms();
++	state.content_due = state.last_content_ms <= 0
++		|| now_ms - state.last_content_ms >= state.content_interval_ms;
++	if (state.content_due) {
++		state.last_content_ms = now_ms;
++	}
 +	refresh(false);
 +	apply();
-+	send_frame_dones();
++	if (state.content_due) {
++		send_frame_dones();
++	}
 +	schedule();
 +	return 0;
 +}
@@ -3369,6 +3459,10 @@ index 0000000..c0d674d
 +		state.timer = NULL;
 +	}
 +	state.tick_armed = false;
++	state.content_due = false;
++	state.last_content_ms = 0;
++	state.live_until_ms = 0;
++	state.frame_phase_valid = false;
 +	if (state.wlr_output) {
 +		wl_list_remove(&state.output_destroy.link);
 +		state.wlr_output = NULL;
@@ -3475,6 +3569,10 @@ index 0000000..c0d674d
 +	anim_set(&state.progress, 0);
 +	anim_set(&state.pos, current_index());
 +	anim_set(&state.relayout, 1);
++	state.last_content_ms = 0;
++	state.content_due = true;
++	state.live_until_ms = 0;
++	state.frame_phase_valid = false;
 +	end_drag();
 +
 +	state.stage = lab_wlr_scene_tree_create(&server.scene->tree);
@@ -3521,6 +3619,7 @@ index 0000000..c0d674d
 +	state.focus_at_open = server.seat.wlr_seat->keyboard_state.focused_surface != NULL;
 +	seat_focus_override_begin(&server.seat, LAB_INPUT_STATE_OVERVIEW, LAB_CURSOR_DEFAULT);
 +	apply();
++	go_live();
 +	schedule();
 +	return true;
 +}
@@ -3636,6 +3735,7 @@ index 0000000..c0d674d
 +	(void)view;
 +	if (state.active) {
 +		state.dirty = true;
++		go_live();
 +		schedule();
 +	}
 +}
@@ -3658,6 +3758,7 @@ index 0000000..c0d674d
 +		item_destroy(item);
 +		layout();
 +	}
++	go_live();
 +	schedule();
 +}
 +
@@ -3673,6 +3774,7 @@ index 0000000..c0d674d
 +		state.label_text = NULL;
 +	}
 +	state.dirty = true;
++	go_live();
 +	schedule();
 +}
 +
@@ -3680,6 +3782,7 @@ index 0000000..c0d674d
 +overview_output_changed(struct output *output)
 +{
 +	if (state.active && output == state.output) {
++		go_live();
 +		schedule();
 +	}
 +}
@@ -3703,6 +3806,7 @@ index 0000000..c0d674d
 +		anim_start(&state.pos, index, DURATION_MS);
 +	}
 +	state.dirty = true;
++	go_live();
 +	schedule();
 +}
 +
@@ -3762,6 +3866,7 @@ index 0000000..c0d674d
 +{
 +	if (view != state.selected) {
 +		state.selected = view;
++		go_live();
 +		schedule();
 +	}
 +}
@@ -3838,6 +3943,7 @@ index 0000000..c0d674d
 +	if (state.drag.dragging) {
 +		state.drag.pointer_x = x;
 +		state.drag.pointer_y = y;
++		go_live();
 +		schedule();
 +	} else if (!drag_shown()) {
 +		set_selected(view_at(x, y));
@@ -4578,6 +4684,48 @@ index cbd58b7..10e36e2 100644
  /* Private SDR premultiplied OLD*(1-t)+NEW*t, then ordinary scene OVER once.
   * Sources keep opacity1; positions may translate, logical dimensions never scale. */
  struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
+diff --git a/subprojects/wlroots/types/scene/rounded.c b/subprojects/wlroots/types/scene/rounded.c
+index 5f97020..28b6c16 100644
+--- a/subprojects/wlroots/types/scene/rounded.c
++++ b/subprojects/wlroots/types/scene/rounded.c
+@@ -101,6 +101,12 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
+ 	if (rounded && frame && rounded->frame == &frame->node && rounded->node == &tree->node &&
+ 			rounded->extra == (extra ? &extra->node : NULL) && four == rounded->four &&
+ 			rounded->caption == caption && width > 0 && height > 0 && radius > 0) {
++		/* Settled callers repeat the same shape every frame. */
++		if (width == rounded->width && height == rounded->height &&
++				radius == rounded->radius && border == rounded->border &&
++				memcmp(color, rounded->color, sizeof(rounded->color)) == 0) {
++			return;
++		}
+ 		/* Interactive resizes change the shape every frame. Keep the group and its
+ 		 * per-output corner buffers; rounded_prepare() reshapes them in place
+ 		 * instead of reallocating render targets and timelines per frame. */
+@@ -130,8 +136,10 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
+ 		if (extra) scene_node_update(&extra->node, NULL);
+ 		return;
+ 	}
++	bool changed = rounded != NULL;
+ 	if (rounded) {
+ 		rounded_destroy(rounded);
++		rounded = NULL;
+ 	}
+ 	if (frame && width > 0 && height > 0 && radius > 0) {
+ 		rounded = calloc(1, sizeof(*rounded));
+@@ -149,9 +157,13 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
+ 			wl_list_init(&rounded->caches);
+ 			tree->node.rounded_owner = frame->node.rounded_owner = rounded;
+ 			if (extra) extra->node.rounded_owner = rounded;
++			changed = true;
+ 		}
+ 	}
+ 	/* Allocation failure retains the original hard input/render mask. */
++	if (!changed) {
++		return;
++	}
+ 	scene_node_update(&tree->node, NULL);
+ 	if (frame) {
+ 		scene_node_update(&frame->node, NULL);
 diff --git a/subprojects/wlroots/types/scene/snapshot.c b/subprojects/wlroots/types/scene/snapshot.c
 index c46093a..589c162 100644
 --- a/subprojects/wlroots/types/scene/snapshot.c
@@ -5148,10 +5296,10 @@ index 0000000..84747b1
 +}
 diff --git a/t/wfde-overview-proxy.c b/t/wfde-overview-proxy.c
 new file mode 100644
-index 0000000..78b1742
+index 0000000..ec8976d
 --- /dev/null
 +++ b/t/wfde-overview-proxy.c
-@@ -0,0 +1,445 @@
+@@ -0,0 +1,471 @@
 +/* Private overview image regression: isolated headless outputs, no client IPC. */
 +#include <assert.h>
 +#include <math.h>
@@ -5570,6 +5718,31 @@ index 0000000..78b1742
 +	wlr_output_destroy(output);
 +}
 +
++/* Repeating a settled shape must not damage the scene every frame. */
++static void rounded_noop(void) {
++	struct wlr_scene *scene = wlr_scene_create();
++	assert(scene);
++	struct wlr_scene_tree *tree = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *frame = wlr_scene_tree_create(&scene->tree);
++	assert(tree && frame);
++	float color[4] = { 1, 0, 0, 1 };
++	wlr_scene_tree_set_rounded(tree, frame, 120, 80, 12, 2, true, color);
++	uint64_t tree_revision = tree->node.visual_revision;
++	uint64_t frame_revision = frame->node.visual_revision;
++	wlr_scene_tree_set_rounded(tree, frame, 120, 80, 12, 2, true, color);
++	assert(tree->node.visual_revision == tree_revision);
++	assert(frame->node.visual_revision == frame_revision);
++	/* A changed shape still damages and keeps the group. */
++	wlr_scene_tree_set_rounded(tree, frame, 121, 80, 12, 2, true, color);
++	assert(tree->node.visual_revision > tree_revision);
++	/* Square cards (radius 0) disable the group; repeating that is a no-op. */
++	wlr_scene_tree_set_rounded(tree, NULL, 0, 0, 0, 0, true, color);
++	tree_revision = tree->node.visual_revision;
++	wlr_scene_tree_set_rounded(tree, NULL, 0, 0, 0, 0, true, color);
++	assert(tree->node.visual_revision == tree_revision);
++	wlr_scene_node_destroy(&scene->tree.node);
++}
++
 +int main(void) {
 +	struct wl_display *display = wl_display_create();
 +	assert(display);
@@ -5590,10 +5763,11 @@ index 0000000..78b1742
 +	}
 +	rejection_and_budget();
 +	downsample_and_crop();
++	rounded_noop();
 +	wlr_backend_destroy(backend);
 +	wlr_allocator_destroy(allocator);
 +	wlr_renderer_destroy(renderer);
 +	wl_display_destroy(display);
-+	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/suppression/rounded cards/downsample+crop/format rejection/budget OK");
++	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/suppression/rounded cards/downsample+crop/rounded no-op/format rejection/budget OK");
 +	return 0;
 +}
