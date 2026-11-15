@@ -60,7 +60,7 @@ static struct wlr_drm_syncobj_timeline *snapshot_timeline(struct wlr_output *out
 
 static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
 		struct wlr_output *output, float scale, struct wlr_fbox box,
-		struct wlr_buffer *target, struct wlr_drm_syncobj_timeline *timeline) {
+		struct wlr_buffer *target, struct wlr_drm_syncobj_timeline *timeline, bool opaque) {
 	struct wlr_scene_buffer *result = wlr_scene_buffer_create(parent, NULL);
 	if (!result) return NULL;
 	result->point_accepts_input = snapshot_input;
@@ -69,6 +69,9 @@ static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
 	result->native_size = true;
 	wlr_scene_buffer_set_buffer_with_options(result, target,
 		&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = timeline, .wait_point = 1});
+	/* Private immutable pixels: set_buffer resets this on any replacement. */
+	result->buffer_is_opaque = opaque;
+	scene_node_update(&result->node, NULL);
 	/* Import before suppressing normal rendering: an empty ghost is not a fallback. */
 	if (!scene_buffer_get_texture(result, output->renderer)) {
 		wlr_scene_node_destroy(&result->node);
@@ -122,7 +125,7 @@ static bool snapshot_collect(struct wlr_scene_node *node, double x, double y,
  * on *out_target and one reference on *out_timeline (may be NULL). */
 static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *output,
 		float scale, struct wlr_fbox *out_box, struct wlr_buffer **out_target,
-		struct wlr_drm_syncobj_timeline **out_timeline) {
+		struct wlr_drm_syncobj_timeline **out_timeline, bool *out_opaque) {
 	if (!output || !output->renderer || !output->allocator ||
 			!isfinite(scale) || scale <= 0) {
 		return false;
@@ -235,6 +238,21 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 			wl_signal_emit_mutable(&buffer->events.output_sample, &event);
 		}
 	}
+	/* Source-over cannot reduce alpha once opaque coverage fills the capture.
+	 * Keep the logical proof inward, including clips, AA and native margins. */
+	pixman_region32_t opaque, leaf;
+	pixman_region32_init(&opaque);
+	pixman_region32_init(&leaf);
+	for (int i = 0; i < len; i++) {
+		pixman_region32_clear(&leaf);
+		scene_node_opaque_region(list[i].node, list[i].x, list[i].y, &leaf);
+		pixman_region32_union(&opaque, &opaque, &leaf);
+	}
+	struct wlr_box full = geometry_bounds(capture_box, false);
+	pixman_box32_t full_box = {full.x, full.y, full.x + full.width, full.y + full.height};
+	*out_opaque = pixman_region32_contains_rectangle(&opaque, &full_box) == PIXMAN_REGION_IN;
+	pixman_region32_fini(&leaf);
+	pixman_region32_fini(&opaque);
 	*out_box = capture_box;
 	*out_target = target;
 	*out_timeline = capture.in_timeline;
@@ -257,8 +275,9 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	struct wlr_fbox box;
 	struct wlr_buffer *target;
 	struct wlr_drm_syncobj_timeline *timeline;
-	if (!snapshot_render(tree, output, scale, &box, &target, &timeline)) return NULL;
-	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline);
+	bool opaque;
+	if (!snapshot_render(tree, output, scale, &box, &target, &timeline, &opaque)) return NULL;
+	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline, opaque);
 	wlr_drm_syncobj_timeline_unref(timeline);
 	wlr_buffer_drop(target);
 	return result;
@@ -267,7 +286,7 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 bool wlr_scene_tree_snapshot_image(struct wlr_scene_tree *tree, struct wlr_output *output,
 		float scale, struct wlr_scene_snapshot_image *image) {
 	*image = (struct wlr_scene_snapshot_image){0};
-	if (!snapshot_render(tree, output, scale, &image->box, &image->buffer, &image->timeline)) {
+	if (!snapshot_render(tree, output, scale, &image->box, &image->buffer, &image->timeline, &image->opaque)) {
 		return false;
 	}
 	image->scale = scale;
@@ -283,7 +302,7 @@ struct wlr_scene_buffer *wlr_scene_snapshot_image_present(
 		return NULL;
 	}
 	return snapshot_wrap(parent, output, image->scale, image->box, image->buffer,
-		image->timeline);
+		image->timeline, image->opaque);
 }
 
 void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image) {
@@ -375,7 +394,7 @@ struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer 
 	if (wlr_render_pass_submit(pass)) result = snapshot_wrap(parent, output, scale,
 		(struct wlr_fbox){anchor->x + target_box.x / (double)scale,
 			anchor->y + target_box.y / (double)scale,
-			target_box.width / (double)scale, target_box.height / (double)scale}, target, timeline);
+			target_box.width / (double)scale, target_box.height / (double)scale}, target, timeline, false);
  done_pair:
 	wlr_drm_syncobj_timeline_unref(timeline);
 	wlr_buffer_drop(target);

@@ -1834,7 +1834,10 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
 			.clip = &render_region,
 			.alpha = &opacity,
 			.filter_mode = scene_buffer->filter_mode,
-			.blend_mode = data->frame_masked || data->snapshot || data->raw_corner || !data->output->scene->calculate_visibility ||
+			/* Clamp-to-edge preserves alpha one, even outside conservative coverage. */
+			.blend_mode = scene_buffer->buffer_is_opaque && scene_buffer->opacity == 1 && !data->frame_masked ?
+				WLR_RENDER_BLEND_MODE_NONE :
+				data->frame_masked || data->snapshot || data->raw_corner || !data->output->scene->calculate_visibility ||
 					!pixman_region32_empty(&opaque) ?
 				WLR_RENDER_BLEND_MODE_PREMULTIPLIED : WLR_RENDER_BLEND_MODE_NONE,
 			.transfer_function = scene_buffer->transfer_function,

@@ -435,6 +435,7 @@ struct wlr_scene_snapshot_image {
 	struct wlr_renderer *renderer;
 	struct wlr_fbox box; // captured logical extent, layout coordinates
 	float scale; // device pixels per logical unit
+	bool opaque; // private: conservative source coverage proves every pixel opaque
 };
 bool wlr_scene_tree_snapshot_image(struct wlr_scene_tree *tree, struct wlr_output *output,
 	float scale, struct wlr_scene_snapshot_image *image);

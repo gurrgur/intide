@@ -175,14 +175,14 @@ static void shared_image(float scale, enum wl_output_transform transform) {
 	struct destruction watch = {.listener.notify = destroyed};
 	wl_signal_add(&image.buffer->events.destroy, &watch.listener);
 	wlr_scene_snapshot_image_finish(&image);
-	assert(!image.buffer && !image.timeline && !image.renderer && !image.scale);
+	assert(!image.buffer && !image.timeline && !image.renderer && !image.scale && !image.opaque);
 	wlr_scene_snapshot_image_finish(&image);
 	assert(!watch.count);
 	assert(!wlr_scene_snapshot_image_present(&image, parents[0], output));
 	/* Suppressed sources remain capturable; capture never unsuppresses them. */
 	wlr_scene_node_set_render_suppressed(&live->node, true);
 	assert(wlr_scene_tree_snapshot_image(live, output, scale, &image));
-	assert(live->node.render_suppressed);
+	assert(live->node.render_suppressed && !image.opaque);
 	struct destruction image_watch = {.listener.notify = destroyed};
 	wl_signal_add(&image.buffer->events.destroy, &image_watch.listener);
 	struct wlr_scene_buffer *temporary = wlr_scene_snapshot_image_present(&image, parents[0], output);
@@ -264,6 +264,7 @@ static void rounded_card(float scale, enum wl_output_transform transform) {
 	free(pixels);
 	/* Rounded presentation must also survive being captured for another proxy. */
 	assert(wlr_scene_tree_snapshot_image(card, output, scale, &image));
+	assert(!image.opaque);
 	struct wlr_scene_buffer *retained = wlr_scene_snapshot_image_present(&image, &scene->tree, output);
 	assert(retained);
 	wlr_scene_snapshot_image_finish(&image);
@@ -441,6 +442,107 @@ static void rounded_noop(void) {
 	wlr_scene_node_destroy(&scene->tree.node);
 }
 
+static struct wlr_scene_buffer *opaque_source(struct wlr_scene_tree *tree, uint32_t format) {
+	const struct wlr_drm_format_set *formats = wlr_renderer_get_render_formats(renderer);
+	const struct wlr_drm_format *drm = wlr_drm_format_set_get(formats, format);
+	assert(drm);
+	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, 16, 24, drm);
+	assert(buffer);
+	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, buffer, NULL);
+	assert(pass);
+	wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+		.box = {0, 0, 16, 24}, .color = {1, 0, 0, 1},
+		.blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+	assert(wlr_render_pass_submit(pass));
+	uint32_t *pixels = read_buffer(buffer);
+	free(pixels);
+	struct wlr_scene_buffer *source = wlr_scene_buffer_create(tree, buffer);
+	wlr_buffer_drop(buffer);
+	assert(source);
+	return source;
+}
+
+static void opacity_coverage(float scale) {
+	struct wlr_output *output = output_create(scale, WL_OUTPUT_TRANSFORM_NORMAL);
+	struct wlr_scene *scene = wlr_scene_create();
+	assert(scene);
+	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
+	assert(wlr_scene_rect_create(&scene->tree, 128, 96, (float[4]){0, 0, 1, 1}));
+	struct wlr_scene_tree *source = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *stage = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *source_frame = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *stage_frame = wlr_scene_tree_create(&scene->tree);
+	assert(so && source && stage && source_frame && stage_frame);
+	/* Two leaves are needed to cover the image; neither covers it alone. */
+	struct wlr_scene_buffer *left = opaque_source(source, DRM_FORMAT_XRGB8888);
+	struct wlr_scene_buffer *right = opaque_source(source, DRM_FORMAT_XRGB8888);
+	wlr_scene_node_set_position(&right->node, 16, 0);
+	for (int mode = 0; mode < 9; mode++) {
+		pixman_region32_t clip;
+		pixman_region32_init_rect(&clip, 0, 0, 31, 24);
+		if (mode == 1) wlr_scene_node_set_position(&right->node, 17, 0); // hole
+		if (mode == 2) wlr_scene_tree_set_clip_region(source, &clip);
+		if (mode == 3) wlr_scene_tree_set_rounded(source, source_frame, 32, 24, 6, 0, true, (float[4]){0});
+		if (mode == 4) wlr_scene_buffer_set_opacity(right, .5);
+		if (mode == 5) wlr_scene_node_set_render_suppressed(&right->node, true);
+		if (mode == 6) left->native_size = true;
+		if (mode == 7) {
+			struct wlr_scene_buffer *argb = opaque_source(source, DRM_FORMAT_ARGB8888);
+			wlr_scene_buffer_set_buffer(left, argb->buffer);
+			wlr_scene_node_destroy(&argb->node);
+			assert(!left->buffer_is_opaque);
+		}
+		if (mode == 8) {
+			pixman_region32_t partial;
+			pixman_region32_init_rect(&partial, 1, 0, 15, 24);
+			wlr_scene_buffer_set_opaque_region(left, &partial);
+			pixman_region32_fini(&partial);
+		}
+		struct wlr_scene_snapshot_image image;
+		assert(wlr_scene_tree_snapshot_image(source, output, scale, &image));
+		assert(image.opaque == (mode == 0));
+		uint32_t *pixels = read_buffer(image.buffer);
+		if (image.opaque) for (int i = 0; i < image.buffer->width * image.buffer->height; i++)
+			assert(pixels[i] >> 24 == 255);
+		free(pixels);
+		struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&image, stage, output);
+		assert(proxy && proxy->buffer_is_opaque == image.opaque);
+		wlr_scene_node_set_position(&proxy->node, 0, 0);
+		wlr_scene_buffer_set_dest_size(proxy, 24, 18);
+		wlr_scene_buffer_set_filter_mode(proxy, WLR_SCALE_FILTER_BILINEAR);
+		wlr_scene_buffer_set_opacity(proxy, mode == 4 ? .5 : 1);
+		wlr_scene_tree_set_rounded(stage, stage_frame, 24, 18, 5, 0, true, (float[4]){0});
+		wlr_scene_node_set_position(&stage->node, 20.375, 18.625);
+		wlr_scene_node_set_position(&stage_frame->node, 20.375, 18.625);
+		/* Compare optimized metadata/visibility against forced blending. */
+		uint32_t *optimized = capture(so);
+		proxy->buffer_is_opaque = false;
+		scene->calculate_visibility = false;
+		uint32_t *blended = capture(so);
+		assert(!memcmp(optimized, blended, (size_t)output->width * output->height * 4));
+		free(optimized); free(blended);
+		scene->calculate_visibility = true;
+		if (mode == 0) {
+			proxy->buffer_is_opaque = true;
+			/* Replacing a private opaque snapshot must drop its provenance. */
+			wlr_scene_buffer_set_buffer(proxy, image.buffer);
+			assert(!proxy->buffer_is_opaque);
+		}
+		wlr_scene_node_destroy(&proxy->node);
+		wlr_scene_snapshot_image_finish(&image);
+		wlr_scene_node_set_position(&right->node, 16, 0);
+		wlr_scene_tree_set_clip_region(source, NULL);
+		wlr_scene_tree_set_rounded(source, NULL, 0, 0, 0, 0, true, (float[4]){0});
+		wlr_scene_buffer_set_opacity(right, 1);
+		wlr_scene_node_set_render_suppressed(&right->node, false);
+		left->native_size = false;
+		pixman_region32_fini(&clip);
+	}
+	wlr_scene_tree_set_rounded(stage, NULL, 0, 0, 0, 0, true, (float[4]){0});
+	wlr_scene_node_destroy(&scene->tree.node);
+	wlr_output_destroy(output);
+}
+
 int main(void) {
 	struct wl_display *display = wl_display_create();
 	assert(display);
@@ -459,6 +561,8 @@ int main(void) {
 	for (size_t i = 0; i < sizeof(card_scales) / sizeof(card_scales[0]); i++) {
 		for (int transform = 0; transform < 8; transform++) rounded_card(card_scales[i], transform);
 	}
+	for (size_t i = 0; i < sizeof(card_scales) / sizeof(card_scales[0]); i++)
+		opacity_coverage(card_scales[i]);
 	rejection_and_budget();
 	downsample_and_crop();
 	rounded_noop();
