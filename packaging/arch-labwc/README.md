@@ -17,6 +17,13 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 The real package is **`labwc-wfde`**, version **`0.20.2-27`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
+## Overview quality restoration (pkgrel 28, unbuilt)
+
+The exported patch restores full-resolution card wallpapers throughout motion
+and rounded corners during scale animations and gestures. The quality-restored
+fork binary passes 18/18 isolated smoke checks on both Pixman and hardware AMD
+GLES2. This is not a package-binary or physical-input validation.
+
 ## Native overview (pkgrel 27)
 
 `0011-overview.patch` ports `plugin/overview` into the compositor: scaled live
