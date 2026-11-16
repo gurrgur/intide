@@ -1,3 +1,13 @@
+labwc-wfde (0.20.2-31~wfde26.04.1) resolute; urgency=medium
+
+  * Skip unchanged border, mask and shadow preparation during window moves.
+  * Retain explicit map-time bindings after content-tree or SSD replacement.
+  * Batch corner damage and share projected geometry across corner operations.
+  * Skip fractional frame bins outside effective coverage without changing AA.
+  * Share ordered GLES corner-result completion waits within each output pass.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 14:10:26 +0100
+
 labwc-wfde (0.20.2-30~wfde26.04.1) resolute; urgency=medium
 
   * Avoid repeated frame masking and corner work outside damaged regions.

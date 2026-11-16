@@ -15,7 +15,29 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, current source version **`0.20.2-30`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, current source version **`0.20.2-31`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Steady dragging (pkgrel 31)
+
+`0014-steady-drag-performance.patch` removes position-only SSD work: unchanged
+local border/clip/shadow geometry is not rebuilt, while output-edge resize hit
+areas still update. Explicit shared-map refresh preserves client bindings after
+same-size content-tree recreation or titlebar-triggered SSD replacement.
+
+Corner damage submits one combined old/new region per group/output rather than
+one per corner; projected geometry is resolved once per operation. Frame coverage
+skips fractional bins when the effective clip misses them, retaining full 8×8 AA
+and the allocation-failure fallback. GLES corners share their latest successfully
+submitted result fence, allowing one wait per group/pass instead of four; client
+acquire waits and per-pass retries remain intact. No Intel-specific workaround is
+used. Hardware validation uses AMD; Intel performance needs confirmation.
+
+Actual-SSD serialized CPU+GPU medians on AMD improve 17.1–27.8% for native frames
+and 9.0–10.6% for outlines against release30; plain controls vary −1.5% to +2.0%.
+These are not Intel measurements or display latency. See
+[steady-drag performance](../../docs/labwc-drag-performance.md) for complete
+metrics, scope and regressions; [release30](../../docs/labwc-decoration-performance.md)
+remains documented separately.
 
 ## Decoration resource work (pkgrel 30)
 
@@ -228,7 +250,7 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012, then 0013**. The shadow repair
+The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012, then 0013, then 0014**. The shadow repair
 is rebased onto fractional geometry in pkgrel 21. No new user configuration is required.
 
 The series also lives as commits in the in-tree fork at [`labwc/`](../../labwc): a pristine

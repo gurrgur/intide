@@ -1,0 +1,992 @@
+diff --git a/include/ssd-internal.h b/include/ssd-internal.h
+index 69fcfd1..4fb6b15 100644
+--- a/include/ssd-internal.h
++++ b/include/ssd-internal.h
+@@ -81,6 +81,11 @@ struct ssd {
+ 		 */
+ 		bool was_squared;
+ 
++		/* Border state can change even when size and squaredness do not. */
++		bool was_tiled;
++		bool was_fullscreen;
++		bool was_outline;
++
+ 		struct wlr_box geometry;
+ 		struct ssd_state_title {
+ 			char *text;
+@@ -185,7 +190,6 @@ void ssd_titlebar_destroy(struct ssd *ssd);
+ bool ssd_should_be_squared(struct ssd *ssd);
+ 
+ void ssd_border_create(struct ssd *ssd);
+-void ssd_border_update(struct ssd *ssd);
+ struct wlr_rounded_shape ssd_rounded_shape(struct ssd *ssd);
+ void ssd_border_destroy(struct ssd *ssd);
+ 
+diff --git a/include/ssd.h b/include/ssd.h
+index f2e20d8..78c50e4 100644
+--- a/include/ssd.h
++++ b/include/ssd.h
+@@ -47,6 +47,8 @@ void ssd_update_margin(struct ssd *ssd);
+ void ssd_set_active(struct ssd *ssd, bool active);
+ void ssd_update_title(struct ssd *ssd);
+ void ssd_update_geometry(struct ssd *ssd);
++/* Rebind client masks/shadows after mapping a newly created content tree. */
++void ssd_border_update(struct ssd *ssd);
+ void ssd_destroy(struct ssd *ssd);
+ void ssd_set_titlebar(struct ssd *ssd, bool enabled);
+ 
+diff --git a/meson.build b/meson.build
+index 04f81b6..34df8f8 100644
+--- a/meson.build
++++ b/meson.build
+@@ -227,7 +227,10 @@ test('wfde-fractional-scene', executable('wfde-fractional-scene',
+   't/wfde-fractional-scene.c', dependencies: [wlroots, math],
+   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+ test('wfde-corner-reuse', executable('wfde-corner-reuse', 't/wfde-corner-reuse.c',
+-  dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
++  dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE='],
++  link_args: ['-Wl,--wrap=wlr_renderer_begin_buffer_pass',
++    '-Wl,--wrap=wlr_render_pass_add_texture',
++    '-Wl,--wrap=wlr_drm_syncobj_timeline_export_sync_file']), timeout: 120)
+ 
+ # Manual benchmark: serialized CPU+GPU overview card rendering, not presentation cadence.
+ executable('wfde-overview-render-bench', 't/wfde-overview-render-bench.c',
+diff --git a/src/ssd/ssd-border.c b/src/ssd/ssd-border.c
+index d8f6740..453b867 100644
+--- a/src/ssd/ssd-border.c
++++ b/src/ssd/ssd-border.c
+@@ -106,8 +106,14 @@ ssd_rounded_shape(struct ssd *ssd)
+ void
+ ssd_border_update(struct ssd *ssd)
+ {
+-	assert(ssd && ssd->border.tree);
++	if (!ssd) {
++		return;
++	}
++	assert(ssd->border.tree);
+ 	struct view *view = ssd->view;
++	ssd->state.was_tiled = view_is_tiled(view);
++	ssd->state.was_fullscreen = view->fullscreen;
++	ssd->state.was_outline = view->outline_frame;
+ 	struct theme *theme = rc.theme;
+ 	struct wlr_rounded_shape shape = ssd_rounded_shape(ssd);
+ 	int height = shape.height, radius = shape.radius;
+diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
+index b4ca80e..e4b309d 100644
+--- a/src/ssd/ssd.c
++++ b/src/ssd/ssd.c
+@@ -230,10 +230,8 @@ ssd_update_geometry(struct ssd *ssd)
+ 	struct wlr_box cached = ssd->state.geometry;
+ 	struct wlr_box current = view->current;
+ 
+-	int eff_width = current.width;
+-	int eff_height = view_effective_height(view, /* use_pending */ false);
+-
+-	bool update_area = eff_width != cached.width || eff_height != cached.height;
++	/* The snapshot stores raw height, including while shaded. */
++	bool update_area = current.width != cached.width || current.height != cached.height;
+ 	bool update_extents = update_area
+ 		|| current.x != cached.x || current.y != cached.y;
+ 
+@@ -243,7 +241,10 @@ ssd_update_geometry(struct ssd *ssd)
+ 	bool state_changed = ssd->state.was_maximized != maximized
+ 		|| ssd->state.was_shaded != view->shaded
+ 		|| ssd->state.was_squared != squared
+-		|| ssd->state.was_omnipresent != view->visible_on_all_workspaces;
++		|| ssd->state.was_omnipresent != view->visible_on_all_workspaces
++		|| ssd->state.was_tiled != view_is_tiled(view)
++		|| ssd->state.was_fullscreen != view->fullscreen
++		|| ssd->state.was_outline != view->outline_frame;
+ 
+ 	/*
+ 	 * (Un)maximization updates titlebar visibility with
+@@ -256,10 +257,8 @@ ssd_update_geometry(struct ssd *ssd)
+ 
+ 	if (update_area || state_changed) {
+ 		ssd_titlebar_update(ssd);
+-		ssd_shadow_update(ssd);
++		ssd_border_update(ssd);
+ 	}
+-	/* Also applies the client mask after Xwayland recreates its content tree. */
+-	ssd_border_update(ssd);
+ 
+ 	if (update_extents) {
+ 		ssd->state.geometry = current;
+diff --git a/src/view-impl-common.c b/src/view-impl-common.c
+index 34d1896..177d50c 100644
+--- a/src/view-impl-common.c
++++ b/src/view-impl-common.c
+@@ -13,6 +13,8 @@ void
+ view_impl_map(struct view *view)
+ {
+ 	ssd_update_geometry(view->ssd);
++	/* Xwayland recreates content_tree even on same-size remaps. */
++	ssd_border_update(view->ssd);
+ 	view_update_visibility(view);
+ 
+ 	/* Leave minimized, if minimized before map */
+diff --git a/subprojects/wlroots/types/scene/frame.c b/subprojects/wlroots/types/scene/frame.c
+index c8cce53..fb5f14a 100644
+--- a/subprojects/wlroots/types/scene/frame.c
++++ b/subprojects/wlroots/types/scene/frame.c
+@@ -99,8 +99,8 @@ struct scene_frame_cache {
+ 	enum wl_output_transform transform;
+ 	int width, height, tile_x, tile_y;
+ 	double radius, border;
+-	bool ring, top, ready;
+-	pixman_region32_t bins[AA_BINS];
++	bool ring, top, ready, fractional_valid;
++	pixman_region32_t bins[AA_BINS], fractional;
+ };
+ 
+ static void frame_cache_destroy(struct scene_frame_cache *cache) {
+@@ -109,6 +109,7 @@ static void frame_cache_destroy(struct scene_frame_cache *cache) {
+ 	*link = cache->next;
+ 	wl_list_remove(&cache->destroy.link);
+ 	for (int i = 0; i < AA_BINS; i++) pixman_region32_fini(&cache->bins[i]);
++	pixman_region32_fini(&cache->fractional);
+ 	free(cache);
+ }
+ 
+@@ -133,6 +134,7 @@ static struct scene_frame_cache *frame_cache_get(struct wlr_scene_node *node,
+ 		cache->destroy.notify = frame_output_destroy;
+ 		wl_signal_add(&data->output->events.destroy, &cache->destroy);
+ 		for (int i = 0; i < AA_BINS; i++) pixman_region32_init(&cache->bins[i]);
++		pixman_region32_init(&cache->fractional);
+ 	}
+ 	bool reusable = cache->ready && cache->scale == data->scale && cache->transform == data->transform &&
+ 		cache->width == data->trans_width && cache->height == data->trans_height &&
+@@ -147,10 +149,21 @@ static struct scene_frame_cache *frame_cache_get(struct wlr_scene_node *node,
+ 			data->trans_width, data->trans_height);
+ 		int dx = next.x - old.x + cache->tile_x - data->tile_x;
+ 		int dy = next.y - old.y + cache->tile_y - data->tile_y;
+-		for (int i = 1; i < AA_BINS; i++) pixman_region32_translate(&cache->bins[i], dx, dy);
++		if (dx || dy) {
++			for (int i = 1; i < AA_BINS; i++) pixman_region32_translate(&cache->bins[i], dx, dy);
++			if (cache->fractional_valid) pixman_region32_translate(&cache->fractional, dx, dy);
++		}
+ 	} else {
+ 		for (int i = 0; i < AA_BINS; i++) pixman_region32_clear(&cache->bins[i]);
+ 		frame_regions(node, inner, data, cache->bins);
++		pixman_region32_clear(&cache->fractional);
++		cache->fractional_valid = true;
++		for (int i = 1; i < AA_BINS - 1; i++) {
++			if (!pixman_region32_union(&cache->fractional, &cache->fractional, &cache->bins[i])) {
++				cache->fractional_valid = false;
++				break;
++			}
++		}
+ 	}
+ 	cache->ready = true; cache->inner = inner;
+ 	cache->scale = data->scale; cache->transform = data->transform;
+diff --git a/subprojects/wlroots/types/scene/rounded.c b/subprojects/wlroots/types/scene/rounded.c
+index 825c24a..3f52fb1 100644
+--- a/subprojects/wlroots/types/scene/rounded.c
++++ b/subprojects/wlroots/types/scene/rounded.c
+@@ -4,6 +4,7 @@
+ #include "render/dmabuf.h"
+ #include <linux/dma-buf.h>
+ #include <unistd.h>
++#include <wlr/render/gles2.h>
+ #include <wlr/render/vulkan.h>
+ static void corner_finish(struct corner_tile *tile) {
+ 	wlr_texture_destroy(tile->shadow_texture);
+@@ -220,28 +221,40 @@ static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t
+ 	}
+ 	double x, y;
+ 	wlr_scene_node_coords_f(rounded->node, &x, &y);
++	struct wlr_box boxes[4];
+ 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+-		struct wlr_box box = rounded_box(rounded, i);
++		boxes[i] = rounded_box(rounded, i);
++		struct wlr_box box = boxes[i];
+ 		pixman_region32_union_rect(damage, damage, box.x, box.y, box.width, box.height);
+-		struct rounded_cache *cache;
+-		wl_list_for_each(cache, &rounded->caches, link) {
+-			if (wlr_scene_get_scene_output(scene_node_get_root(rounded->node),
+-					cache->output->output) == cache->output) {
+-				struct render_data data = {.output = cache->output,
+-					.scale = cache->output->output->scale, .transform = cache->output->output->transform,
+-					.logical = {.x = cache->output->x, .y = cache->output->y}};
+-				wlr_output_transformed_resolution(cache->output->output, &data.trans_width, &data.trans_height);
+-				struct wlr_box old = cache->tiles[i].box, next = rounded_tile_box(rounded, i, &data);
+-				pixman_region32_t physical;
+-				pixman_region32_init_rect(&physical, old.x, old.y, old.width, old.height);
+-				pixman_region32_union_rect(&physical, &physical, next.x, next.y, next.width, next.height);
+-				scene_output_damage(cache->output, &physical);
+-				pixman_region32_fini(&physical);
+-			}
++	}
++	struct rounded_cache *cache;
++	wl_list_for_each(cache, &rounded->caches, link) {
++		for (int i = rounded->four ? 0 : 2; i < 4; i++) {
++			struct wlr_box box = boxes[i];
+ 			pixman_region32_union_rect(damage, damage,
+ 				box.x + cache->x + cache->output->x - x,
+ 				box.y + cache->y + cache->output->y - y, box.width, box.height);
+ 		}
++		if (wlr_scene_get_scene_output(scene_node_get_root(rounded->node),
++				cache->output->output) != cache->output) {
++			continue;
++		}
++		struct render_data data = {.output = cache->output,
++			.scale = cache->output->output->scale, .transform = cache->output->output->transform,
++			.logical = {.x = cache->output->x, .y = cache->output->y}};
++		wlr_output_transformed_resolution(cache->output->output, &data.trans_width, &data.trans_height);
++		struct wlr_box inner = rounded_geometry(rounded, &data);
++		pixman_region32_t physical;
++		pixman_region32_init(&physical);
++		for (int i = rounded->four ? 0 : 2; i < 4; i++) {
++			struct wlr_box old = cache->tiles[i].box;
++			struct wlr_box next = rounded_tile_box(rounded, i, &data, inner);
++			pixman_region32_union_rect(&physical, &physical, old.x, old.y, old.width, old.height);
++			pixman_region32_union_rect(&physical, &physical, next.x, next.y, next.width, next.height);
++		}
++		/* Corner closure distributes over this union; cached boxes stay unchanged. */
++		scene_output_damage(cache->output, &physical);
++		pixman_region32_fini(&physical);
+ 	}
+ }
+ 
+@@ -333,8 +346,7 @@ static struct wlr_box rounded_geometry(struct scene_rounded *rounded, const stru
+ }
+ 
+ static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner,
+-		const struct render_data *data) {
+-	struct wlr_box inner = rounded_geometry(rounded, data);
++		const struct render_data *data, struct wlr_box inner) {
+ 	int border = floor(rounded->border * data->scale);
+ 	double radius = fmax(rounded->radius - rounded->border, 0) * data->scale;
+ 	radius = fmin(radius, fmin(inner.width / 2.0, rounded->four ? inner.height / 2.0 : inner.height));
+@@ -377,8 +389,7 @@ static bool rounded_saturated(struct scene_rounded *rounded,
+ }
+ 
+ static bool rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded,
+-		const struct render_data *data) {
+-	struct wlr_box inner = rounded_geometry(rounded, data);
++		const struct render_data *data, struct wlr_box inner) {
+ 	double ix = inner.x, iy = inner.y;
+ 	double width = inner.width, height = inner.height;
+ 	double radius = fmax(rounded->radius - rounded->border, 0) * data->scale;
+@@ -516,7 +527,7 @@ static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry
+ }
+ 
+ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
+-		const struct render_data *data) {
++		const struct render_data *data, struct wlr_box inner) {
+ 	if (ceil(rounded->radius * data->scale) + 1 > AA_MAX_TILE) {
+ 		return NULL;
+ 	}
+@@ -530,7 +541,7 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
+ 	cache->transform = data->transform;
+ 	cache->width = data->trans_width;
+ 	cache->height = data->trans_height;
+-	cache->inner = rounded_geometry(rounded, data);
++	cache->inner = inner;
+ 	wlr_scene_node_coords_f(rounded->node, &cache->x, &cache->y);
+ 	cache->x -= data->logical.x;
+ 	cache->y -= data->logical.y;
+@@ -555,7 +566,7 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
+ 	}
+ 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+ 		struct corner_tile *tile = &cache->tiles[i];
+-		tile->box = rounded_tile_box(rounded, i, data);
++		tile->box = rounded_tile_box(rounded, i, data, inner);
+ 		if (tile->box.width <= 0 || tile->box.height <= 0 ||
+ 				tile->box.width > AA_MAX_TILE || tile->box.height > AA_MAX_TILE ||
+ 				!corner_allocate(tile, data->output->output, fmax(tile->box.width, tile->box.height))) {
+@@ -563,7 +574,7 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
+ 			return NULL;
+ 		}
+ 		data->output->rounded_stats.allocations += 2;
+-		if (!rounded_bins(tile, rounded, data)) {
++		if (!rounded_bins(tile, rounded, data, inner)) {
+ 			rounded_cache_destroy(cache);
+ 			return NULL;
+ 		}
+@@ -628,7 +639,7 @@ static uint64_t rounded_content_signature(struct scene_rounded *rounded,
+ 	pixman_region32_t corners;
+ 	pixman_region32_init(&corners);
+ 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+-		struct wlr_box tile = rounded_tile_box(rounded, i, data);
++		struct wlr_box tile = rounded_tile_box(rounded, i, data, inner);
+ 		pixman_region32_union_rect(&corners, &corners, tile.x, tile.y, tile.width, tile.height);
+ 	}
+ 	for (int i = 0; i < len; i++) {
+@@ -841,7 +852,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
+ 			for (int j = rounded->four ? 0 : 2; j < 4; j++) {
+ 				struct corner_tile *tile = &cache->tiles[j];
+ 				struct wlr_box old = tile->box;
+-				tile->box = rounded_tile_box(rounded, j, data);
++				tile->box = rounded_tile_box(rounded, j, data, inner);
+ 				if (same_phase) {
+ 					continue;
+ 				}
+@@ -860,7 +871,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
+ 					pixman_region32_clear(&tile->client[bin]);
+ 					pixman_region32_clear(&tile->border[bin]);
+ 				}
+-				if (!rounded_bins(tile, rounded, data)) {
++				if (!rounded_bins(tile, rounded, data, inner)) {
+ 					rounded_cache_destroy(cache);
+ 					cache = NULL;
+ 					break;
+@@ -868,7 +879,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
+ 			}
+ 		}
+ 		if (!cache) {
+-			cache = rounded_cache_create(rounded, data);
++			cache = rounded_cache_create(rounded, data, inner);
+ 		}
+ 		if (!cache) {
+ 			continue; // hard-clip fallback, never expose unrounded pixels
+@@ -890,6 +901,14 @@ static void rounded_render(struct scene_rounded *rounded, const struct render_da
+ 	}
+ 	cache->drawn = true;
+ 	cache->output_point = data->output->in_point;
++	bool gles2 = wlr_renderer_is_gles2(data->output->output->renderer);
++	uint64_t result_point = 0;
++	if (gles2) {
++		/* Published result fences share one ordered GL context, including retained tiles. */
++		for (int i = rounded->four ? 0 : 2; i < 4; i++) {
++			if (cache->result_point[i] > result_point) result_point = cache->result_point[i];
++		}
++	}
+ 	size_t initial_flushes = data->output->rounded_stats.flushes;
+ 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+ 		struct corner_tile *tile = &cache->tiles[i];
+@@ -902,7 +921,8 @@ static void rounded_render(struct scene_rounded *rounded, const struct render_da
+ 			.src_box = { .width = tile->box.width, .height = tile->box.height },
+ 			.clip = &data->damage, .filter_mode = WLR_SCALE_FILTER_NEAREST,
+ 			.transfer_function = WLR_COLOR_TRANSFER_FUNCTION_GAMMA22,
+-			.wait_timeline = cache->timeline, .wait_point = cache->result_point[i],
++			.wait_timeline = cache->timeline,
++			.wait_point = gles2 ? result_point : cache->result_point[i],
+ 			.private_corner_flushes = data->output->rounded_stats.flushes == initial_flushes ?
+ 				&data->output->rounded_stats.flushes : NULL,
+ 		});
+diff --git a/subprojects/wlroots/types/scene/rounded.h b/subprojects/wlroots/types/scene/rounded.h
+index ebd6784..952a7d7 100644
+--- a/subprojects/wlroots/types/scene/rounded.h
++++ b/subprojects/wlroots/types/scene/rounded.h
+@@ -44,7 +44,7 @@ static void rounded_cache_destroy(struct rounded_cache *cache);
+ static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t *damage);
+ static struct wlr_box rounded_box(struct scene_rounded *rounded, int corner);
+ static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner,
+-	const struct render_data *data);
++	const struct render_data *data, struct wlr_box inner);
+ static void rounded_opaque(struct wlr_scene_node *node, pixman_region32_t *opaque);
+ static void rounded_render_clip(struct wlr_scene_node *node,
+ 	const struct render_data *data, pixman_region32_t *region);
+diff --git a/subprojects/wlroots/types/scene/wlr_scene.c b/subprojects/wlroots/types/scene/wlr_scene.c
+index 594bdbc..eaa1b41 100644
+--- a/subprojects/wlroots/types/scene/wlr_scene.c
++++ b/subprojects/wlroots/types/scene/wlr_scene.c
+@@ -1735,7 +1735,17 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
+ 				data->trans_width, data->trans_height);
+ 			pixman_region32_union_rect(&top, &top, box.x - data->tile_x, box.y - data->tile_y, box.width, box.height);
+ 		}
+-		for (int i = 1; i < AA_BINS; i++) {
++		int first_bin = 1;
++		if (cache && cache->fractional_valid) {
++			pixman_region32_t fractional;
++			pixman_region32_init(&fractional);
++			/* Cached corner quads usually remove all fractional coverage here. */
++			if (pixman_region32_intersect(&fractional, render_region, &cache->fractional) &&
++					!pixman_region32_not_empty(&fractional)) first_bin = AA_BINS - 1;
++			pixman_region32_fini(&fractional);
++		}
++		for (int i = first_bin; i < AA_BINS; i++) {
++			if (!pixman_region32_not_empty(&bins[i])) continue;
+ 			struct render_data masked = *data;
+ 			masked.frame_masked = true;
+ 			masked.frame_alpha = (float)i / (AA_BINS - 1);
+diff --git a/t/wfde-antialiased-corners.c b/t/wfde-antialiased-corners.c
+index 5265a9d..094c76d 100644
+--- a/t/wfde-antialiased-corners.c
++++ b/t/wfde-antialiased-corners.c
+@@ -302,6 +302,19 @@ static void check(float scale, float child_alpha, float border_alpha, const char
+ 		assert(pixels[index] == baseline[index]);
+ 	}
+ 	free(baseline);
++	/* Straight-edge damage must retain exact coverage without visiting corner bins. */
++	struct wlr_box strip = {round(44 * scale), round(22 * scale),
++		round(8 * scale), (int)floor(2 * scale)};
++	wlr_box_transform(&strip, &strip, wlr_output_transform_invert(transform),
++		logical_width, logical_height);
++	pixman_region32_t strip_damage;
++	pixman_region32_init_rect(&strip_damage, strip.x, strip.y, strip.width, strip.height);
++	wlr_damage_ring_add(&scene_output->damage_ring, &strip_damage);
++	pixman_region32_fini(&strip_damage);
++	uint32_t *straight = capture(scene_output, width, height);
++	assert(!memcmp(straight, pixels, width * height * 4));
++	assert(scene_output->rounded_stats.passes == 0);
++	free(straight);
+ 	/* Changing only one background checker must repaint exposed corner fringe. */
+ 	wlr_scene_rect_set_color(background[3][3], (float[4]){1, 1, 0, 1});
+ 	uint32_t *partial = capture(scene_output, width, height);
+diff --git a/t/wfde-corner-reuse.c b/t/wfde-corner-reuse.c
+index 9c5e07f..6e06a37 100644
+--- a/t/wfde-corner-reuse.c
++++ b/t/wfde-corner-reuse.c
+@@ -14,6 +14,7 @@
+ #include <wlr/backend/headless.h>
+ #include <wlr/render/allocator.h>
+ #include <wlr/render/drm_format_set.h>
++#include <wlr/render/drm_syncobj.h>
+ #include <wlr/render/gles2.h>
+ #include <wlr/render/pass.h>
+ #include <wlr/render/pixman.h>
+@@ -26,11 +27,86 @@
+ #include <wlr/types/wlr_output.h>
+ #include <wlr/types/wlr_scene.h>
+ #include <wlr/util/rounded_shadow.h>
++#include <wlr/util/transform.h>
+ 
+ static struct wlr_backend *backend;
+ static struct wlr_renderer *renderer;
+ static struct wlr_allocator *allocator;
+ 
++/* Link wrappers stay inactive outside the focused GLES2 output-wait fixture. */
++static struct {
++	struct wlr_scene_output *output;
++	struct wlr_render_pass *pass;
++	struct wlr_drm_syncobj_timeline *timeline;
++	uint64_t published;
++	size_t draws, exports, waits;
++	bool drawing, fail_export, fail_wait;
++} wait_probe;
++static PFNEGLWAITSYNCKHRPROC real_wait;
++
++static EGLint probe_wait(EGLDisplay display, EGLSyncKHR sync, EGLint flags) {
++	if (wait_probe.drawing) {
++		wait_probe.waits++;
++		if (wait_probe.fail_wait) {
++			wait_probe.fail_wait = false;
++			return EGL_FALSE;
++		}
++	}
++	return real_wait(display, sync, flags);
++}
++
++struct wlr_render_pass *__real_wlr_renderer_begin_buffer_pass(struct wlr_renderer *,
++	struct wlr_buffer *, const struct wlr_buffer_pass_options *);
++struct wlr_render_pass *__wrap_wlr_renderer_begin_buffer_pass(struct wlr_renderer *,
++	struct wlr_buffer *, const struct wlr_buffer_pass_options *);
++void __real_wlr_render_pass_add_texture(struct wlr_render_pass *, const struct wlr_render_texture_options *);
++void __wrap_wlr_render_pass_add_texture(struct wlr_render_pass *, const struct wlr_render_texture_options *);
++int __real_wlr_drm_syncobj_timeline_export_sync_file(struct wlr_drm_syncobj_timeline *, uint64_t);
++int __wrap_wlr_drm_syncobj_timeline_export_sync_file(struct wlr_drm_syncobj_timeline *, uint64_t);
++
++struct wlr_render_pass *__wrap_wlr_renderer_begin_buffer_pass(struct wlr_renderer *r,
++		struct wlr_buffer *buffer, const struct wlr_buffer_pass_options *options) {
++	struct wlr_render_pass *pass = __real_wlr_renderer_begin_buffer_pass(r, buffer, options);
++	if (wait_probe.output && options && options->signal_timeline) {
++		if (options->signal_timeline == wait_probe.output->in_timeline) {
++			wait_probe.pass = pass;
++		} else {
++			wait_probe.pass = NULL;
++			/* This fixture has one cache and no client acquire/release timelines. */
++			assert(!wait_probe.timeline || wait_probe.timeline == options->signal_timeline);
++			wait_probe.timeline = options->signal_timeline;
++			if (options->signal_point > wait_probe.published) wait_probe.published = options->signal_point;
++		}
++	}
++	return pass;
++}
++
++void __wrap_wlr_render_pass_add_texture(struct wlr_render_pass *pass,
++		const struct wlr_render_texture_options *options) {
++	bool corner = wait_probe.output && pass == wait_probe.pass && options->wait_timeline;
++	if (corner) {
++		assert(options->wait_timeline == wait_probe.timeline);
++		assert(options->wait_point == wait_probe.published && options->wait_point > 0);
++		wait_probe.draws++;
++		wait_probe.drawing = true;
++	}
++	__real_wlr_render_pass_add_texture(pass, options);
++	wait_probe.drawing = false;
++}
++
++int __wrap_wlr_drm_syncobj_timeline_export_sync_file(struct wlr_drm_syncobj_timeline *timeline,
++		uint64_t point) {
++	if (wait_probe.drawing) {
++		assert(timeline == wait_probe.timeline && point == wait_probe.published);
++		wait_probe.exports++;
++		if (wait_probe.fail_export) {
++			wait_probe.fail_export = false;
++			return -1;
++		}
++	}
++	return __real_wlr_drm_syncobj_timeline_export_sync_file(timeline, point);
++}
++
+ static struct wlr_output *make_output(int w, int h, double scale, enum wl_output_transform transform) {
+ 	struct wlr_output *output = wlr_headless_add_output(backend, w, h);
+ 	assert(output && wlr_output_init_render(output, allocator, renderer));
+@@ -72,11 +148,106 @@ static uint32_t *capture(struct wlr_scene_output *scene_output, size_t *passes)
+ 			.data = pixels, .format = DRM_FORMAT_ARGB8888, .stride = output->width * 4}));
+ 		wlr_texture_destroy(texture);
+ 	}
++	if (scene_output->in_timeline) {
++		/* Readback completed GPU work; headless has no presentation fence. */
++		assert(wlr_drm_syncobj_timeline_signal(state.signal_timeline, state.signal_point));
++		wlr_drm_syncobj_timeline_unref(state.wait_timeline);
++		wlr_drm_syncobj_timeline_unref(state.signal_timeline);
++		state.wait_timeline = state.signal_timeline = NULL;
++		state.committed &= ~(WLR_OUTPUT_STATE_WAIT_TIMELINE | WLR_OUTPUT_STATE_SIGNAL_TIMELINE);
++	}
+ 	assert(wlr_output_commit_state(output, &state));
+ 	wlr_output_state_finish(&state);
+ 	return pixels;
+ }
+ 
++static void paint(struct wlr_buffer *buffer, int seed);
++
++static void check_result_waits(void) {
++	if (!wlr_renderer_is_gles2(renderer) || !renderer->features.timeline) return;
++	struct wlr_output *output = make_output(240, 180, 1, WL_OUTPUT_TRANSFORM_NORMAL);
++	struct wlr_output *fresh_output = make_output(240, 180, 1, WL_OUTPUT_TRANSFORM_NORMAL);
++	struct wlr_scene *scene = wlr_scene_create();
++	wlr_scene_rect_create(&scene->tree, 240, 180, (float[4]){.1, .3, .5, 1});
++	struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
++	struct wlr_scene_tree *content = wlr_scene_tree_create(window);
++	wlr_scene_rect_create(content, 120, 90, (float[4]){.2, .8, .3, 1});
++	const struct wlr_drm_format *format = wlr_drm_format_set_get(
++		wlr_renderer_get_render_formats(renderer), DRM_FORMAT_ARGB8888);
++	assert(format);
++	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, 4, 4, format);
++	assert(buffer);
++	paint(buffer, 0);
++	struct wlr_scene_buffer *child = wlr_scene_buffer_create(content, buffer);
++	wlr_scene_node_set_position(&child->node, 2, 2);
++	wlr_scene_node_set_position(&window->node, 40, 30);
++	wlr_scene_tree_set_rounded(content, frame, 120, 90, 10, 1, true, (float[4]){.6, .6, .6, 1});
++	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
++	assert(so);
++	/* Exercise DRM output dependencies on headless, which has no backend DRM FD. */
++	int drm_fd = wlr_renderer_get_drm_fd(renderer);
++	so->in_timeline = wlr_drm_syncobj_timeline_create(drm_fd);
++	so->out_timeline = wlr_drm_syncobj_timeline_create(drm_fd);
++	assert(so->in_timeline && so->out_timeline);
++	wait_probe.output = so;
++	struct wlr_egl *egl = gles2_get_renderer(renderer)->egl;
++	real_wait = egl->procs.eglWaitSyncKHR;
++	assert(real_wait);
++	egl->procs.eglWaitSyncKHR = probe_wait;
++	size_t passes, fresh_passes;
++	for (int step = 0; step < 8; step++) {
++		/* Drain age damage, then damage just the bottom-left corner. The retained
++		 * maximum belongs to bottom-right, which is not drawn on this frame. */
++		for (int i = 0; i < 4; i++) free(capture(so, &passes));
++		uint64_t previous = wait_probe.published;
++		if (step == 2) {
++			wlr_damage_ring_add_box(&so->damage_ring, &(struct wlr_box){39, 111, 10, 10});
++		} else if (step == 3) {
++			/* Only top-left is produced: other corners retain older generations. */
++			paint(buffer, 1);
++			pixman_region32_t damage;
++			pixman_region32_init_rect(&damage, 0, 0, 4, 4);
++			wlr_scene_buffer_set_buffer_with_damage(child, buffer, &damage);
++			pixman_region32_fini(&damage);
++		} else {
++			wlr_damage_ring_add_whole(&so->damage_ring);
++		}
++		wait_probe.draws = wait_probe.exports = wait_probe.waits = 0;
++		wait_probe.fail_export = step == 5;
++		wait_probe.fail_wait = step == 6;
++		uint32_t *cached = capture(so, &passes);
++		assert(wait_probe.draws == (step == 2 || step == 3 ? 1 : 4));
++		assert(wait_probe.exports == (step == 5 || step == 6 ? 2 : 1));
++		assert(wait_probe.waits == (step == 6 ? 2 : 1));
++		assert(!wait_probe.fail_export && !wait_probe.fail_wait);
++		if (step == 2) assert(passes == 0 && wait_probe.published == previous);
++		if (step == 3) assert(passes == 2 && wait_probe.published > previous);
++		if (step == 0 || step == 1) assert(passes == 0); /* New pass waits again. */
++		/* Failed export/wait skips its draw; remaining corners retry the same
++		 * key. Compare fresh pixels on every complete (including recovery) frame. */
++		if (step != 5 && step != 6) {
++			wait_probe.output = NULL;
++			struct wlr_scene_output *fso = wlr_scene_output_create(scene, fresh_output);
++			assert(fso);
++			uint32_t *fresh = capture(fso, &fresh_passes);
++			wlr_scene_output_destroy(fso);
++			assert(memcmp(cached, fresh, 240 * 180 * sizeof(*cached)) == 0);
++			free(fresh);
++			wait_probe.output = so;
++		}
++		free(cached);
++	}
++	wait_probe.output = NULL;
++	egl->procs.eglWaitSyncKHR = real_wait;
++	wlr_scene_output_destroy(so);
++	wlr_scene_node_destroy(&scene->tree.node);
++	wlr_buffer_drop(buffer);
++	wlr_output_destroy(output);
++	wlr_output_destroy(fresh_output);
++	puts("corner result waits: common published maximum, partial generations, export/wait retry and pass-local dedup OK");
++}
++
+ static void paint(struct wlr_buffer *buffer, int seed) {
+ 	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, buffer, NULL);
+ 	assert(pass);
+@@ -126,6 +297,62 @@ static void reshape(struct wlr_scene_tree *content, struct wlr_scene_tree *frame
+ 		radius, four, 1, (float[4]){.6, .6, .6, 1});
+ }
+ 
++/* Reference scene_output_damage's atomic-corner closure, without frame scheduling. */
++static void close_damage(pixman_region32_t *damage, const struct wlr_box tiles[8], int w, int h) {
++	pixman_region32_intersect_rect(damage, damage, 0, 0, w, h);
++	bool changed;
++	do {
++		changed = false;
++		for (int i = 0; i < 8; i++) {
++			struct wlr_box box = tiles[i];
++			pixman_box32_t bounds = {box.x, box.y, box.x + box.width, box.y + box.height};
++			if (pixman_region32_contains_rectangle(damage, &bounds) != PIXMAN_REGION_PART) continue;
++			pixman_region32_union_rect(damage, damage, box.x, box.y, box.width, box.height);
++			changed = true;
++		}
++	} while (changed);
++	pixman_region32_intersect_rect(damage, damage, 0, 0, w, h);
++}
++
++static void check_damage_batch(void) {
++	/* Two groups with overlapping corners, seen by two offset outputs. Compare
++	 * old per-corner submissions with one union, including offscreen closure. */
++	const int moves[] = {-40, -3, 1, 37};
++	for (int t = 0; t < 8; t++) for (int output = 0; output < 2; output++) {
++		for (int m = 0; m < 4; m++) for (int four = 0; four < 2; four++) {
++			int w = t & WL_OUTPUT_TRANSFORM_90 ? 60 : 80;
++			int h = t & WL_OUTPUT_TRANSFORM_90 ? 80 : 60;
++			struct wlr_box tiles[8];
++			for (int i = 0; i < 8; i++) {
++				tiles[i] = (struct wlr_box){
++					8 + (i & 1) * 24 + (i / 4) * 12 - output * 35,
++					8 + ((i & 2) / 2) * 24 + (i / 4) * 12 - output * 7, 16, 16};
++				wlr_box_transform(&tiles[i], &tiles[i], wlr_output_transform_invert(t), 80, 60);
++			}
++			pixman_region32_t sequential, batch;
++			pixman_region32_init(&sequential);
++			pixman_region32_init(&batch);
++			for (int i = four ? 0 : 2; i < 4; i++) {
++				struct wlr_box old = tiles[i];
++				struct wlr_box next = {8 + (i & 1) * 24 - output * 35 + moves[m],
++					8 + ((i & 2) / 2) * 24 - output * 7 + 3, 16, 16};
++				wlr_box_transform(&next, &next, wlr_output_transform_invert(t), 80, 60);
++				pixman_region32_t one;
++				pixman_region32_init_rect(&one, old.x, old.y, old.width, old.height);
++				pixman_region32_union_rect(&one, &one, next.x, next.y, next.width, next.height);
++				pixman_region32_union(&batch, &batch, &one);
++				close_damage(&one, tiles, w, h);
++				pixman_region32_union(&sequential, &sequential, &one);
++				pixman_region32_fini(&one);
++			}
++			close_damage(&batch, tiles, w, h);
++			assert(pixman_region32_equal(&sequential, &batch));
++			pixman_region32_fini(&sequential);
++			pixman_region32_fini(&batch);
++		}
++	}
++}
++
+ static size_t check(double scale, enum wl_output_transform transform, bool four, bool shadow) {
+ 	int lw = 260, lh = 200;
+ 	int tw = ceil(lw * scale), th = ceil(lh * scale);
+@@ -396,6 +623,44 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
+ 		free(cached);
+ 		free(fresh);
+ 	}
++	/* Both outputs now retain caches. A second group overlaps corner repaint
++	 * units while fractional moves cross each output's edges. */
++	struct wlr_scene_tree *overlap = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *overlap_frame = wlr_scene_tree_create(overlap);
++	struct wlr_scene_tree *overlap_content = wlr_scene_tree_create(overlap);
++	wlr_scene_rect_create(overlap_content, 34, 28, (float[4]){.8, .2, .3, 1});
++	wlr_scene_tree_set_rounded(overlap_content, overlap_frame, 34, 28, 10, 1, true,
++		(float[4]){.6, .6, .6, 1});
++	wlr_scene_node_set_position(&overlap->node, 145, 100);
++	struct wlr_scene_output *second = wlr_scene_output_create(scene, fresh_output);
++	assert(second);
++	wlr_scene_output_set_position(second, 70, -10);
++	struct wlr_output *oracle = make_output(ow, oh, scale, transform);
++	struct wlr_scene_output *outputs[] = {so, second};
++	for (int step = 0; step < 12; step++) {
++		static const double positions[][2] = {{40, 30}, {40.375, 30.625}, {41, 31},
++			{-4.375, -3.625}, {65.5, 100.25}, {210.375, 170.625}};
++		wlr_scene_node_set_position(&window->node, positions[step % 6][0], positions[step % 6][1]);
++		for (int o = 0; o < 2; o++) {
++			uint32_t *cached = capture(outputs[o], &passes);
++			struct wlr_scene_output *fso = wlr_scene_output_create(scene, oracle);
++			assert(fso);
++			wlr_scene_output_set_position(fso, outputs[o]->x, outputs[o]->y);
++			uint32_t *fresh = capture(fso, &fresh_passes);
++			wlr_scene_output_destroy(fso);
++			for (int i = 0; i < ow * oh; i++) {
++				if (cached[i] != fresh[i]) {
++					fprintf(stderr, "multi-output mismatch scale=%g transform=%d four=%d shadow=%d step=%d output=%d pixel=%d,%d\n",
++						scale, transform, four, shadow, step, o, i % ow, i / ow);
++					abort();
++				}
++			}
++			free(cached);
++			free(fresh);
++		}
++	}
++	wlr_scene_output_destroy(second);
++	wlr_output_destroy(oracle);
+ 	wlr_scene_output_destroy(so);
+ 	wlr_scene_node_destroy(&scene->tree.node);
+ 	for (int i = 0; i < 2; i++) wlr_buffer_drop(buffers[i]);
+@@ -405,12 +670,14 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
+ }
+ 
+ int main(void) {
++	check_damage_batch();
+ 	struct wl_display *display = wl_display_create();
+ 	backend = wlr_headless_backend_create(wl_display_get_event_loop(display));
+ 	renderer = getenv("WFDE_TEST_RENDERER") ? wlr_renderer_autocreate(backend) : wlr_pixman_renderer_create();
+ 	assert(renderer);
+ 	allocator = wlr_allocator_autocreate(backend, renderer);
+ 	assert(allocator && wlr_backend_start(backend));
++	check_result_waits();
+ 	const double scales[] = {1, 1.25, 1.5, 2};
+ 	const enum wl_output_transform transforms[] = {
+ 		WL_OUTPUT_TRANSFORM_NORMAL, WL_OUTPUT_TRANSFORM_90,
+diff --git a/t/wfde-shadow-corners.c b/t/wfde-shadow-corners.c
+index 07a3761..12ee083 100644
+--- a/t/wfde-shadow-corners.c
++++ b/t/wfde-shadow-corners.c
+@@ -27,6 +27,7 @@
+ #include "ssd-internal.h"
+ #include "theme.h"
+ #include "view.h"
++#include "view-impl-common.h"
+ 
+ static unsigned scenes, pixels_checked;
+ static uint64_t extra_mask_records, extra_mask_pixels, native_top_pixels, outside_frame_pixels;
+@@ -352,14 +353,184 @@ static void cache_resize(struct view *v,int width,int height,bool reuse) {
+ 	cached_pixels(v);
+ 	cache_noop(v);
+ }
++/* Root movement must not reapply local decoration geometry or client bindings. */
++static void translation_noop(struct view *v, double x, double y) {
++	struct wlr_scene_node *nodes[]={&v->ssd->border.tree->node,
++		&v->ssd->titlebar.tree->node,&v->ssd->shadow.tree->node,&v->content_tree->node};
++	uint64_t revisions[4];
++	struct wlr_buffer *buffers[2][3];
++	pixman_region32_t clip; pixman_region32_init(&clip);
++	if (v->content_tree->node.clip_region)
++		pixman_region32_copy(&clip,v->content_tree->node.clip_region);
++	for (int i=0;i<4;i++) revisions[i]=nodes[i]->visual_revision;
++	for (int a=0;a<2;a++) {
++		buffers[a][0]=v->ssd->titlebar.subtrees[a].bar->buffer;
++		buffers[a][1]=v->ssd->shadow.subtrees[a].bottom_right->buffer;
++		buffers[a][2]=v->ssd->shadow.subtrees[a].top_right->buffer;
++	}
++	struct scene_rounded *owner=v->content_tree->node.rounded_owner;
++	v->current.x=floor(x); v->current.y=floor(y);
++	v->scene_offset_x=x-v->current.x; v->scene_offset_y=y-v->current.y;
++	wlr_scene_node_set_position(&v->scene_tree->node,x,y);
++	ssd_update_geometry(v->ssd);
++	for (int i=0;i<4;i++) assert(nodes[i]->visual_revision==revisions[i]);
++	assert(v->content_tree->node.rounded_owner==owner);
++	if (v->content_tree->node.clip_region)
++		assert(pixman_region32_equal(&clip,v->content_tree->node.clip_region));
++	for (int a=0;a<2;a++) {
++		assert(buffers[a][0]==v->ssd->titlebar.subtrees[a].bar->buffer);
++		assert(buffers[a][1]==v->ssd->shadow.subtrees[a].bottom_right->buffer);
++		assert(buffers[a][2]==v->ssd->shadow.subtrees[a].top_right->buffer);
++	}
++	pixman_region32_fini(&clip);
++}
++struct ssd_destroy_probe {
++	struct wl_listener listener;
++	bool destroyed;
++};
++static void ssd_destroyed(struct wl_listener *listener, void *data) {
++	(void)data;
++	struct ssd_destroy_probe *probe=wl_container_of(listener,probe,listener);
++	probe->destroyed=true;
++	wl_list_remove(&probe->listener.link);
++}
++/* No surface skips foreign-toplevel creation; minimized skips focus/animation. */
++static void map_fixture(struct view *v) {
++	v->mapped=true; v->minimized=true; v->been_mapped=true;
++	wlr_scene_node_set_enabled(&v->scene_tree->node,false);
++	view_impl_map(v);
++	assert(!v->foreign_toplevel && !v->animation);
++	assert(v->ssd && v->ssd->view==v);
++	assert(v->content_tree->node.clip_region && v->content_tree->node.rounded_owner);
++	v->mapped=false; v->minimized=false; v->been_mapped=false;
++	wlr_scene_node_set_enabled(&v->scene_tree->node,true);
++}
++static void translation_regressions(struct output *out) {
++	assert(wlr_output_layout_add(server.output_layout,out->wlr_output,0,0));
++	uint64_t saved_id=out->id_bit; out->id_bit=1;
++	struct wlr_box saved_usable=out->usable_area;
++	int saved_resize=rc.resize_minimum_area;
++	rc.resize_minimum_area=12;
++	ssd_update_geometry(NULL); ssd_border_update(NULL);
++	for (int mode=0;mode<2;mode++) {
++		struct view v={.ssd_mode=mode ? LAB_SSD_MODE_BORDER : LAB_SSD_MODE_FULL,
++			.outline_frame=mode,.current={80,80,65,49},.output=out,.outputs=1,.title="Drag"};
++		wl_signal_init(&v.events.new_title); wl_signal_init(&v.events.new_app_id);
++		wl_signal_init(&v.events.set_icon); wl_signal_init(&v.events.destroy);
++		v.scene_tree=wlr_scene_tree_create(&server.scene->tree);
++		wlr_scene_node_set_position(&v.scene_tree->node,80,80);
++		v.content_tree=wlr_scene_tree_create(v.scene_tree);
++		struct wlr_scene_rect *client=wlr_scene_rect_create(v.content_tree,65,49,(float[4]){.2,.3,.4,1});
++		v.ssd=ssd_create(&v,true);
++		ssd_update_geometry(v.ssd);
++		float scales[]={1,1.25,1.5};
++		for (int si=0;si<3;si++) {
++			float scale=scales[si]; int pw=lround(256*scale),ph=lround(192*scale);
++			struct wlr_output_state state; wlr_output_state_init(&state);
++			wlr_output_state_set_enabled(&state,true);
++			wlr_output_state_set_custom_mode(&state,pw,ph,60000);
++			wlr_output_state_set_scale(&state,scale);
++			wlr_output_state_set_transform(&state,WL_OUTPUT_TRANSFORM_NORMAL);
++			assert(wlr_output_commit_state(out->wlr_output,&state)); wlr_output_state_finish(&state);
++			for (int i=0;i<4;i++) {
++				translation_noop(&v,80+i+(i&1 ? .375 : 0),80+i+(i&1 ? .625 : 0));
++				uint32_t *partial=capture(out->scene_output,pw,ph);
++				wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
++				uint32_t *full=capture(out->scene_output,pw,ph);
++				same_corners(&v,partial,full,pw,ph,scale,WL_OUTPUT_TRANSFORM_NORMAL,5);
++				free(partial);
++				/* Explicit old-path reapplication must give exactly the same full image. */
++				ssd_border_update(v.ssd);
++				wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
++				uint32_t *forced=capture(out->scene_output,pw,ph);
++				assert(!memcmp(full,forced,pw*ph*4)); free(full); free(forced);
++			}
++		}
++		/* Exercise the shared map path after same-size content recreation. */
++		wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
++		uint32_t *before_remap=capture(out->scene_output,384,288);
++		wlr_scene_node_destroy(&v.content_tree->node);
++		v.content_tree=wlr_scene_tree_create(v.scene_tree);
++		client=wlr_scene_rect_create(v.content_tree,65,49,(float[4]){.2,.3,.4,1});
++		assert(!v.content_tree->node.clip_region && !v.content_tree->node.rounded_owner);
++		map_fixture(&v);
++		wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
++		uint32_t *after_remap=capture(out->scene_output,384,288);
++		assert(!memcmp(before_remap,after_remap,384*288*4));
++		free(before_remap); free(after_remap);
++		if (!mode) {
++			/* Geometry may replace SSD during map: never retain its old pointer. */
++			int old_height=rc.theme->titlebar_height;
++			struct ssd_destroy_probe probe={.listener.notify=ssd_destroyed};
++			wl_signal_add(&v.ssd->tree->node.events.destroy,&probe.listener);
++			rc.theme->titlebar_height=old_height+3;
++			map_fixture(&v);
++			assert(probe.destroyed);
++			assert(v.ssd->titlebar.height==old_height+3);
++			assert(v.ssd->titlebar.tree->node.enabled);
++			rc.theme->titlebar_height=old_height;
++			map_fixture(&v);
++			assert(v.ssd->titlebar.height==old_height);
++		}
++		translation_noop(&v,84.25,84.75);
++		v.current.width=71; v.current.height=53;
++		wlr_scene_rect_set_size(client,71,53); ssd_update_geometry(v.ssd);
++		assert(v.ssd->border.subtrees[SSD_ACTIVE].stroke->width==71);
++		v.shaded=true; ssd_update_geometry(v.ssd);
++		translation_noop(&v,85.25,85.75);
++		v.shaded=false; ssd_update_geometry(v.ssd);
++		v.tiled=LAB_EDGE_LEFT; ssd_update_geometry(v.ssd);
++		assert(!v.ssd->border.tree->node.enabled);
++		v.tiled=0; ssd_update_geometry(v.ssd);
++		assert(v.ssd->border.tree->node.enabled && v.content_tree->node.rounded_owner);
++		v.outline_frame=!v.outline_frame; ssd_update_geometry(v.ssd);
++		assert((v.content_tree->node.rounded_owner!=NULL)==!mode);
++		v.outline_frame=mode; ssd_update_geometry(v.ssd);
++		ssd_set_active(v.ssd,false); translation_noop(&v,86,86);
++		ssd_set_active(v.ssd,true);
++		v.visible_on_all_workspaces=true; ssd_update_geometry(v.ssd);
++		assert(v.ssd->state.was_omnipresent);
++		v.fullscreen=true; ssd_update_geometry(v.ssd);
++		assert(!v.content_tree->node.rounded_owner && !v.ssd->extents.tree->node.enabled);
++		v.fullscreen=false; ssd_update_geometry(v.ssd);
++		assert(v.content_tree->node.rounded_owner);
++		if (mode) {
++			v.maximized=VIEW_AXIS_BOTH; ssd_update_geometry(v.ssd);
++			assert(!v.ssd->border.tree->node.enabled);
++			v.maximized=VIEW_AXIS_NONE; ssd_update_geometry(v.ssd);
++			assert(v.ssd->border.tree->node.enabled);
++		}
++		/* Panel and output-edge hit areas must update without a local size change. */
++		out->usable_area=(struct wlr_box){0,0,256,192};
++		translation_noop(&v,80,80);
++		assert(v.ssd->extents.top->node.enabled);
++		out->usable_area.y=100; out->usable_area.height=92;
++		translation_noop(&v,80,80);
++		assert(!v.ssd->extents.top->node.enabled);
++		out->usable_area=(struct wlr_box){0,0,256,192};
++		translation_noop(&v,0,80);
++		assert(!v.ssd->extents.left->node.enabled);
++		translation_noop(&v,80,80);
++		assert(v.ssd->extents.left->node.enabled);
++		ssd_destroy(v.ssd); wlr_scene_node_destroy(&v.scene_tree->node);
++	}
++	rc.resize_minimum_area=saved_resize;
++	out->usable_area=saved_usable; out->id_bit=saved_id;
++	fprintf(stderr,"PASS real SSD translation: integer/fractional moves, clips/buffers/revisions/pixels, remap refresh, resize/shade/tile/outline/focus and panel/output extents\n");
++}
+ static int compare_ns(const void *a,const void *b) {
+ 	uint64_t x=*(const uint64_t *)a,y=*(const uint64_t *)b;
+ 	return (x>y)-(x<y);
+ }
+ /* Manual CPU-only timing; held old buffers make pointer changes exact allocations. */
+ static void cache_benchmark(struct view *v,struct wlr_scene_rect *client) {
+-	for (int geometry=0;geometry<2;geometry++) for (int small=0;small<2;small++) {
++	for (int geometry=0;geometry<3;geometry++) for (int small=0;small<2;small++) {
+ 		uint64_t ns[256]; unsigned changes=0;
++		if (geometry==2) {
++			v->current.width=small ? 29 : 1024; v->current.height=small ? 3 : 768;
++			wlr_scene_rect_set_size(client,v->current.width,v->current.height);
++			ssd_update_geometry(v->ssd);
++		}
+ 		for (int i=-32;i<256;i++) {
+ 			struct wlr_buffer *old[4]={0};
+ 			for (int a=0;a<2;a++) {
+@@ -367,8 +538,14 @@ static void cache_benchmark(struct view *v,struct wlr_scene_rect *client) {
+ 				if (s->rounded_bottom) old[2*a]=wlr_buffer_lock(&s->rounded_bottom->base);
+ 				if (s->rounded_top) old[2*a+1]=wlr_buffer_lock(&s->rounded_top->base);
+ 			}
+-			v->current.width=(small ? 29 : 1024)+(i+32)%7;
+-			v->current.height=(small ? 3 : 768)+(i+32)%5;
++			if (geometry==2) {
++				v->current.x=80+(i+32)%7; v->current.y=80+(i+32)%5;
++				wlr_scene_node_set_position(&v->scene_tree->node,
++					v->current.x+.375,v->current.y+.625);
++			} else {
++				v->current.width=(small ? 29 : 1024)+(i+32)%7;
++				v->current.height=(small ? 3 : 768)+(i+32)%5;
++			}
+ 			/* Client resize/occlusion bookkeeping is not part of the timed SSD call. */
+ 			wlr_scene_rect_set_size(client,v->current.width,v->current.height);
+ 			struct timespec start,end;
+@@ -389,7 +566,7 @@ static void cache_benchmark(struct view *v,struct wlr_scene_rect *client) {
+ 		}
+ 		qsort(ns,256,sizeof(ns[0]),compare_ns);
+ 		printf("BENCH SSD corners=%d path=%s shape=%s samples=256 median_us=%.3f p95_us=%.3f pointer_changes=%u corner_allocations=%u\n",
+-			v->outline_frame ? 4 : 2,geometry ? "geometry" : "shadow",small ? "small" : "large",
++			v->outline_frame ? 4 : 2,geometry==2 ? "translation" : geometry ? "geometry" : "shadow",small ? "small" : "large",
+ 			ns[128]/1000.,ns[243]/1000.,changes,changes);
+ 	}
+ }
+@@ -530,7 +707,10 @@ int __wrap_main(void) {
+ 			cache_regressions(&out); theme_finish(&theme); break;
+ 		}
+ 		if (zero) theme.window[zero-1].shadow_size=0;
+-		if (!zero && !getenv("WFDE_TEST_CAP_ONLY")) cache_regressions(&out);
++		if (!zero && !getenv("WFDE_TEST_CAP_ONLY")) {
++			cache_regressions(&out);
++			if (!getenv("WFDE_TEST_HARD_ONLY")) translation_regressions(&out);
++		}
+ 		/* Non-opaque border exercises shadow beneath the border-only area too. */
+ 		for (int a=0;a<2;a++) for (int k=0;k<4;k++) theme.window[a].border_color[k]*=.6;
+ 		for (int mode=0;mode<2;mode++) for (int sz=0;sz<3;sz++) for (int alpha=0;alpha<2;alpha++) {

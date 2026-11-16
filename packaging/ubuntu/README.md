@@ -4,13 +4,15 @@ The default build produces the current **labwc-based WFDE session**:
 
 | Package | Version | Source |
 | --- | --- | --- |
-| `labwc-wfde` | `0.20.2-30~wfde26.04.1` | pinned labwc/wlroots 0.20.2 archives + the Arch labwc patch series |
+| `labwc-wfde` | `0.20.2-31~wfde26.04.1` | pinned labwc/wlroots 0.20.2 archives + the Arch labwc patch series |
 | `wfde` | `0.1.0+wfde49` | tracked files from this checkout, including local edits |
 | `swayidle` | `1.9.1-0wfde1~26.04.1` | pinned upstream release; logind bus-processing fix missing from Ubuntu's 1.9.0 |
 
 `labwc-wfde` includes the full-resolution, shader-clipped rounded overview and
 stable SSD titlebar controls while moving at fractional scale. Release 30 also
-removes redundant decoration masking, shadow-image rebuilds and GPU fence waits. It
+removes redundant decoration masking, shadow-image rebuilds and GPU fence waits.
+Release 31 also skips unchanged local SSD geometry during steady dragging, batches
+corner damage and avoids unused fractional coverage bins. It
 statically links its patched wlroots; no private wlroots shared library, headers
 or pkg-config files are installed. It provides/replaces stock `labwc`.
 WFDE now depends on `labwc-wfde`, not Wayfire or the previous wlroots backport.
@@ -42,7 +44,7 @@ are deterministic and conflicting published originals are rejected.
 
 Copy these three files from `out/` to your **Ubuntu 26.04 amd64** machine:
 
-- `labwc-wfde_0.20.2-30~wfde26.04.1_amd64.deb`
+- `labwc-wfde_0.20.2-31~wfde26.04.1_amd64.deb`
 - `wfde_0.1.0+wfde49_amd64.deb`
 - `swayidle_1.9.1-0wfde1~26.04.1_amd64.deb`
 
@@ -51,7 +53,7 @@ directory containing the files, install all three together so apt resolves their
 Ubuntu dependencies:
 
 ```sh
-sudo apt install ./labwc-wfde_0.20.2-30~wfde26.04.1_amd64.deb \
+sudo apt install ./labwc-wfde_0.20.2-31~wfde26.04.1_amd64.deb \
     ./swayidle_1.9.1-0wfde1~26.04.1_amd64.deb ./wfde_0.1.0+wfde49_amd64.deb
 ```
 

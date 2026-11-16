@@ -1,7 +1,7 @@
 # Pinned labwc 0.20.2 + WFDE frames, fractional geometry, motion and overview.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=30
+pkgrel=31
 pkgdesc='labwc with WFDE frames, fractional geometry, motion and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -35,7 +35,8 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         'test-overview-dispatch.h' 'test-overview-touch-dispatch.h'
         'test-overview-layout.c'
         '0012-fractional-ssd-position.patch'
-        '0013-decoration-performance.patch')
+        '0013-decoration-performance.patch'
+        '0014-steady-drag-performance.patch')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -66,7 +67,8 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             '8b851cf2a3f41ae55007b824339b7efb3090ce8b637a3cf47104d4b4b9a80368'
             '037776ee25360d877c38ceee12e9652191b96832e736b36ae5465cd63ac60afc'
             'cda1e1a317da5a6993f2b46714fa2964208fc6bb74edd27b17f1311af9fe6c92'
-            '421c91935c32b671ed37da0507d4b85f6f6e07b2a4d9804ae5a4a000350e5391')
+            '421c91935c32b671ed37da0507d4b85f6f6e07b2a4d9804ae5a4a000350e5391'
+            'fafa285755fc926dcf4730d6e7bcc06895270a3dc5528ea24abba27c0b6a436e')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -99,6 +101,7 @@ prepare() {
   # Extend the pristine fixtures after copying them, as Debian quilt does.
   patch -d "labwc-${_labwc}" -Np1 < 0012-fractional-ssd-position.patch
   patch -d "labwc-${_labwc}" -Np1 < 0013-decoration-performance.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0014-steady-drag-performance.patch
 }
 
 build() {

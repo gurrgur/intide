@@ -1,5 +1,8 @@
 # Decoration performance — release 30
 
+For the later steady-drag changes and actual-SSD measurements, see
+[release 31](labwc-drag-performance.md).
+
 Changes preserve resolution, 8×8 corner antialiasing, transparency, outline widths,
 shadow samples and explicit synchronization. No global AMD modifier override,
 production `glFinish`, CPU wait or forced full repaint is used.
