@@ -1,3 +1,9 @@
+wfde (0.1.0+wfde48) resolute; urgency=medium
+
+  * Require the labwc release fixing SSD button movement at fractional scale.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 11:27:15 +0100
+
 wfde (0.1.0+wfde47) resolute; urgency=medium
 
   * Package the WFDE-patched labwc session and native Wayland helpers;
@@ -69,7 +75,7 @@ wfde (0.1.0+wfde40) resolute; urgency=medium
 
  -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 21:04:00 +0100
 
-wfde (0.1.0+wfde39) resolute; urgency=medium
+wfde (0.1.0+wfde55) resolute; urgency=medium
 
   * Start the session when ~/.config/wfde/environment repeats a variable the
     session already publishes (e.g. QT_QPA_PLATFORM); systemctl rejected the
@@ -77,19 +83,19 @@ wfde (0.1.0+wfde39) resolute; urgency=medium
 
  -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 21:00:00 +0100
 
-wfde (0.1.0+wfde38) resolute; urgency=medium
+wfde (0.1.0+wfde54) resolute; urgency=medium
 
   * Publish the Wayland socket directly to the systemd user manager.
 
  -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 20:00:00 +0100
 
-wfde (0.1.0+wfde37) resolute; urgency=medium
+wfde (0.1.0+wfde53) resolute; urgency=medium
 
   * Keep optional Qt theme sync failures from blocking shell startup.
 
  -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 19:31:00 +0100
 
-wfde (0.1.0+wfde36) resolute; urgency=medium
+wfde (0.1.0+wfde52) resolute; urgency=medium
 
   * Qt and KDE apps follow light/dark mode at runtime through kdeglobals and
     plasma-integration; ship WFDE Light/Dark color schemes and let Settings
@@ -97,7 +103,7 @@ wfde (0.1.0+wfde36) resolute; urgency=medium
 
  -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 19:05:00 +0100
 
-wfde (0.1.0+wfde35) resolute; urgency=medium
+wfde (0.1.0+wfde51) resolute; urgency=medium
 
   * Build the current checkout as a native source package.
 

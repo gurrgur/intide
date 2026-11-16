@@ -15,9 +15,23 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, version **`0.20.2-27`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, current source version **`0.20.2-29`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
-## Direct rounded overview cards (pkgrel 28, unbuilt)
+## Fractional SSD titlebar stability (pkgrel 29)
+
+`0012-fractional-ssd-position.patch` uses the existing local projection anchor
+on the outer SSD titlebar tree. The titlebar background already followed the
+projected client/frame, but glyph buffers, title text and hover rectangles were
+rounded independently from their absolute screen positions. At 1.5×, movement
+changed their relative position by a device pixel. One common titlebar origin
+keeps those local offsets fixed without changing client/subsurface projection
+or overriding native viewport/frame corrections.
+
+Arch applies this patch after copying the original test fixtures. Ubuntu applies
+it through quilt over the same pristine fixtures, keeping the previously
+published `labwc-wfde_0.20.2.orig.tar.xz` byte-identical.
+
+## Direct rounded overview cards (pkgrel 28)
 
 The exported patch restores full-resolution card wallpapers throughout motion
 and rounded corners during scale animations and gestures. The quality-restored
@@ -190,7 +204,7 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011**. The shadow repair
+The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012**. The shadow repair
 is rebased onto fractional geometry in pkgrel 21. No new user configuration is required.
 
 The series also lives as commits in the in-tree fork at [`labwc/`](../../labwc): a pristine

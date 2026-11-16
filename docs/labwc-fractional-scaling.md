@@ -32,6 +32,19 @@ Render projection, damage, visibility, opaque coverage, clipping, input mapping 
 animation captures need consistent geometry. Mixed-scale outputs require
 output-local projection rather than one global snapped window position.
 
+## SSD titlebar movement (pkgrel 29)
+
+The outer SSD titlebar tree shares one projection anchor at the window/client
+origin. Buttons, app icons, text and hover rectangles therefore use fixed local
+pixel offsets instead of separately rounding their absolute screen coordinates.
+This prevents one-pixel wobble at 1.5× while the window moves. The titlebar fill
+keeps its existing native client/frame reference correction; client surfaces and
+subsurfaces are not given a new anchor.
+
+The follow-up patch includes real decorated-window crop comparisons and synthetic
+fractional-motion checks, including incremental versus full repaint. It applies
+over pristine test fixtures so Ubuntu's published source orig remains unchanged.
+
 ## AMD DCC submission boundary
 
 Repeated GLES tests found a partial-repaint backdrop/blend error on compressed AMD

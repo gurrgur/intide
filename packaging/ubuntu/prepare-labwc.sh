@@ -4,6 +4,7 @@
 # The orig contains pristine pinned sources and verified Arch test fixtures;
 # dpkg-buildpackage applies the ordered Debian quilt patches, not this script.
 set -euo pipefail
+umask 022
 if [ "$#" != 3 ]; then
     echo "usage: $0 CHECKOUT BUILD_DIR CACHE_DIR" >&2
     exit 2
@@ -15,7 +16,7 @@ cache=$(realpath "$3")
 archdir=$checkout/packaging/arch-labwc
 # Trusted, local manifest only; its functions are defined but never executed.
 source "$archdir/PKGBUILD"
-[[ $pkgname == labwc-wfde && $pkgver == 0.20.2 && $pkgrel == 28 ]]
+[[ $pkgname == labwc-wfde && $pkgver == 0.20.2 && $pkgrel == 29 ]]
 [[ ${#source[@]} == "${#sha256sums[@]}" ]]
 tree=$build/$pkgname-$pkgver
 orig=$build/${pkgname}_${pkgver}.orig.tar.xz
@@ -48,9 +49,9 @@ for i in "${!source[@]}"; do
 done
 mkdir "$work/$pkgname-$pkgver"
 staged=$work/$pkgname-$pkgver
-tar -xzf "$work/inputs/labwc-${_labwc}.tar.gz" -C "$staged" --strip-components=1
+tar --same-permissions -xzf "$work/inputs/labwc-${_labwc}.tar.gz" -C "$staged" --strip-components=1
 mkdir -p "$staged/subprojects/wlroots"
-tar -xzf "$work/inputs/wlroots-${_wlroots}.tar.gz" -C "$staged/subprojects/wlroots" --strip-components=1
+tar --same-permissions -xzf "$work/inputs/wlroots-${_wlroots}.tar.gz" -C "$staged/subprojects/wlroots" --strip-components=1
 # These are the fixture copies in Arch prepare(); patch-created tests stay in quilt.
 for test in scene-clip repaint antialiased-corners snapped-borders window-animation window-crossfade window-exit fractional-scene fractional-ssd shadow-corners; do
     cp "$work/inputs/test-$test.c" "$staged/t/wfde-$test.c"

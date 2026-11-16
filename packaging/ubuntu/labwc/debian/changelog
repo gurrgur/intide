@@ -1,3 +1,11 @@
+labwc-wfde (0.20.2-29~wfde26.04.1) resolute; urgency=medium
+
+  * Anchor SSD titlebar contents to one window-local pixel origin so buttons,
+    text and hover backgrounds do not wobble during fractional-scale movement.
+  * Add fractional-motion coverage without changing client surface projection.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 11:27:15 +0100
+
 labwc-wfde (0.20.2-28~wfde26.04.1) resolute; urgency=medium
 
   * Package the pinned Arch release 28 patch series for Ubuntu 26.04.

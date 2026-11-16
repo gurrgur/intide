@@ -6,8 +6,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 prepare=$checkout/packaging/ubuntu/prepare-labwc.sh
 bash -n "$prepare"
-"$prepare" "$checkout" "$work/one" "$work/cache" > "$work/one.log"
-"$prepare" "$checkout" "$work/two" "$work/cache" > "$work/two.log"
+(umask 077; "$prepare" "$checkout" "$work/one" "$work/cache") > "$work/one.log"
+(umask 002; "$prepare" "$checkout" "$work/two" "$work/cache") > "$work/two.log"
 cmp "$work/one/labwc-wfde_0.20.2.orig.tar.xz" "$work/two/labwc-wfde_0.20.2.orig.tar.xz"
 tree=$work/one/labwc-wfde-0.20.2
 ! tar -tJf "$work/one/labwc-wfde_0.20.2.orig.tar.xz" | grep '/debian/'
@@ -20,11 +20,15 @@ for entry in "${source[@]}"; do
     fi
 done > "$work/expected-series"
 cmp "$work/expected-series" "$tree/debian/patches/series"
+for test in scene-clip repaint antialiased-corners snapped-borders window-animation window-crossfade window-exit fractional-scene fractional-ssd shadow-corners; do
+    cmp "$checkout/packaging/arch-labwc/test-$test.c" "$tree/t/wfde-$test.c"
+done
 while read -r patch; do
     patch --batch --fuzz=0 -d "$tree" -p1 < "$tree/debian/patches/$patch" > /dev/null
 done < "$tree/debian/patches/series"
+# Later patches may extend fixtures; keep the published pristine orig unchanged.
 for test in scene-clip repaint antialiased-corners snapped-borders window-animation window-crossfade window-exit fractional-scene fractional-ssd shadow-corners; do
-    cmp "$checkout/packaging/arch-labwc/test-$test.c" "$tree/t/wfde-$test.c"
+    cmp "$checkout/labwc/t/wfde-$test.c" "$tree/t/wfde-$test.c"
 done
 # Existing build trees fail closed; a corrupt fixture must fail checksum validation.
 if "$prepare" "$checkout" "$work/one" "$work/cache" > "$work/reuse.log" 2>&1; then
