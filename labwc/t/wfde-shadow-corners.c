@@ -329,6 +329,11 @@ static void cached_pixels(struct view *v) {
 		}
 	}
 }
+static void cache_noop(struct view *v) {
+	uint64_t revision=v->ssd->shadow.tree->node.visual_revision;
+	ssd_shadow_update(v->ssd);
+	assert(v->ssd->shadow.tree->node.visual_revision==revision);
+}
 static void cache_resize(struct view *v,int width,int height,bool reuse) {
 	struct wlr_buffer *old[2][2]={0};
 	for (int a=0;a<2;a++) {
@@ -345,6 +350,7 @@ static void cache_resize(struct view *v,int width,int height,bool reuse) {
 		for (int top=0;top<2;top++) if (old[a][top]) wlr_buffer_unlock(old[a][top]);
 	}
 	cached_pixels(v);
+	cache_noop(v);
 }
 static int compare_ns(const void *a,const void *b) {
 	uint64_t x=*(const uint64_t *)a,y=*(const uint64_t *)b;
@@ -403,6 +409,7 @@ static void cache_regressions(struct output *out) {
 			continue;
 		}
 		cached_pixels(&v);
+		cache_noop(&v);
 		cache_resize(&v,1101,811,true);
 		cache_resize(&v,4096,2048,true);
 		rc.corner_radius++;
@@ -420,7 +427,7 @@ static void cache_regressions(struct output *out) {
 			for (size_t w=0;w<sizeof(dims)/sizeof(dims[0]);w++)
 			for (size_t h=0;h<sizeof(dims)/sizeof(dims[0]);h++) {
 				v.current.width=dims[w]; v.current.height=dims[h];
-				ssd_shadow_update(v.ssd); cached_pixels(&v);
+				ssd_shadow_update(v.ssd); cached_pixels(&v); cache_noop(&v);
 			}
 		}
 		rc.corner_radius=saved_radius;

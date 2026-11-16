@@ -218,6 +218,15 @@ update_corner_buffers(struct ssd_shadow_subtree *subtree,
 	return true;
 }
 
+static void
+set_static_shadow_buffer(struct wlr_scene_buffer *buffer, struct wlr_buffer *image)
+{
+	/* Theme images are immutable; rebinding would drop textures and damage pixels. */
+	if (buffer->buffer != image) {
+		wlr_scene_buffer_set_buffer(buffer, image);
+	}
+}
+
 static bool
 set_shadow_geometry(struct ssd *ssd)
 {
@@ -257,8 +266,8 @@ set_shadow_geometry(struct ssd *ssd)
 			if (!update_corner_buffers(subtree, &shape, &material)) return false;
 			bottom_inset = subtree->inset;
 			if (!shape.four) {
-				wlr_scene_buffer_set_buffer(subtree->top_left, &theme->window[active].shadow_corner_top->base);
-				wlr_scene_buffer_set_buffer(subtree->top_right, &theme->window[active].shadow_corner_top->base);
+				set_static_shadow_buffer(subtree->top_left, &theme->window[active].shadow_corner_top->base);
+				set_static_shadow_buffer(subtree->top_right, &theme->window[active].shadow_corner_top->base);
 			}
 			if (shape.four) {
 				inset = bottom_inset;
@@ -266,10 +275,10 @@ set_shadow_geometry(struct ssd *ssd)
 			}
 		} else {
 			subtree->shape.radius = 0;
-			wlr_scene_buffer_set_buffer(subtree->bottom_left, &theme->window[active].shadow_corner_bottom->base);
-			wlr_scene_buffer_set_buffer(subtree->bottom_right, &theme->window[active].shadow_corner_bottom->base);
-			wlr_scene_buffer_set_buffer(subtree->top_left, &theme->window[active].shadow_corner_top->base);
-			wlr_scene_buffer_set_buffer(subtree->top_right, &theme->window[active].shadow_corner_top->base);
+			set_static_shadow_buffer(subtree->bottom_left, &theme->window[active].shadow_corner_bottom->base);
+			set_static_shadow_buffer(subtree->bottom_right, &theme->window[active].shadow_corner_bottom->base);
+			set_static_shadow_buffer(subtree->top_left, &theme->window[active].shadow_corner_top->base);
+			set_static_shadow_buffer(subtree->top_right, &theme->window[active].shadow_corner_top->base);
 		}
 		set_shadow_parts_geometry(subtree, width, height,
 			titlebar_height, corner_size, inset,
