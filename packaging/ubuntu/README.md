@@ -31,13 +31,17 @@ The container installs build dependencies and runs package checks. Nothing is
 installed on the host. Source archives and patches are checksum-verified;
 archives are cached in `cache/`. Binary/source packages and a flat local apt
 repository index are written to `out/`. Older artifacts are not deleted.
+WFDE uses native source packages (`wfde_<full-version>.tar.xz`), so release
+updates do not replace the shared orig referenced by historical `.dsc` files.
+Increment `+wfdeN` for each changed WFDE source release; backport orig archives
+are deterministic and conflicting published originals are rejected.
 
 ## Install
 
 Copy these three files from `out/` to your **Ubuntu 26.04 amd64** machine:
 
 - `labwc-wfde_0.20.2-28~wfde26.04.1_amd64.deb`
-- `wfde_0.1.0-31_amd64.deb`
+- `wfde_0.1.0+wfde47_amd64.deb`
 - `swayidle_1.9.1-0wfde1~26.04.1_amd64.deb`
 
 Log out of an existing labwc session before replacing its compositor. From the
@@ -46,7 +50,7 @@ Ubuntu dependencies:
 
 ```sh
 sudo apt install ./labwc-wfde_0.20.2-28~wfde26.04.1_amd64.deb \
-    ./swayidle_1.9.1-0wfde1~26.04.1_amd64.deb ./wfde_0.1.0-31_amd64.deb
+    ./swayidle_1.9.1-0wfde1~26.04.1_amd64.deb ./wfde_0.1.0+wfde47_amd64.deb
 ```
 
 `labwc-wfde` conflicts with and replaces Ubuntu's stock `labwc`; review apt's

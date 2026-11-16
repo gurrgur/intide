@@ -9,6 +9,7 @@ wfde (0.1.0+wfde47) resolute; urgency=medium
   * Run headless Meson unit/native checks during package builds; leave GTK
     UI and nested compositor integration checks opt-in.
   * Record native protocol copyright notices.
+  * Use versioned native source packages instead of overwriting a shared orig.
 
  -- gurrgur <marcus.gursch@gmail.com>  Mon, 30 Nov 2026 12:00:00 +0100
 

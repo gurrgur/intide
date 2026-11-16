@@ -15,9 +15,10 @@ export DEBIAN_FRONTEND=noninteractive
 export DEBFULLNAME=gurrgur DEBEMAIL=marcus.gursch@gmail.com
 pkgdir=/src/packaging/ubuntu
 build=/build
+out=/out
 mkdir -p "$build"
 
-finish() { chown -R "${HOST_UID:-0}:${HOST_GID:-0}" /out /cache 2>/dev/null || true; }
+finish() { chown -R "${HOST_UID:-0}:${HOST_GID:-0}" "$out" /cache 2>/dev/null || true; }
 trap finish EXIT
 
 sed -i 's/^Components: main.*/Components: main universe/' /etc/apt/sources.list.d/ubuntu.sources
@@ -26,14 +27,14 @@ apt-get install -y -q --no-install-recommends \
     build-essential ca-certificates curl devscripts dpkg-dev fakeroot git xz-utils bzip2
 
 reindex() {
-    (cd /out && dpkg-scanpackages --multiversion . > Packages 2>/dev/null && gzip -kf Packages)
+    (cd "$out" && dpkg-scanpackages --multiversion . > Packages 2>/dev/null && gzip -kf Packages)
     apt-get update -q
 }
 echo "deb [trusted=yes] file:/out ./" > /etc/apt/sources.list.d/wfde-local.list
 reindex
 
 build_tree() {
-    local dir=$1 name ver artifact
+    local dir=$1 name ver artifact orig
     apt-get build-dep -y -q --no-install-recommends "$dir"
     (cd "$dir" && dpkg-buildpackage -us -uc)
     name=$(dpkg-parsechangelog -l "$dir/debian/changelog" -S Source)
@@ -42,15 +43,22 @@ build_tree() {
     artifact="$build/${name}_${ver}_$(dpkg --print-architecture).deb"
     test "$(dpkg-deb -f "$artifact" Package)" = "$name"
     test "$(dpkg-deb -f "$artifact" Version)" = "$ver"
-    if [[ $ver == *-* ]]; then
-        cp "$build/${name}_${ver%-*}".orig.* /out/
-    fi
-    cp "$build/${name}_${ver}"[._]* "$build"/*_"${ver}"_*.deb /out/
+    for orig in "$build/${name}_${ver%-*}".orig.*; do
+        [ -f "$orig" ] || continue
+        if [ -e "$out/${orig##*/}" ] && ! cmp -s "$orig" "$out/${orig##*/}"; then
+            echo "refusing to replace published source archive: ${orig##*/}" >&2
+            return 1
+        fi
+    done
+    for orig in "$build/${name}_${ver%-*}".orig.*; do
+        [ ! -f "$orig" ] || cp "$orig" "$out/"
+    done
+    cp "$build/${name}_${ver}"[._]* "$build"/*_"${ver}"_*.deb "$out/"
     reindex
 }
 
 ver=$(dpkg-parsechangelog -l "$pkgdir/labwc/debian/changelog" -S Version)
-if [ "$rebuild" = 0 ] && compgen -G "/out/labwc-wfde_${ver#*:}_*.deb" >/dev/null; then
+if [ "$rebuild" = 0 ] && compgen -G "$out/labwc-wfde_${ver#*:}_*.deb" >/dev/null; then
     echo "== labwc-wfde $ver already built"
 else
     echo "== labwc-wfde $ver"
@@ -61,7 +69,7 @@ fi
 
 # Ubuntu's swayidle 1.9.0 lacks the logind bus-processing fix required by WFDE.
 ver=$(dpkg-parsechangelog -l "$pkgdir/swayidle/debian/changelog" -S Version)
-if [ "$rebuild" = 0 ] && compgen -G "/out/swayidle_${ver#*:}_*.deb" >/dev/null; then
+if [ "$rebuild" = 0 ] && compgen -G "$out/swayidle_${ver#*:}_*.deb" >/dev/null; then
     echo "== swayidle $ver already built"
 else
     echo "== swayidle $ver"
@@ -70,6 +78,7 @@ else
     build_tree "$build/swayidle-1.9.1"
 fi
 
+# WFDE uses native source packages: each release has its own complete source tar.
 # --- wfde (tracked files from this checkout, including local edits) --------
 ver=$(dpkg-parsechangelog -l "$pkgdir/wfde/debian/changelog" -S Version)
 echo "== wfde $ver"
@@ -81,8 +90,9 @@ git config --global --add safe.directory /src
     tar --null -T - -cf -) | tar -C "$build/wfde-$ver" -xf -
 rm -rf "$build/wfde-$ver/debian"
 cp -r "$pkgdir/wfde/debian" "$build/wfde-$ver/"
+find "$build/wfde-$ver" -exec touch -h -d @0 {} +
 build_tree "$build/wfde-$ver"
 
 echo
 echo "Packages in packaging/ubuntu/out:"
-ls /out/labwc-wfde_*.deb /out/swayidle_*.deb /out/wfde_*.deb
+ls "$out"/labwc-wfde_*.deb "$out"/swayidle_*.deb "$out"/wfde_*.deb
