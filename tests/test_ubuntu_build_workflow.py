@@ -96,6 +96,29 @@ out=$OUT
                                         text=True, capture_output=True)
                 self.assertEqual(syntax.returncode, 0, syntax.stderr)
 
+    def test_swayidle_help_checks_exit_status_and_output(self):
+        rules = ROOT / 'packaging/ubuntu/swayidle/debian/rules'
+        recipe = subprocess.run(['make', '--no-print-directory', '-f', str(rules),
+                                 '-n', 'override_dh_auto_test'],
+                                text=True, capture_output=True, check=True).stdout
+        for code, message, succeeds in ((255, 'Usage: swayidle [OPTIONS]', True),
+                                        (139, 'Usage: swayidle [OPTIONS]', False),
+                                        (255, 'broken executable', False)):
+            with self.subTest(code=code, message=message), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'bin').mkdir()
+                (root / 'obj-test').mkdir()
+                helper = root / 'bin/dh_auto_test'
+                helper.write_text('#!/bin/sh\nexit 0\n')
+                helper.chmod(0o755)
+                binary = root / 'obj-test/swayidle'
+                binary.write_text(f'#!/bin/sh\necho "{message}"\nexit {code}\n')
+                binary.chmod(0o755)
+                result = subprocess.run(['sh', '-c', recipe], cwd=root, text=True,
+                                        capture_output=True,
+                                        env=dict(os.environ, PATH=str(root / 'bin') + ':' + os.environ['PATH']))
+                self.assertEqual(result.returncode == 0, succeeds, result.stderr)
+
     def test_wfde_native_format_and_version_agree(self):
         debian = ROOT / 'packaging/ubuntu/wfde/debian'
         self.assertEqual((debian / 'source/format').read_text().strip(), '3.0 (native)')

@@ -9,7 +9,8 @@ override_dh_auto_configure:
 	dh_auto_configure -- -Dlogind=enabled -Dlogind-provider=systemd \
 		-Dman-pages=enabled -Dwerror=false
 
-# Upstream has no unit tests; help must work without a compositor or logind bus.
+# Pinned upstream help returns -1 (255); require that code and the usage text.
 override_dh_auto_test:
 	dh_auto_test
-	./obj-*/swayidle -h
+	@status=0; output=$$(./obj-*/swayidle -h 2>&1) || status=$$?; \
+		test "$$status" -eq 255 && printf '%s\n' "$$output" | grep -q '^Usage: .*swayidle'
