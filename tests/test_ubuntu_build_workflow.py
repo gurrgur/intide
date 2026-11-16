@@ -84,6 +84,18 @@ out=$OUT
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((root / 'out/swayidle_1.9.1.orig.tar.xz').read_bytes(), b'pinned source')
 
+    def test_labwc_recipe_shell_syntax(self):
+        rules = ROOT / 'packaging/ubuntu/labwc/debian/rules'
+        for target in ('override_dh_auto_configure', 'override_dh_auto_test',
+                       'override_dh_auto_install', 'override_dh_missing'):
+            with self.subTest(target=target):
+                recipe = subprocess.run(['make', '--no-print-directory', '-f', str(rules),
+                                         '-n', target], text=True, capture_output=True)
+                self.assertEqual(recipe.returncode, 0, recipe.stderr)
+                syntax = subprocess.run(['sh', '-n'], input=recipe.stdout,
+                                        text=True, capture_output=True)
+                self.assertEqual(syntax.returncode, 0, syntax.stderr)
+
     def test_wfde_native_format_and_version_agree(self):
         debian = ROOT / 'packaging/ubuntu/wfde/debian'
         self.assertEqual((debian / 'source/format').read_text().strip(), '3.0 (native)')

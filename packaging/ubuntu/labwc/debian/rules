@@ -22,6 +22,6 @@ override_dh_auto_install:
 
 # A private static subproject must never leak development or runtime artifacts.
 override_dh_missing:
-	test -z "$$(find debian/labwc-wfde -name '*wlroots*.so*' -o -name '*wlroots*.a' -o -name '*wlroots*.pc)"
+	test -z "$$(find debian/labwc-wfde -name '*wlroots*.so*' -o -name '*wlroots*.a' -o -name '*wlroots*.pc')"
 	test ! -d debian/labwc-wfde/usr/include
 	dh_missing --fail-missing
