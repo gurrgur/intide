@@ -206,6 +206,10 @@ test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
   't/wfde-antialiased-corners.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
+test('wfde-gles2-waits', executable('wfde-gles2-waits',
+  't/wfde-gles2-waits.c', dependencies: [wlroots],
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
+
 overview_gesture_client_header = custom_target('overview-gesture-client-header',
   input: wl_protocol_dir / 'unstable/pointer-gestures/pointer-gestures-unstable-v1.xml',
   output: 'pointer-gestures-unstable-v1-client-protocol.h',

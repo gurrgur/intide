@@ -72,6 +72,7 @@ out:
 	wlr_egl_restore_context(&pass->prev_ctx);
 
 	wlr_drm_syncobj_timeline_unref(pass->signal_timeline);
+	wlr_drm_syncobj_timeline_unref(pass->wait_timeline);
 	wlr_buffer_unlock(pass->buffer->buffer);
 	free(pass);
 
@@ -223,24 +224,29 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 
 	push_gles2_debug(renderer);
 
-	if (options->wait_timeline != NULL) {
+	if (options->wait_timeline != NULL &&
+			(options->wait_timeline != pass->wait_timeline || options->wait_point != pass->wait_point)) {
 		int sync_file_fd =
 			wlr_drm_syncobj_timeline_export_sync_file(options->wait_timeline, options->wait_point);
 		if (sync_file_fd < 0) {
-			return;
+			goto out;
 		}
 
 		EGLSyncKHR sync = wlr_egl_create_sync(renderer->egl, sync_file_fd);
 		close(sync_file_fd);
 		if (sync == EGL_NO_SYNC_KHR) {
-			return;
+			goto out;
 		}
 
 		bool ok = wlr_egl_wait_sync(renderer->egl, sync);
 		wlr_egl_destroy_sync(renderer->egl, sync);
 		if (!ok) {
-			return;
+			goto out;
 		}
+		wlr_drm_syncobj_timeline_ref(options->wait_timeline);
+		wlr_drm_syncobj_timeline_unref(pass->wait_timeline);
+		pass->wait_timeline = options->wait_timeline;
+		pass->wait_point = options->wait_point;
 	}
 
 	if (options->private_corner_flushes) {
@@ -287,6 +293,7 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 	render(&dst_box, options->clip, shader->pos_attrib);
 
 	glBindTexture(texture->target, 0);
+out:
 	pop_gles2_debug(renderer);
 }
 
