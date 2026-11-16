@@ -44,7 +44,7 @@ static void rounded_cache_destroy(struct rounded_cache *cache);
 static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t *damage);
 static struct wlr_box rounded_box(struct scene_rounded *rounded, int corner);
 static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner,
-	const struct render_data *data);
+	const struct render_data *data, struct wlr_box inner);
 static void rounded_opaque(struct wlr_scene_node *node, pixman_region32_t *opaque);
 static void rounded_render_clip(struct wlr_scene_node *node,
 	const struct render_data *data, pixman_region32_t *region);

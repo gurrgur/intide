@@ -26,6 +26,7 @@
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/util/rounded_shadow.h>
+#include <wlr/util/transform.h>
 
 static struct wlr_backend *backend;
 static struct wlr_renderer *renderer;
@@ -124,6 +125,62 @@ static void reshape(struct wlr_scene_tree *content, struct wlr_scene_tree *frame
 		int radius, bool four) {
 	reshape_style(content, frame, shadow, material, stroke, client, w, h,
 		radius, four, 1, (float[4]){.6, .6, .6, 1});
+}
+
+/* Reference scene_output_damage's atomic-corner closure, without frame scheduling. */
+static void close_damage(pixman_region32_t *damage, const struct wlr_box tiles[8], int w, int h) {
+	pixman_region32_intersect_rect(damage, damage, 0, 0, w, h);
+	bool changed;
+	do {
+		changed = false;
+		for (int i = 0; i < 8; i++) {
+			struct wlr_box box = tiles[i];
+			pixman_box32_t bounds = {box.x, box.y, box.x + box.width, box.y + box.height};
+			if (pixman_region32_contains_rectangle(damage, &bounds) != PIXMAN_REGION_PART) continue;
+			pixman_region32_union_rect(damage, damage, box.x, box.y, box.width, box.height);
+			changed = true;
+		}
+	} while (changed);
+	pixman_region32_intersect_rect(damage, damage, 0, 0, w, h);
+}
+
+static void check_damage_batch(void) {
+	/* Two groups with overlapping corners, seen by two offset outputs. Compare
+	 * old per-corner submissions with one union, including offscreen closure. */
+	const int moves[] = {-40, -3, 1, 37};
+	for (int t = 0; t < 8; t++) for (int output = 0; output < 2; output++) {
+		for (int m = 0; m < 4; m++) for (int four = 0; four < 2; four++) {
+			int w = t & WL_OUTPUT_TRANSFORM_90 ? 60 : 80;
+			int h = t & WL_OUTPUT_TRANSFORM_90 ? 80 : 60;
+			struct wlr_box tiles[8];
+			for (int i = 0; i < 8; i++) {
+				tiles[i] = (struct wlr_box){
+					8 + (i & 1) * 24 + (i / 4) * 12 - output * 35,
+					8 + ((i & 2) / 2) * 24 + (i / 4) * 12 - output * 7, 16, 16};
+				wlr_box_transform(&tiles[i], &tiles[i], wlr_output_transform_invert(t), 80, 60);
+			}
+			pixman_region32_t sequential, batch;
+			pixman_region32_init(&sequential);
+			pixman_region32_init(&batch);
+			for (int i = four ? 0 : 2; i < 4; i++) {
+				struct wlr_box old = tiles[i];
+				struct wlr_box next = {8 + (i & 1) * 24 - output * 35 + moves[m],
+					8 + ((i & 2) / 2) * 24 - output * 7 + 3, 16, 16};
+				wlr_box_transform(&next, &next, wlr_output_transform_invert(t), 80, 60);
+				pixman_region32_t one;
+				pixman_region32_init_rect(&one, old.x, old.y, old.width, old.height);
+				pixman_region32_union_rect(&one, &one, next.x, next.y, next.width, next.height);
+				pixman_region32_union(&batch, &batch, &one);
+				close_damage(&one, tiles, w, h);
+				pixman_region32_union(&sequential, &sequential, &one);
+				pixman_region32_fini(&one);
+			}
+			close_damage(&batch, tiles, w, h);
+			assert(pixman_region32_equal(&sequential, &batch));
+			pixman_region32_fini(&sequential);
+			pixman_region32_fini(&batch);
+		}
+	}
 }
 
 static size_t check(double scale, enum wl_output_transform transform, bool four, bool shadow) {
@@ -396,6 +453,44 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 		free(cached);
 		free(fresh);
 	}
+	/* Both outputs now retain caches. A second group overlaps corner repaint
+	 * units while fractional moves cross each output's edges. */
+	struct wlr_scene_tree *overlap = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *overlap_frame = wlr_scene_tree_create(overlap);
+	struct wlr_scene_tree *overlap_content = wlr_scene_tree_create(overlap);
+	wlr_scene_rect_create(overlap_content, 34, 28, (float[4]){.8, .2, .3, 1});
+	wlr_scene_tree_set_rounded(overlap_content, overlap_frame, 34, 28, 10, 1, true,
+		(float[4]){.6, .6, .6, 1});
+	wlr_scene_node_set_position(&overlap->node, 145, 100);
+	struct wlr_scene_output *second = wlr_scene_output_create(scene, fresh_output);
+	assert(second);
+	wlr_scene_output_set_position(second, 70, -10);
+	struct wlr_output *oracle = make_output(ow, oh, scale, transform);
+	struct wlr_scene_output *outputs[] = {so, second};
+	for (int step = 0; step < 12; step++) {
+		static const double positions[][2] = {{40, 30}, {40.375, 30.625}, {41, 31},
+			{-4.375, -3.625}, {65.5, 100.25}, {210.375, 170.625}};
+		wlr_scene_node_set_position(&window->node, positions[step % 6][0], positions[step % 6][1]);
+		for (int o = 0; o < 2; o++) {
+			uint32_t *cached = capture(outputs[o], &passes);
+			struct wlr_scene_output *fso = wlr_scene_output_create(scene, oracle);
+			assert(fso);
+			wlr_scene_output_set_position(fso, outputs[o]->x, outputs[o]->y);
+			uint32_t *fresh = capture(fso, &fresh_passes);
+			wlr_scene_output_destroy(fso);
+			for (int i = 0; i < ow * oh; i++) {
+				if (cached[i] != fresh[i]) {
+					fprintf(stderr, "multi-output mismatch scale=%g transform=%d four=%d shadow=%d step=%d output=%d pixel=%d,%d\n",
+						scale, transform, four, shadow, step, o, i % ow, i / ow);
+					abort();
+				}
+			}
+			free(cached);
+			free(fresh);
+		}
+	}
+	wlr_scene_output_destroy(second);
+	wlr_output_destroy(oracle);
 	wlr_scene_output_destroy(so);
 	wlr_scene_node_destroy(&scene->tree.node);
 	for (int i = 0; i < 2; i++) wlr_buffer_drop(buffers[i]);
@@ -405,6 +500,7 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 }
 
 int main(void) {
+	check_damage_batch();
 	struct wl_display *display = wl_display_create();
 	backend = wlr_headless_backend_create(wl_display_get_event_loop(display));
 	renderer = getenv("WFDE_TEST_RENDERER") ? wlr_renderer_autocreate(backend) : wlr_pixman_renderer_create();

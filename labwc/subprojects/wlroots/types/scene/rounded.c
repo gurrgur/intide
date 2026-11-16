@@ -220,28 +220,40 @@ static void rounded_damage_region(struct wlr_scene_node *node, pixman_region32_t
 	}
 	double x, y;
 	wlr_scene_node_coords_f(rounded->node, &x, &y);
+	struct wlr_box boxes[4];
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
-		struct wlr_box box = rounded_box(rounded, i);
+		boxes[i] = rounded_box(rounded, i);
+		struct wlr_box box = boxes[i];
 		pixman_region32_union_rect(damage, damage, box.x, box.y, box.width, box.height);
-		struct rounded_cache *cache;
-		wl_list_for_each(cache, &rounded->caches, link) {
-			if (wlr_scene_get_scene_output(scene_node_get_root(rounded->node),
-					cache->output->output) == cache->output) {
-				struct render_data data = {.output = cache->output,
-					.scale = cache->output->output->scale, .transform = cache->output->output->transform,
-					.logical = {.x = cache->output->x, .y = cache->output->y}};
-				wlr_output_transformed_resolution(cache->output->output, &data.trans_width, &data.trans_height);
-				struct wlr_box old = cache->tiles[i].box, next = rounded_tile_box(rounded, i, &data);
-				pixman_region32_t physical;
-				pixman_region32_init_rect(&physical, old.x, old.y, old.width, old.height);
-				pixman_region32_union_rect(&physical, &physical, next.x, next.y, next.width, next.height);
-				scene_output_damage(cache->output, &physical);
-				pixman_region32_fini(&physical);
-			}
+	}
+	struct rounded_cache *cache;
+	wl_list_for_each(cache, &rounded->caches, link) {
+		for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+			struct wlr_box box = boxes[i];
 			pixman_region32_union_rect(damage, damage,
 				box.x + cache->x + cache->output->x - x,
 				box.y + cache->y + cache->output->y - y, box.width, box.height);
 		}
+		if (wlr_scene_get_scene_output(scene_node_get_root(rounded->node),
+				cache->output->output) != cache->output) {
+			continue;
+		}
+		struct render_data data = {.output = cache->output,
+			.scale = cache->output->output->scale, .transform = cache->output->output->transform,
+			.logical = {.x = cache->output->x, .y = cache->output->y}};
+		wlr_output_transformed_resolution(cache->output->output, &data.trans_width, &data.trans_height);
+		struct wlr_box inner = rounded_geometry(rounded, &data);
+		pixman_region32_t physical;
+		pixman_region32_init(&physical);
+		for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+			struct wlr_box old = cache->tiles[i].box;
+			struct wlr_box next = rounded_tile_box(rounded, i, &data, inner);
+			pixman_region32_union_rect(&physical, &physical, old.x, old.y, old.width, old.height);
+			pixman_region32_union_rect(&physical, &physical, next.x, next.y, next.width, next.height);
+		}
+		/* Corner closure distributes over this union; cached boxes stay unchanged. */
+		scene_output_damage(cache->output, &physical);
+		pixman_region32_fini(&physical);
 	}
 }
 
@@ -333,8 +345,7 @@ static struct wlr_box rounded_geometry(struct scene_rounded *rounded, const stru
 }
 
 static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner,
-		const struct render_data *data) {
-	struct wlr_box inner = rounded_geometry(rounded, data);
+		const struct render_data *data, struct wlr_box inner) {
 	int border = floor(rounded->border * data->scale);
 	double radius = fmax(rounded->radius - rounded->border, 0) * data->scale;
 	radius = fmin(radius, fmin(inner.width / 2.0, rounded->four ? inner.height / 2.0 : inner.height));
@@ -377,8 +388,7 @@ static bool rounded_saturated(struct scene_rounded *rounded,
 }
 
 static bool rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded,
-		const struct render_data *data) {
-	struct wlr_box inner = rounded_geometry(rounded, data);
+		const struct render_data *data, struct wlr_box inner) {
 	double ix = inner.x, iy = inner.y;
 	double width = inner.width, height = inner.height;
 	double radius = fmax(rounded->radius - rounded->border, 0) * data->scale;
@@ -516,7 +526,7 @@ static bool rounded_sdr(struct scene_rounded *rounded, struct render_list_entry 
 }
 
 static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
-		const struct render_data *data) {
+		const struct render_data *data, struct wlr_box inner) {
 	if (ceil(rounded->radius * data->scale) + 1 > AA_MAX_TILE) {
 		return NULL;
 	}
@@ -530,7 +540,7 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
 	cache->transform = data->transform;
 	cache->width = data->trans_width;
 	cache->height = data->trans_height;
-	cache->inner = rounded_geometry(rounded, data);
+	cache->inner = inner;
 	wlr_scene_node_coords_f(rounded->node, &cache->x, &cache->y);
 	cache->x -= data->logical.x;
 	cache->y -= data->logical.y;
@@ -555,7 +565,7 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
 	}
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
 		struct corner_tile *tile = &cache->tiles[i];
-		tile->box = rounded_tile_box(rounded, i, data);
+		tile->box = rounded_tile_box(rounded, i, data, inner);
 		if (tile->box.width <= 0 || tile->box.height <= 0 ||
 				tile->box.width > AA_MAX_TILE || tile->box.height > AA_MAX_TILE ||
 				!corner_allocate(tile, data->output->output, fmax(tile->box.width, tile->box.height))) {
@@ -563,7 +573,7 @@ static struct rounded_cache *rounded_cache_create(struct scene_rounded *rounded,
 			return NULL;
 		}
 		data->output->rounded_stats.allocations += 2;
-		if (!rounded_bins(tile, rounded, data)) {
+		if (!rounded_bins(tile, rounded, data, inner)) {
 			rounded_cache_destroy(cache);
 			return NULL;
 		}
@@ -628,7 +638,7 @@ static uint64_t rounded_content_signature(struct scene_rounded *rounded,
 	pixman_region32_t corners;
 	pixman_region32_init(&corners);
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
-		struct wlr_box tile = rounded_tile_box(rounded, i, data);
+		struct wlr_box tile = rounded_tile_box(rounded, i, data, inner);
 		pixman_region32_union_rect(&corners, &corners, tile.x, tile.y, tile.width, tile.height);
 	}
 	for (int i = 0; i < len; i++) {
@@ -841,7 +851,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 			for (int j = rounded->four ? 0 : 2; j < 4; j++) {
 				struct corner_tile *tile = &cache->tiles[j];
 				struct wlr_box old = tile->box;
-				tile->box = rounded_tile_box(rounded, j, data);
+				tile->box = rounded_tile_box(rounded, j, data, inner);
 				if (same_phase) {
 					continue;
 				}
@@ -860,7 +870,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 					pixman_region32_clear(&tile->client[bin]);
 					pixman_region32_clear(&tile->border[bin]);
 				}
-				if (!rounded_bins(tile, rounded, data)) {
+				if (!rounded_bins(tile, rounded, data, inner)) {
 					rounded_cache_destroy(cache);
 					cache = NULL;
 					break;
@@ -868,7 +878,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 			}
 		}
 		if (!cache) {
-			cache = rounded_cache_create(rounded, data);
+			cache = rounded_cache_create(rounded, data, inner);
 		}
 		if (!cache) {
 			continue; // hard-clip fallback, never expose unrounded pixels
