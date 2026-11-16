@@ -653,12 +653,19 @@ static uint64_t rounded_content_signature(struct scene_rounded *rounded,
 }
 
 static bool rounded_produce(struct rounded_cache *cache, struct render_list_entry *entries,
-		int len, const struct render_data *data, uint64_t content) {
+		int len, const struct render_data *data) {
 	struct scene_rounded *rounded = cache->rounded;
 	struct wlr_renderer *renderer = data->output->output->renderer;
+	uint64_t content = 0;
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
 		struct corner_tile *tile = &cache->tiles[i];
-		if (!corner_damaged(tile, data) || tile->content == content) {
+		if (!corner_damaged(tile, data)) {
+			continue;
+		}
+		if (!content) {
+			content = rounded_content_signature(rounded, entries, len, data, cache->inner);
+		}
+		if (tile->content == content) {
 			continue;
 		}
 		tile->content = 0;
@@ -840,8 +847,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 		if (!cache) {
 			continue; // hard-clip fallback, never expose unrounded pixels
 		}
-		uint64_t content = rounded_content_signature(rounded, entries, len, data, cache->inner);
-		if (!rounded_produce(cache, entries, len, data, content)) {
+		if (!rounded_produce(cache, entries, len, data)) {
 			/* Submitted raw reads have independent producer release points. */
 			rounded_cache_destroy(cache);
 			continue;
