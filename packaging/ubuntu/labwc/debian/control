@@ -1,0 +1,64 @@
+Source: labwc-wfde
+Section: x11
+Priority: optional
+Maintainer: gurrgur <marcus.gursch@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+ gettext,
+ glslang-tools,
+ hwdata,
+ libcairo2-dev,
+ libcmocka-dev,
+ libdisplay-info-dev,
+ libdrm-dev (>= 2.4.129),
+ libegl-dev,
+ libgbm-dev,
+ libgles-dev,
+ libglib2.0-dev,
+ libinput-dev (>= 1.26),
+ liblcms2-dev,
+ libliftoff-dev,
+ libpango1.0-dev,
+ libpixman-1-dev (>= 0.46.0),
+ libpng-dev,
+ librsvg2-dev,
+ libseat-dev,
+ libsfdo-dev (>= 0.1.3),
+ libsystemd-dev,
+ libudev-dev,
+ libvulkan-dev,
+ libwayland-dev (>= 1.24.0),
+ libxcb-composite0-dev,
+ libxcb-dri3-dev,
+ libxcb-ewmh-dev,
+ libxcb-errors-dev,
+ libxcb-icccm4-dev,
+ libxcb-present-dev,
+ libxcb-render-util0-dev,
+ libxcb-render0-dev,
+ libxcb-res0-dev,
+ libxcb-shm0-dev,
+ libxcb-xfixes0-dev,
+ libxcb-xinput-dev,
+ libxcb1-dev,
+ libxkbcommon-dev (>= 1.8.0),
+ libxml2-dev,
+ meson (>= 1.3),
+ ninja-build,
+ pkgconf,
+ wayland-protocols (>= 1.47),
+ xwayland
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/labwc/labwc
+
+Package: labwc-wfde
+Architecture: amd64
+Provides: labwc (= 0.20.2)
+Conflicts: labwc
+Replaces: labwc
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Recommends: xwayland, fonts-dejavu-core
+Description: labwc compositor with WFDE frames, motion and native overview
+ A stacking Wayland compositor with WFDE native frames, fractional geometry,
+ window animations and overview. The patched wlroots is statically linked
+ and private to this compositor; no shared wlroots ABI is installed.

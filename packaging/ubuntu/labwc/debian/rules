@@ -1,0 +1,27 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@ --buildsystem=meson --builddirectory=build
+
+override_dh_auto_configure:
+	dh_auto_configure -- --wrap-mode=nodownload --force-fallback-for=wlroots-0.20 \
+		-Dman-pages=disabled -Dxwayland=enabled -Dsvg=enabled -Dicon=enabled \
+		-Dtest=enabled -Dwlroots:default_library=static -Dwlroots:examples=false
+
+override_dh_auto_test:
+	dh_auto_test -- --print-errorlogs
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	debian/run-tests
+endif
+
+override_dh_auto_install:
+	DESTDIR=$(CURDIR)/debian/labwc-wfde meson install -C build --no-rebuild --skip-subprojects
+	install -Dm644 subprojects/wlroots/LICENSE debian/labwc-wfde/usr/share/doc/labwc-wfde/wlroots-LICENSE
+
+# A private static subproject must never leak development or runtime artifacts.
+override_dh_missing:
+	test -z "$$(find debian/labwc-wfde -name '*wlroots*.so*' -o -name '*wlroots*.a' -o -name '*wlroots*.pc)"
+	test ! -d debian/labwc-wfde/usr/include
+	dh_missing --fail-missing

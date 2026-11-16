@@ -1,0 +1,23 @@
+#!/bin/sh
+# The four standalone checks from Arch check(), in addition to all Meson tests.
+set -eu
+${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -Wall -Wextra -Werror -Iinclude \
+    $(pkgconf --cflags pixman-1) wfde-tests/test-rounded-bottom.c \
+    -o build/test-rounded-bottom ${LDFLAGS:-} $(pkgconf --libs pixman-1) -lm
+build/test-rounded-bottom
+${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -std=c11 -Wall -Wextra -Werror -Iinclude \
+    wfde-tests/test-overview-layout.c src/overview-layout.c \
+    ${LDFLAGS:-} -lm -o build/test-overview-layout
+build/test-overview-layout
+${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -std=c11 -Wall -Wextra -Werror -Iinclude \
+    wfde-tests/test-overview-gesture.c ${LDFLAGS:-} -lm -o build/test-overview-gesture
+build/test-overview-gesture
+${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -std=c11 -Wall -Wextra -Wno-unused-parameter -Werror \
+    -D_POSIX_C_SOURCE=200809L -DTEST_OVERVIEW_DISPATCH -DWLR_USE_UNSTABLE \
+    -DOVERVIEW_GESTURES_SOURCE='"src/input/gestures.c"' \
+    -DOVERVIEW_TOUCH_SOURCE='"src/input/touch.c"' \
+    -I. -Ibuild/include -Iinclude -Ibuild/subprojects/wlroots/include -Isubprojects/wlroots/include \
+    $(pkgconf --cflags libxml-2.0 glib-2.0 pangocairo pixman-1 libdrm) \
+    wfde-tests/test-overview-gesture.c ${LDFLAGS:-} $(pkgconf --libs wayland-server) \
+    -lm -o build/test-overview-dispatch
+build/test-overview-dispatch
