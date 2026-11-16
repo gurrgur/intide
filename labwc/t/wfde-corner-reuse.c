@@ -96,25 +96,34 @@ static void paint(struct wlr_buffer *buffer, int seed) {
 	assert(wlr_render_pass_submit(pass));
 }
 
-static void reshape(struct wlr_scene_tree *content, struct wlr_scene_tree *frame,
+static void reshape_style(struct wlr_scene_tree *content, struct wlr_scene_tree *frame,
 		struct wlr_scene_tree *shadow, const struct wlr_rounded_shadow *material,
 		struct wlr_scene_rect *stroke, struct wlr_scene_buffer *client, int w, int h,
-		int radius, bool four) {
+		int radius, bool four, int border, const float color[static 4]) {
 	wlr_scene_buffer_set_dest_size(client, w, h);
 	wlr_scene_rect_set_size(stroke, w, h);
 	stroke->node.frame_client = (struct wlr_fbox){0, 0, w, h};
-	wlr_scene_node_set_frame(&stroke->node, radius, 1, true, false);
+	wlr_scene_node_set_frame(&stroke->node, radius, border, true, false);
 	pixman_region32_t clip;
 	pixman_region32_init(&clip);
 	for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-		if (wlr_rounded_inside(x + .5, y + .5, w, h, radius - 1, four)) {
+		if (wlr_rounded_inside(x + .5, y + .5, w, h, radius - border, four)) {
 			pixman_region32_union_rect(&clip, &clip, x, y, 1, 1);
 		}
 	}
 	wlr_scene_tree_set_clip_region(content, &clip);
 	pixman_region32_fini(&clip);
-	wlr_scene_tree_set_rounded(content, frame, w, h, radius, 1, four, (float[4]){.6, .6, .6, 1});
+	wlr_scene_rect_set_color(stroke, color);
+	wlr_scene_tree_set_rounded(content, frame, w, h, radius, border, four, color);
 	wlr_scene_tree_set_rounded_shadow(content, shadow, material);
+}
+
+static void reshape(struct wlr_scene_tree *content, struct wlr_scene_tree *frame,
+		struct wlr_scene_tree *shadow, const struct wlr_rounded_shadow *material,
+		struct wlr_scene_rect *stroke, struct wlr_scene_buffer *client, int w, int h,
+		int radius, bool four) {
+	reshape_style(content, frame, shadow, material, stroke, client, w, h,
+		radius, four, 1, (float[4]){.6, .6, .6, 1});
 }
 
 static size_t check(double scale, enum wl_output_transform transform, bool four, bool shadow) {
@@ -317,6 +326,76 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 		free(partial);
 		free(full);
 	}
+	/* Fixed-shape resizes must refresh raw content even when coverage survives.
+	 * Cross the conservative bound in both directions, then change shape/style. */
+	double extent = 9 * scale + floor(scale);
+	int threshold = 2 * (ceil(extent) + 1) + 2;
+	int near = ceil(threshold / scale);
+	const int sizes[][2] = {
+		{120, 90}, {121, 90}, {120, 90}, {120, 91}, {120, 90},
+		{121, 91}, {120, 90}, {near + 2, near + 2},
+		{near + 1, near + 2}, {near, near + 2}, {near - 1, near + 2},
+		{near, near + 2}, {near + 2, near + 2}, {near + 2, near + 1},
+		{near + 2, near}, {near + 2, near - 1}, {near + 2, near},
+		{near - 1, near - 1}, {near, near}, {near + 1, near + 1},
+		{120, 92}, {124, 92}, {120, 92}, {124, 92},
+	};
+	wlr_scene_tree_set_clip_region(window, NULL);
+	wlr_scene_node_set_position(&window->node, 40, 30);
+	for (int step = 0; step < 40; step++) {
+		int rw = step < 24 ? sizes[step][0] : 120 + step % 2;
+		int rh = step < 24 ? sizes[step][1] : 90 + step % 2;
+		if (step == 34 || step == 35) { rw = 121; rh = 91; }
+		int radius = step >= 24 && step < 28 ? 12 : 10;
+		int border = step >= 26 && step < 30 ? 2 : 1;
+		float color[4] = {.6, .6, step >= 30 ? .2 : .6, step >= 30 ? .5 : 1};
+		if (step == 28) material.inset = 16; /* Extended top shadow tiles. */
+		if (step == 29) material.size = 17;
+		/* Exact native extents, including both one-device-pixel corrections. */
+		int bw = round(rw * scale), bh = round(rh * scale);
+		if (step >= 20 && step < 24) {
+			bw += step % 2 ? 1 : -1;
+			bh += step % 2 ? -1 : 1;
+		}
+		if (step != 34 && step != 35) {
+			struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, bw, bh, format);
+			assert(buffer);
+			paint(buffer, step % 2);
+			wlr_scene_buffer_set_buffer(client, buffer);
+			wlr_buffer_drop(buffer);
+		}
+		if (step == 25 || step == 27) {
+			/* A later dimension-only setter must not erase pending shape changes. */
+			reshape_style(content, frame, shadow ? shadow_tree : NULL, &material,
+				stroke, client, rw + 1, rh, radius + 1, four, border + 1, color);
+		}
+		reshape_style(content, frame, shadow ? shadow_tree : NULL, &material,
+			stroke, client, rw, rh, radius, four, border, color);
+		if (step >= 24 && step <= 27) {
+			reshape_style(content, frame, shadow ? shadow_tree : NULL, &material,
+				stroke, client, rw + 1, rh, radius, four, border, color);
+		}
+		/* Resize while right corners are hidden; expose them on a later frame. */
+		if (step >= 32) {
+			wlr_scene_rect_set_size(occluder, 100, 150);
+			wlr_scene_node_set_position(&occluder->node, 100, 20);
+			wlr_scene_node_set_enabled(&occluder->node, step < 35);
+		}
+		uint32_t *cached = capture(so, &passes);
+		struct wlr_scene_output *fso = wlr_scene_output_create(scene, fresh_output);
+		assert(fso);
+		uint32_t *fresh = capture(fso, &fresh_passes);
+		wlr_scene_output_destroy(fso);
+		for (int i = 0; i < ow * oh; i++) {
+			if (cached[i] != fresh[i]) {
+				fprintf(stderr, "resize mismatch scale=%g transform=%d four=%d shadow=%d step=%d pixel=%d,%d cached=%08x fresh=%08x\n",
+					scale, transform, four, shadow, step, i % ow, i / ow, cached[i], fresh[i]);
+				abort();
+			}
+		}
+		free(cached);
+		free(fresh);
+	}
 	wlr_scene_output_destroy(so);
 	wlr_scene_node_destroy(&scene->tree.node);
 	for (int i = 0; i < 2; i++) wlr_buffer_drop(buffers[i]);
@@ -333,9 +412,14 @@ int main(void) {
 	allocator = wlr_allocator_autocreate(backend, renderer);
 	assert(allocator && wlr_backend_start(backend));
 	const double scales[] = {1, 1.25, 1.5, 2};
-	const enum wl_output_transform transforms[] = {WL_OUTPUT_TRANSFORM_NORMAL, WL_OUTPUT_TRANSFORM_90};
+	const enum wl_output_transform transforms[] = {
+		WL_OUTPUT_TRANSFORM_NORMAL, WL_OUTPUT_TRANSFORM_90,
+		WL_OUTPUT_TRANSFORM_180, WL_OUTPUT_TRANSFORM_270,
+		WL_OUTPUT_TRANSFORM_FLIPPED, WL_OUTPUT_TRANSFORM_FLIPPED_90,
+		WL_OUTPUT_TRANSFORM_FLIPPED_180, WL_OUTPUT_TRANSFORM_FLIPPED_270,
+	};
 	size_t reused = 0;
-	for (size_t s = 0; s < 4; s++) for (size_t t = 0; t < 2; t++) {
+	for (size_t s = 0; s < 4; s++) for (size_t t = 0; t < 8; t++) {
 		for (int four = 0; four < 2; four++) for (int shadow = 0; shadow < 2; shadow++) {
 			reused += check(scales[s], transforms[t], four, shadow);
 		}

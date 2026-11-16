@@ -29,7 +29,7 @@ struct rounded_cache {
 	double x, y;
 	int width, height;
 	bool ready, drawn;
-	bool reshape; /* group geometry changed; recompute coverage before use */
+	bool reshape; /* radius/border changed; recompute coverage before use */
 };
 struct scene_rounded {
 	struct wlr_scene_node *node, *frame, *extra, *shadow;

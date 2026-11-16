@@ -118,6 +118,7 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
 		scene_damage_outputs(scene, &damage);
 		pixman_region32_fini(&damage);
 		bool recolor = memcmp(color, rounded->color, sizeof(rounded->color)) != 0;
+		bool reshape = radius != rounded->radius || border != rounded->border;
 		rounded->width = width;
 		rounded->height = height;
 		rounded->radius = radius;
@@ -128,7 +129,8 @@ static void rounded_set(struct wlr_scene_tree *tree, struct wlr_scene_tree *fram
 			if (recolor) {
 				rounded_cache_destroy(cache);
 			} else {
-				cache->reshape = true;
+				cache->reshape |= reshape;
+				for (int j = 0; j < 4; j++) cache->tiles[j].content = 0;
 			}
 		}
 		scene_node_update(&tree->node, NULL);
@@ -356,6 +358,22 @@ static struct wlr_box rounded_tile_box(struct scene_rounded *rounded, int corner
 		data->trans_width, data->trans_height);
 	box.x -= data->tile_x; box.y -= data->tile_y;
 	return box;
+}
+
+/* Beyond this bound, neither radius clamps nor opposite edges affect a tile. */
+static bool rounded_saturated(struct scene_rounded *rounded,
+		const struct wlr_box *inner, float scale) {
+	if (rounded->radius < 0 || rounded->border < 0 ||
+			(rounded->shadow && rounded->material.inset < 0)) {
+		return false;
+	}
+	double border = floor(rounded->border * scale);
+	double extent = fmax(rounded->radius - rounded->border, 0) * scale + border;
+	if (rounded->shadow && !rounded->caption && rounded->four) {
+		extent = fmax(extent, rounded->material.inset * scale + border);
+	}
+	double threshold = 2 * (ceil(fmax(extent, 0)) + 1) + 2;
+	return inner->width >= threshold && inner->height >= threshold;
 }
 
 static bool rounded_bins(struct corner_tile *tile, struct scene_rounded *rounded,
@@ -807,8 +825,12 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 			 * tile/bin/shadow sample is relative to it, so coverage only depends on
 			 * the projected size and the output orientation. Interactive moves at
 			 * fractional cursor positions then just translate the cached tiles. */
-			bool same_phase = same_size && cache->transform == data->transform &&
+			bool same_output = cache->transform == data->transform &&
 				cache->width == data->trans_width && cache->height == data->trans_height;
+			bool same_phase = same_size && same_output;
+			bool reuse_coverage = !cache->reshape && same_output &&
+				rounded_saturated(rounded, &cache->inner, data->scale) &&
+				rounded_saturated(rounded, &inner, data->scale);
 			cache->inner = inner;
 			cache->reshape = false;
 			cache->transform = data->transform;
@@ -818,6 +840,7 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 			cache->y = y - data->logical.y;
 			for (int j = rounded->four ? 0 : 2; j < 4; j++) {
 				struct corner_tile *tile = &cache->tiles[j];
+				struct wlr_box old = tile->box;
 				tile->box = rounded_tile_box(rounded, j, data);
 				if (same_phase) {
 					continue;
@@ -830,6 +853,9 @@ static bool rounded_prepare(struct render_list_entry *entries, int len,
 					break;
 				}
 				tile->content = 0;
+				if (reuse_coverage && old.width == tile->box.width && old.height == tile->box.height) {
+					continue;
+				}
 				for (int bin = 0; bin < AA_BINS; bin++) {
 					pixman_region32_clear(&tile->client[bin]);
 					pixman_region32_clear(&tile->border[bin]);
