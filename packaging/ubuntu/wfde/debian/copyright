@@ -11,8 +11,22 @@ Copyright: 2018 Iliya Bozhinov
 License: Expat
 Comment: Derived from Wayfire.
 
+Files: native/protocols/wlr-foreign-toplevel-management-unstable-v1.xml
+Copyright: 2018 Ilia Bozhinov
+License: HPND
+
+Files: native/display/wlr-output-management-unstable-v1.xml
+Copyright: 2019 Purism SPC
+License: HPND
+
+Files: native/protocols/wfde-overview-v1.xml
+Copyright: 2026 WFDE contributors
+License: Expat
+
 Files: plugin/menu-focus/protocol/wlr-layer-shell-unstable-v1.xml
 Copyright: 2017 Drew DeVault
+License: HPND
+
 License: HPND
  Permission to use, copy, modify, distribute, and sell this
  software and its documentation for any purpose is hereby granted

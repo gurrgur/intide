@@ -3,27 +3,18 @@ Section: x11
 Priority: optional
 Maintainer: gurrgur <marcus.gursch@gmail.com>
 Build-Depends:
- cmake,
  debhelper-compat (= 13),
  dh-python,
- libcairo2-dev,
- libglib2.0-dev,
- libglm-dev,
- libpango1.0-dev,
- librsvg2-dev,
+ libjson-c-dev,
  libwayland-bin,
  libwayland-dev,
- libwf-config-dev (>= 0.11.0),
- libwf-touch-dev (>= 0.11.0),
- libwlroots-0.20-dev,
  meson,
  ninja-build,
  pkgconf,
  python3,
+ python3-gi,
  qt6-base-dev,
  qt6-base-private-dev,
- wayfire-dev (>= 0.11.0-0wfde11),
- wayland-protocols,
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
 
@@ -45,19 +36,22 @@ Depends:
  grim,
  gsettings-desktop-schemas,
  gtklock,
+ kanshi,
+ labwc-wfde (>= 0.20.2-28~wfde26.04.1),
  libnotify-bin,
  network-manager,
  pipewire,
  policykit-1-gnome,
+ procps,
  python3-gi,
+ python3-gi-cairo,
  qt6-wayland,
  slurp,
- swayidle,
+ swayidle (>= 1.9.1),
  upower,
- wayfire (>= 0.11.0-0wfde11),
- wayfire (<< 0.12),
  wireplumber,
  wl-clipboard,
+ wlopm,
  wlr-randr,
  xdg-desktop-portal,
  xdg-desktop-portal-gtk,
@@ -76,11 +70,12 @@ Recommends:
  qtwayland5,
 Suggests:
  mousepad,
-Description: Windows 10/11 style desktop environment on the Wayfire compositor
- wfde is a desktop environment for Wayfire 0.11 that works like Windows 10
- and looks like Windows 11: a taskbar with Start, grouped window buttons with
- live previews, tray and quick settings, a notification center, a lock screen
- and a Settings app, all built with GTK 4 and libadwaita.
+Description: Windows 10/11 style desktop environment on the labwc compositor
+ wfde is a desktop environment for the WFDE-patched labwc compositor that
+ works like Windows 10 and looks like Windows 11: a taskbar with Start,
+ grouped window buttons with live previews, tray and quick settings,
+ a notification center, a lock screen and a Settings app, all built with
+ GTK 4 and libadwaita.
  .
- It also bundles its Wayfire plugins (snapping, kinetic, overview, alt-tab,
- edge-clamp, menu-focus and the wfde shell protocol plugin).
+ It includes a managed labwc session, native Wayland window and display
+ helpers, and kanshi display profiles. Legacy Wayfire plugins are not built.

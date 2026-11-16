@@ -1,3 +1,17 @@
+wfde (0.1.0+wfde47) resolute; urgency=medium
+
+  * Package the WFDE-patched labwc session and native Wayland helpers;
+    require labwc-wfde 0.20.2-28~wfde26.04.1 or newer.
+  * Disable legacy Wayfire plugins and remove their build/runtime dependencies.
+  * Add native helper build dependencies and complete display, idle and
+    Python Cairo runtime dependencies; require swayidle 1.9.1 or newer for
+    reliable logind lock signal dispatch and idle inhibition.
+  * Run headless Meson unit/native checks during package builds; leave GTK
+    UI and nested compositor integration checks opt-in.
+  * Record native protocol copyright notices.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 30 Nov 2026 12:00:00 +0100
+
 wfde (0.1.0+wfde46) resolute; urgency=medium
 
   * Point KDE apps at a generated .colors file through [UiSettings]
