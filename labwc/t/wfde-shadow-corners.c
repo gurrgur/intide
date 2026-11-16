@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <drm_fourcc.h>
 #include <wlr/backend/headless.h>
 #include <wlr/render/allocator.h>
@@ -295,6 +296,160 @@ static void asymmetric_cap(struct output *out) {
 	wlr_scene_node_destroy(&root->node);
 	fprintf(stderr,"PASS projected cap:127x3,border1,radius2,inset64,scale4; width258 rejected, whole-cache hard fallback identical\n");
 }
+/* Compare the real SSD cache with its pre-optimization scalar rasterizer. */
+static void cached_pixels(struct view *v) {
+	struct wlr_rounded_shape shape=ssd_rounded_shape(v->ssd);
+	if (shape.radius<=0) {
+		for (int a=0;a<2;a++) {
+			struct ssd_shadow_subtree *s=&v->ssd->shadow.subtrees[a];
+			assert(!s->shape.radius);
+			assert(s->bottom_right->buffer==&rc.theme->window[a].shadow_corner_bottom->base);
+		}
+		return;
+	}
+	for (int a=0;a<2;a++) {
+		struct ssd_shadow_subtree *s=&v->ssd->shadow.subtrees[a];
+		assert(s->rounded_bottom);
+		int inset=fmax(s->material.inset,shape.radius);
+		for (int top=0;top<=shape.four;top++) {
+			struct lab_data_buffer *buf=top ? s->rounded_top : s->rounded_bottom;
+			assert(buf && buf->base.width==s->material.size+inset);
+			for (int y=0;y<buf->base.height;y++) for (int x=0;x<buf->base.width;x++) {
+				double px=(double)shape.width-inset+x+.5;
+				double py=top ? inset-y-.5 : (double)shape.height-inset+y+.5;
+				uint8_t rgba[4]={0};
+				bool caption=!shape.four && py<0 && px>=0 && px<shape.width;
+				if (!caption && !wlr_rounded_client(&shape,px,py)) {
+					wlr_rounded_shadow_pixel(&s->material,shape.width-px,
+						top ? py : shape.height-py,rgba);
+				}
+				uint8_t expected[]={rgba[2],rgba[1],rgba[0],rgba[3]};
+				assert(!memcmp((char *)buf->data+y*buf->stride+4*x,expected,4));
+			}
+		}
+	}
+}
+static void cache_resize(struct view *v,int width,int height,bool reuse) {
+	struct wlr_buffer *old[2][2]={0};
+	for (int a=0;a<2;a++) {
+		struct ssd_shadow_subtree *s=&v->ssd->shadow.subtrees[a];
+		old[a][0]=wlr_buffer_lock(&s->rounded_bottom->base);
+		if (s->rounded_top) old[a][1]=wlr_buffer_lock(&s->rounded_top->base);
+	}
+	v->current.width=width; v->current.height=height;
+	ssd_shadow_update(v->ssd);
+	for (int a=0;a<2;a++) {
+		struct ssd_shadow_subtree *s=&v->ssd->shadow.subtrees[a];
+		assert((&s->rounded_bottom->base==old[a][0])==reuse);
+		if (old[a][1]) assert((&s->rounded_top->base==old[a][1])==reuse);
+		for (int top=0;top<2;top++) if (old[a][top]) wlr_buffer_unlock(old[a][top]);
+	}
+	cached_pixels(v);
+}
+static int compare_ns(const void *a,const void *b) {
+	uint64_t x=*(const uint64_t *)a,y=*(const uint64_t *)b;
+	return (x>y)-(x<y);
+}
+/* Manual CPU-only timing; held old buffers make pointer changes exact allocations. */
+static void cache_benchmark(struct view *v) {
+	for (int geometry=0;geometry<2;geometry++) for (int small=0;small<2;small++) {
+		uint64_t ns[256]; unsigned changes=0;
+		for (int i=-32;i<256;i++) {
+			struct wlr_buffer *old[4]={0};
+			for (int a=0;a<2;a++) {
+				struct ssd_shadow_subtree *s=&v->ssd->shadow.subtrees[a];
+				if (s->rounded_bottom) old[2*a]=wlr_buffer_lock(&s->rounded_bottom->base);
+				if (s->rounded_top) old[2*a+1]=wlr_buffer_lock(&s->rounded_top->base);
+			}
+			v->current.width=(small ? 29 : 1024)+(i+32)%7;
+			v->current.height=(small ? 3 : 768)+(i+32)%5;
+			struct timespec start,end;
+			clock_gettime(CLOCK_MONOTONIC,&start);
+			if (geometry) ssd_update_geometry(v->ssd);
+			else ssd_shadow_update(v->ssd);
+			clock_gettime(CLOCK_MONOTONIC,&end);
+			if (i>=0) ns[i]=(end.tv_sec-start.tv_sec)*UINT64_C(1000000000)+end.tv_nsec-start.tv_nsec;
+			for (int a=0;a<2;a++) {
+				struct ssd_shadow_subtree *s=&v->ssd->shadow.subtrees[a];
+				struct wlr_buffer *now[]={s->rounded_bottom ? &s->rounded_bottom->base : NULL,
+					s->rounded_top ? &s->rounded_top->base : NULL};
+				for (int top=0;top<2;top++) {
+					if (i>=0 && now[top] && now[top]!=old[2*a+top]) changes++;
+					if (old[2*a+top]) wlr_buffer_unlock(old[2*a+top]);
+				}
+			}
+		}
+		qsort(ns,256,sizeof(ns[0]),compare_ns);
+		printf("BENCH SSD corners=%d path=%s shape=%s samples=256 median_us=%.3f p95_us=%.3f pointer_changes=%u corner_allocations=%u\n",
+			v->outline_frame ? 4 : 2,geometry ? "geometry" : "shadow",small ? "small" : "large",
+			ns[128]/1000.,ns[243]/1000.,changes,changes);
+	}
+}
+static void cache_regressions(struct output *out) {
+	int saved_radius=rc.corner_radius,saved_border=rc.theme->border_width;
+	float saved_colors[2][4];
+	for (int a=0;a<2;a++) memcpy(saved_colors[a],rc.theme->window[a].shadow_color,sizeof(saved_colors[a]));
+	for (int mode=0;mode<2;mode++) {
+		struct view v={.ssd_mode=mode ? LAB_SSD_MODE_NONE : LAB_SSD_MODE_FULL,
+			.outline_frame=mode,.current={80,80,1024,768},.output=out,.title="Cache"};
+		wl_signal_init(&v.events.new_title); wl_signal_init(&v.events.new_app_id);
+		wl_signal_init(&v.events.set_icon); wl_signal_init(&v.events.destroy);
+		v.scene_tree=wlr_scene_tree_create(&server.scene->tree);
+		v.content_tree=wlr_scene_tree_create(v.scene_tree);
+		v.ssd=ssd_create(&v,true);
+		if (getenv("WFDE_BENCH_SSD")) {
+			cache_benchmark(&v);
+			ssd_destroy(v.ssd); wlr_scene_node_destroy(&v.scene_tree->node);
+			continue;
+		}
+		cached_pixels(&v);
+		cache_resize(&v,1101,811,true);
+		cache_resize(&v,4096,2048,true);
+		rc.corner_radius++;
+		cache_resize(&v,4096,2048,false);
+		for (int a=0;a<2;a++) rc.theme->window[a].shadow_color[0]+=.01f;
+		cache_resize(&v,4096,2048,false);
+		for (int a=0;a<2;a++) rc.theme->window[a].shadow_size++;
+		cache_resize(&v,4096,2048,false);
+		rc.theme->border_width++;
+		cache_resize(&v,4096,2048,false);
+		/* Sweep both sides of each state's saturation threshold, plus odd tiny clients. */
+		int dims[]={1,3,5,17,29,39,40,41,63,127,128,129,257,4096};
+		for (int r=1;r<=64;r*=4) {
+			rc.corner_radius=r;
+			for (size_t w=0;w<sizeof(dims)/sizeof(dims[0]);w++)
+			for (size_t h=0;h<sizeof(dims)/sizeof(dims[0]);h++) {
+				v.current.width=dims[w]; v.current.height=dims[h];
+				ssd_shadow_update(v.ssd); cached_pixels(&v);
+			}
+		}
+		rc.corner_radius=saved_radius;
+		v.current.width=1024; v.current.height=768; ssd_shadow_update(v.ssd);
+		cache_resize(&v,33,768,false);
+		cache_resize(&v,1024,768,false);
+		cache_resize(&v,1024,3,false);
+		cache_resize(&v,1024,768,false);
+		v.current.width=3; ssd_shadow_update(v.ssd); cached_pixels(&v);
+		cache_resize(&v,1024,768,false);
+		/* Oversized themes keep the old cache and hide shadows, never relax the cap. */
+		int size=rc.theme->window[0].shadow_size;
+		struct lab_data_buffer *old=v.ssd->shadow.subtrees[0].rounded_bottom;
+		rc.theme->window[0].shadow_size=INT32_MAX;
+		ssd_shadow_update(v.ssd);
+		assert(!v.ssd->shadow.tree->node.enabled);
+		assert(v.ssd->shadow.subtrees[0].rounded_bottom==old);
+		rc.theme->window[0].shadow_size=size;
+		ssd_shadow_update(v.ssd); cached_pixels(&v);
+		ssd_destroy(v.ssd); wlr_scene_node_destroy(&v.scene_tree->node);
+		for (int a=0;a<2;a++) {
+			memcpy(rc.theme->window[a].shadow_color,saved_colors[a],sizeof(saved_colors[a]));
+			rc.theme->window[a].shadow_size--;
+		}
+		rc.theme->border_width=saved_border;
+	}
+	if (getenv("WFDE_BENCH_SSD")) return;
+	fprintf(stderr,"PASS real SSD cache: scalar byte identity, both states/two/four corners, large-resize reuse, radius/material/border/narrow/short invalidation and oversized-theme fallback\n");
+}
 int __wrap_main(void);
 int __wrap_main(void) {
 	/* Generic renderer callers retain pre-0007 double half-dimension clamps. */
@@ -329,15 +484,19 @@ int __wrap_main(void) {
 	char config_path[64]; snprintf(config_path,sizeof(config_path),"/proc/self/fd/%d",fileno(config));
 	rcxml_read(config_path); fclose(config);
 	rc.corner_radius=12; rc.shadows_enabled=true;
-	asymmetric_cap(&out);
+	if (!getenv("WFDE_BENCH_SSD")) asymmetric_cap(&out);
 	float scales[]={1,2,1.25,1.5};
 	int sizes[][2]={{65,49},{27,13},{27,5}};
-	for (int t=0;t<2;t++) for (int zero=0;zero<3;zero++) {
+	for (int t=0;t<(getenv("WFDE_BENCH_SSD") ? 1 : 2);t++) for (int zero=0;zero<3;zero++) {
 		if (getenv("WFDE_TEST_CAP_ONLY")) continue;
 		if (getenv("WFDE_TEST_ZERO_SHADOWS_ONLY") && !zero) continue;
 		struct theme theme={0}; theme_init(&theme,t ? "WFDE-Dark" : "WFDE"); rc.theme=&theme;
 		assert(theme.window[SSD_ACTIVE].shadow_size==50 && theme.window[SSD_INACTIVE].shadow_size==28);
+		if (getenv("WFDE_BENCH_SSD")) {
+			cache_regressions(&out); theme_finish(&theme); break;
+		}
 		if (zero) theme.window[zero-1].shadow_size=0;
+		if (!zero && !getenv("WFDE_TEST_CAP_ONLY")) cache_regressions(&out);
 		/* Non-opaque border exercises shadow beneath the border-only area too. */
 		for (int a=0;a<2;a++) for (int k=0;k<4;k++) theme.window[a].border_color[k]*=.6;
 		for (int mode=0;mode<2;mode++) for (int sz=0;sz<3;sz++) for (int alpha=0;alpha<2;alpha++) {
@@ -436,6 +595,7 @@ int __wrap_main(void) {
 	font_finish();
 	if (getenv("WFDE_SHADOW_RECORD_OUTSIDE")) fprintf(stderr,"MASK added outline top-inset/frame footprint pixels=%llu across%llu records; no desktop-only exclusions\n",(unsigned long long)extra_mask_pixels,(unsigned long long)extra_mask_records);
 	if (getenv("WFDE_SHADOW_RECORD_OUTSIDE")) fprintf(stderr,"EXACT protected native FULL caption/top pixels=%llu; desktop-only outside rectangular-frame pixels=%llu (included in nonrepair stream)\n",(unsigned long long)native_top_pixels,(unsigned long long)outside_frame_pixels);
+	if (getenv("WFDE_BENCH_SSD")) return 0;
 	if (getenv("WFDE_TEST_CAP_ONLY")) puts("PASS focused asymmetric allocation cap/fallback only");
 	else if (getenv("WFDE_TEST_HARD_ONLY")) printf("PASS real SSD unsupported-AA hard masks: %u scenes, %u reference pixels; fully transparent interiors/no intrinsic shadow leak\n",scenes,pixels_checked);
 	else printf("PASS real SSD independent Gaussian+coverage: %u scenes, %u corner pixels; native top identity, partial damage, movement, both zero-size state policies\n",scenes,pixels_checked);

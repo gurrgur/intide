@@ -151,21 +151,26 @@ static struct lab_data_buffer *
 rounded_shadow_buffer(const struct wlr_rounded_shape *shape,
 		const struct wlr_rounded_shadow *material, int inset, bool top)
 {
-	int side = material->size + inset;
-	if (side < 1 || side > SHADOW_MAX_SIDE) return NULL;
+	int64_t extent = (int64_t)material->size + inset;
+	if (material->size < 0 || material->inset < 0 ||
+			extent < 1 || extent > SHADOW_MAX_SIDE) return NULL;
+	int side = extent;
 	struct lab_data_buffer *buf = buffer_create_cairo(side, side, 1);
 	if (!buf) return NULL;
+	double axis[SHADOW_MAX_SIDE];
+	for (int i = 0; i < side; i++) {
+		axis[i] = wlr_rounded_shadow_axis(material, inset - i - .5);
+	}
 	for (int y = 0; y < side; y++) {
 		uint8_t *row = (uint8_t *)buf->data + y * buf->stride;
 		for (int x = 0; x < side; x++) {
-			double px = shape->width - inset + x + .5;
-			double py = top ? inset - y - .5 : shape->height - inset + y + .5;
+			double px = (double)shape->width - inset + x + .5;
+			double py = top ? inset - y - .5 : (double)shape->height - inset + y + .5;
 			uint8_t rgba[4] = {0};
 			/* Short native clients let bottom inset reach the caption interior. */
 			bool caption = !shape->four && py < 0 && px >= 0 && px < shape->width;
 			if (!caption && !wlr_rounded_client(shape, px, py)) {
-				wlr_rounded_shadow_pixel(material, shape->width - px,
-					top ? py : shape->height - py, rgba);
+				wlr_rounded_shadow_color(material, axis[x] * axis[y], rgba);
 			}
 			row[4*x] = rgba[2]; row[4*x+1] = rgba[1];
 			row[4*x+2] = rgba[0]; row[4*x+3] = rgba[3];
@@ -179,8 +184,15 @@ update_corner_buffers(struct ssd_shadow_subtree *subtree,
 		const struct wlr_rounded_shape *shape, const struct wlr_rounded_shadow *material)
 {
 	int inset = MAX(material->inset, shape->radius);
-	if (subtree->rounded_bottom && subtree->shape.width == shape->width &&
-			subtree->shape.height == shape->height && subtree->shape.radius == shape->radius &&
+	struct wlr_rounded_shape key = *shape;
+	/* Beyond this bound neither opposite edge nor radius clamp reaches a corner. */
+	int64_t limit = 2 * ((int64_t)inset + shape->radius);
+	if (shape->border >= 0 && limit > 0) {
+		key.width = MIN((int64_t)shape->width, limit);
+		key.height = MIN((int64_t)shape->height, limit);
+	}
+	if (subtree->rounded_bottom && subtree->shape.width == key.width &&
+			subtree->shape.height == key.height && subtree->shape.radius == shape->radius &&
 			subtree->shape.border == shape->border && subtree->shape.four == shape->four &&
 			memcmp(&subtree->material, material, sizeof(*material)) == 0) return true;
 	struct lab_data_buffer *bottom = rounded_shadow_buffer(shape, material, inset, false);
@@ -200,7 +212,7 @@ update_corner_buffers(struct ssd_shadow_subtree *subtree,
 	if (subtree->rounded_top) wlr_buffer_drop(&subtree->rounded_top->base);
 	subtree->rounded_bottom = bottom;
 	subtree->rounded_top = top;
-	subtree->shape = *shape;
+	subtree->shape = key;
 	subtree->material = *material;
 	subtree->inset = inset;
 	return true;
