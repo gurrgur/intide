@@ -156,7 +156,13 @@ static void set_tex_matrix(GLint loc, enum wl_output_transform trans,
 	glUniformMatrix3fv(loc, 1, GL_FALSE, tex_matrix);
 }
 
-static void setup_blending(enum wlr_render_blend_mode mode) {
+static void setup_blending(struct wlr_gles2_render_pass *pass,
+		enum wlr_render_blend_mode mode) {
+	if (pass->dcc_target && pass->opaque_pending && mode != WLR_RENDER_BLEND_MODE_NONE) {
+		/* shortcut: submit AMD DCC backdrop writes before blending, until driver coherency is fixed. */
+		glFlush();
+	}
+	pass->opaque_pending = mode == WLR_RENDER_BLEND_MODE_NONE;
 	switch (mode) {
 	case WLR_RENDER_BLEND_MODE_PREMULTIPLIED:
 		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
@@ -244,10 +250,11 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 			/* shortcut: AMD DCC backdrop/blend coherency workaround; remove when
 			 * repeated rotated partial/full GPU regressions pass without it. */
 			glFlush();
+			pass->opaque_pending = false;
 			(*options->private_corner_flushes)++;
 		}
 	}
-	setup_blending(radius > 0 ? WLR_RENDER_BLEND_MODE_PREMULTIPLIED :
+	setup_blending(pass, radius > 0 ? WLR_RENDER_BLEND_MODE_PREMULTIPLIED :
 		options->blend_mode != WLR_RENDER_BLEND_MODE_ADD &&
 		!texture->has_alpha && alpha == 1.0 ?
 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
@@ -302,10 +309,11 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 			box.x == 0 && box.y == 0 &&
 			box.width == wlr_buffer->width &&
 			box.height == wlr_buffer->height) {
+		pass->opaque_pending = true;
 		glClearColor(color->r, color->g, color->b, color->a);
 		glClear(GL_COLOR_BUFFER_BIT);
 	} else {
-		setup_blending(blend_mode);
+		setup_blending(pass, blend_mode);
 		glUseProgram(renderer->shaders.quad.program);
 		set_proj_matrix(renderer->shaders.quad.proj, pass->projection_matrix, &box);
 		glUniform4f(renderer->shaders.quad.color, color->r, color->g, color->b, color->a);
@@ -364,6 +372,9 @@ struct wlr_gles2_render_pass *begin_gles2_buffer_pass(struct wlr_gles2_buffer *b
 	pass->buffer = buffer;
 	pass->timer = timer;
 	pass->prev_ctx = *prev_ctx;
+	struct wlr_dmabuf_attributes dmabuf;
+	pass->dcc_target = wlr_buffer_get_dmabuf(wlr_buffer, &dmabuf) &&
+		IS_AMD_FMT_MOD(dmabuf.modifier) && AMD_FMT_MOD_GET(DCC, dmabuf.modifier);
 	if (signal_timeline != NULL) {
 		pass->signal_timeline = wlr_drm_syncobj_timeline_ref(signal_timeline);
 		pass->signal_point = signal_point;

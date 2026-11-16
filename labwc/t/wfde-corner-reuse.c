@@ -141,6 +141,7 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 	stroke->node.frame_client = (struct wlr_fbox){0, 0, w, h};
 	window->node.frame_reference_root = true;
 	wlr_scene_node_set_frame(&stroke->node, 10, 1, true, false);
+	wlr_scene_rect_set_frame_top_color(stroke, (float[4]){.2, .4, .1, .7}, 3);
 
 	const struct wlr_drm_format *format = wlr_drm_format_set_get(
 		wlr_renderer_get_render_formats(renderer), DRM_FORMAT_ARGB8888);
@@ -244,6 +245,77 @@ static size_t check(double scale, enum wl_output_transform transform, bool four,
 		}
 		free(cached);
 		free(fresh);
+	}
+	/* Stationary sparse updates must equal a fresh full-damage render. */
+	wlr_scene_tree_set_clip_region(window, NULL);
+	wlr_scene_node_set_position(&window->node, 40, 30);
+	wlr_scene_node_set_position(&content->node, 0, 0);
+	wlr_scene_node_set_position(&frame->node, 0, 0);
+	wlr_scene_node_set_position(&shadow_tree->node, 0, 0);
+	reshape(content, frame, shadow ? shadow_tree : NULL, &material, stroke, client, w, h, 10, four);
+	struct wlr_scene_rect *outside = wlr_scene_rect_create(&scene->tree, 5, 5, (float[4]){1, 0, 0, 1});
+	wlr_scene_node_set_position(&outside->node, 8, 8);
+	wlr_scene_buffer_set_buffer(client, buffers[0]);
+	struct wlr_scene_rect *occluder = wlr_scene_rect_create(&scene->tree, 30, 20, (float[4]){.2, .7, .3, 1});
+	wlr_scene_node_set_position(&occluder->node, 38, 30 + h - 15);
+	wlr_scene_node_set_enabled(&occluder->node, false);
+	for (int step = 0; step < 12; step++) {
+		/* Drain buffer-age damage so each update tests only its own region. */
+		for (int i = 0; i < 4; i++) free(capture(so, &passes));
+		if (step < 6) {
+			/* Outside and center changes must not hide a later corner revision. */
+			float color[4] = {0, step < 3 ? 1 : 0, step < 3 ? 0 : 1, 1};
+			if (step % 3 == 0) {
+				wlr_scene_rect_set_color(outside, color);
+			} else {
+				struct wlr_box box = {
+					.x = round((step % 3 == 1 ? w / 2 : 2) * scale),
+					.y = round((step % 3 == 1 ? h / 2 : h - 7) * scale),
+					.width = round(5 * scale), .height = round(5 * scale),
+				};
+				struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, buffers[0], NULL);
+				assert(pass);
+				wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+					.box = box, .color = {color[0], color[1], color[2], color[3]},
+					.blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+				assert(wlr_render_pass_submit(pass));
+				pixman_region32_t damage;
+				pixman_region32_init_rect(&damage, box.x, box.y, box.width, box.height);
+				wlr_scene_buffer_set_buffer_with_damage(client, buffers[0], &damage);
+				pixman_region32_fini(&damage);
+			}
+		} else if (step == 6) {
+			wlr_scene_node_set_enabled(&occluder->node, true);
+		} else if (step == 7) {
+			wlr_scene_node_set_position(&occluder->node, 45, 30 + h - 15);
+		} else if (step == 8) {
+			wlr_scene_node_set_enabled(&occluder->node, false);
+		} else if (step < 11) {
+			/* New ancestor clips cut both frame bins and cached corners. */
+			pixman_region32_t clip;
+			pixman_region32_init_rect(&clip, step == 9 ? 4 : 7, 0, w - 12, h);
+			wlr_scene_tree_set_clip_region(window, &clip);
+			pixman_region32_fini(&clip);
+		} else {
+			wlr_scene_tree_set_clip_region(window, NULL);
+		}
+		uint32_t *partial = capture(so, &passes);
+		if (step < 6) {
+			assert(step % 3 == 2 ? passes > 0 : passes == 0);
+		}
+		struct wlr_scene_output *fso = wlr_scene_output_create(scene, fresh_output);
+		assert(fso);
+		uint32_t *full = capture(fso, &fresh_passes);
+		wlr_scene_output_destroy(fso);
+		for (int i = 0; i < ow * oh; i++) {
+			if (partial[i] != full[i]) {
+				fprintf(stderr, "sparse mismatch scale=%g transform=%d four=%d shadow=%d step=%d pixel=%d,%d partial=%08x full=%08x\n",
+					scale, transform, four, shadow, step, i % ow, i / ow, partial[i], full[i]);
+				abort();
+			}
+		}
+		free(partial);
+		free(full);
 	}
 	wlr_scene_output_destroy(so);
 	wlr_scene_node_destroy(&scene->tree.node);
