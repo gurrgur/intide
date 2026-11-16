@@ -1,3 +1,13 @@
+labwc-wfde (0.20.2-30~wfde26.04.1) resolute; urgency=medium
+
+  * Avoid repeated frame masking and corner work outside damaged regions.
+  * Reuse fixed-shape shadow images, imported theme textures and saturated
+    corner coverage during ordinary window resizing.
+  * Deduplicate successful per-pass GPU fence waits without weakening sync.
+  * Preserve AMD compressed-target backdrop coherence under sparse damage.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 12:33:09 +0100
+
 labwc-wfde (0.20.2-29~wfde26.04.1) resolute; urgency=medium
 
   * Anchor SSD titlebar contents to one window-local pixel origin so buttons,

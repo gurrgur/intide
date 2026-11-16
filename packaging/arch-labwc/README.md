@@ -15,7 +15,31 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, current source version **`0.20.2-29`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, current source version **`0.20.2-30`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Decoration resource work (pkgrel 30)
+
+`0013-decoration-performance.patch` removes repeated work without reducing
+resolution, antialiasing, outline width or shadow quality:
+
+- Frame coverage processing uses the effective visibility/damage/ancestor clip
+  once, before the coverage-bin loop. Undamaged corners do not hash content.
+- Fixed-shape shadow images reuse a separable Gaussian axis table and large-window
+  corner images. Unchanged immutable theme images retain their imported textures.
+- Large fixed-radius corner coverage survives ordinary resizing; raw client
+  content is still invalidated and rendered again. Small/clamped shapes and shape,
+  material, scale or transform changes retain their original invalidation paths.
+- A GLES2 pass waits once on a repeated successful timeline/point, retaining its
+  reference. Failed waits are retried; other points and new passes still wait.
+
+Expanded sparse-damage tests also expose a baseline AMD compressed-target backdrop
+bug outside corner tiles. A DCC-only opaque-write-to-blend submission boundary
+fixes it; this correctness cost is distinct from optimization gains. No global
+modifier policy, CPU wait or forced full repaint is introduced.
+
+Manual renderer timings include GPU completion and context/synchronization cost,
+not physical presentation latency. The separate SSD CPU mode measures geometry
+updates without drawing. Normal visual tests retain their checkerboard background.
 
 ## Fractional SSD titlebar stability (pkgrel 29)
 
@@ -204,7 +228,7 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012**. The shadow repair
+The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012, then 0013**. The shadow repair
 is rebased onto fractional geometry in pkgrel 21. No new user configuration is required.
 
 The series also lives as commits in the in-tree fork at [`labwc/`](../../labwc): a pristine

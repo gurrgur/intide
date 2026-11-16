@@ -16,7 +16,7 @@ cache=$(realpath "$3")
 archdir=$checkout/packaging/arch-labwc
 # Trusted, local manifest only; its functions are defined but never executed.
 source "$archdir/PKGBUILD"
-[[ $pkgname == labwc-wfde && $pkgver == 0.20.2 && $pkgrel == 29 ]]
+[[ $pkgname == labwc-wfde && $pkgver == 0.20.2 && $pkgrel == 30 ]]
 [[ ${#source[@]} == "${#sha256sums[@]}" ]]
 tree=$build/$pkgname-$pkgver
 orig=$build/${pkgname}_${pkgver}.orig.tar.xz

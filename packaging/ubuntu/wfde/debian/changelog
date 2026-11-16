@@ -1,3 +1,9 @@
+wfde (0.1.0+wfde49) resolute; urgency=medium
+
+  * Require the labwc release reducing SSD, outline and shadow overhead.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 12:33:09 +0100
+
 wfde (0.1.0+wfde48) resolute; urgency=medium
 
   * Require the labwc release fixing SSD button movement at fractional scale.

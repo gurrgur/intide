@@ -30,6 +30,11 @@ done < "$tree/debian/patches/series"
 for test in scene-clip repaint antialiased-corners snapped-borders window-animation window-crossfade window-exit fractional-scene fractional-ssd shadow-corners; do
     cmp "$checkout/labwc/t/wfde-$test.c" "$tree/t/wfde-$test.c"
 done
+# Check every release-30 source/fixture addition against the working source.
+while IFS= read -r path; do
+    cmp "$checkout/labwc/$path" "$tree/$path"
+done < <(awk '$1 == "+++" && $2 ~ /^b\// {print substr($2, 3)}' \
+    "$checkout/packaging/arch-labwc/0013-decoration-performance.patch")
 # Existing build trees fail closed; a corrupt fixture must fail checksum validation.
 if "$prepare" "$checkout" "$work/one" "$work/cache" > "$work/reuse.log" 2>&1; then
     echo 'unexpected success reusing build tree' >&2; exit 1

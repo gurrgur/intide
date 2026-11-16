@@ -54,14 +54,19 @@ boundary did. No GL/API ordering defect was established; this is an observed dri
 coherency workaround, not a claim that client acquire/release synchronization was
 invalid.
 
-Only cached-corner composition requests the private boundary, at most once per drawn
-group/output pass. A skipped draw does not consume it before the backend reaches
-the boundary. GLES gates it on an AMD modifier with DCC enabled, then calls
-`glFlush()` before composition. Linear, non-DCC, non-AMD, non-GLES and unrelated
-client rendering add no flush. Producer timelines, acquire waits and release points
-remain intact. No `glFinish`, CPU wait, global driver flag or output-wide repaint is
-introduced. Extra submission overhead is not benchmarked; remove the workaround
-when repeated transformed partial/full GPU regressions pass without it.
+The original cached-corner boundary remains, at most once per drawn group/output
+pass. Release 30's sparse-occlusion tests also exposed stale backdrop reads under
+ordinary shadows outside those tiles, including with the baseline renderer. The
+GLES pass now tracks opaque overwrites and adds an asynchronous `glFlush()` before
+the next destination-blended draw on compressed AMD targets. Existing corner
+boundaries reset that pending-write state. This is not a flush per antialiasing bin.
+
+Linear, non-DCC, non-AMD and non-GLES targets incur no additional boundary.
+Producer timelines, acquire waits and release points remain intact. No `glFinish`,
+CPU wait, global driver flag or output-wide repaint is introduced. DCC submission
+cost is real and must be separated from CPU fastpath gains in comparisons; remove
+the workaround only when repeated transformed partial/full GPU regressions pass
+without it.
 
 ## Real-protocol regression
 

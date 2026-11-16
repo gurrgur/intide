@@ -34,7 +34,7 @@ class UbuntuWfdePackagingTest(unittest.TestCase):
     def test_complete_labwc_session_runtime(self):
         control = (DEBIAN / "control").read_text()
         runtime = dependencies(control, "Depends")
-        self.assertTrue({"labwc-wfde (>= 0.20.2-29~wfde26.04.1)", "kanshi",
+        self.assertTrue({"labwc-wfde (>= 0.20.2-30~wfde26.04.1)", "kanshi",
                          "wlopm", "procps", "python3-gi", "python3-gi-cairo",
                          "swayidle (>= 1.9.1)", "policykit-1-gnome", "qt6-wayland",
                          "${python3:Depends}", "${shlibs:Depends}",
