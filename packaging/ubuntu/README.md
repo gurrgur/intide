@@ -1,29 +1,60 @@
-# Ubuntu 26.04 packages
+# Ubuntu 26.04 amd64 packages
 
-Ubuntu 26.04 (resolute) ships Wayfire 0.10 and wlroots 0.19, but wfde needs
-Wayfire 0.11, which needs wlroots 0.20. `build.sh` therefore builds four
-source packages in an `ubuntu:26.04` container (podman or docker):
+The default build produces the current **labwc-based WFDE session**:
 
 | Package | Version | Source |
-|---|---|---|
-| wlroots (`libwlroots-0.20`) | 0.20.2-1~wfde26.04.2 | Debian sid package + `../wlroots-wfde` cursor patch; installs next to Ubuntu's 0.19 |
-| wf-config (`libwf-config1`) | 0.11.0-0wfde1 | upstream release + `wf-config/debian` |
-| wayfire | 0.11.0-0wfde11 | upstream release + `wayfire/debian` + `../patches/wayfire` (replaces Ubuntu's 0.10) |
-| wfde | 0.1.0+wfde42 | tracked files from this checkout, including local edits + `wfde/debian` |
+| --- | --- | --- |
+| `labwc-wfde` | `0.20.2-28~wfde26.04.1` | pinned labwc/wlroots 0.20.2 archives + the Arch labwc patch series |
+| `wfde` | `0.1.0+wfde47` | tracked files from this checkout, including local edits |
+| `swayidle` | `1.9.1-0wfde1~26.04.1` | pinned upstream release; logind bus-processing fix missing from Ubuntu's 1.9.0 |
+
+`labwc-wfde` includes the full-resolution, shader-clipped rounded overview. It
+statically links its patched wlroots; no private wlroots shared library, headers
+or pkg-config files are installed. It provides/replaces stock `labwc`.
+WFDE now depends on `labwc-wfde`, not Wayfire or the previous wlroots backport.
+The swayidle backport preserves WFDE's existing lock/inhibition requirements.
+The old Wayfire packaging directories and existing archives are retained, but
+are not built or required by this workflow.
+
+## Build
+
+Requires Docker or Podman on the build host. The default target is
+`ubuntu:26.04`; build on amd64 for the packages documented here.
 
 ```sh
 cd packaging/ubuntu
-./build.sh             # backports are only built once, wfde every time
-./build.sh --rebuild   # rebuild the backports too
-CONTAINER_NETWORK=host ./build.sh   # without a bridge network (no veth)
+./build.sh             # build WFDE; reuse matching labwc-wfde/swayidle .debs
+./build.sh --rebuild   # also rebuild both dependencies from clean pinned sources
 ```
 
-Downloads are checked against pinned SHA-256 sums and cached in `cache/`.
-The `.deb`s, source packages and a flat apt repository index land in `out/`.
+The container installs build dependencies and runs package checks. Nothing is
+installed on the host. Source archives and patches are checksum-verified;
+archives are cached in `cache/`. Binary/source packages and a flat local apt
+repository index are written to `out/`. Older artifacts are not deleted.
 
 ## Install
 
-Copy `out/` to the Ubuntu machine, then:
+Copy these three files from `out/` to your **Ubuntu 26.04 amd64** machine:
+
+- `labwc-wfde_0.20.2-28~wfde26.04.1_amd64.deb`
+- `wfde_0.1.0-31_amd64.deb`
+- `swayidle_1.9.1-0wfde1~26.04.1_amd64.deb`
+
+Log out of an existing labwc session before replacing its compositor. From the
+directory containing the files, install all three together so apt resolves their
+Ubuntu dependencies:
+
+```sh
+sudo apt install ./labwc-wfde_0.20.2-28~wfde26.04.1_amd64.deb \
+    ./swayidle_1.9.1-0wfde1~26.04.1_amd64.deb ./wfde_0.1.0-31_amd64.deb
+```
+
+`labwc-wfde` conflicts with and replaces Ubuntu's stock `labwc`; review apt's
+transaction before confirming. Then select the WFDE session at the login screen.
+Do not install the old Wayfire/wlroots `.deb`s merely because they remain in
+`out/`. Avoid wildcard installs over all historical package versions.
+
+Alternatively, copy the complete `out/` directory and use its local repository:
 
 ```sh
 echo "deb [trusted=yes] file:$PWD/out ./" | sudo tee /etc/apt/sources.list.d/wfde.list
@@ -31,12 +62,5 @@ sudo apt update
 sudo apt install wfde
 ```
 
-For direct installation, pass one `.deb` per package to `apt install` (wfde,
-wayfire, libwf-config1, libwf-utils0t64, and libwlroots-0.20). `out/` may
-contain older builds, so avoid wildcards that match multiple versions.
-
-Independent DRM cursor updates are off by default. See
-[`../wlroots-wfde/README.md`](../wlroots-wfde/README.md) for opt-in and limitations.
-
-Wayfire 0.11 replaces Ubuntu's 0.10, so packages built for 0.10
-(`wayfire-plugins-extra`, `wf-shell`, `wcm`) have to be removed first.
+These are locally built, unsigned packages. Builds and dependency checks in the
+Ubuntu container do not certify a physical Ubuntu desktop or other Ubuntu releases.
