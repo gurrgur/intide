@@ -302,6 +302,19 @@ static void check(float scale, float child_alpha, float border_alpha, const char
 		assert(pixels[index] == baseline[index]);
 	}
 	free(baseline);
+	/* Straight-edge damage must retain exact coverage without visiting corner bins. */
+	struct wlr_box strip = {round(44 * scale), round(22 * scale),
+		round(8 * scale), (int)floor(2 * scale)};
+	wlr_box_transform(&strip, &strip, wlr_output_transform_invert(transform),
+		logical_width, logical_height);
+	pixman_region32_t strip_damage;
+	pixman_region32_init_rect(&strip_damage, strip.x, strip.y, strip.width, strip.height);
+	wlr_damage_ring_add(&scene_output->damage_ring, &strip_damage);
+	pixman_region32_fini(&strip_damage);
+	uint32_t *straight = capture(scene_output, width, height);
+	assert(!memcmp(straight, pixels, width * height * 4));
+	assert(scene_output->rounded_stats.passes == 0);
+	free(straight);
 	/* Changing only one background checker must repaint exposed corner fringe. */
 	wlr_scene_rect_set_color(background[3][3], (float[4]){1, 1, 0, 1});
 	uint32_t *partial = capture(scene_output, width, height);

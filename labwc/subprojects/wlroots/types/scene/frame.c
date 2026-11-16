@@ -99,8 +99,8 @@ struct scene_frame_cache {
 	enum wl_output_transform transform;
 	int width, height, tile_x, tile_y;
 	double radius, border;
-	bool ring, top, ready;
-	pixman_region32_t bins[AA_BINS];
+	bool ring, top, ready, fractional_valid;
+	pixman_region32_t bins[AA_BINS], fractional;
 };
 
 static void frame_cache_destroy(struct scene_frame_cache *cache) {
@@ -109,6 +109,7 @@ static void frame_cache_destroy(struct scene_frame_cache *cache) {
 	*link = cache->next;
 	wl_list_remove(&cache->destroy.link);
 	for (int i = 0; i < AA_BINS; i++) pixman_region32_fini(&cache->bins[i]);
+	pixman_region32_fini(&cache->fractional);
 	free(cache);
 }
 
@@ -133,6 +134,7 @@ static struct scene_frame_cache *frame_cache_get(struct wlr_scene_node *node,
 		cache->destroy.notify = frame_output_destroy;
 		wl_signal_add(&data->output->events.destroy, &cache->destroy);
 		for (int i = 0; i < AA_BINS; i++) pixman_region32_init(&cache->bins[i]);
+		pixman_region32_init(&cache->fractional);
 	}
 	bool reusable = cache->ready && cache->scale == data->scale && cache->transform == data->transform &&
 		cache->width == data->trans_width && cache->height == data->trans_height &&
@@ -147,10 +149,21 @@ static struct scene_frame_cache *frame_cache_get(struct wlr_scene_node *node,
 			data->trans_width, data->trans_height);
 		int dx = next.x - old.x + cache->tile_x - data->tile_x;
 		int dy = next.y - old.y + cache->tile_y - data->tile_y;
-		for (int i = 1; i < AA_BINS; i++) pixman_region32_translate(&cache->bins[i], dx, dy);
+		if (dx || dy) {
+			for (int i = 1; i < AA_BINS; i++) pixman_region32_translate(&cache->bins[i], dx, dy);
+			if (cache->fractional_valid) pixman_region32_translate(&cache->fractional, dx, dy);
+		}
 	} else {
 		for (int i = 0; i < AA_BINS; i++) pixman_region32_clear(&cache->bins[i]);
 		frame_regions(node, inner, data, cache->bins);
+		pixman_region32_clear(&cache->fractional);
+		cache->fractional_valid = true;
+		for (int i = 1; i < AA_BINS - 1; i++) {
+			if (!pixman_region32_union(&cache->fractional, &cache->fractional, &cache->bins[i])) {
+				cache->fractional_valid = false;
+				break;
+			}
+		}
 	}
 	cache->ready = true; cache->inner = inner;
 	cache->scale = data->scale; cache->transform = data->transform;

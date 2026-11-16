@@ -1735,7 +1735,17 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 				data->trans_width, data->trans_height);
 			pixman_region32_union_rect(&top, &top, box.x - data->tile_x, box.y - data->tile_y, box.width, box.height);
 		}
-		for (int i = 1; i < AA_BINS; i++) {
+		int first_bin = 1;
+		if (cache && cache->fractional_valid) {
+			pixman_region32_t fractional;
+			pixman_region32_init(&fractional);
+			/* Cached corner quads usually remove all fractional coverage here. */
+			if (pixman_region32_intersect(&fractional, render_region, &cache->fractional) &&
+					!pixman_region32_not_empty(&fractional)) first_bin = AA_BINS - 1;
+			pixman_region32_fini(&fractional);
+		}
+		for (int i = first_bin; i < AA_BINS; i++) {
+			if (!pixman_region32_not_empty(&bins[i])) continue;
 			struct render_data masked = *data;
 			masked.frame_masked = true;
 			masked.frame_alpha = (float)i / (AA_BINS - 1);
