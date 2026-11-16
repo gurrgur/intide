@@ -508,7 +508,9 @@ static void shared_clip(double scale, enum wl_output_transform transform, bool r
 	for (int correction = -1; correction <= 1; correction += 2) {
 		struct wlr_scene *scene = wlr_scene_create();
 		assert(scene);
-		assert(wlr_scene_rect_create(&scene->tree, 180, 140, (float[4]){0, 0, 1, 1}));
+		struct wlr_scene_rect *background = wlr_scene_rect_create(&scene->tree, 400, 400, (float[4]){0, 0, 1, 1});
+		assert(background);
+		wlr_scene_node_set_position(&background->node, -100, -100);
 		struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
 		struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
 		struct wlr_scene_tree *content = wlr_scene_tree_create(window);
@@ -533,28 +535,101 @@ static void shared_clip(double scale, enum wl_output_transform transform, bool r
 			wlr_scene_buffer_set_dest_size(client, i ? 20 : 100, 40);
 			wlr_scene_node_set_position(&client->node, i ? 90 : 0, 0);
 		}
+		/* Match SSD: outer root at client origin, caption, then button and text. */
+		struct wlr_scene_tree *titlebar = wlr_scene_tree_create(window);
+		titlebar->node.projection_anchor = true;
+		struct wlr_scene_tree *caption = wlr_scene_tree_create(titlebar);
+		wlr_scene_node_set_position(&caption->node, 0, -15);
+		struct wlr_scene_rect *bar = wlr_scene_rect_create(caption, 100, 15, (float[4]){1, 0, 0, 1});
+		bar->node.frame_reference = window;
+		bar->node.frame_client = (struct wlr_fbox){0, 15, 100, 40};
+		wlr_scene_node_set_frame(&bar->node, 0, 0, false, true);
+		struct wlr_scene_tree *button = wlr_scene_tree_create(caption);
+		wlr_scene_node_set_position(&button->node, 7, 0);
+		assert(wlr_scene_rect_create(button, 13, 15, (float[4]){0, 1, 0, 1}));
+		int glyph_size = round(8 * scale), stroke_size = fmax(1, round(scale));
+		struct wlr_buffer *glyph = wlr_allocator_create_buffer(allocator, glyph_size, glyph_size, format);
+		assert(glyph);
+		paint_point = paint_timeline ? paint_point + 1 : 0;
+		struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, glyph,
+			&(struct wlr_buffer_pass_options){.signal_timeline = paint_timeline, .signal_point = paint_point});
+		assert(pass);
+		wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+			.box = {0, 0, glyph_size, glyph_size}, .color = {0, 0, 0, 0}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+		/* A transparent T glyph, not a solid buffer bounding box. */
+		wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+			.box = {0, 0, glyph_size, 2 * stroke_size}, .color = {1, 1, 1, 1}});
+		wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+			.box = {glyph_size / 2, 2 * stroke_size, stroke_size, glyph_size - 2 * stroke_size}, .color = {1, 1, 1, 1}});
+		assert(wlr_render_pass_submit(pass));
+		struct wlr_scene_buffer *icon = wlr_scene_buffer_create(button, NULL);
+		struct wlr_scene_buffer *text = wlr_scene_buffer_create(caption, NULL);
+		assert(icon && text);
+		wlr_scene_buffer_set_buffer_with_options(icon, glyph,
+			&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = paint_timeline, .wait_point = paint_point});
+		wlr_scene_buffer_set_buffer_with_options(text, glyph,
+			&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = paint_timeline, .wait_point = paint_point});
+		wlr_scene_buffer_set_dest_size(icon, 8, 8);
+		wlr_scene_buffer_set_dest_size(text, 8, 8);
+		wlr_scene_node_set_position(&icon->node, 3, 3);
+		wlr_scene_node_set_position(&text->node, 31, 3);
 		if (rounded) wlr_scene_tree_set_rounded(content, frame, 100, 40, 8, 1, true, (float[4]){0, 1, 0, 1});
 		struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
 		assert(so);
-		for (int phase = 0; phase < 3; phase++) {
-			double x = 20 + phase * .375, y = 20 + phase * .625;
+		wlr_scene_output_set_position(so, -30, -20);
+		int crop_width = round(100 * scale) + 5, crop_height = ceil(15 * scale) + 4;
+		uint32_t *decoration = calloc((size_t)crop_width * crop_height, 4);
+		assert(decoration);
+		const double positions[][2] = {{-10, 20}, {-9, 20}, {-10, 21}, {-9, 21}, {-8.625, 22.375}, {-7.125, 23.875}};
+		for (size_t phase = 0; phase < sizeof(positions) / sizeof(positions[0]); phase++) {
+			double x = positions[phase][0], y = positions[phase][1];
 			wlr_scene_node_set_position(&window->node, x, y);
 			uint32_t *partial = capture(so);
-			int right = round(x * scale) + round(100 * scale) + (rounded ? correction : 0);
-			int cy = round(y * scale) + round(20 * scale);
+			int root_x = round((x - so->x) * scale), root_y = round((y - so->y) * scale);
+			/* Nonzero native-reference width correction must survive the SSD anchor. */
+			int caption_right = root_x + round(100 * scale) + correction;
+			if (pixel(partial, output, caption_right - 1, root_y - 2) != 0xff0000) {
+				fprintf(stderr, "caption correction scale=%g transform=%d rounded=%d correction=%d phase=%zu color=%06x\n",
+					scale, transform, rounded, correction, phase, pixel(partial, output, caption_right - 1, root_y - 2));
+				abort();
+			}
+			assert(pixel(partial, output, caption_right, root_y - 2) == 0x0000ff);
+			assert(pixel(partial, output, root_x + round(8 * scale), root_y + round(-14 * scale)) == 0x00ff00);
+			assert(pixel(partial, output, root_x + round(34 * scale), root_y + round(-12 * scale)) & 0x00ffff);
+			/* Compare the whole decoration, aligned only by window-root pixel origin. */
+			for (int dy = 0; dy < crop_height; dy++) for (int dx = 0; dx < crop_width; dx++) {
+				uint32_t color = pixel(partial, output, root_x + dx - 2, root_y + dy - crop_height);
+				if (!phase) decoration[dy * crop_width + dx] = color;
+				else if (decoration[dy * crop_width + dx] != color) {
+					fprintf(stderr, "SSD crop scale=%g transform=%d rounded=%d correction=%d phase=%zu pixel=%d,%d expected=%06x actual=%06x\n",
+						scale, transform, rounded, correction, phase, dx, dy, decoration[dy * crop_width + dx], color);
+					abort();
+				}
+			}
+			int right = root_x + round(100 * scale) + (rounded ? correction : 0);
+			int cy = root_y + round(20 * scale);
 			assert(pixel(partial, output, right, cy) == 0x0000ff);
 			uint32_t inside = pixel(partial, output, right - 1, cy);
 			if (inside != 0x101010 && inside != 0xf0f0f0) {
-				fprintf(stderr, "shared clip scale=%g transform=%d rounded=%d correction=%d phase=%d right=%d inside=%06x\n", scale, transform, rounded, correction, phase, right, inside);
+				fprintf(stderr, "shared clip scale=%g transform=%d rounded=%d correction=%d phase=%zu right=%d inside=%06x\n", scale, transform, rounded, correction, phase, right, inside);
 				abort();
 			}
 			wlr_damage_ring_add_whole(&so->damage_ring);
 			uint32_t *full = capture(so);
-			assert(!memcmp(partial, full, (size_t)ow * oh * 4));
+			if (memcmp(partial, full, (size_t)ow * oh * 4)) {
+				for (int i = 0; i < ow * oh; i++) if (partial[i] != full[i]) {
+					fprintf(stderr, "SSD repaint scale=%g transform=%d rounded=%d correction=%d phase=%zu pixel=%d,%d partial=%08x full=%08x\n",
+						scale, transform, rounded, correction, phase, i % ow, i / ow, partial[i], full[i]);
+					break;
+				}
+				abort();
+			}
 			free(partial); free(full);
 		}
 		wlr_scene_node_destroy(&scene->tree.node);
 		for (int i = 0; i < 2; i++) wlr_buffer_drop(buffers[i]);
+		wlr_buffer_drop(glyph);
+		free(decoration);
 	}
 	wlr_output_destroy(output);
 }

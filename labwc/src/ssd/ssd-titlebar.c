@@ -32,6 +32,7 @@ ssd_titlebar_create(struct ssd *ssd)
 	int corner_width = ssd_get_corner_width();
 
 	ssd->titlebar.tree = lab_wlr_scene_tree_create(ssd->tree);
+	ssd->titlebar.tree->node.projection_anchor = true;
 	node_descriptor_create(&ssd->titlebar.tree->node,
 		LAB_NODE_TITLEBAR, view, /*data*/ NULL);
 
