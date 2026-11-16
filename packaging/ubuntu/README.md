@@ -5,7 +5,7 @@ The default build produces the current **labwc-based WFDE session**:
 | Package | Version | Source |
 | --- | --- | --- |
 | `labwc-wfde` | `0.20.2-31~wfde26.04.1` | pinned labwc/wlroots 0.20.2 archives + the Arch labwc patch series |
-| `wfde` | `0.1.0+wfde49` | tracked files from this checkout, including local edits |
+| `wfde` | `0.1.0+wfde50` | tracked files from this checkout, including local edits |
 | `swayidle` | `1.9.1-0wfde1~26.04.1` | pinned upstream release; logind bus-processing fix missing from Ubuntu's 1.9.0 |
 
 `labwc-wfde` includes the full-resolution, shader-clipped rounded overview and
@@ -45,7 +45,7 @@ are deterministic and conflicting published originals are rejected.
 Copy these three files from `out/` to your **Ubuntu 26.04 amd64** machine:
 
 - `labwc-wfde_0.20.2-31~wfde26.04.1_amd64.deb`
-- `wfde_0.1.0+wfde49_amd64.deb`
+- `wfde_0.1.0+wfde50_amd64.deb`
 - `swayidle_1.9.1-0wfde1~26.04.1_amd64.deb`
 
 Log out of an existing labwc session before replacing its compositor. From the
@@ -54,7 +54,7 @@ Ubuntu dependencies:
 
 ```sh
 sudo apt install ./labwc-wfde_0.20.2-31~wfde26.04.1_amd64.deb \
-    ./swayidle_1.9.1-0wfde1~26.04.1_amd64.deb ./wfde_0.1.0+wfde49_amd64.deb
+    ./swayidle_1.9.1-0wfde1~26.04.1_amd64.deb ./wfde_0.1.0+wfde50_amd64.deb
 ```
 
 `labwc-wfde` conflicts with and replaces Ubuntu's stock `labwc`; review apt's
