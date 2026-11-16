@@ -106,8 +106,14 @@ ssd_rounded_shape(struct ssd *ssd)
 void
 ssd_border_update(struct ssd *ssd)
 {
-	assert(ssd && ssd->border.tree);
+	if (!ssd) {
+		return;
+	}
+	assert(ssd->border.tree);
 	struct view *view = ssd->view;
+	ssd->state.was_tiled = view_is_tiled(view);
+	ssd->state.was_fullscreen = view->fullscreen;
+	ssd->state.was_outline = view->outline_frame;
 	struct theme *theme = rc.theme;
 	struct wlr_rounded_shape shape = ssd_rounded_shape(ssd);
 	int height = shape.height, radius = shape.radius;

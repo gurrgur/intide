@@ -230,10 +230,8 @@ ssd_update_geometry(struct ssd *ssd)
 	struct wlr_box cached = ssd->state.geometry;
 	struct wlr_box current = view->current;
 
-	int eff_width = current.width;
-	int eff_height = view_effective_height(view, /* use_pending */ false);
-
-	bool update_area = eff_width != cached.width || eff_height != cached.height;
+	/* The snapshot stores raw height, including while shaded. */
+	bool update_area = current.width != cached.width || current.height != cached.height;
 	bool update_extents = update_area
 		|| current.x != cached.x || current.y != cached.y;
 
@@ -243,7 +241,10 @@ ssd_update_geometry(struct ssd *ssd)
 	bool state_changed = ssd->state.was_maximized != maximized
 		|| ssd->state.was_shaded != view->shaded
 		|| ssd->state.was_squared != squared
-		|| ssd->state.was_omnipresent != view->visible_on_all_workspaces;
+		|| ssd->state.was_omnipresent != view->visible_on_all_workspaces
+		|| ssd->state.was_tiled != view_is_tiled(view)
+		|| ssd->state.was_fullscreen != view->fullscreen
+		|| ssd->state.was_outline != view->outline_frame;
 
 	/*
 	 * (Un)maximization updates titlebar visibility with
@@ -256,10 +257,8 @@ ssd_update_geometry(struct ssd *ssd)
 
 	if (update_area || state_changed) {
 		ssd_titlebar_update(ssd);
-		ssd_shadow_update(ssd);
+		ssd_border_update(ssd);
 	}
-	/* Also applies the client mask after Xwayland recreates its content tree. */
-	ssd_border_update(ssd);
 
 	if (update_extents) {
 		ssd->state.geometry = current;

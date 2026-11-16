@@ -27,6 +27,7 @@
 #include "ssd-internal.h"
 #include "theme.h"
 #include "view.h"
+#include "view-impl-common.h"
 
 static unsigned scenes, pixels_checked;
 static uint64_t extra_mask_records, extra_mask_pixels, native_top_pixels, outside_frame_pixels;
@@ -352,14 +353,184 @@ static void cache_resize(struct view *v,int width,int height,bool reuse) {
 	cached_pixels(v);
 	cache_noop(v);
 }
+/* Root movement must not reapply local decoration geometry or client bindings. */
+static void translation_noop(struct view *v, double x, double y) {
+	struct wlr_scene_node *nodes[]={&v->ssd->border.tree->node,
+		&v->ssd->titlebar.tree->node,&v->ssd->shadow.tree->node,&v->content_tree->node};
+	uint64_t revisions[4];
+	struct wlr_buffer *buffers[2][3];
+	pixman_region32_t clip; pixman_region32_init(&clip);
+	if (v->content_tree->node.clip_region)
+		pixman_region32_copy(&clip,v->content_tree->node.clip_region);
+	for (int i=0;i<4;i++) revisions[i]=nodes[i]->visual_revision;
+	for (int a=0;a<2;a++) {
+		buffers[a][0]=v->ssd->titlebar.subtrees[a].bar->buffer;
+		buffers[a][1]=v->ssd->shadow.subtrees[a].bottom_right->buffer;
+		buffers[a][2]=v->ssd->shadow.subtrees[a].top_right->buffer;
+	}
+	struct scene_rounded *owner=v->content_tree->node.rounded_owner;
+	v->current.x=floor(x); v->current.y=floor(y);
+	v->scene_offset_x=x-v->current.x; v->scene_offset_y=y-v->current.y;
+	wlr_scene_node_set_position(&v->scene_tree->node,x,y);
+	ssd_update_geometry(v->ssd);
+	for (int i=0;i<4;i++) assert(nodes[i]->visual_revision==revisions[i]);
+	assert(v->content_tree->node.rounded_owner==owner);
+	if (v->content_tree->node.clip_region)
+		assert(pixman_region32_equal(&clip,v->content_tree->node.clip_region));
+	for (int a=0;a<2;a++) {
+		assert(buffers[a][0]==v->ssd->titlebar.subtrees[a].bar->buffer);
+		assert(buffers[a][1]==v->ssd->shadow.subtrees[a].bottom_right->buffer);
+		assert(buffers[a][2]==v->ssd->shadow.subtrees[a].top_right->buffer);
+	}
+	pixman_region32_fini(&clip);
+}
+struct ssd_destroy_probe {
+	struct wl_listener listener;
+	bool destroyed;
+};
+static void ssd_destroyed(struct wl_listener *listener, void *data) {
+	(void)data;
+	struct ssd_destroy_probe *probe=wl_container_of(listener,probe,listener);
+	probe->destroyed=true;
+	wl_list_remove(&probe->listener.link);
+}
+/* No surface skips foreign-toplevel creation; minimized skips focus/animation. */
+static void map_fixture(struct view *v) {
+	v->mapped=true; v->minimized=true; v->been_mapped=true;
+	wlr_scene_node_set_enabled(&v->scene_tree->node,false);
+	view_impl_map(v);
+	assert(!v->foreign_toplevel && !v->animation);
+	assert(v->ssd && v->ssd->view==v);
+	assert(v->content_tree->node.clip_region && v->content_tree->node.rounded_owner);
+	v->mapped=false; v->minimized=false; v->been_mapped=false;
+	wlr_scene_node_set_enabled(&v->scene_tree->node,true);
+}
+static void translation_regressions(struct output *out) {
+	assert(wlr_output_layout_add(server.output_layout,out->wlr_output,0,0));
+	uint64_t saved_id=out->id_bit; out->id_bit=1;
+	struct wlr_box saved_usable=out->usable_area;
+	int saved_resize=rc.resize_minimum_area;
+	rc.resize_minimum_area=12;
+	ssd_update_geometry(NULL); ssd_border_update(NULL);
+	for (int mode=0;mode<2;mode++) {
+		struct view v={.ssd_mode=mode ? LAB_SSD_MODE_BORDER : LAB_SSD_MODE_FULL,
+			.outline_frame=mode,.current={80,80,65,49},.output=out,.outputs=1,.title="Drag"};
+		wl_signal_init(&v.events.new_title); wl_signal_init(&v.events.new_app_id);
+		wl_signal_init(&v.events.set_icon); wl_signal_init(&v.events.destroy);
+		v.scene_tree=wlr_scene_tree_create(&server.scene->tree);
+		wlr_scene_node_set_position(&v.scene_tree->node,80,80);
+		v.content_tree=wlr_scene_tree_create(v.scene_tree);
+		struct wlr_scene_rect *client=wlr_scene_rect_create(v.content_tree,65,49,(float[4]){.2,.3,.4,1});
+		v.ssd=ssd_create(&v,true);
+		ssd_update_geometry(v.ssd);
+		float scales[]={1,1.25,1.5};
+		for (int si=0;si<3;si++) {
+			float scale=scales[si]; int pw=lround(256*scale),ph=lround(192*scale);
+			struct wlr_output_state state; wlr_output_state_init(&state);
+			wlr_output_state_set_enabled(&state,true);
+			wlr_output_state_set_custom_mode(&state,pw,ph,60000);
+			wlr_output_state_set_scale(&state,scale);
+			wlr_output_state_set_transform(&state,WL_OUTPUT_TRANSFORM_NORMAL);
+			assert(wlr_output_commit_state(out->wlr_output,&state)); wlr_output_state_finish(&state);
+			for (int i=0;i<4;i++) {
+				translation_noop(&v,80+i+(i&1 ? .375 : 0),80+i+(i&1 ? .625 : 0));
+				uint32_t *partial=capture(out->scene_output,pw,ph);
+				wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
+				uint32_t *full=capture(out->scene_output,pw,ph);
+				same_corners(&v,partial,full,pw,ph,scale,WL_OUTPUT_TRANSFORM_NORMAL,5);
+				free(partial);
+				/* Explicit old-path reapplication must give exactly the same full image. */
+				ssd_border_update(v.ssd);
+				wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
+				uint32_t *forced=capture(out->scene_output,pw,ph);
+				assert(!memcmp(full,forced,pw*ph*4)); free(full); free(forced);
+			}
+		}
+		/* Exercise the shared map path after same-size content recreation. */
+		wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
+		uint32_t *before_remap=capture(out->scene_output,384,288);
+		wlr_scene_node_destroy(&v.content_tree->node);
+		v.content_tree=wlr_scene_tree_create(v.scene_tree);
+		client=wlr_scene_rect_create(v.content_tree,65,49,(float[4]){.2,.3,.4,1});
+		assert(!v.content_tree->node.clip_region && !v.content_tree->node.rounded_owner);
+		map_fixture(&v);
+		wlr_damage_ring_add_whole(&out->scene_output->damage_ring);
+		uint32_t *after_remap=capture(out->scene_output,384,288);
+		assert(!memcmp(before_remap,after_remap,384*288*4));
+		free(before_remap); free(after_remap);
+		if (!mode) {
+			/* Geometry may replace SSD during map: never retain its old pointer. */
+			int old_height=rc.theme->titlebar_height;
+			struct ssd_destroy_probe probe={.listener.notify=ssd_destroyed};
+			wl_signal_add(&v.ssd->tree->node.events.destroy,&probe.listener);
+			rc.theme->titlebar_height=old_height+3;
+			map_fixture(&v);
+			assert(probe.destroyed);
+			assert(v.ssd->titlebar.height==old_height+3);
+			assert(v.ssd->titlebar.tree->node.enabled);
+			rc.theme->titlebar_height=old_height;
+			map_fixture(&v);
+			assert(v.ssd->titlebar.height==old_height);
+		}
+		translation_noop(&v,84.25,84.75);
+		v.current.width=71; v.current.height=53;
+		wlr_scene_rect_set_size(client,71,53); ssd_update_geometry(v.ssd);
+		assert(v.ssd->border.subtrees[SSD_ACTIVE].stroke->width==71);
+		v.shaded=true; ssd_update_geometry(v.ssd);
+		translation_noop(&v,85.25,85.75);
+		v.shaded=false; ssd_update_geometry(v.ssd);
+		v.tiled=LAB_EDGE_LEFT; ssd_update_geometry(v.ssd);
+		assert(!v.ssd->border.tree->node.enabled);
+		v.tiled=0; ssd_update_geometry(v.ssd);
+		assert(v.ssd->border.tree->node.enabled && v.content_tree->node.rounded_owner);
+		v.outline_frame=!v.outline_frame; ssd_update_geometry(v.ssd);
+		assert((v.content_tree->node.rounded_owner!=NULL)==!mode);
+		v.outline_frame=mode; ssd_update_geometry(v.ssd);
+		ssd_set_active(v.ssd,false); translation_noop(&v,86,86);
+		ssd_set_active(v.ssd,true);
+		v.visible_on_all_workspaces=true; ssd_update_geometry(v.ssd);
+		assert(v.ssd->state.was_omnipresent);
+		v.fullscreen=true; ssd_update_geometry(v.ssd);
+		assert(!v.content_tree->node.rounded_owner && !v.ssd->extents.tree->node.enabled);
+		v.fullscreen=false; ssd_update_geometry(v.ssd);
+		assert(v.content_tree->node.rounded_owner);
+		if (mode) {
+			v.maximized=VIEW_AXIS_BOTH; ssd_update_geometry(v.ssd);
+			assert(!v.ssd->border.tree->node.enabled);
+			v.maximized=VIEW_AXIS_NONE; ssd_update_geometry(v.ssd);
+			assert(v.ssd->border.tree->node.enabled);
+		}
+		/* Panel and output-edge hit areas must update without a local size change. */
+		out->usable_area=(struct wlr_box){0,0,256,192};
+		translation_noop(&v,80,80);
+		assert(v.ssd->extents.top->node.enabled);
+		out->usable_area.y=100; out->usable_area.height=92;
+		translation_noop(&v,80,80);
+		assert(!v.ssd->extents.top->node.enabled);
+		out->usable_area=(struct wlr_box){0,0,256,192};
+		translation_noop(&v,0,80);
+		assert(!v.ssd->extents.left->node.enabled);
+		translation_noop(&v,80,80);
+		assert(v.ssd->extents.left->node.enabled);
+		ssd_destroy(v.ssd); wlr_scene_node_destroy(&v.scene_tree->node);
+	}
+	rc.resize_minimum_area=saved_resize;
+	out->usable_area=saved_usable; out->id_bit=saved_id;
+	fprintf(stderr,"PASS real SSD translation: integer/fractional moves, clips/buffers/revisions/pixels, remap refresh, resize/shade/tile/outline/focus and panel/output extents\n");
+}
 static int compare_ns(const void *a,const void *b) {
 	uint64_t x=*(const uint64_t *)a,y=*(const uint64_t *)b;
 	return (x>y)-(x<y);
 }
 /* Manual CPU-only timing; held old buffers make pointer changes exact allocations. */
 static void cache_benchmark(struct view *v,struct wlr_scene_rect *client) {
-	for (int geometry=0;geometry<2;geometry++) for (int small=0;small<2;small++) {
+	for (int geometry=0;geometry<3;geometry++) for (int small=0;small<2;small++) {
 		uint64_t ns[256]; unsigned changes=0;
+		if (geometry==2) {
+			v->current.width=small ? 29 : 1024; v->current.height=small ? 3 : 768;
+			wlr_scene_rect_set_size(client,v->current.width,v->current.height);
+			ssd_update_geometry(v->ssd);
+		}
 		for (int i=-32;i<256;i++) {
 			struct wlr_buffer *old[4]={0};
 			for (int a=0;a<2;a++) {
@@ -367,8 +538,14 @@ static void cache_benchmark(struct view *v,struct wlr_scene_rect *client) {
 				if (s->rounded_bottom) old[2*a]=wlr_buffer_lock(&s->rounded_bottom->base);
 				if (s->rounded_top) old[2*a+1]=wlr_buffer_lock(&s->rounded_top->base);
 			}
-			v->current.width=(small ? 29 : 1024)+(i+32)%7;
-			v->current.height=(small ? 3 : 768)+(i+32)%5;
+			if (geometry==2) {
+				v->current.x=80+(i+32)%7; v->current.y=80+(i+32)%5;
+				wlr_scene_node_set_position(&v->scene_tree->node,
+					v->current.x+.375,v->current.y+.625);
+			} else {
+				v->current.width=(small ? 29 : 1024)+(i+32)%7;
+				v->current.height=(small ? 3 : 768)+(i+32)%5;
+			}
 			/* Client resize/occlusion bookkeeping is not part of the timed SSD call. */
 			wlr_scene_rect_set_size(client,v->current.width,v->current.height);
 			struct timespec start,end;
@@ -389,7 +566,7 @@ static void cache_benchmark(struct view *v,struct wlr_scene_rect *client) {
 		}
 		qsort(ns,256,sizeof(ns[0]),compare_ns);
 		printf("BENCH SSD corners=%d path=%s shape=%s samples=256 median_us=%.3f p95_us=%.3f pointer_changes=%u corner_allocations=%u\n",
-			v->outline_frame ? 4 : 2,geometry ? "geometry" : "shadow",small ? "small" : "large",
+			v->outline_frame ? 4 : 2,geometry==2 ? "translation" : geometry ? "geometry" : "shadow",small ? "small" : "large",
 			ns[128]/1000.,ns[243]/1000.,changes,changes);
 	}
 }
@@ -530,7 +707,10 @@ int __wrap_main(void) {
 			cache_regressions(&out); theme_finish(&theme); break;
 		}
 		if (zero) theme.window[zero-1].shadow_size=0;
-		if (!zero && !getenv("WFDE_TEST_CAP_ONLY")) cache_regressions(&out);
+		if (!zero && !getenv("WFDE_TEST_CAP_ONLY")) {
+			cache_regressions(&out);
+			if (!getenv("WFDE_TEST_HARD_ONLY")) translation_regressions(&out);
+		}
 		/* Non-opaque border exercises shadow beneath the border-only area too. */
 		for (int a=0;a<2;a++) for (int k=0;k<4;k++) theme.window[a].border_color[k]*=.6;
 		for (int mode=0;mode<2;mode++) for (int sz=0;sz<3;sz++) for (int alpha=0;alpha<2;alpha++) {

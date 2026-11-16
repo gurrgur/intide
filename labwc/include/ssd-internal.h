@@ -81,6 +81,11 @@ struct ssd {
 		 */
 		bool was_squared;
 
+		/* Border state can change even when size and squaredness do not. */
+		bool was_tiled;
+		bool was_fullscreen;
+		bool was_outline;
+
 		struct wlr_box geometry;
 		struct ssd_state_title {
 			char *text;
@@ -185,7 +190,6 @@ void ssd_titlebar_destroy(struct ssd *ssd);
 bool ssd_should_be_squared(struct ssd *ssd);
 
 void ssd_border_create(struct ssd *ssd);
-void ssd_border_update(struct ssd *ssd);
 struct wlr_rounded_shape ssd_rounded_shape(struct ssd *ssd);
 void ssd_border_destroy(struct ssd *ssd);
 

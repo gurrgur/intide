@@ -13,6 +13,8 @@ void
 view_impl_map(struct view *view)
 {
 	ssd_update_geometry(view->ssd);
+	/* Xwayland recreates content_tree even on same-size remaps. */
+	ssd_border_update(view->ssd);
 	view_update_visibility(view);
 
 	/* Leave minimized, if minimized before map */
