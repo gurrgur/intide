@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	dh_auto_configure -- -Dlogind=enabled -Dlogind-provider=systemd \
+		-Dman-pages=enabled -Dwerror=false
+
+# Upstream has no unit tests; help must work without a compositor or logind bus.
+override_dh_auto_test:
+	dh_auto_test
+	./obj-*/swayidle -h

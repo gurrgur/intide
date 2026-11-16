@@ -1,0 +1,26 @@
+Source: swayidle
+Section: x11
+Priority: optional
+Maintainer: gurrgur <marcus.gursch@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ libsystemd-dev,
+ libwayland-bin,
+ libwayland-dev,
+ meson,
+ pkgconf,
+ scdoc,
+ wayland-protocols (>= 1.40),
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/swaywm/swayidle
+
+Package: swayidle
+Architecture: any
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Description: Idle management daemon for Wayland with logind support
+ swayidle runs commands on idle timeouts, locking and sleep events.
+ This WFDE backport enables systemd-logind support and includes the
+ queued D-Bus signal dispatch fix needed for reliable session locking.

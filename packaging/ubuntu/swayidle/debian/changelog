@@ -1,0 +1,7 @@
+swayidle (1.9.1-0wfde1~26.04.1) resolute; urgency=medium
+
+  * Backport swayidle 1.9.1 for WFDE on Ubuntu 26.04.
+  * Enable systemd-logind support; drain queued D-Bus messages so Lock
+    signals are not stalled waiting for unrelated bus traffic.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 08:55:30 +0100
