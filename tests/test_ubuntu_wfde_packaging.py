@@ -23,7 +23,7 @@ class UbuntuWfdePackagingTest(unittest.TestCase):
     def test_native_build_does_not_require_legacy_compositor_stack(self):
         control = (DEBIAN / "control").read_text()
         build = dependencies(control, "Build-Depends")
-        self.assertTrue({"dh-python", "libjson-c-dev", "libwayland-bin",
+        self.assertTrue({"dh-python", "gsettings-desktop-schemas", "libjson-c-dev", "libwayland-bin",
                          "libwayland-dev", "python3-gi"} <= build)
         obsolete = {"cmake", "libcairo2-dev", "libglib2.0-dev", "libglm-dev",
                     "libpango1.0-dev", "librsvg2-dev", "libwf-config-dev",

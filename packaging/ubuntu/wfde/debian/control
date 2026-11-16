@@ -5,6 +5,7 @@ Maintainer: gurrgur <marcus.gursch@gmail.com>
 Build-Depends:
  debhelper-compat (= 13),
  dh-python,
+ gsettings-desktop-schemas,
  libjson-c-dev,
  libwayland-bin,
  libwayland-dev,
