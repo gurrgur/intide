@@ -357,7 +357,7 @@ static int compare_ns(const void *a,const void *b) {
 	return (x>y)-(x<y);
 }
 /* Manual CPU-only timing; held old buffers make pointer changes exact allocations. */
-static void cache_benchmark(struct view *v) {
+static void cache_benchmark(struct view *v,struct wlr_scene_rect *client) {
 	for (int geometry=0;geometry<2;geometry++) for (int small=0;small<2;small++) {
 		uint64_t ns[256]; unsigned changes=0;
 		for (int i=-32;i<256;i++) {
@@ -369,6 +369,8 @@ static void cache_benchmark(struct view *v) {
 			}
 			v->current.width=(small ? 29 : 1024)+(i+32)%7;
 			v->current.height=(small ? 3 : 768)+(i+32)%5;
+			/* Client resize/occlusion bookkeeping is not part of the timed SSD call. */
+			wlr_scene_rect_set_size(client,v->current.width,v->current.height);
 			struct timespec start,end;
 			clock_gettime(CLOCK_MONOTONIC,&start);
 			if (geometry) ssd_update_geometry(v->ssd);
@@ -404,7 +406,16 @@ static void cache_regressions(struct output *out) {
 		v.content_tree=wlr_scene_tree_create(v.scene_tree);
 		v.ssd=ssd_create(&v,true);
 		if (getenv("WFDE_BENCH_SSD")) {
-			cache_benchmark(&v);
+			wlr_scene_node_set_position(&v.scene_tree->node,v.current.x,v.current.y);
+			struct wlr_scene_rect *client=wlr_scene_rect_create(v.content_tree,
+				v.current.width,v.current.height,(float[4]){.3,.4,.5,1});
+			assert(client);
+			int x,y;
+			assert(wlr_scene_node_coords(&v.scene_tree->node,&x,&y) && x==80 && y==80);
+			assert(v.output->wlr_output->enabled && v.output->wlr_output->width==2880 &&
+				v.output->wlr_output->height==1800);
+			assert(x+v.current.width<2880 && y+v.current.height<1800);
+			cache_benchmark(&v,client);
 			ssd_destroy(v.ssd); wlr_scene_node_destroy(&v.scene_tree->node);
 			continue;
 		}
@@ -471,17 +482,33 @@ int __wrap_main(void) {
 	server.renderer=getenv("WFDE_TEST_RENDERER") ? wlr_renderer_autocreate(backend) : wlr_pixman_renderer_create();
 	assert(server.renderer);
 	server.allocator=wlr_allocator_autocreate(backend,server.renderer); assert(server.allocator);
-	struct wlr_output *wo=wlr_headless_add_output(backend,256,192);
+	bool cpu_bench=getenv("WFDE_BENCH_SSD")!=NULL;
+	int output_width=cpu_bench ? 2880 : 256,output_height=cpu_bench ? 1800 : 192;
+	struct wlr_output *wo=wlr_headless_add_output(backend,output_width,output_height);
 	assert(wo && wlr_output_init_render(wo,server.allocator,server.renderer));
 	assert(wlr_backend_start(backend));
 	server.scene=wlr_scene_create();
 	server.output_layout=wlr_output_layout_create(server.wl_display);
 	wl_list_init(&server.outputs); wl_list_init(&server.views);
-	struct output out={.wlr_output=wo,.usable_area={0,0,256,192}};
+	struct output out={.wlr_output=wo,.usable_area={0,0,output_width,output_height}};
 	out.scene_output=wlr_scene_output_create(server.scene,wo);
 	wl_list_insert(&server.outputs,&out.link);
 	struct wlr_scene_rect *background[32][24];
-	for (int y=0;y<24;y++) for (int x=0;x<32;x++) {
+	if (cpu_bench) {
+		struct wlr_output_state state;
+		wlr_output_state_init(&state);
+		wlr_output_state_set_enabled(&state,true);
+		wlr_output_state_set_custom_mode(&state,output_width,output_height,60000);
+		assert(wlr_output_commit_state(wo,&state));
+		wlr_output_state_finish(&state);
+		assert(wlr_output_layout_add(server.output_layout,wo,0,0));
+		assert(wlr_scene_rect_create(&server.scene->tree,output_width,output_height,
+			(float[4]){.2,.3,.4,1}));
+		assert(wl_list_length(&server.scene->tree.children)==1);
+		assert(wo->enabled && wo->width==2880 && wo->height==1800);
+		puts("BENCH fixture=visible-SSD output=2880x1800 enabled=1 layout=0,0 background_nodes=1 opaque_client=1; CPU updates only, no rendering");
+	}
+	if (!cpu_bench) for (int y=0;y<24;y++) for (int x=0;x<32;x++) {
 		float c=(x+y)%2 ? .2 : .85;
 		background[x][y]=wlr_scene_rect_create(&server.scene->tree,8,8,(float[4]){c,c,c,1});
 		wlr_scene_node_set_position(&background[x][y]->node,x*8,y*8);
