@@ -14,6 +14,7 @@
 #include <wlr/backend/headless.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/drm_format_set.h>
+#include <wlr/render/drm_syncobj.h>
 #include <wlr/render/gles2.h>
 #include <wlr/render/pass.h>
 #include <wlr/render/pixman.h>
@@ -31,6 +32,80 @@
 static struct wlr_backend *backend;
 static struct wlr_renderer *renderer;
 static struct wlr_allocator *allocator;
+
+/* Link wrappers stay inactive outside the focused GLES2 output-wait fixture. */
+static struct {
+	struct wlr_scene_output *output;
+	struct wlr_render_pass *pass;
+	struct wlr_drm_syncobj_timeline *timeline;
+	uint64_t published;
+	size_t draws, exports, waits;
+	bool drawing, fail_export, fail_wait;
+} wait_probe;
+static PFNEGLWAITSYNCKHRPROC real_wait;
+
+static EGLint probe_wait(EGLDisplay display, EGLSyncKHR sync, EGLint flags) {
+	if (wait_probe.drawing) {
+		wait_probe.waits++;
+		if (wait_probe.fail_wait) {
+			wait_probe.fail_wait = false;
+			return EGL_FALSE;
+		}
+	}
+	return real_wait(display, sync, flags);
+}
+
+struct wlr_render_pass *__real_wlr_renderer_begin_buffer_pass(struct wlr_renderer *,
+	struct wlr_buffer *, const struct wlr_buffer_pass_options *);
+struct wlr_render_pass *__wrap_wlr_renderer_begin_buffer_pass(struct wlr_renderer *,
+	struct wlr_buffer *, const struct wlr_buffer_pass_options *);
+void __real_wlr_render_pass_add_texture(struct wlr_render_pass *, const struct wlr_render_texture_options *);
+void __wrap_wlr_render_pass_add_texture(struct wlr_render_pass *, const struct wlr_render_texture_options *);
+int __real_wlr_drm_syncobj_timeline_export_sync_file(struct wlr_drm_syncobj_timeline *, uint64_t);
+int __wrap_wlr_drm_syncobj_timeline_export_sync_file(struct wlr_drm_syncobj_timeline *, uint64_t);
+
+struct wlr_render_pass *__wrap_wlr_renderer_begin_buffer_pass(struct wlr_renderer *r,
+		struct wlr_buffer *buffer, const struct wlr_buffer_pass_options *options) {
+	struct wlr_render_pass *pass = __real_wlr_renderer_begin_buffer_pass(r, buffer, options);
+	if (wait_probe.output && options && options->signal_timeline) {
+		if (options->signal_timeline == wait_probe.output->in_timeline) {
+			wait_probe.pass = pass;
+		} else {
+			wait_probe.pass = NULL;
+			/* This fixture has one cache and no client acquire/release timelines. */
+			assert(!wait_probe.timeline || wait_probe.timeline == options->signal_timeline);
+			wait_probe.timeline = options->signal_timeline;
+			if (options->signal_point > wait_probe.published) wait_probe.published = options->signal_point;
+		}
+	}
+	return pass;
+}
+
+void __wrap_wlr_render_pass_add_texture(struct wlr_render_pass *pass,
+		const struct wlr_render_texture_options *options) {
+	bool corner = wait_probe.output && pass == wait_probe.pass && options->wait_timeline;
+	if (corner) {
+		assert(options->wait_timeline == wait_probe.timeline);
+		assert(options->wait_point == wait_probe.published && options->wait_point > 0);
+		wait_probe.draws++;
+		wait_probe.drawing = true;
+	}
+	__real_wlr_render_pass_add_texture(pass, options);
+	wait_probe.drawing = false;
+}
+
+int __wrap_wlr_drm_syncobj_timeline_export_sync_file(struct wlr_drm_syncobj_timeline *timeline,
+		uint64_t point) {
+	if (wait_probe.drawing) {
+		assert(timeline == wait_probe.timeline && point == wait_probe.published);
+		wait_probe.exports++;
+		if (wait_probe.fail_export) {
+			wait_probe.fail_export = false;
+			return -1;
+		}
+	}
+	return __real_wlr_drm_syncobj_timeline_export_sync_file(timeline, point);
+}
 
 static struct wlr_output *make_output(int w, int h, double scale, enum wl_output_transform transform) {
 	struct wlr_output *output = wlr_headless_add_output(backend, w, h);
@@ -73,9 +148,104 @@ static uint32_t *capture(struct wlr_scene_output *scene_output, size_t *passes) 
 			.data = pixels, .format = DRM_FORMAT_ARGB8888, .stride = output->width * 4}));
 		wlr_texture_destroy(texture);
 	}
+	if (scene_output->in_timeline) {
+		/* Readback completed GPU work; headless has no presentation fence. */
+		assert(wlr_drm_syncobj_timeline_signal(state.signal_timeline, state.signal_point));
+		wlr_drm_syncobj_timeline_unref(state.wait_timeline);
+		wlr_drm_syncobj_timeline_unref(state.signal_timeline);
+		state.wait_timeline = state.signal_timeline = NULL;
+		state.committed &= ~(WLR_OUTPUT_STATE_WAIT_TIMELINE | WLR_OUTPUT_STATE_SIGNAL_TIMELINE);
+	}
 	assert(wlr_output_commit_state(output, &state));
 	wlr_output_state_finish(&state);
 	return pixels;
+}
+
+static void paint(struct wlr_buffer *buffer, int seed);
+
+static void check_result_waits(void) {
+	if (!wlr_renderer_is_gles2(renderer) || !renderer->features.timeline) return;
+	struct wlr_output *output = make_output(240, 180, 1, WL_OUTPUT_TRANSFORM_NORMAL);
+	struct wlr_output *fresh_output = make_output(240, 180, 1, WL_OUTPUT_TRANSFORM_NORMAL);
+	struct wlr_scene *scene = wlr_scene_create();
+	wlr_scene_rect_create(&scene->tree, 240, 180, (float[4]){.1, .3, .5, 1});
+	struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
+	struct wlr_scene_tree *content = wlr_scene_tree_create(window);
+	wlr_scene_rect_create(content, 120, 90, (float[4]){.2, .8, .3, 1});
+	const struct wlr_drm_format *format = wlr_drm_format_set_get(
+		wlr_renderer_get_render_formats(renderer), DRM_FORMAT_ARGB8888);
+	assert(format);
+	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, 4, 4, format);
+	assert(buffer);
+	paint(buffer, 0);
+	struct wlr_scene_buffer *child = wlr_scene_buffer_create(content, buffer);
+	wlr_scene_node_set_position(&child->node, 2, 2);
+	wlr_scene_node_set_position(&window->node, 40, 30);
+	wlr_scene_tree_set_rounded(content, frame, 120, 90, 10, 1, true, (float[4]){.6, .6, .6, 1});
+	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
+	assert(so);
+	/* Exercise DRM output dependencies on headless, which has no backend DRM FD. */
+	int drm_fd = wlr_renderer_get_drm_fd(renderer);
+	so->in_timeline = wlr_drm_syncobj_timeline_create(drm_fd);
+	so->out_timeline = wlr_drm_syncobj_timeline_create(drm_fd);
+	assert(so->in_timeline && so->out_timeline);
+	wait_probe.output = so;
+	struct wlr_egl *egl = gles2_get_renderer(renderer)->egl;
+	real_wait = egl->procs.eglWaitSyncKHR;
+	assert(real_wait);
+	egl->procs.eglWaitSyncKHR = probe_wait;
+	size_t passes, fresh_passes;
+	for (int step = 0; step < 8; step++) {
+		/* Drain age damage, then damage just the bottom-left corner. The retained
+		 * maximum belongs to bottom-right, which is not drawn on this frame. */
+		for (int i = 0; i < 4; i++) free(capture(so, &passes));
+		uint64_t previous = wait_probe.published;
+		if (step == 2) {
+			wlr_damage_ring_add_box(&so->damage_ring, &(struct wlr_box){39, 111, 10, 10});
+		} else if (step == 3) {
+			/* Only top-left is produced: other corners retain older generations. */
+			paint(buffer, 1);
+			pixman_region32_t damage;
+			pixman_region32_init_rect(&damage, 0, 0, 4, 4);
+			wlr_scene_buffer_set_buffer_with_damage(child, buffer, &damage);
+			pixman_region32_fini(&damage);
+		} else {
+			wlr_damage_ring_add_whole(&so->damage_ring);
+		}
+		wait_probe.draws = wait_probe.exports = wait_probe.waits = 0;
+		wait_probe.fail_export = step == 5;
+		wait_probe.fail_wait = step == 6;
+		uint32_t *cached = capture(so, &passes);
+		assert(wait_probe.draws == (step == 2 || step == 3 ? 1 : 4));
+		assert(wait_probe.exports == (step == 5 || step == 6 ? 2 : 1));
+		assert(wait_probe.waits == (step == 6 ? 2 : 1));
+		assert(!wait_probe.fail_export && !wait_probe.fail_wait);
+		if (step == 2) assert(passes == 0 && wait_probe.published == previous);
+		if (step == 3) assert(passes == 2 && wait_probe.published > previous);
+		if (step == 0 || step == 1) assert(passes == 0); /* New pass waits again. */
+		/* Failed export/wait skips its draw; remaining corners retry the same
+		 * key. Compare fresh pixels on every complete (including recovery) frame. */
+		if (step != 5 && step != 6) {
+			wait_probe.output = NULL;
+			struct wlr_scene_output *fso = wlr_scene_output_create(scene, fresh_output);
+			assert(fso);
+			uint32_t *fresh = capture(fso, &fresh_passes);
+			wlr_scene_output_destroy(fso);
+			assert(memcmp(cached, fresh, 240 * 180 * sizeof(*cached)) == 0);
+			free(fresh);
+			wait_probe.output = so;
+		}
+		free(cached);
+	}
+	wait_probe.output = NULL;
+	egl->procs.eglWaitSyncKHR = real_wait;
+	wlr_scene_output_destroy(so);
+	wlr_scene_node_destroy(&scene->tree.node);
+	wlr_buffer_drop(buffer);
+	wlr_output_destroy(output);
+	wlr_output_destroy(fresh_output);
+	puts("corner result waits: common published maximum, partial generations, export/wait retry and pass-local dedup OK");
 }
 
 static void paint(struct wlr_buffer *buffer, int seed) {
@@ -507,6 +677,7 @@ int main(void) {
 	assert(renderer);
 	allocator = wlr_allocator_autocreate(backend, renderer);
 	assert(allocator && wlr_backend_start(backend));
+	check_result_waits();
 	const double scales[] = {1, 1.25, 1.5, 2};
 	const enum wl_output_transform transforms[] = {
 		WL_OUTPUT_TRANSFORM_NORMAL, WL_OUTPUT_TRANSFORM_90,

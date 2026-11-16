@@ -4,6 +4,7 @@
 #include "render/dmabuf.h"
 #include <linux/dma-buf.h>
 #include <unistd.h>
+#include <wlr/render/gles2.h>
 #include <wlr/render/vulkan.h>
 static void corner_finish(struct corner_tile *tile) {
 	wlr_texture_destroy(tile->shadow_texture);
@@ -900,6 +901,14 @@ static void rounded_render(struct scene_rounded *rounded, const struct render_da
 	}
 	cache->drawn = true;
 	cache->output_point = data->output->in_point;
+	bool gles2 = wlr_renderer_is_gles2(data->output->output->renderer);
+	uint64_t result_point = 0;
+	if (gles2) {
+		/* Published result fences share one ordered GL context, including retained tiles. */
+		for (int i = rounded->four ? 0 : 2; i < 4; i++) {
+			if (cache->result_point[i] > result_point) result_point = cache->result_point[i];
+		}
+	}
 	size_t initial_flushes = data->output->rounded_stats.flushes;
 	for (int i = rounded->four ? 0 : 2; i < 4; i++) {
 		struct corner_tile *tile = &cache->tiles[i];
@@ -912,7 +921,8 @@ static void rounded_render(struct scene_rounded *rounded, const struct render_da
 			.src_box = { .width = tile->box.width, .height = tile->box.height },
 			.clip = &data->damage, .filter_mode = WLR_SCALE_FILTER_NEAREST,
 			.transfer_function = WLR_COLOR_TRANSFER_FUNCTION_GAMMA22,
-			.wait_timeline = cache->timeline, .wait_point = cache->result_point[i],
+			.wait_timeline = cache->timeline,
+			.wait_point = gles2 ? result_point : cache->result_point[i],
 			.private_corner_flushes = data->output->rounded_stats.flushes == initial_flushes ?
 				&data->output->rounded_stats.flushes : NULL,
 		});
