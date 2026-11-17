@@ -29,9 +29,13 @@ session, from the next login on, without touching other desktops:
 
 ```sh
 # ~/.config/wfde/environment
-WLR_RENDERER=vulkan
+# Optional override of the Arch package's Vulkan default:
+WLR_RENDERER=gles2
 PATH=$HOME/.local/bin:$PATH
 ```
+
+VulkanFX builds default the session to Vulkan; explicit renderer overrides win.
+Plain Wayfire builds retain a GLES default. See [VulkanFX packaging and recovery](docs/vulkanfx.md).
 
 The file is parsed, never executed. Variables the session owns
 (`WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, `WAYFIRE_*`, …) are refused
@@ -288,7 +292,7 @@ Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme.
 Arch Linux:
 
 ```sh
-cd packaging/arch-wayfire && makepkg -si   # Wayfire with wfde's patches (replaces wayfire)
+cd packaging/arch-wayfire && makepkg -si   # Patched Wayfire + bundled VulkanFX (replaces wayfire)
 cd ../arch && makepkg -si
 ```
 
