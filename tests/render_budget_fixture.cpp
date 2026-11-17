@@ -9,6 +9,17 @@ int main()
     auto plan = wf::render_budget_schedule(presented, presented, refresh, 2, 5);
     assert(plan.repaint_ns == presented + refresh - 2'000'000);
     assert(plan.callback_ns == presented + refresh - 7'000'000);
+    assert(plan.presentation_target_ns == presented + refresh);
+
+    // Real DRM trace: reported presentation was ~0.41 ms ahead of receipt.
+    auto estimated = wf::render_budget_schedule(presented, presented + 410'783, refresh, 2, 4);
+    assert(estimated.repaint_ns == presented + 410'783 + refresh - 2'000'000);
+    assert(estimated.callback_ns == presented + 410'783 + refresh - 6'000'000);
+    assert(estimated.repaint_ns - estimated.callback_ns == 4'000'000);
+    assert(estimated.presentation_target_ns - estimated.repaint_ns == 2'000'000);
+    assert(estimated.repaint_ns > presented);
+    auto boundary = wf::render_budget_schedule(presented, presented + refresh / 2, refresh, 2, 4);
+    assert(boundary.repaint_ns > presented);
 
     // Event-loop work doesn't shift the shared presentation target.
     auto late = wf::render_budget_schedule(presented + 500'000, presented, refresh, 2, 5);
@@ -26,7 +37,7 @@ int main()
     // Startup, VRR/unknown refresh, idle, clock mismatch, missed deadline.
     for (auto args : std::vector<std::pair<int64_t, int64_t>>{
         {0, refresh}, {presented, 0}, {presented, -1},
-        {presented - refresh, refresh}, {presented + 1, refresh}})
+        {presented - refresh, refresh}, {presented + refresh / 2 + 1, refresh}})
     {
         auto fallback = wf::render_budget_schedule(presented, args.first, args.second, 2, 5);
         assert(fallback.callback_ns == presented && fallback.repaint_ns == presented);

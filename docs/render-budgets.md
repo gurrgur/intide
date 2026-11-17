@@ -38,7 +38,12 @@ Wayfire surface visibility rules still determine which callbacks are sent.
   Startup, idle beyond a refresh interval, missing/invalid feedback, and enabled
   adaptive sync use immediate callbacks and composition instead. There is no
   reliable fixed-refresh target in those cases. Nested/headless backends without
-  suitable feedback also use this immediate fallback.
+  suitable feedback also use this immediate fallback. DRM presentation estimates
+  up to half a refresh interval ahead of event receipt are accepted as the
+  current presentation; the next target is that timestamp plus one refresh.
+  Larger future offsets are treated as invalid feedback, not shifted by whole
+  refresh periods. Traces expose `scheduler: scheduled` or the fallback reason,
+  along with a `presentation_deadline` target and the feedback timestamp.
 - A callback deadline already in the past is delivered immediately. If the
   compositor budget consumes all remaining time, both operations happen
   immediately. Budgets never introduce an extra refresh interval of waiting.

@@ -59,11 +59,12 @@ class RenderBudgetTests(unittest.TestCase):
         self.assertIn('dynamic_delay{"workarounds/dynamic_repaint_delay"}', source)
 
     def test_arch_patch_matches_shared_patch_and_checksum(self):
-        shared = (ROOT / "packaging/patches/wayfire" / PATCH).read_bytes()
-        self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / PATCH).read_bytes())
         pkgbuild = (ROOT / "packaging/arch-wayfire/PKGBUILD").read_text()
-        self.assertIn(PATCH, pkgbuild)
-        self.assertIn(hashlib.blake2b(shared).hexdigest(), pkgbuild)
+        for patch in (PATCH, "0005-accept-near-future-presentation-estimates.patch"):
+            shared = (ROOT / "packaging/patches/wayfire" / patch).read_bytes()
+            self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / patch).read_bytes())
+            self.assertIn(patch, pkgbuild)
+            self.assertIn(hashlib.blake2b(shared).hexdigest(), pkgbuild)
 
 
 if __name__ == "__main__":
