@@ -8,6 +8,9 @@ tray and quick settings, plus a Settings app. Apps (file manager, terminal,
 Everything you see is GTK 4 + libadwaita, so scrolling with a touchpad feels
 like any GTK 4 app: kinetic, at the speed set in Settings.
 
+[Labwc design backports](docs/wayfire-backports.md) bring updated open/close
+motion and per-monitor-combination layout recall to this Wayfire branch.
+
 ## What's in it
 
 **Session** — `wfde` in the login screen's session list. It starts Wayfire
