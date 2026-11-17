@@ -54,6 +54,8 @@
 #include <wayfire/debug.hpp>
 
 #include <map>
+#include <fstream>
+#include <cstdlib>
 #include <memory>
 #include <set>
 #include <string>
@@ -182,6 +184,65 @@ class wfde_plugin_t : public wf::plugin_interface_t
         return wf::ipc::json_ok();
     };
 
+    wf::ipc::method_callback list_outputs = [] (const wf::json_t&)
+    {
+        static const char *transforms[] = {"normal", "90", "180", "270", "flipped",
+            "flipped-90", "flipped-180", "flipped-270"};
+        auto outputs = wf::json_t::array();
+        auto& layout = wf::get_core().output_layout;
+        for (const auto& [output, state] : layout->get_current_configuration())
+        {
+            if (output->non_desktop) continue;
+            wf::json_t item, position, physical;
+            item["name"] = output->name ? output->name : "";
+            item["description"] = output->description ? output->description : "";
+            item["make"] = output->make ? output->make : "";
+            item["model"] = output->model ? output->model : "";
+            item["enabled"] = output->enabled;
+            item["scale"] = double(output->scale);
+            item["transform"] = transforms[std::clamp(int(output->transform), 0, 7)];
+            item["adaptive_sync"] = output->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
+            item["vrr_available"] = output->adaptive_sync_supported;
+            if (auto logical = layout->find_output(output))
+            {
+                auto box = logical->get_layout_geometry();
+                position["x"] = int(box.x);
+                position["y"] = int(box.y);
+            } else
+            {
+                position["x"] = 0;
+                position["y"] = 0;
+            }
+            item["position"] = position;
+            physical["width"] = output->phys_width;
+            physical["height"] = output->phys_height;
+            item["physical_size"] = physical;
+            auto modes = wf::json_t::array();
+            auto add_mode = [&] (int width, int height, int refresh, bool current, bool preferred)
+            {
+                wf::json_t mode;
+                mode["width"] = width;
+                mode["height"] = height;
+                mode["refresh"] = refresh / 1000.0;
+                mode["current"] = current;
+                mode["preferred"] = preferred;
+                modes.append(mode);
+            };
+            wlr_output_mode *mode;
+            wl_list_for_each(mode, &output->modes, link)
+                add_mode(mode->width, mode->height, mode->refresh, mode == output->current_mode,
+                    mode->preferred);
+            // Nested outputs and custom modes may have no advertised current mode.
+            if (output->enabled && !output->current_mode)
+                add_mode(output->width, output->height, output->refresh, true, false);
+            item["modes"] = modes;
+            outputs.append(item);
+        }
+        auto reply = wf::ipc::json_ok();
+        reply["outputs"] = outputs;
+        return reply;
+    };
+
     wfde::output_transaction display_transaction;
     wf::ipc::client_interface_t *display_client = nullptr;
     wf::wl_timer<false> display_timer;
@@ -199,6 +260,33 @@ class wfde_plugin_t : public wf::plugin_interface_t
         }
     }
 
+    static std::vector<wfde::output_request> parse_output_requests(const wf::json_t& outputs)
+    {
+        if (!outputs.is_array()) throw std::runtime_error("Missing outputs array");
+        std::vector<wfde::output_request> requests;
+        for (size_t i = 0; i < outputs.size(); ++i)
+        {
+            const auto item = outputs[i];
+            const std::set<std::string> fields = {"name", "enabled", "vrr", "width", "height",
+                "refresh", "x", "y", "transform", "scale"};
+            if (!item.is_object() || item.get_member_names().size() != fields.size())
+                throw std::runtime_error("Invalid output settings");
+            for (const auto& field : fields)
+                if (!item.has_member(field)) throw std::runtime_error("Missing output field: " + field);
+            if (!item["name"].is_string() || !item["enabled"].is_bool() || !item["vrr"].is_bool())
+                throw std::runtime_error("Invalid output name, enabled or vrr");
+            for (auto field : {"width", "height", "refresh", "x", "y", "transform"})
+                if (!item[field].is_int()) throw std::runtime_error(std::string("Invalid integer: ") + field);
+            if (!item["scale"].is_double() && !item["scale"].is_int())
+                throw std::runtime_error("Invalid scale");
+            requests.push_back({item["name"].as_string(), item["enabled"].as_bool(), item["vrr"].as_bool(),
+                item["width"].as_int(), item["height"].as_int(), item["refresh"].as_int(),
+                item["x"].as_int(), item["y"].as_int(), item["transform"].as_int(),
+                item["scale"].is_double() ? item["scale"].as_double() : double(item["scale"].as_int())});
+        }
+        return requests;
+    }
+
     wf::ipc::method_callback_full configure_outputs = [this] (const wf::json_t& data,
         wf::ipc::client_interface_t *client)
     {
@@ -213,29 +301,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
             {
                 if (!data.has_member("outputs") || !data["outputs"].is_array())
                     throw std::runtime_error("Missing outputs array");
-                std::vector<wfde::output_request> requests;
-                for (size_t i = 0; i < data["outputs"].size(); ++i)
-                {
-                    const auto item = data["outputs"][i];
-                    const std::set<std::string> fields = {"name", "enabled", "vrr", "width", "height",
-                        "refresh", "x", "y", "transform", "scale"};
-                    if (!item.is_object() || item.get_member_names().size() != fields.size())
-                        throw std::runtime_error("Invalid output settings");
-                    for (const auto& field : fields)
-                        if (!item.has_member(field)) throw std::runtime_error("Missing output field: " + field);
-                    if (!item["name"].is_string() || !item["enabled"].is_bool() || !item["vrr"].is_bool())
-                        throw std::runtime_error("Invalid output name, enabled or vrr");
-                    for (auto field : {"width", "height", "refresh", "x", "y", "transform"})
-                        if (!item[field].is_int()) throw std::runtime_error(std::string("Invalid integer: ") + field);
-                    if (!item["scale"].is_double() && !item["scale"].is_int())
-                        throw std::runtime_error("Invalid scale");
-                    requests.push_back({item["name"].as_string(), item["enabled"].as_bool(), item["vrr"].as_bool(),
-                        item["width"].as_int(), item["height"].as_int(), item["refresh"].as_int(),
-                        item["x"].as_int(), item["y"].as_int(), item["transform"].as_int(),
-                        item["scale"].is_double() ? item["scale"].as_double() : double(item["scale"].as_int())});
-                }
-
-                display_transaction.begin(requests);
+                display_transaction.begin(parse_output_requests(data["outputs"]));
                 display_client = client;
                 // A stalled/crashed settings client must not strand the user on an unusable mode.
                 display_timer.set_timeout(20000, [this] () { revert_display(); });
@@ -605,8 +671,55 @@ class wfde_plugin_t : public wf::plugin_interface_t
             LOGE("wfde: all displays are off and ", output->name, " could not be turned on");
     }
 
+    std::set<std::string> last_topology;
+
+    void restore_output_profile()
+    {
+        if (display_transaction.previous) return;
+        std::set<std::string> connected;
+        for (const auto& [output, state] : wf::get_core().output_layout->get_current_configuration())
+            if (!output->non_desktop) connected.insert(output->name);
+        if (connected == last_topology) return;
+        last_topology = connected;
+        const char *path = std::getenv("WAYFIRE_CONFIG_FILE");
+        if (!path || connected.empty()) return;
+        std::ifstream file(std::string(path) + ".outputs.json", std::ios::binary | std::ios::ate);
+        if (!file) return;
+        try
+        {
+            auto size = file.tellg();
+            if (size < 0 || size > 1024 * 1024) throw std::runtime_error("Display profile file too large");
+            std::string text(size, '\0');
+            file.seekg(0);
+            if (!file.read(text.data(), size)) throw std::runtime_error("Cannot read display profiles");
+            wf::json_t profiles;
+            if (wf::json_t::parse_string(text, profiles) || !profiles.is_array())
+                throw std::runtime_error("Invalid display profiles");
+            for (size_t i = 0; i < profiles.size(); ++i)
+            {
+                auto requests = parse_output_requests(profiles[i]);
+                std::set<std::string> names;
+                for (const auto& request : requests) names.insert(request.name);
+                if (names != connected) continue;
+                // Reuse native validation and verified rollback, not output-management conversion.
+                wfde::output_transaction restore;
+                restore.current = display_transaction.current;
+                restore.apply = display_transaction.apply;
+                restore.test_mode = display_transaction.test_mode;
+                restore.begin(requests);
+                restore.keep();
+                LOGI("wfde: restored confirmed layout for connected displays");
+                break;
+            }
+        } catch (const std::exception& error)
+        {
+            LOGE("wfde: cannot restore display profile: ", error.what());
+        }
+    }
+
     void check_outputs()
     {
+        restore_output_profile();
         retry_saved_modes();
         ensure_display_enabled();
     }
@@ -623,6 +736,13 @@ class wfde_plugin_t : public wf::plugin_interface_t
     { schedule_output_check(); };
     wf::signal::connection_t<wf::output_layout_configuration_changed_signal> check_on_layout_changed = [this] (auto)
     { schedule_output_check(); };
+
+    wf::signal::connection_t<wf::reload_config_signal> check_on_config_reload = [this] (auto)
+    {
+        if (display_transaction.previous) return;
+        last_topology.clear();
+        schedule_output_check();
+    };
 
     std::unique_ptr<wfde::restore_size_t> restore_size;
 
@@ -708,10 +828,12 @@ class wfde_plugin_t : public wf::plugin_interface_t
         { return wf::get_core().output_layout->apply_configuration(config); };
         display_transaction.test_mode = wfde::hardware_accepts_mode;
         repo->register_method("wfde/configure-outputs", configure_outputs);
+        repo->register_method("wfde/list-outputs", list_outputs);
         repo->register_method("wfde/pick-view", pick_view);
         wf::get_core().output_layout->connect(&check_on_output_added);
         wf::get_core().output_layout->connect(&check_on_output_removed);
         wf::get_core().output_layout->connect(&check_on_layout_changed);
+        wf::get_core().connect(&check_on_config_reload);
         schedule_output_check();
         repo->register_method("wfde/task-preview", task_preview);
         repo->register_method("wfde/stall-profile", stall_profile);
@@ -729,6 +851,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         check_on_output_added.disconnect();
         check_on_output_removed.disconnect();
         check_on_layout_changed.disconnect();
+        check_on_config_reload.disconnect();
         close_preview();
         preview_output_removed.disconnect();
         preview_layout_changed.disconnect();
@@ -753,6 +876,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         repo->unregister_method("wfde/exit");
         repo->unregister_method("wfde/inhibit-idle");
         repo->unregister_method("wfde/configure-outputs");
+        repo->unregister_method("wfde/list-outputs");
         repo->unregister_method("wfde/pick-view");
         picker.cancel();
         revert_display();

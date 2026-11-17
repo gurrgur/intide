@@ -15,7 +15,7 @@ from view_picker import IPC, ROOT, until  # noqa: E402
 BUILD = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build"
 
 
-def run(plugins, scenario):
+def run(plugins, scenario, prepare=None):
     with tempfile.TemporaryDirectory(prefix="wfde-fallback-") as directory:
         tmp = Path(directory)
         runtime = tmp / "runtime"
@@ -24,7 +24,9 @@ def run(plugins, scenario):
         # The docked profile: the first display (think laptop panel) is off.
         config.write_text(f"[core]\nplugins = {plugins}\nxwayland = false\n"
                           "[output:HEADLESS-1]\nmode = off\n")
-        env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime),
+        if prepare is not None:
+            prepare(config)
+        env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "WAYFIRE_CONFIG_FILE": str(config),
                "WAYFIRE_PLUGIN_PATH": str(BUILD / "plugin"),
                "WAYFIRE_PLUGIN_XML_PATH": str(ROOT / "plugin/metadata"),
                "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",

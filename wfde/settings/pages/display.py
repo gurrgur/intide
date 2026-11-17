@@ -23,7 +23,9 @@ def scale_text(scale):
     5/3 written as 1.666667 would make a 3840 px wide display 2303 px wide."""
     return f"{math.floor(scale * 1e6 + 1e-9) / 1e6:.6f}"
 TRANSFORMS = [("normal", "Landscape"), ("90", "Portrait"), ("180", "Landscape (flipped)"),
-              ("270", "Portrait (flipped)")]
+              ("270", "Portrait (flipped)"), ("flipped", "Landscape (mirrored)"),
+              ("flipped-90", "Portrait (mirrored)"), ("flipped-180", "Landscape (mirrored, inverted)"),
+              ("flipped-270", "Portrait (mirrored, inverted)")]
 
 
 class Output:
@@ -44,6 +46,7 @@ class Output:
         self.scale = float(d.get("scale") or 1.0)
         self.transform = str(d.get("transform") or "normal")
         self.vrr = bool(d.get("adaptive_sync"))
+        self.vrr_available = d.get("vrr_available", True)
         self.physical = d.get("physical_size") or {}
 
     @property
@@ -88,6 +91,16 @@ class Output:
 
 
 def read_outputs():
+    client = Wayfire(timeout=5)
+    try:
+        reply = client.call("wfde/list-outputs", retry=False)
+        if not isinstance(reply, dict) or reply.get("result") != "ok" or not isinstance(reply.get("outputs"), list):
+            raise IPCError("Invalid native output list")
+        return [Output(d) for d in reply["outputs"]]
+    except (IPCError, OSError, ValueError, KeyError, TypeError):
+        pass  # Older plugins can still enumerate through output-management.
+    finally:
+        client.close()
     if not shutil.which("wlr-randr"):
         return None
     try:
@@ -123,8 +136,9 @@ def output_request(o):
 class DisplayPreview:
     """One native transaction; never fall back to lossy output-management conversion."""
 
-    def __init__(self, outputs):
+    def __init__(self, outputs, profile_outputs=None):
         self.outputs = outputs
+        self.profile_outputs = profile_outputs if profile_outputs is not None else outputs
         self.ipc = Wayfire(timeout=5)
         self.ini = None
         self.original_options = None
@@ -162,6 +176,10 @@ class DisplayPreview:
             except OSError as restore_error:
                 raise OSError(f"Could not save display config: {error}; could not restore file: {restore_error}") from error
             raise
+
+    def save_profile(self):
+        from wfde.common.display_profiles import save
+        save([output_request(o) for o in self.profile_outputs])
 
     def revert(self):
         errors = []
@@ -352,7 +370,7 @@ class DisplayPage(Adw.PreferencesPage):
         if not self.outputs:
             g = W.group(self)
             g.add(W.row(Adw.ActionRow, "Can't read display information",
-                                subtitle="wlr-randr is needed to list monitors."))
+                                subtitle="The updated wfde plugin or wlr-randr is needed to list monitors."))
             return
         self._saved = [o.snapshot() for o in self.outputs]
 
@@ -433,6 +451,9 @@ class DisplayPage(Adw.PreferencesPage):
         self._fill_rates()
         self.orient.set_selected(next((i for i, (t, _) in enumerate(TRANSFORMS) if t == o.transform), 0))
         self.vrr.set_active(o.vrr)
+        self.vrr.set_sensitive(o.vrr_available)
+        self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
+                              "Adaptive sync is unavailable on this display")
         phys = o.physical
         size = ""
         if phys.get("width") and phys.get("height"):
@@ -514,7 +535,7 @@ class DisplayPage(Adw.PreferencesPage):
         changed = [o for o, saved in zip(self.outputs, self._saved) if o.snapshot() != saved]
         if not changed:
             return
-        preview = DisplayPreview(changed)
+        preview = DisplayPreview(changed, self.outputs)
         try:
             preview.call("apply")
         except (IPCError, OSError, ValueError) as error:
@@ -535,6 +556,11 @@ class DisplayPage(Adw.PreferencesPage):
             if keep:
                 preview.call("keep")
                 self._saved = [o.snapshot() for o in self.outputs]
+                try:
+                    preview.save_profile()
+                except (OSError, ValueError, KeyError, TypeError) as failure:
+                    # Hardware is already confirmed; do not attempt an impossible rollback.
+                    self._error(f"Display settings kept, but the layout profile could not be saved: {failure}")
             else:
                 preview.revert()
                 self.revert()

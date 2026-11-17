@@ -196,12 +196,46 @@ class DisplayTest(unittest.TestCase):
         page._error.assert_called_once_with("hardware mismatch")
         self.assertFalse(page._pending)
 
+    def test_native_discovery_includes_capabilities_without_external_command(self):
+        self.client.call.return_value = {"result": "ok", "outputs": [dict(
+            name="DP-1", enabled=False, vrr_available=False, transform="flipped-90")]}
+        with patch.object(display.subprocess, "run") as command:
+            outputs = display.read_outputs()
+        command.assert_not_called()
+        self.client.call.assert_called_once_with("wfde/list-outputs", retry=False)
+        self.client.close.assert_called_once()
+        self.assertFalse(outputs[0].enabled)
+        self.assertFalse(outputs[0].vrr_available)
+        self.assertEqual(outputs[0].transform, "flipped-90")
+
+    def test_all_eight_transforms_can_be_requested_and_persisted(self):
+        o = output()
+        self.assertEqual(len(display.TRANSFORMS), 8)
+        for index, (transform, _) in enumerate(display.TRANSFORMS):
+            o.transform = transform
+            self.assertEqual(display.output_request(o)["transform"], index)
+            display.write_outputs([o])
+            self.assertIn(f"transform = {transform}", self.path.read_text())
+
+    def test_confirmed_profile_save_failure_does_not_rollback_kept_hardware(self):
+        page, _ = self.page()
+        preview = Mock()
+        preview.save_profile.side_effect = OSError("disk full")
+        display.DisplayPage._finish_preview(page, preview, keep=True)
+        preview.call.assert_called_once_with("keep")
+        preview.revert.assert_not_called()
+        preview.close.assert_called_once()
+        self.assertEqual(page._saved, [page.outputs[0].snapshot()])
+        self.assertIn("settings kept", page._error.call_args.args[0])
+        self.assertFalse(page._pending)
+
     def test_keep_success_updates_baseline(self):
         page, _ = self.page()
         preview = Mock()
         display.DisplayPage._finish_preview(page, preview, keep=True)
         self.assertEqual(page._saved, [page.outputs[0].snapshot()])
         preview.call.assert_called_once_with("keep")
+        preview.save_profile.assert_called_once()
         preview.revert.assert_not_called()
         preview.close.assert_called_once()
         page.set_sensitive.assert_called_once_with(True)
