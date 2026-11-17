@@ -2,11 +2,11 @@
 # Needs the patched Wayfire first:        cd packaging/arch-wayfire && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=26
+pkgrel=27
 pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('wayfire-wfde>=0.11.0-2' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+depends=('wayfire-wfde>=0.11.0-3' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
          'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'swayidle' 'gtklock' 'polkit-gnome'
@@ -24,7 +24,12 @@ optdepends=('power-profiles-daemon: power mode in quick settings'
 makedepends=('meson' 'ninja' 'glm' 'wayland' 'wayland-protocols')
 
 build() {
-  arch-meson "$startdir/../.." build
+  if ! pkg-config --print-requires wayfire | grep -q '^wlroots-vkfx-'; then
+    error 'WFDE needs VulkanFX-enabled wayfire-wfde>=0.11.0-3; build/install it first'
+    return 1
+  fi
+  # Wayfire's version can stay unchanged while its wlroots ABI changes.
+  arch-meson "$startdir/../.." build --wipe
   meson compile -C build
 }
 

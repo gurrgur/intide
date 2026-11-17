@@ -1,10 +1,12 @@
 # Wayfire with the patches wfde needs (packaging/patches/wayfire). Provides and
 # replaces the wayfire package:  cd packaging/arch-wayfire && makepkg -si
+# Includes upstream's pinned wlroots-vkfx for custom Vulkan effects.
 # Based on Arch's wayfire package by Balló György and Adrian Perez de Castro.
+_vkfxcommit=4c89d4b687826641b37e65441ad1cdd1eca40551
 _pkgname=wayfire
 pkgname=wayfire-wfde
 pkgver=0.11.0
-pkgrel=2
+pkgrel=3
 pkgdesc='3D Wayland compositor, inspired by Compiz and based on wlroots (with wfde patches)'
 arch=(x86_64)
 url='https://wayfire.org/'
@@ -29,31 +31,45 @@ depends=(
   systemd-libs
   wayland
   "wf-config>=${pkgver%.*}.0"
-  wlroots0.20
+  libdisplay-info
+  libdrm
+  lcms2
+  libliftoff
+  libseat.so
+  mesa
+  vulkan-icd-loader
+  vulkan-driver
+  xcb-util-errors
+  xcb-util-renderutil
+  xcb-util-wm
   yyjson
 )
 makedepends=(
-  doctest
   glm
   meson
   vulkan-headers
+  glslang
+  hwdata
   wayland-protocols
 )
 provides=("wayfire=$pkgver")
 conflicts=(wayfire)
 source=(
   "https://github.com/WayfireWM/wayfire/releases/download/v$pkgver/$_pkgname-$pkgver.tar.xz"
+  "wlroots-vkfx-$_vkfxcommit.tar.gz::https://gitlab.freedesktop.org/ammen99/wlroots/-/archive/$_vkfxcommit/wlroots-$_vkfxcommit.tar.gz"
   0001-wlr-surface-node-subsurfaces-follow-their-root-s-native-size.patch
   0002-xdg-toplevel-late-commits-after-a-timed-out-transact.patch
 )
 b2sums=(
   '2f8a1a56c75cf39498d12f5cc2284e0c370b1def8745d8e356ac0a4032fd86ce0370b08af6d9f0f48836d740608359c60ab04e52c4f03c1e1c33c5991fbc23dd'
+  '4bbe3d4a29fb479430b8b85103740e747ec5bf61f63d413f629a9b102a494464ac69bdd1672fb7a63b3e8259d110792fa9e2e863e9e740cb4647d8e9bf5b23ad'
   '3387a70022fef492efde68ba218a69bfff857430f3d012a7392cc1eb2154c8089644611cab66c8a58b40635083b8b8a3d37bebac9a1bc293cf79fa4da13367df'
   '8417481d3fc5ee3d67b7d131989e697b7e14b19d6ae95f283fd6a4d9f7a08cf715e7799a26be21a8bf74b32d19a5c4a8ad982123c1cc04ea52b91ce8d61363bd'
 )
 
 prepare() {
   cd $_pkgname-$pkgver
+  cp -a "$srcdir/wlroots-$_vkfxcommit/." subprojects/wlroots-vkfx/
   for patch in "$srcdir"/*.patch; do
     patch -Np1 -i "$patch"
   done
@@ -62,9 +78,11 @@ prepare() {
 
 build() {
   arch-meson $_pkgname-$pkgver build \
-    -Duse_system_wlroots=enabled \
+    -Dvulkan_effects=true \
+    -Duse_system_wlroots=disabled \
     -Duse_system_wfconfig=enabled \
-    -Dtests=disabled
+    -Dtests=disabled \
+    -Dwf-touch:tests=disabled
   meson compile -C build
 }
 
@@ -72,4 +90,6 @@ package() {
   meson install -C build --destdir "$pkgdir"
   install -Dm644 -t "$pkgdir/usr/share/doc/$_pkgname" $_pkgname-$pkgver/wayfire.ini
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" $_pkgname-$pkgver/LICENSE
+  install -Dm644 $_pkgname-$pkgver/subprojects/wlroots-vkfx/LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE.wlroots-vkfx"
 }
