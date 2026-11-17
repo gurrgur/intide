@@ -23,10 +23,16 @@ conf.set('pkgdatadir', pkgdatadir)
 conf.set('libexecdir', libexecdir)
 conf.set('polkit_agent', get_option('polkit_agent'))
 conf.set('wfde_config_backend', '')
+conf.set('default_renderer', 'gles2')
 if get_option('plugin')
     conf.set('wfde_config_backend', plugindir / 'libwfde-config-backend.so')
     conf.set('wayfire_plugindir', plugindir)
     conf.set('wayfire_metadatadir', metadatadir)
+    if meson.get_compiler('cpp').get_define('WF_HAS_VULKANFX',
+        prefix: '#include <wayfire/config.h>',
+        dependencies: wayfire.partial_dependency(compile_args: true, includes: true)) == '1'
+        conf.set('default_renderer', 'vulkan')
+    endif
 endif
 
 # Python package

@@ -238,7 +238,7 @@ class ManagedConfigTest(unittest.TestCase):
         backend.write_bytes(b"test fixture")
         launcher.write_text((ROOT / "bin/wfde-session").read_text().replace(
             "@datadir@", str(TEMPLATE.parent)).replace(
-            "@wfde_config_backend@", str(backend)))
+            "@wfde_config_backend@", str(backend)).replace("@default_renderer@", "vulkan"))
         fakebin = self.directory / "bin"
         fakebin.mkdir()
         fake_wayfire = fakebin / "wayfire"
@@ -273,6 +273,29 @@ class ManagedConfigTest(unittest.TestCase):
         self.assertEqual(WayfireIni(profile).get("output:DP-1", "scale"), "1.5")
         self.assertEqual(WayfireIni(profile).get("snapping", "activate"), "<alt> BTN_LEFT")
         self.assertEqual(WayfireIni(profile).get("core", "plugins"), WayfireIni(TEMPLATE).get("core", "plugins"))
+
+    def test_launcher_defaults_to_vulkan(self):
+        launcher, env = self.launcher()
+        for value in (None, ""):
+            if value is None:
+                env.pop("WLR_RENDERER", None)
+            else:
+                env["WLR_RENDERER"] = value
+            subprocess.run(["sh", str(launcher)], env=env, check=True, capture_output=True)
+            record = json.loads(Path(env["RECORD"]).read_text())
+            self.assertEqual(record["env"]["WLR_RENDERER"], "vulkan")
+
+    def test_launcher_preserves_renderer_overrides(self):
+        launcher, env = self.launcher()
+        env["WLR_RENDERER"] = "pixman"
+        subprocess.run(["sh", str(launcher)], env=env, check=True, capture_output=True)
+        record = json.loads(Path(env["RECORD"]).read_text())
+        self.assertEqual(record["env"]["WLR_RENDERER"], "pixman")
+        environment = Path(env["XDG_CONFIG_HOME"]) / "wfde/environment"
+        environment.write_text("WLR_RENDERER=gles2\n")
+        subprocess.run(["sh", str(launcher)], env=env, check=True, capture_output=True)
+        record = json.loads(Path(env["RECORD"]).read_text())
+        self.assertEqual(record["env"]["WLR_RENDERER"], "gles2")
 
     def test_missing_backend_fails_before_migration(self):
         launcher, env = self.launcher()
