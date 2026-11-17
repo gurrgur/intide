@@ -1,3 +1,10 @@
+wayfire (0.11.0-0wfde5) resolute; urgency=medium
+
+  * Add opt-in scheduler/render/presentation trace signals for WFDE's
+    bounded event recorder and Perfetto timeline export.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 17 Nov 2026 22:15:00 +0100
+
 wayfire (0.11.0-0wfde4) resolute; urgency=medium
 
   * Add opt-in client and compositor render budgets using a shared

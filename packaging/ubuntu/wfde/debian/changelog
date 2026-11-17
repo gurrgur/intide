@@ -1,3 +1,11 @@
+wfde (0.1.0-31) resolute; urgency=medium
+
+  * Add bounded client/compositor event recording through wfde/trace-events
+    and private Perfetto-compatible timeline export. Native hooks require
+    wayfire 0.11.0-0wfde5; normal desktop operation remains compatible.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 17 Nov 2026 22:15:00 +0100
+
 wfde (0.1.0-30) resolute; urgency=medium
 
   * Chrome/Edge/Brave web apps: centred caption glyphs, outline and

@@ -1,0 +1,225 @@
+#include "event-trace.hpp"
+#include <cassert>
+#include <sys/socket.h>
+#include <wayland-client.h>
+#include <wayland-server.h>
+
+struct server_state
+{
+    wl_resource* callback = nullptr;
+};
+
+static void
+destroy_surface(wl_client*, wl_resource* surface)
+{
+    wl_resource_destroy(surface);
+}
+static void
+frame(wl_client* client, wl_resource* surface, uint32_t id)
+{
+    auto state = static_cast<server_state*>(wl_resource_get_user_data(surface));
+    state->callback = wl_resource_create(client, &wl_callback_interface, 1, id);
+}
+static void
+commit(wl_client*, wl_resource* surface)
+{
+    auto state = static_cast<server_state*>(wl_resource_get_user_data(surface));
+    if (state->callback)
+    {
+        wl_callback_send_done(state->callback, 42);
+        wl_resource_destroy(state->callback);
+        state->callback = nullptr;
+    }
+}
+static void
+create_surface(wl_client* client, wl_resource* compositor, uint32_t id)
+{
+    static struct wl_surface_interface implementation{};
+    implementation.destroy = destroy_surface;
+    implementation.frame = frame;
+    implementation.commit = commit;
+    auto surface = wl_resource_create(client, &wl_surface_interface, 4, id);
+    wl_resource_set_implementation(surface, &implementation, wl_resource_get_user_data(compositor), nullptr);
+}
+static void
+bind_compositor(wl_client* client, void* data, uint32_t, uint32_t id)
+{
+    static struct wl_compositor_interface implementation{};
+    implementation.create_surface = create_surface;
+    auto resource = wl_resource_create(client, &wl_compositor_interface, 4, id);
+    wl_resource_set_implementation(resource, &implementation, data, nullptr);
+}
+static void
+global(void* data, wl_registry* registry, uint32_t name, const char* interface, uint32_t)
+{
+    if (!std::strcmp(interface, "wl_compositor"))
+        *static_cast<wl_compositor**>(data) =
+          static_cast<wl_compositor*>(wl_registry_bind(registry, name, &wl_compositor_interface, 4));
+}
+static void
+removed(void*, wl_registry*, uint32_t)
+{
+}
+static void
+callback_done(void*, wl_callback* callback, uint32_t)
+{
+    wl_callback_destroy(callback);
+}
+
+int
+main(int argc, char** argv)
+{
+    assert(argc == 2);
+    auto display = wl_display_create();
+    assert(display);
+    auto loop = wl_display_get_event_loop(display);
+    wf::signal::provider_t core;
+    wfde::event_trace_t trace;
+    assert(trace.start(display, core) == "Patched Wayfire render tracing hooks are required");
+    assert(!trace.running());
+    wf::signal::connection_t<wf::render_trace_control_signal> control = [](auto* event) { ++event->outputs; };
+    core.connect(&control);
+    assert(!trace.start(display, core, 999).empty());
+    assert(trace.start(display, core).empty());
+    assert(!trace.start(display, core).empty());
+    assert(!trace.save(argv[1]).empty()); // Must stop before file I/O.
+    wf::render_trace_query_signal query;
+    core.emit(&query);
+    assert(query.enabled);
+
+    server_state state;
+    assert(wl_global_create(display, &wl_compositor_interface, 4, &state, bind_compositor));
+    int sockets[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets) == 0);
+    auto server_client = wl_client_create(display, sockets[0]);
+    assert(server_client);
+    auto connection = wl_display_connect_to_fd(sockets[1]);
+    assert(connection);
+    wl_compositor* compositor = nullptr;
+    auto registry = wl_display_get_registry(connection);
+    const wl_registry_listener registry_listener{ global, removed };
+    wl_registry_add_listener(registry, &registry_listener, &compositor);
+    assert(wl_display_flush(connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+    wl_display_flush_clients(display);
+    assert(wl_display_dispatch(connection) >= 0);
+    assert(compositor);
+
+    auto surface = wl_compositor_create_surface(compositor);
+    auto callback = wl_surface_frame(surface);
+    const wl_callback_listener callback_listener{ callback_done };
+    wl_callback_add_listener(callback, &callback_listener, nullptr);
+    wl_surface_commit(surface);
+    assert(wl_display_flush(connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+    wl_surface_commit(surface);
+    wl_surface_destroy(surface);
+    assert(wl_display_flush(connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+
+    // An actual display.sync callback must not be mistaken for a surface callback.
+    auto sync = wl_display_sync(connection);
+    wl_callback_add_listener(sync, &callback_listener, nullptr);
+    assert(wl_display_flush(connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+
+    // Reuse client object IDs after the delete_id events; give the replacement a new track.
+    wl_display_flush_clients(display);
+    assert(wl_display_dispatch(connection) >= 0);
+    auto replacement = wl_compositor_create_surface(compositor);
+    wl_surface_commit(replacement);
+    wl_surface_destroy(replacement);
+    assert(wl_display_flush(connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+
+    // A second independent client can use the same wire object IDs without sharing tracks.
+    int other_sockets[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, other_sockets) == 0);
+    auto other_client = wl_client_create(display, other_sockets[0]);
+    auto other_connection = wl_display_connect_to_fd(other_sockets[1]);
+    assert(other_client && other_connection);
+    auto other_registry = wl_display_get_registry(other_connection);
+    wl_compositor* other_compositor = nullptr;
+    wl_registry_add_listener(other_registry, &registry_listener, &other_compositor);
+    assert(wl_display_flush(other_connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+    wl_display_flush_clients(display);
+    assert(wl_display_dispatch(other_connection) >= 0);
+    assert(other_compositor);
+    auto other_surface = wl_compositor_create_surface(other_compositor);
+    wl_surface_commit(other_surface);
+    assert(wl_display_flush(other_connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+    wl_client_destroy(other_client);
+    wl_surface_destroy(other_surface);
+    wl_compositor_destroy(other_compositor);
+    wl_registry_destroy(other_registry);
+    wl_display_disconnect(other_connection);
+
+    wf::render_trace_event_signal event;
+    event.output = 123;
+    event.output_name = "TEST-\"output";
+    timespec stamp;
+    clock_gettime(CLOCK_MONOTONIC, &stamp);
+    event.timestamp_ns = int64_t(stamp.tv_sec) * 1'000'000'000 + stamp.tv_nsec;
+    event.name = "callback_deadline";
+    event.target_ns = event.timestamp_ns + 5'000'000;
+    core.emit(&event);
+    event.name = "callbacks_sent";
+    event.target_ns = event.timestamp_ns - 1000;
+    core.emit(&event);
+    event.target_ns = 0;
+    event.name = "composition";
+    event.phase = 'B';
+    core.emit(&event);
+    event.phase = 'E';
+    core.emit(&event);
+    event.name = "presented";
+    event.phase = 'i';
+    event.sequence = 42;
+    event.presented = true;
+    event.presentation_ns = event.timestamp_ns;
+    event.refresh_ns = 8'333'333;
+    core.emit(&event);
+    trace.stop();
+    query.enabled = false;
+    core.emit(&query);
+    assert(!query.enabled);
+    assert(!trace.save(std::string(argv[1]) + ".missing/trace").empty());
+    auto link = std::string(argv[1]) + ".link";
+    assert(symlink(argv[1], link.c_str()) == 0);
+    assert(!trace.save(link).empty());
+    assert(trace.save(argv[1]).empty());
+    assert(!trace.save(argv[1]).empty()); // Existing file preserved.
+    assert(!trace.save("relative.json").empty());
+    assert(!trace.save(std::string(argv[1]) + std::string("\0bad", 4)).empty());
+
+    // Stop with live resources and an outstanding response window, then restart.
+    assert(trace.start(display, core, 1000).empty());
+    surface = wl_compositor_create_surface(compositor);
+    callback = wl_surface_frame(surface);
+    wl_callback_add_listener(callback, &callback_listener, nullptr);
+    wl_surface_commit(surface);
+    assert(wl_display_flush(connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+    trace.stop();
+    assert(trace.save(std::string(argv[1]) + ".interrupted").empty());
+
+    // Bounded recording, rediscovery of existing resources, and client disconnect.
+    assert(trace.start(display, core, 1000).empty());
+    wl_surface_commit(surface);
+    assert(wl_display_flush(connection) >= 0);
+    assert(wl_event_loop_dispatch(loop, 0) == 0);
+    for (int i = 0; i < 2000; ++i)
+        core.emit(&event);
+    assert(trace.count() == 1000);
+    assert(trace.dropped_events() > 0);
+    wl_client_destroy(server_client);
+    trace.stop();
+    assert(trace.save(std::string(argv[1]) + ".bounded").empty());
+    wl_surface_destroy(surface);
+    wl_compositor_destroy(compositor);
+    wl_registry_destroy(registry);
+    wl_display_disconnect(connection);
+    wl_display_destroy(display);
+}

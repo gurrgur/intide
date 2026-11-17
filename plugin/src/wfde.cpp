@@ -47,6 +47,7 @@
 #include "output-config.hpp"
 #include "restore-size.hpp"
 #include "stall-profiler.hpp"
+#include "event-trace.hpp"
 #include "task-preview.hpp"
 #include "view-picker.hpp"
 #include "../common/text-warmup.hpp"
@@ -746,6 +747,52 @@ class wfde_plugin_t : public wf::plugin_interface_t
 
     std::unique_ptr<wfde::restore_size_t> restore_size;
 
+    wfde::event_trace_t event_trace;
+    std::string event_trace_path;
+    wf::ipc::method_callback trace_events = [this] (const wf::json_t& data)
+    {
+        if (data.has_member("action") && !data["action"].is_string())
+            return wf::ipc::json_error("action must be a string");
+        const std::string action = data.has_member("action") ? data["action"].as_string() : "status";
+        if (action == "start")
+        {
+            if (data.has_member("max_events") && !data["max_events"].is_int())
+                return wf::ipc::json_error("max_events must be an integer");
+            int limit = data.has_member("max_events") ? data["max_events"].as_int() : 100000;
+            try
+            {
+                auto error = event_trace.start(wf::get_core().display, wf::get_core(), limit);
+                if (!error.empty()) return wf::ipc::json_error(error);
+            } catch (const std::exception& error)
+            {
+                event_trace.stop();
+                return wf::ipc::json_error(error.what());
+            }
+            event_trace_path.clear();
+        } else if (action == "stop")
+        {
+            if (data.has_member("path") && !data["path"].is_string())
+                return wf::ipc::json_error("path must be a string");
+            const char *runtime = getenv("XDG_RUNTIME_DIR");
+            std::string path = data.has_member("path") ? data["path"].as_string() :
+                std::string(runtime ? runtime : "/tmp") + "/wfde-trace-" +
+                std::to_string(getpid()) + "-" + std::to_string(wf::get_current_time()) + ".json";
+            event_trace.stop();
+            auto error = event_trace.save(path);
+            if (!error.empty()) return wf::ipc::json_error(error);
+            event_trace_path = path;
+        } else if (action != "status")
+        {
+            return wf::ipc::json_error("Unknown action");
+        }
+        auto reply = wf::ipc::json_ok();
+        reply["running"] = event_trace.running();
+        reply["events"] = uint64_t(event_trace.count());
+        reply["dropped_events"] = uint64_t(event_trace.dropped_events());
+        reply["path"] = event_trace_path;
+        return reply;
+    };
+
     wfde::stall_profiler_t stall_profiler;
     std::string stall_path;
     wf::ipc::method_callback stall_profile = [this] (const wf::json_t& data)
@@ -837,6 +884,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         schedule_output_check();
         repo->register_method("wfde/task-preview", task_preview);
         repo->register_method("wfde/stall-profile", stall_profile);
+        repo->register_method("wfde/trace-events", trace_events);
         wf::get_core().output_layout->connect(&preview_output_removed);
         wf::get_core().output_layout->connect(&preview_layout_changed);
         wf::get_core().connect(&preview_view_unmapped);
@@ -860,6 +908,8 @@ class wfde_plugin_t : public wf::plugin_interface_t
         preview_click.disconnect();
         repo->unregister_method("wfde/task-preview");
         repo->unregister_method("wfde/stall-profile");
+        repo->unregister_method("wfde/trace-events");
+        event_trace.stop();
         stall_profiler.stop();
         for (auto& action : actions)
         {

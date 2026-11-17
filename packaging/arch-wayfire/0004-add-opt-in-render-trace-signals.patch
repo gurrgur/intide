@@ -1,0 +1,276 @@
+--- a/src/output/render-manager.cpp
++++ b/src/output/render-manager.cpp
+@@ -15,6 +15,7 @@
+ #include "wayfire/util.hpp"
+ #include "../main.hpp"
+ #include "render-budget.hpp"
++#include "wayfire/render-trace.hpp"
+ #include "wayfire/workspace-set.hpp" // IWYU pragma: keep
+ #include <algorithm>
+ #include <filesystem>
+@@ -845,6 +846,38 @@
+     wf::wl_listener_wrapper on_budget_output_commit;
+     wf::option_wrapper_t<int> compositor_render_budget{"core/compositor_render_budget"};
+     wf::option_wrapper_t<int> client_render_budget{"core/client_render_budget"};
++    bool trace_enabled = false;
++    int64_t trace_callback_target = 0, trace_repaint_target = 0;
++    wf::wl_listener_wrapper on_trace_present, on_trace_commit;
++    wf::signal::connection_t<render_trace_control_signal> trace_control = [this]
++        (render_trace_control_signal *ev)
++    {
++        trace_enabled = ev->enabled;
++        ++ev->outputs;
++        trace("output_state");
++    };
++
++    void trace(const char *name, char phase = 'i', int64_t target = 0)
++    {
++        if (!trace_enabled)
++        {
++            return;
++        }
++
++        render_trace_event_signal ev;
++        ev.name = name;
++        ev.phase = phase;
++        ev.output = reinterpret_cast<uintptr_t>(output);
++        ev.output_name = output->handle->name;
++        ev.timestamp_ns = render_budget_now();
++        ev.target_ns = target;
++        ev.sequence = output->handle->commit_seq;
++        ev.compositor_ms = compositor_render_budget;
++        ev.client_ms = client_render_budget;
++        ev.vrr = output->handle->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
++        wf::get_core().emit(&ev);
++    }
++
+     bool budget_callbacks_pending = false;
+     bool budget_repaint_pending = false;
+ 
+@@ -856,6 +889,11 @@
+ 
+     void cancel_budget_timers()
+     {
++        if (budget_repaint_pending)
++        {
++            trace("schedule_cancelled");
++        }
++
+         budget_callback_timer.disconnect();
+         budget_repaint_timer.disconnect();
+         budget_callbacks_pending = false;
+@@ -874,14 +912,16 @@
+             budget_callbacks_pending = false;
+             if (can_render())
+             {
++                trace("callbacks_sent", 'i', trace_callback_target);
+                 frame_done_signal ev;
+                 output->emit(&ev);
+             }
+         }
+     }
+ 
+-    void paint_budget_frame()
++    void paint_budget_frame(bool timer_fired = false)
+     {
++        trace(timer_fired ? "repaint_timer_fired" : "repaint_immediate", 'i', trace_repaint_target);
+         budget_repaint_pending = false;
+         output->handle->frame_pending = false;
+         // Both deadlines may expire in the same event-loop iteration.
+@@ -900,6 +940,10 @@
+         const auto schedule = render_budget_schedule(now, delay_manager->budget_presented_nsec,
+             fixed_refresh ? delay_manager->budget_refresh_nsec : 0,
+             compositor_render_budget, client_render_budget);
++        trace_callback_target = schedule.callback_ns;
++        trace_repaint_target = schedule.repaint_ns;
++        trace("callback_deadline", 'i', schedule.callback_ns);
++        trace("composition_deadline", 'i', schedule.repaint_ns);
+         budget_callbacks_pending = true;
+         if (schedule.repaint_ns <= now)
+         {
+@@ -910,7 +954,7 @@
+         output->handle->frame_pending = true;
+         budget_repaint_pending = true;
+         if (!budget_repaint_timer.set_deadline(wf::get_core().ev_loop, schedule.repaint_ns,
+-            [this] () { paint_budget_frame(); }))
++            [this] () { paint_budget_frame(true); }))
+         {
+             LOGE("Could not arm compositor render budget timer; repainting immediately");
+             paint_budget_frame();
+@@ -919,7 +963,11 @@
+ 
+         if ((schedule.callback_ns <= now) ||
+             !budget_callback_timer.set_deadline(wf::get_core().ev_loop, schedule.callback_ns,
+-                [this] () { notify_budget_clients(); }))
++                [this] ()
++                {
++                    trace("callback_timer_fired", 'i', trace_callback_target);
++                    notify_budget_clients();
++                }))
+         {
+             notify_budget_clients();
+         }
+@@ -1056,6 +1104,37 @@
+         postprocessing = std::make_unique<postprocessing_manager_t>(o);
+         depth_buffer_manager = std::make_unique<depth_buffer_manager_t>();
+         delay_manager = std::make_unique<repaint_delay_manager_t>(o);
++        wf::get_core().connect(&trace_control);
++        render_trace_query_signal query;
++        wf::get_core().emit(&query);
++        trace_enabled = query.enabled;
++        trace("output_created");
++        on_trace_commit.set_callback([this] (void*) { trace("output_commit"); });
++        on_trace_commit.connect(&output->handle->events.commit);
++        on_trace_present.set_callback([this] (void *data)
++        {
++            if (!trace_enabled)
++            {
++                return;
++            }
++
++            auto present = static_cast<wlr_output_event_present*>(data);
++            render_trace_event_signal ev;
++            ev.name = present->presented ? "presented" : "discarded";
++            ev.output = reinterpret_cast<uintptr_t>(output);
++            ev.output_name = output->handle->name;
++            ev.timestamp_ns = render_budget_now();
++            ev.presentation_ns = int64_t(present->when.tv_sec) * 1'000'000'000 + present->when.tv_nsec;
++            ev.refresh_ns = present->refresh;
++            ev.sequence = present->commit_seq;
++            ev.vblank_sequence = present->seq;
++            ev.presented = present->presented;
++            ev.compositor_ms = compositor_render_budget;
++            ev.client_ms = client_render_budget;
++            ev.vrr = output->handle->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
++            wf::get_core().emit(&ev);
++        });
++        on_trace_present.connect(&output->handle->events.present);
+ 
+         int drm_fd = wlr_backend_get_drm_fd(output->handle->backend);
+         if ((drm_fd >= 0) && output->handle->backend->features.timeline &&
+@@ -1092,7 +1171,9 @@
+ 
+         on_frame.set_callback([&] (void*)
+         {
++            trace("output_frame");
+             cancel_budget_timers();
++            trace_callback_target = trace_repaint_target = 0;
+             /* If the session is not active, don't paint.
+              * This is the case when e.g. switching to another tty */
+             if (wf::get_core().session && !wf::get_core().session->active)
+@@ -1116,17 +1197,22 @@
+             if (repaint_delay < 1)
+             {
+                 output->handle->frame_pending = false;
++                trace("repaint_immediate");
+                 paint();
+             } else
+             {
+                 output->handle->frame_pending = true;
++                trace_repaint_target = render_budget_now() + int64_t(repaint_delay) * 1'000'000;
++                trace("composition_deadline", 'i', trace_repaint_target);
+                 repaint_timer.set_timeout(repaint_delay, [=] ()
+                 {
++                    trace("repaint_timer_fired", 'i', trace_repaint_target);
+                     output->handle->frame_pending = false;
+                     paint();
+                 });
+             }
+ 
++            trace("callbacks_sent");
+             frame_done_signal ev;
+             output->emit(&ev);
+         });
+@@ -1209,6 +1295,7 @@
+     ~impl()
+     {
+         cancel_budget_timers();
++        trace("output_destroyed");
+         set_icc_transform(nullptr);
+         output_inverse_eotf_cache.reset();
+         if (render_timeline)
+@@ -1292,7 +1379,13 @@
+ 
+         auto result = scene::try_scanout_from_list(
+             damage_manager->instance_manager->get_instances(), output);
+-        return result == scene::direct_scanout::SUCCESS;
++        if (result == scene::direct_scanout::SUCCESS)
++        {
++            trace("direct_scanout");
++            return true;
++        }
++
++        return false;
+     }
+ 
+     /**
+@@ -1376,6 +1469,13 @@
+      */
+     void paint()
+     {
++        trace("composition", 'B');
++        paint_frame();
++        trace("composition", 'E');
++    }
++
++    void paint_frame()
++    {
+         /* Part 1: frame setup: query damage, etc. */
+         effects->run_effects(OUTPUT_EFFECT_PRE);
+         effects->run_effects(OUTPUT_EFFECT_DAMAGE);
+@@ -1384,6 +1484,7 @@
+         // just skip the whole repaint
+         if (!damage_manager->should_repaint())
+         {
++            trace("repaint_skipped");
+             delay_manager->skip_frame();
+             return;
+         }
+@@ -1415,7 +1516,9 @@
+         }
+ 
+         /* Part 4: we are done with the main scene. Submit the main render pass. */
++        trace("render_pass_submit", 'B');
+         const bool pass_status = current_pass->submit();
++        trace("render_pass_submit", 'E');
+         current_pass.reset();
+         if (!pass_status)
+         {
+--- /dev/null
++++ b/src/api/wayfire/render-trace.hpp
+@@ -0,0 +1,35 @@
++#pragma once
++#include <cstdint>
++
++namespace wf
++{
++    /** Private WFDE tracing bridge. Keep compositor and plugin copies identical. */
++    struct render_trace_control_signal
++    {
++        bool enabled = false;
++        int outputs = 0;
++    };
++
++    struct render_trace_query_signal
++    {
++        bool enabled = false;
++    };
++
++    struct render_trace_event_signal
++    {
++        const char* name = "";
++        char phase = 'i';
++        uintptr_t output = 0;
++        const char* output_name = "";
++        int64_t timestamp_ns = 0;
++        int64_t target_ns = 0;
++        int64_t presentation_ns = 0;
++        int64_t refresh_ns = 0;
++        uint64_t sequence = 0;
++        uint64_t vblank_sequence = 0;
++        int compositor_ms = -1;
++        int client_ms = -1;
++        bool presented = false;
++        bool vrr = false;
++    };
++}
