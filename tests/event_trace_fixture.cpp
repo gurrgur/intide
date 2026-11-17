@@ -259,6 +259,8 @@ main(int argc, char** argv)
     wf::render_trace_event_signal event;
     event.output = 123;
     event.output_name = "TEST-\"output";
+    event.compositor_ms = 1.25;
+    event.client_ms = 3.75;
     timespec stamp;
     clock_gettime(CLOCK_MONOTONIC, &stamp);
     event.timestamp_ns = int64_t(stamp.tv_sec) * 1'000'000'000 + stamp.tv_nsec;

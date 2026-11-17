@@ -78,6 +78,8 @@ class EventTraceTests(unittest.TestCase):
         presentation = next(event for event in events if event["name"] == "presented")
         self.assertEqual(presentation["args"]["sequence"], 42)
         self.assertEqual(presentation["args"]["refresh_ns"], 8333333)
+        self.assertEqual(presentation["args"]["compositor_budget_ms"], 1.25)
+        self.assertEqual(presentation["args"]["client_budget_ms"], 3.75)
         planned = next(event for event in events if event["name"] == "callback_deadline")
         target = next(event for event in events if event["name"] == "callback_deadline (target)")
         self.assertAlmostEqual(target["ts"] - planned["ts"], 5000)
@@ -127,8 +129,10 @@ class EventTraceTests(unittest.TestCase):
         self.assertLessEqual(len(application.encode("utf-8")), 127)
 
     def test_bridge_and_patch_copies_match(self):
-        self.assertEqual((ROOT / "plugin/common/render-trace.hpp").read_bytes(),
-                         (self.source / "src/api/wayfire/render-trace.hpp").read_bytes())
+        bridge = (ROOT / "plugin/common/render-trace.hpp").read_bytes()
+        self.assertEqual(bridge, (self.source / "src/api/wayfire/render-trace.hpp").read_bytes())
+        for kind in ("control", "query", "event"):
+            self.assertIn(f"struct render_trace_{kind}_v2_signal".encode(), bridge)
         shared = (ROOT / "packaging/patches/wayfire" / PATCH).read_bytes()
         self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / PATCH).read_bytes())
         self.assertIn(hashlib.blake2b(shared).hexdigest(),

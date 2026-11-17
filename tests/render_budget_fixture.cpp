@@ -1,6 +1,7 @@
 #include "render-budget.hpp"
 #include <cassert>
 #include <vector>
+#include <limits>
 
 int main()
 {
@@ -10,6 +11,22 @@ int main()
     assert(plan.repaint_ns == presented + refresh - 2'000'000);
     assert(plan.callback_ns == presented + refresh - 7'000'000);
     assert(plan.presentation_target_ns == presented + refresh);
+
+    auto fractional = wf::render_budget_schedule(presented, presented, refresh, 1.25, 3.75);
+    assert(fractional.repaint_ns == presented + refresh - 1'250'000);
+    assert(fractional.callback_ns == presented + refresh - 5'000'000);
+    auto fine = wf::render_budget_schedule(presented, presented, refresh, 0.0000015, 0.000001);
+    assert(fine.repaint_ns == presented + refresh - 2);
+    assert(fine.callback_ns == presented + refresh - 3);
+    for (double invalid : {std::numeric_limits<double>::quiet_NaN(),
+                          std::numeric_limits<double>::infinity(),
+                          -std::numeric_limits<double>::infinity()})
+    {
+        auto fallback = wf::render_budget_schedule(presented, presented, refresh, invalid, 2.5);
+        assert(fallback.repaint_ns == presented && fallback.callback_ns == presented);
+        fallback = wf::render_budget_schedule(presented, presented, refresh, 2.5, invalid);
+        assert(fallback.repaint_ns == presented && fallback.callback_ns == presented);
+    }
 
     // Real DRM trace: reported presentation was ~0.41 ms ahead of receipt.
     auto estimated = wf::render_budget_schedule(presented, presented + 410'783, refresh, 2, 4);

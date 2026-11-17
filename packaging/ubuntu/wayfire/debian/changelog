@@ -1,3 +1,10 @@
+wayfire (0.11.0-0wfde7) resolute; urgency=medium
+
+  * Accept fractional-millisecond client/compositor budgets and round to
+    nanosecond deadlines. Version trace signals for double-valued budgets.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 17 Nov 2026 23:43:42 +0100
+
 wayfire (0.11.0-0wfde6) resolute; urgency=medium
 
   * Accept near-future DRM presentation estimates instead of falling back

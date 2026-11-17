@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
@@ -33,7 +34,8 @@ namespace wfde
         {
             int64_t time = 0, target = 0, presentation = 0, refresh = 0;
             uint64_t sequence = 0, object = 0, vblank = 0;
-            int track = 0, compositor = -1, client = -1;
+            int track = 0;
+            double compositor = -1, client = -1;
             char phase = 'i';
             bool presented = false, vrr = false, feedback = false;
             uint32_t output_resource = 0, presentation_flags = 0;
@@ -455,8 +457,8 @@ namespace wfde
             entry.sequence = event->sequence;
             entry.vblank = event->vblank_sequence;
             entry.phase = event->phase;
-            entry.compositor = event->compositor_ms;
-            entry.client = event->client_ms;
+            entry.compositor = std::isfinite(event->compositor_ms) ? event->compositor_ms : -1;
+            entry.client = std::isfinite(event->client_ms) ? event->client_ms : -1;
             entry.presented = event->presented;
             entry.vrr = event->vrr;
             record(entry, event->name);

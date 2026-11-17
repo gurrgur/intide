@@ -1,0 +1,110 @@
+--- a/metadata/core.xml
++++ b/metadata/core.xml
+@@ -67,14 +67,14 @@
+ 			<_long>A script to execute when the XWayland server starts. This script is executed in a POSIX shell (/bin/sh).</_long>
+ 			<default></default>
+ 		</option>
+-		<option name="compositor_render_budget" type="int">
++		<option name="compositor_render_budget" type="double">
+ 			<_short>Compositor render budget</_short>
+ 			<_long>Milliseconds reserved before the next fixed-refresh presentation for composition. Set both render budgets to nonnegative values to override max_render_time and dynamic_repaint_delay. -1 preserves legacy scheduling. Without recent presentation feedback or with adaptive sync, repaint immediately.</_long>
+ 			<default>-1</default>
+ 			<min>-1</min>
+ 			<max>1000</max>
+ 		</option>
+-		<option name="client_render_budget" type="int">
++		<option name="client_render_budget" type="double">
+ 			<_short>Client render budget</_short>
+ 			<_long>Milliseconds allowed between client frame callbacks and planned composition, common to all clients on an output. Requires a nonnegative compositor_render_budget. -1 preserves legacy scheduling. This is a scheduling budget, not a measured duration or GPU timeout.</_long>
+ 			<default>-1</default>
+--- a/src/output/render-budget.hpp
++++ b/src/output/render-budget.hpp
+@@ -2,6 +2,7 @@
+ 
+ #include <algorithm>
+ #include <cstdint>
++#include <cmath>
+ #include <functional>
+ #include <utility>
+ #include <sys/timerfd.h>
+@@ -26,8 +27,13 @@
+ };
+ 
+ inline render_budget_schedule_t render_budget_schedule(int64_t now, int64_t presented,
+-    int64_t refresh, int compositor_ms, int client_ms)
++    int64_t refresh, double compositor_ms, double client_ms)
+ {
++    if (!std::isfinite(compositor_ms) || !std::isfinite(client_ms))
++    {
++        return {now, now, 0, "scheduler: invalid-budget"};
++    }
++
+     if ((refresh <= 0) || (refresh > 1'000'000'000))
+     {
+         return {now, now, 0, "scheduler: unknown-refresh"};
+@@ -50,9 +56,9 @@
+     }
+ 
+     const auto repaint = std::max(now, presented + refresh -
+-        int64_t(std::clamp(compositor_ms, 0, 1000)) * 1'000'000);
++        int64_t(std::llround(std::clamp(compositor_ms, 0.0, 1000.0) * 1'000'000)));
+     const auto callback = std::max(now, repaint -
+-        int64_t(std::clamp(client_ms, 0, 1000)) * 1'000'000);
++        int64_t(std::llround(std::clamp(client_ms, 0.0, 1000.0) * 1'000'000)));
+     return {callback, repaint, presented + refresh,
+         repaint <= now ? "scheduler: insufficient-headroom" : "scheduler: scheduled"};
+ }
+--- a/src/output/render-manager.cpp
++++ b/src/output/render-manager.cpp
+@@ -844,8 +844,8 @@
+     wf::wl_timer<false> repaint_timer;
+     render_budget_timer_t budget_callback_timer, budget_repaint_timer;
+     wf::wl_listener_wrapper on_budget_output_commit;
+-    wf::option_wrapper_t<int> compositor_render_budget{"core/compositor_render_budget"};
+-    wf::option_wrapper_t<int> client_render_budget{"core/client_render_budget"};
++    wf::option_wrapper_t<double> compositor_render_budget{"core/compositor_render_budget"};
++    wf::option_wrapper_t<double> client_render_budget{"core/client_render_budget"};
+     bool trace_enabled = false;
+     int64_t trace_callback_target = 0, trace_repaint_target = 0;
+     wf::wl_listener_wrapper on_trace_present, on_trace_commit;
+--- a/src/api/wayfire/render-trace.hpp
++++ b/src/api/wayfire/render-trace.hpp
+@@ -4,18 +4,18 @@
+ namespace wf
+ {
+     /** Private WFDE tracing bridge. Keep compositor and plugin copies identical. */
+-    struct render_trace_control_signal
++    struct render_trace_control_v2_signal
+     {
+         bool enabled = false;
+         int outputs = 0;
+     };
+ 
+-    struct render_trace_query_signal
++    struct render_trace_query_v2_signal
+     {
+         bool enabled = false;
+     };
+ 
+-    struct render_trace_event_signal
++    struct render_trace_event_v2_signal
+     {
+         const char* name = "";
+         char phase = 'i';
+@@ -27,9 +27,14 @@
+         int64_t refresh_ns = 0;
+         uint64_t sequence = 0;
+         uint64_t vblank_sequence = 0;
+-        int compositor_ms = -1;
+-        int client_ms = -1;
++        double compositor_ms = -1;
++        double client_ms = -1;
+         bool presented = false;
+         bool vrr = false;
+     };
++
++    // Versioned identities reject mixed int/double tracing binaries without reading incompatible data.
++    using render_trace_control_signal = render_trace_control_v2_signal;
++    using render_trace_query_signal = render_trace_query_v2_signal;
++    using render_trace_event_signal = render_trace_event_v2_signal;
+ }

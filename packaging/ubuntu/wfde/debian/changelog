@@ -1,3 +1,10 @@
+wfde (0.1.0-33) resolute; urgency=medium
+
+  * Preserve fractional render budgets in traces and require matching
+    versioned double-valued compositor trace signals.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 17 Nov 2026 23:43:42 +0100
+
 wfde (0.1.0-32) resolute; urgency=medium
 
   * Label traced clients with desktop application names/app IDs, with a

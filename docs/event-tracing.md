@@ -82,7 +82,10 @@ Events include:
 | `output_created`, `output_destroyed`, `schedule_cancelled` | Output/scheduler lifecycle |
 
 The two new render budgets, VRR state, refresh feedback, targets and output commit
-sequences are attached to relevant native events. The legacy scheduler is also
+sequences are attached to relevant native events. Budget arguments preserve
+fractional milliseconds, such as `1.25`; they are not truncated to integers.
+The double-valued tracing bridge requires matching updated compositor/plugin
+binaries; rebuild both and restart after upgrading from the integer-only bridge. The legacy scheduler is also
 traced; tracing does not require enabling the new budget scheduler. The legacy
 max-render/dynamic settings themselves are not included in capture metadata.
 Cancelled or pending plans can still have future target markers; inspect the

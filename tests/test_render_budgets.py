@@ -49,6 +49,7 @@ class RenderBudgetTests(unittest.TestCase):
         metadata = ET.parse(self.source / "metadata/core.xml")
         for name in ("compositor_render_budget", "client_render_budget"):
             option = metadata.find(f".//option[@name='{name}']")
+            self.assertEqual(option.get("type"), "double")
             self.assertEqual(option.findtext("default"), "-1")
             self.assertEqual(option.findtext("min"), "-1")
             self.assertEqual(option.findtext("max"), "1000")
@@ -60,7 +61,8 @@ class RenderBudgetTests(unittest.TestCase):
 
     def test_arch_patch_matches_shared_patch_and_checksum(self):
         pkgbuild = (ROOT / "packaging/arch-wayfire/PKGBUILD").read_text()
-        for patch in (PATCH, "0005-accept-near-future-presentation-estimates.patch"):
+        for patch in (PATCH, "0005-accept-near-future-presentation-estimates.patch",
+                      "0006-support-fractional-render-budgets.patch"):
             shared = (ROOT / "packaging/patches/wayfire" / patch).read_bytes()
             self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / patch).read_bytes())
             self.assertIn(patch, pkgbuild)

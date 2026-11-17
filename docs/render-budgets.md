@@ -8,12 +8,18 @@ compositor_render_budget = 2
 client_render_budget = 5
 ```
 
-Values are integer milliseconds, from 0 to 1000. Both default to **-1**.
+Values are decimal milliseconds, from 0 to 1000 (for example `1.25` or `3.75`).
+Each budget is rounded to the nearest nanosecond internally; timer/OS scheduling
+precision is not guaranteed by that numerical resolution. Non-finite budgets
+cannot arm delayed rendering. Both default to **-1**.
 Both must be nonnegative to enable the new scheduler. Otherwise Wayfire keeps
 its existing `core.max_render_time` / `workarounds.dynamic_repaint_delay` behavior.
 When enabled, the new budgets replace both legacy settings; no adaptive or
 per-client measurement is performed. The client budget is common to all clients.
-No default session preferences are changed.
+Existing integer settings remain valid. No default session preferences are changed.
+Update both the compositor and wfde plugin, then restart the session: fractional
+budget traces use versioned signals so mixed old/new tracing binaries are refused
+instead of interpreting incompatible integer/double data.
 
 For a predicted presentation time **T**, Wayfire schedules:
 

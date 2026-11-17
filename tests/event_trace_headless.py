@@ -43,7 +43,7 @@ def main():
         desktop.write_text("[Desktop Entry]\nType=Application\nName=Trace fixture application\nExec=true\n")
         config = tmp / "wayfire.ini"
         config.write_text("[core]\nplugins = ipc ipc-rules wfde\nxwayland = false\n"
-                          "compositor_render_budget = 2\nclient_render_budget = 5\n"
+                          "compositor_render_budget = 1.25\nclient_render_budget = 3.75\n"
                           "[output:HEADLESS-1]\nmode = 800x600@60000\n")
         env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "XDG_DATA_HOME": str(tmp / "share"),
                "WAYFIRE_PLUGIN_PATH": str(BUILD / "plugin"),
@@ -57,6 +57,9 @@ def main():
             compositor = subprocess.Popen([str(WAYFIRE), "-c", str(config)], env=env, stdout=log, stderr=log)
             try:
                 ipc = IPC(until(lambda: next(iter(runtime.glob("wayfire-*.socket")), None)))
+                for name, value in (("compositor_render_budget", 1.25), ("client_render_budget", 3.75)):
+                    option = ipc.call("wayfire/get-config-option", {"option": f"core/{name}"})
+                    assert float(option["value"]) == value, option
                 reply = ipc.call("wfde/trace-events", {"action": "start", "max_events": 20000})
                 assert reply.get("result") == "ok", reply
                 display = until(lambda: next((p.name for p in runtime.glob("wayland-*")
