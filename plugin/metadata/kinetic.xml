@@ -21,15 +21,16 @@
 			<_short>Open</_short>
 			<option name="open_duration" type="int">
 				<_short>Open duration</_short>
-				<_long>Duration of the zoom-in when a window opens, in milliseconds. 0 disables the open animation (together with the fade).</_long>
-				<default>334</default>
+				<_long>Duration of the opening movement, in milliseconds. 0 disables the open animation (together with the fade).</_long>
+				<default>250</default>
 				<min>0</min>
 				<max>2000</max>
 			</option>
 			<option name="open_curve" type="string">
 				<_short>Open curve</_short>
-				<_long>Easing of the zoom-in.</_long>
-				<default>out-expo</default>
+				<_long>Easing of the opening movement. window-open matches cubic-bezier(0.1, 0.9, 0.2, 1).</_long>
+				<default>window-open</default>
+				<desc><value>window-open</value></desc>
 				<desc><value>linear</value></desc>
 				<desc><value>out-sine</value></desc>
 				<desc><value>in-sine</value></desc>
@@ -56,14 +57,14 @@
 			<option name="open_fade_duration" type="int">
 				<_short>Open fade duration</_short>
 				<_long>Duration of the fade-in, in milliseconds.</_long>
-				<default>150</default>
+				<default>250</default>
 				<min>0</min>
 				<max>2000</max>
 			</option>
 			<option name="open_fade_curve" type="string">
 				<_short>Open fade curve</_short>
 				<_long>Easing of the fade-in.</_long>
-				<default>linear</default>
+				<default>out-circ</default>
 				<desc><value>linear</value></desc>
 				<desc><value>out-sine</value></desc>
 				<desc><value>in-sine</value></desc>
@@ -87,10 +88,17 @@
 				<desc><value>in-circ</value></desc>
 				<desc><value>in-out-circ</value></desc>
 			</option>
+			<option name="open_offset" type="double">
+				<_short>Open vertical offset</_short>
+				<_long>Starting vertical offset in logical pixels; positive moves up into place.</_long>
+				<default>20</default>
+				<min>-200</min>
+				<max>200</max>
+			</option>
 			<option name="open_scale" type="double">
 				<_short>Open scale</_short>
 				<_long>Size the window zooms in from, relative to its real size.</_long>
-				<default>0.9</default>
+				<default>1.0</default>
 				<min>0.1</min>
 				<max>1.0</max>
 				<precision>0.01</precision>
@@ -100,15 +108,16 @@
 			<_short>Close</_short>
 			<option name="close_duration" type="int">
 				<_short>Close duration</_short>
-				<_long>Duration of the zoom-out when a window closes, in milliseconds. 0 disables the close animation (together with the fade).</_long>
-				<default>150</default>
+				<_long>Duration of the closing movement, in milliseconds. 0 disables the close animation (together with the fade).</_long>
+				<default>120</default>
 				<min>0</min>
 				<max>2000</max>
 			</option>
 			<option name="close_curve" type="string">
 				<_short>Close curve</_short>
-				<_long>Easing of the zoom-out.</_long>
-				<default>linear</default>
+				<_long>Easing of the closing movement. window-close matches cubic-bezier(0, 0, 0.58, 1).</_long>
+				<default>window-close</default>
+				<desc><value>window-close</value></desc>
 				<desc><value>linear</value></desc>
 				<desc><value>out-sine</value></desc>
 				<desc><value>in-sine</value></desc>
@@ -135,14 +144,15 @@
 			<option name="close_fade_duration" type="int">
 				<_short>Close fade duration</_short>
 				<_long>Duration of the fade-out, in milliseconds.</_long>
-				<default>150</default>
+				<default>120</default>
 				<min>0</min>
 				<max>2000</max>
 			</option>
 			<option name="close_fade_curve" type="string">
 				<_short>Close fade curve</_short>
 				<_long>Easing of the fade-out.</_long>
-				<default>linear</default>
+				<default>window-close</default>
+				<desc><value>window-close</value></desc>
 				<desc><value>linear</value></desc>
 				<desc><value>out-sine</value></desc>
 				<desc><value>in-sine</value></desc>
@@ -166,10 +176,17 @@
 				<desc><value>in-circ</value></desc>
 				<desc><value>in-out-circ</value></desc>
 			</option>
+			<option name="close_offset" type="double">
+				<_short>Close vertical offset</_short>
+				<_long>Final vertical offset in logical pixels; positive moves down.</_long>
+				<default>6</default>
+				<min>-200</min>
+				<max>200</max>
+			</option>
 			<option name="close_scale" type="double">
 				<_short>Close scale</_short>
 				<_long>Size the window zooms out to, relative to its real size.</_long>
-				<default>0.925</default>
+				<default>1.0</default>
 				<min>0.1</min>
 				<max>1.0</max>
 				<precision>0.01</precision>

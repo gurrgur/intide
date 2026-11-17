@@ -408,12 +408,14 @@ class wayfire_kinetic : public wf::plugin_interface_t, public wf::per_output_tra
     wf::option_wrapper_t<int> open_fade_duration{"kinetic/open_fade_duration"};
     wf::option_wrapper_t<std::string> open_fade_curve{"kinetic/open_fade_curve"};
     wf::option_wrapper_t<double> open_scale{"kinetic/open_scale"};
+    wf::option_wrapper_t<double> open_offset{"kinetic/open_offset"};
 
     wf::option_wrapper_t<int> close_duration{"kinetic/close_duration"};
     wf::option_wrapper_t<std::string> close_curve{"kinetic/close_curve"};
     wf::option_wrapper_t<int> close_fade_duration{"kinetic/close_fade_duration"};
     wf::option_wrapper_t<std::string> close_fade_curve{"kinetic/close_fade_curve"};
     wf::option_wrapper_t<double> close_scale{"kinetic/close_scale"};
+    wf::option_wrapper_t<double> close_offset{"kinetic/close_offset"};
 
     wf::option_wrapper_t<int> minimize_duration{"kinetic/minimize_duration"};
     wf::option_wrapper_t<std::string> minimize_curve{"kinetic/minimize_curve"};
@@ -618,7 +620,7 @@ class wayfire_kinetic : public wf::plugin_interface_t, public wf::per_output_tra
         switch (kind)
         {
           case kind_t::OPEN:
-            anim.from   = {open_scale, 0, 0, 0};
+            anim.from   = {open_scale, 0, open_offset, 0};
             anim.to     = {};
             anim.motion = {(double)open_duration, parse_curve(open_curve)};
             anim.fade   = {(double)open_fade_duration, parse_curve(open_fade_curve)};
@@ -626,7 +628,7 @@ class wayfire_kinetic : public wf::plugin_interface_t, public wf::per_output_tra
 
           case kind_t::CLOSE:
             anim.from   = {};
-            anim.to     = {close_scale, 0, 0, 0};
+            anim.to     = {close_scale, 0, close_offset, 0};
             anim.motion = {(double)close_duration, parse_curve(close_curve)};
             anim.fade   = {(double)close_fade_duration, parse_curve(close_fade_curve)};
             break;
