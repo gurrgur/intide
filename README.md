@@ -10,6 +10,8 @@ like any GTK 4 app: kinetic, at the speed set in Settings.
 
 [Labwc design backports](docs/wayfire-backports.md) bring updated open/close
 motion and per-monitor-combination layout recall to this Wayfire branch.
+Optional [render budgets](docs/render-budgets.md) schedule client callbacks and
+composition ahead of the same presentation target.
 
 ## What's in it
 

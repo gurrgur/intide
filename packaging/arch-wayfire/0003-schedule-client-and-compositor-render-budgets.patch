@@ -1,0 +1,333 @@
+--- a/metadata/core.xml
++++ b/metadata/core.xml
+@@ -67,6 +67,20 @@
+ 			<_long>A script to execute when the XWayland server starts. This script is executed in a POSIX shell (/bin/sh).</_long>
+ 			<default></default>
+ 		</option>
++		<option name="compositor_render_budget" type="int">
++			<_short>Compositor render budget</_short>
++			<_long>Milliseconds reserved before the next fixed-refresh presentation for composition. Set both render budgets to nonnegative values to override max_render_time and dynamic_repaint_delay. -1 preserves legacy scheduling. Without recent presentation feedback or with adaptive sync, repaint immediately.</_long>
++			<default>-1</default>
++			<min>-1</min>
++			<max>1000</max>
++		</option>
++		<option name="client_render_budget" type="int">
++			<_short>Client render budget</_short>
++			<_long>Milliseconds allowed between client frame callbacks and planned composition, common to all clients on an output. Requires a nonnegative compositor_render_budget. -1 preserves legacy scheduling. This is a scheduling budget, not a measured duration or GPU timeout.</_long>
++			<default>-1</default>
++			<min>-1</min>
++			<max>1000</max>
++		</option>
+ 		<option name="max_render_time" type="int">
+ 			<_short>Maximum render time</_short>
+ 			<_long>Sets the compositor render delay in milliseconds, which allows applications to render with low latency.</_long>
+--- a/src/output/render-manager.cpp
++++ b/src/output/render-manager.cpp
+@@ -14,6 +14,7 @@
+ #include "wayfire/output.hpp"
+ #include "wayfire/util.hpp"
+ #include "../main.hpp"
++#include "render-budget.hpp"
+ #include "wayfire/workspace-set.hpp" // IWYU pragma: keep
+ #include <algorithm>
+ #include <filesystem>
+@@ -684,10 +685,16 @@
+         {
+             auto ev = static_cast<wlr_output_event_present*>(data);
+             this->refresh_nsec = ev->refresh;
++            budget_refresh_nsec = ev->presented && (ev->flags & WLR_OUTPUT_PRESENT_VSYNC) ?
++                ev->refresh : 0;
++            budget_presented_nsec = int64_t(ev->when.tv_sec) * 1'000'000'000 + ev->when.tv_nsec;
+         });
+         on_present.connect(&output->handle->events.present);
+     }
+ 
++    int64_t budget_refresh_nsec = 0;
++    int64_t budget_presented_nsec = 0;
++
+     /**
+      * The next frame will be skipped.
+      */
+@@ -801,7 +808,7 @@
+     // Time of last frame
+     int64_t last_pageflip = -1; // -1 is invalid
+ 
+-    int64_t refresh_nsec;
++    int64_t refresh_nsec = 0;
+     wf::option_wrapper_t<int> max_render_time{"core/max_render_time"};
+     wf::option_wrapper_t<bool> dynamic_delay{"workarounds/dynamic_repaint_delay"};
+ 
+@@ -834,6 +841,89 @@
+ 
+     wf::wl_listener_wrapper on_frame;
+     wf::wl_timer<false> repaint_timer;
++    render_budget_timer_t budget_callback_timer, budget_repaint_timer;
++    wf::wl_listener_wrapper on_budget_output_commit;
++    wf::option_wrapper_t<int> compositor_render_budget{"core/compositor_render_budget"};
++    wf::option_wrapper_t<int> client_render_budget{"core/client_render_budget"};
++    bool budget_callbacks_pending = false;
++    bool budget_repaint_pending = false;
++
++    bool can_render() const
++    {
++        return output->handle->enabled &&
++               (!wf::get_core().session || wf::get_core().session->active);
++    }
++
++    void cancel_budget_timers()
++    {
++        budget_callback_timer.disconnect();
++        budget_repaint_timer.disconnect();
++        budget_callbacks_pending = false;
++        if (budget_repaint_pending)
++        {
++            output->handle->frame_pending = false;
++            budget_repaint_pending = false;
++        }
++    }
++
++    void notify_budget_clients()
++    {
++        budget_callback_timer.disconnect();
++        if (budget_callbacks_pending)
++        {
++            budget_callbacks_pending = false;
++            if (can_render())
++            {
++                frame_done_signal ev;
++                output->emit(&ev);
++            }
++        }
++    }
++
++    void paint_budget_frame()
++    {
++        budget_repaint_pending = false;
++        output->handle->frame_pending = false;
++        // Both deadlines may expire in the same event-loop iteration.
++        notify_budget_clients();
++        if (can_render())
++        {
++            paint();
++        }
++    }
++
++    void schedule_budget_frame()
++    {
++        const auto now = render_budget_now();
++        const bool fixed_refresh = output->handle->adaptive_sync_status ==
++            WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED;
++        const auto schedule = render_budget_schedule(now, delay_manager->budget_presented_nsec,
++            fixed_refresh ? delay_manager->budget_refresh_nsec : 0,
++            compositor_render_budget, client_render_budget);
++        budget_callbacks_pending = true;
++        if (schedule.repaint_ns <= now)
++        {
++            paint_budget_frame();
++            return;
++        }
++
++        output->handle->frame_pending = true;
++        budget_repaint_pending = true;
++        if (!budget_repaint_timer.set_deadline(wf::get_core().ev_loop, schedule.repaint_ns,
++            [this] () { paint_budget_frame(); }))
++        {
++            LOGE("Could not arm compositor render budget timer; repainting immediately");
++            paint_budget_frame();
++            return;
++        }
++
++        if ((schedule.callback_ns <= now) ||
++            !budget_callback_timer.set_deadline(wf::get_core().ev_loop, schedule.callback_ns,
++                [this] () { notify_budget_clients(); }))
++        {
++            notify_budget_clients();
++        }
++    }
+ 
+     output_t *output;
+     wf::region_t swap_damage;
+@@ -982,8 +1072,27 @@
+             }
+         }
+ 
++        on_budget_output_commit.set_callback([this] (void *data)
++        {
++            auto ev = static_cast<wlr_output_event_commit*>(data);
++            if (ev->state->committed & (WLR_OUTPUT_STATE_MODE | WLR_OUTPUT_STATE_ENABLED |
++                WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED))
++            {
++                const bool pending = budget_repaint_pending;
++                cancel_budget_timers();
++                delay_manager->budget_refresh_nsec = 0;
++                delay_manager->budget_presented_nsec = 0;
++                if (pending && can_render())
++                {
++                    damage_manager->schedule_repaint();
++                }
++            }
++        });
++        on_budget_output_commit.connect(&output->handle->events.commit);
++
+         on_frame.set_callback([&] (void*)
+         {
++            cancel_budget_timers();
+             /* If the session is not active, don't paint.
+              * This is the case when e.g. switching to another tty */
+             if (wf::get_core().session && !wf::get_core().session->active)
+@@ -991,6 +1100,14 @@
+                 return;
+             }
+ 
++            if ((compositor_render_budget >= 0) && (client_render_budget >= 0))
++            {
++                repaint_timer.disconnect();
++                delay_manager->skip_frame();
++                schedule_budget_frame();
++                return;
++            }
++
+             delay_manager->start_frame();
+ 
+             auto repaint_delay = delay_manager->get_delay();
+@@ -1091,6 +1208,7 @@
+ 
+     ~impl()
+     {
++        cancel_budget_timers();
+         set_icc_transform(nullptr);
+         output_inverse_eotf_cache.reset();
+         if (render_timeline)
+--- /dev/null
++++ b/src/output/render-budget.hpp
+@@ -0,0 +1,130 @@
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <functional>
++#include <utility>
++#include <sys/timerfd.h>
++#include <unistd.h>
++#include <wayland-server-core.h>
++
++namespace wf
++{
++inline int64_t render_budget_now()
++{
++    timespec now;
++    clock_gettime(CLOCK_MONOTONIC, &now);
++    return int64_t(now.tv_sec) * 1'000'000'000 + now.tv_nsec;
++}
++
++struct render_budget_schedule_t
++{
++    int64_t callback_ns;
++    int64_t repaint_ns;
++};
++
++inline render_budget_schedule_t render_budget_schedule(int64_t now, int64_t presented,
++    int64_t refresh, int compositor_ms, int client_ms)
++{
++    // No trustworthy upcoming refresh after startup, idle, or a missed target.
++    if ((refresh <= 0) || (refresh > 1'000'000'000) || (presented <= 0) ||
++        (presented > now) || (now - presented >= refresh))
++    {
++        return {now, now};
++    }
++
++    const auto repaint = std::max(now, presented + refresh -
++        int64_t(std::clamp(compositor_ms, 0, 1000)) * 1'000'000);
++    const auto callback = std::max(now, repaint -
++        int64_t(std::clamp(client_ms, 0, 1000)) * 1'000'000);
++    return {callback, repaint};
++}
++
++/** Absolute monotonic deadlines preserve sub-millisecond refresh precision. */
++class render_budget_timer_t
++{
++    int fd = -1;
++    wl_event_source *source = nullptr;
++    std::function<void()> callback;
++
++    static int dispatch(int fd, uint32_t, void *data)
++    {
++        uint64_t expirations;
++        if (read(fd, &expirations, sizeof(expirations)) != sizeof(expirations))
++        {
++            return 0;
++        }
++
++        auto self = static_cast<render_budget_timer_t*>(data);
++        auto call = std::move(self->callback);
++        self->callback = nullptr;
++        if (call)
++        {
++            call();
++        }
++
++        return 0;
++    }
++
++  public:
++    render_budget_timer_t() = default;
++    render_budget_timer_t(const render_budget_timer_t&) = delete;
++    render_budget_timer_t& operator =(const render_budget_timer_t&) = delete;
++
++    ~render_budget_timer_t()
++    {
++        if (source)
++        {
++            wl_event_source_remove(source);
++        }
++
++        if (fd >= 0)
++        {
++            close(fd);
++        }
++    }
++
++    void disconnect()
++    {
++        callback = nullptr;
++        if (fd >= 0)
++        {
++            itimerspec disarmed{};
++            timerfd_settime(fd, 0, &disarmed, nullptr);
++        }
++    }
++
++    bool set_deadline(wl_event_loop *loop, int64_t deadline, std::function<void()> call)
++    {
++        disconnect();
++        if (fd < 0)
++        {
++            fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
++            if (fd < 0)
++            {
++                return false;
++            }
++        }
++
++        if (!source)
++        {
++            source = wl_event_loop_add_fd(loop, fd, WL_EVENT_READABLE, dispatch, this);
++            if (!source)
++            {
++                return false;
++            }
++        }
++
++        itimerspec timeout{};
++        timeout.it_value.tv_sec = deadline / 1'000'000'000;
++        timeout.it_value.tv_nsec = deadline % 1'000'000'000;
++        if (timerfd_settime(fd, TFD_TIMER_ABSTIME, &timeout, nullptr) < 0)
++        {
++            return false;
++        }
++
++        callback = std::move(call);
++        return true;
++    }
++};
++}
