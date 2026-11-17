@@ -1,3 +1,11 @@
+wayfire (0.11.0-0wfde8) resolute; urgency=medium
+
+  * Remove max_render_time and its legacy scheduler. Adapt compositor
+    headroom above compositor_render_budget with dynamic_repaint_delay;
+    client callback timing follows the effective composition deadline.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 00:18:36 +0100
+
 wayfire (0.11.0-0wfde7) resolute; urgency=medium
 
   * Accept fractional-millisecond client/compositor budgets and round to

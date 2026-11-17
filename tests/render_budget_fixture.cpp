@@ -46,6 +46,12 @@ int main()
     assert(early_callback.repaint_ns == plan.repaint_ns);
     auto no_headroom = wf::render_budget_schedule(presented, presented, refresh, 20, 5);
     assert(no_headroom.callback_ns == presented && no_headroom.repaint_ns == presented);
+    auto early = wf::render_budget_schedule(presented, presented, refresh, 1.25, -1);
+    assert(early.callback_ns == presented);
+    assert(early.repaint_ns == presented + refresh - 1'250'000);
+    auto disabled = wf::render_budget_schedule(presented, presented, refresh, -1, 3.75);
+    assert(disabled.callback_ns == presented && disabled.repaint_ns == presented);
+
     auto zero_client = wf::render_budget_schedule(presented, presented, refresh, 2, 0);
     assert(zero_client.callback_ns == zero_client.repaint_ns);
     auto zero_compositor = wf::render_budget_schedule(presented, presented, refresh, 0, 5);
@@ -59,6 +65,48 @@ int main()
         auto fallback = wf::render_budget_schedule(presented, args.first, args.second, 2, 5);
         assert(fallback.callback_ns == presented && fallback.repaint_ns == presented);
     }
+
+    wf::adaptive_render_budget_t adaptive;
+    int64_t time = presented;
+    const double period_ms = double(refresh) / 1'000'000;
+    assert(adaptive.effective_budget(time, refresh, 1.25, true) == period_ms);
+    double effective = period_ms;
+    for (int i = 0; i < 500; ++i)
+    {
+        time += refresh;
+        effective = adaptive.effective_budget(time, refresh, 1.25, true);
+        assert(effective >= 1.25 && effective <= period_ms);
+    }
+    assert(effective == 1.25); // Stable cadence reaches the fractional configured minimum.
+    time += 2 * refresh;
+    effective = adaptive.effective_budget(time, refresh, 1.25, true);
+    assert(effective == 2.25);
+    auto adapted = wf::render_budget_schedule(time, time, refresh, effective, 3.75);
+    assert(adapted.repaint_ns - adapted.callback_ns == 3'750'000);
+    assert(adapted.presentation_target_ns - adapted.repaint_ns == 2'250'000);
+    time += 2 * refresh;
+    assert(adaptive.effective_budget(time, refresh, 1.25, true) == 4.25);
+    time += 2 * refresh;
+    assert(adaptive.effective_budget(time, refresh, 1.25, true) == 8.25);
+    time += 2 * refresh;
+    assert(adaptive.effective_budget(time, refresh, 1.25, true) == period_ms);
+    for (int i = 0; i < 3000; ++i)
+    {
+        time += refresh;
+        effective = adaptive.effective_budget(time, refresh, 1.25, true);
+        assert(effective >= 1.25 && effective <= period_ms);
+    }
+    assert(effective == 1.25);
+    adaptive.skip_frame();
+    time += 100 * refresh;
+    assert(adaptive.effective_budget(time, refresh, 1.25, true) == 1.25);
+    assert(adaptive.effective_budget(time, refresh, 2.5, true) == period_ms); // Config change resets.
+    assert(adaptive.effective_budget(time, refresh, 2.5, false) == 2.5);
+    assert(adaptive.effective_budget(time, refresh, 2.5, true) == period_ms); // Re-enabling resets.
+    assert(adaptive.effective_budget(time, refresh / 2, 2.5, true) == double(refresh / 2) / 1'000'000);
+    assert(adaptive.effective_budget(time, 0, 2.5, true) == 2.5);
+    assert(adaptive.effective_budget(time, refresh, -1, true) == -1);
+    assert(adaptive.effective_budget(time, refresh, 20, true) == 20);
 
     auto *loop = wl_event_loop_create();
     assert(loop);

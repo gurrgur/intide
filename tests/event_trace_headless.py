@@ -84,7 +84,23 @@ def main():
                 assert any(name.startswith("scheduler:") for name in names), "Missing scheduler diagnostics"
                 assert trace["metadata"]["dropped_events"] == 0
                 assert stat.S_IMODE(path.stat().st_mode) == 0o600
-                print(f"headless capture/export/hotplug passed: {reply['events']} events")
+                for label, compositor_budget, client_budget, reason in (
+                        ("early-clients", 1.25, -1, "scheduler: unknown-refresh"),
+                        ("disabled", -1, 3.75, "scheduler: disabled")):
+                    changed = ipc.call("wayfire/set-config-options", {
+                        "core/compositor_render_budget": compositor_budget,
+                        "core/client_render_budget": client_budget,
+                        "workarounds/dynamic_repaint_delay": True})
+                    assert changed.get("result") == "ok", changed
+                    started = ipc.call("wfde/trace-events", {"action": "start", "max_events": 20000})
+                    assert started.get("result") == "ok", started
+                    until(lambda: ipc.call("wfde/trace-events", {"action": "status"}).get("events", 0) > 100)
+                    extra = tmp / f"{label}.json"
+                    stopped = ipc.call("wfde/trace-events", {"action": "stop", "path": str(extra)})
+                    assert stopped.get("result") == "ok", stopped
+                    extra_names = {event["name"] for event in json.loads(extra.read_text())["traceEvents"]}
+                    assert {reason, "callbacks_sent", "composition"} <= extra_names, extra_names
+                print(f"headless capture/export/hotplug and independent budget toggles passed: {reply['events']} events")
             except Exception:
                 print((tmp / "wayfire.log").read_text()[-6000:])
                 raise

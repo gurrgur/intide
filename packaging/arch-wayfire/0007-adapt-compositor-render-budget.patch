@@ -1,0 +1,454 @@
+--- a/metadata/core.xml
++++ b/metadata/core.xml
+@@ -69,23 +69,18 @@
+ 		</option>
+ 		<option name="compositor_render_budget" type="double">
+ 			<_short>Compositor render budget</_short>
+-			<_long>Milliseconds reserved before the next fixed-refresh presentation for composition. Set both render budgets to nonnegative values to override max_render_time and dynamic_repaint_delay. -1 preserves legacy scheduling. Without recent presentation feedback or with adaptive sync, repaint immediately.</_long>
++			<_long>Minimum milliseconds reserved before the next fixed-refresh presentation for composition. dynamic_repaint_delay may reserve more time when frame cadence indicates missed refreshes. -1 disables delayed composition. Without recent presentation feedback or with adaptive sync, repaint immediately.</_long>
+ 			<default>-1</default>
+ 			<min>-1</min>
+ 			<max>1000</max>
+ 		</option>
+ 		<option name="client_render_budget" type="double">
+ 			<_short>Client render budget</_short>
+-			<_long>Milliseconds allowed between client frame callbacks and planned composition, common to all clients on an output. Requires a nonnegative compositor_render_budget. -1 preserves legacy scheduling. This is a scheduling budget, not a measured duration or GPU timeout.</_long>
++			<_long>Milliseconds allowed between client frame callbacks and planned composition, common to all clients on an output. -1 sends callbacks immediately. Nonnegative values delay callbacks relative to the effective compositor budget, including dynamic_repaint_delay adjustments. Requires enabled compositor_render_budget. This is not a measured duration or GPU timeout.</_long>
+ 			<default>-1</default>
+ 			<min>-1</min>
+ 			<max>1000</max>
+ 		</option>
+-		<option name="max_render_time" type="int">
+-			<_short>Maximum render time</_short>
+-			<_long>Sets the compositor render delay in milliseconds, which allows applications to render with low latency.</_long>
+-			<default>-1</default>
+-		</option>
+ 		<option name="transaction_timeout" type="int">
+ 			<_short>Timeout for transactions</_short>
+ 			<_long>Maximum time in milliseconds to wait for clients to respond to compositor requests.</_long>
+--- a/metadata/workarounds.xml
++++ b/metadata/workarounds.xml
+@@ -28,7 +28,7 @@
+ 		</option>
+ 		<option name="dynamic_repaint_delay" type="bool">
+ 			<_short>Allow dynamic repaint delay</_short>
+-			<_long>If true, allows Wayfire to dynamically recalculate its max_render_time, i.e allow render time higher than max_render_time.</_long>
++			<_long>If true, adapts the effective compositor render budget above the configured core.compositor_render_budget minimum using output frame cadence. Apparent missed refreshes render earlier; stable cadence gradually renders later. Client callbacks remain client_render_budget ahead of composition, or are immediate when client_render_budget is disabled. Requires enabled compositor_render_budget; this does not measure client or GPU render duration.</_long>
+ 			<default>false</default>
+ 		</option>
+ 		<option name="use_external_output_configuration" type="bool">
+--- a/src/output/render-budget.hpp
++++ b/src/output/render-budget.hpp
+@@ -34,6 +34,11 @@
+         return {now, now, 0, "scheduler: invalid-budget"};
+     }
+ 
++    if (compositor_ms < 0)
++    {
++        return {now, now, 0, "scheduler: disabled"};
++    }
++
+     if ((refresh <= 0) || (refresh > 1'000'000'000))
+     {
+         return {now, now, 0, "scheduler: unknown-refresh"};
+@@ -57,12 +62,86 @@
+ 
+     const auto repaint = std::max(now, presented + refresh -
+         int64_t(std::llround(std::clamp(compositor_ms, 0.0, 1000.0) * 1'000'000)));
+-    const auto callback = std::max(now, repaint -
++    const auto callback = client_ms < 0 ? now : std::max(now, repaint -
+         int64_t(std::llround(std::clamp(client_ms, 0.0, 1000.0) * 1'000'000)));
+     return {callback, repaint, presented + refresh,
+         repaint <= now ? "scheduler: insufficient-headroom" : "scheduler: scheduled"};
+ }
+ 
++/** Cadence heuristic: grow repaint delay cautiously, back off on apparent missed refreshes. */
++class adaptive_render_budget_t
++{
++    static constexpr int64_t STEP = 1'000'000;
++    static constexpr int64_t MIN_WINDOW = 200'000'000;
++    static constexpr int64_t MAX_WINDOW = 30'000'000'000;
++    int64_t refresh = 0, minimum = -1, last_frame = -1, last_increase = 0;
++    int64_t delay = 0, increase_window = MIN_WINDOW, decrease = STEP;
++    int probation = -1;
++
++  public:
++    void reset()
++    {
++        *this = adaptive_render_budget_t{};
++    }
++
++    void skip_frame()
++    {
++        last_frame = -1;
++    }
++
++    double effective_budget(int64_t now, int64_t refresh_ns, double minimum_ms, bool dynamic)
++    {
++        if (!dynamic || !std::isfinite(minimum_ms) || minimum_ms < 0 ||
++            refresh_ns <= 0 || refresh_ns > 1'000'000'000)
++        {
++            reset();
++            return minimum_ms;
++        }
++
++        const int64_t minimum_ns = std::llround(std::clamp(minimum_ms, 0.0, 1000.0) * 1'000'000);
++        if (refresh != refresh_ns || minimum != minimum_ns || now < last_frame)
++        {
++            reset();
++            refresh = refresh_ns;
++            minimum = minimum_ns;
++            last_increase = now;
++        }
++
++        const int64_t maximum_delay = std::max<int64_t>(0, refresh - minimum);
++        if (last_frame >= 0)
++        {
++            if (now - last_frame <= refresh * 3 / 2)
++            {
++                if (now - last_increase >= increase_window)
++                {
++                    increase_window = std::clamp(increase_window * 3 / 4, MIN_WINDOW, MAX_WINDOW);
++                    delay = std::min(maximum_delay, delay + STEP);
++                    last_increase = now;
++                    probation = 20;
++                } else
++                {
++                    probation = std::max(-1, probation - 1);
++                }
++
++                decrease = STEP;
++            } else
++            {
++                delay = std::max<int64_t>(0, delay - decrease);
++                decrease = std::min(decrease * 2, 32 * STEP);
++                if (probation >= 0)
++                {
++                    increase_window = std::min(increase_window * 2, MAX_WINDOW);
++                }
++
++                last_increase = now;
++            }
++        }
++
++        last_frame = now;
++        return double(std::max(minimum, refresh - delay)) / 1'000'000;
++    }
++};
++
+ /** Absolute monotonic deadlines preserve sub-millisecond refresh precision. */
+ class render_budget_timer_t
+ {
+--- a/src/output/render-manager.cpp
++++ b/src/output/render-manager.cpp
+@@ -678,144 +678,6 @@
+  * `increase_window` is doubled, otherwise, it is halved
+  * (but it must stay between `MIN_INCREASE_WINDOW` and `MAX_INCREASE_WINDOW`).
+  */
+-struct repaint_delay_manager_t
+-{
+-    repaint_delay_manager_t(wf::output_t *output)
+-    {
+-        on_present.set_callback([&] (void *data)
+-        {
+-            auto ev = static_cast<wlr_output_event_present*>(data);
+-            this->refresh_nsec = ev->refresh;
+-            budget_refresh_nsec = ev->presented && (ev->flags & WLR_OUTPUT_PRESENT_VSYNC) ?
+-                ev->refresh : 0;
+-            budget_presented_nsec = int64_t(ev->when.tv_sec) * 1'000'000'000 + ev->when.tv_nsec;
+-        });
+-        on_present.connect(&output->handle->events.present);
+-    }
+-
+-    int64_t budget_refresh_nsec = 0;
+-    int64_t budget_presented_nsec = 0;
+-
+-    /**
+-     * The next frame will be skipped.
+-     */
+-    void skip_frame()
+-    {
+-        // Mark last frame as invalid, because we don't know how much time
+-        // will pass until next frame
+-        last_pageflip = -1;
+-    }
+-
+-    /**
+-     * Starting a new frame.
+-     */
+-    void start_frame()
+-    {
+-        if (last_pageflip == -1)
+-        {
+-            last_pageflip = get_current_time();
+-            return;
+-        }
+-
+-        const int64_t refresh = this->refresh_nsec / 1e6;
+-        const int64_t on_time_thresh = refresh * 1.5;
+-        const int64_t last_frame_len = get_current_time() - last_pageflip;
+-        if (last_frame_len <= on_time_thresh)
+-        {
+-            // We rendered last frame on time
+-            if (get_current_time() - last_increase >= increase_window)
+-            {
+-                increase_window = clamp(int64_t(increase_window * 0.75),
+-                    MIN_INCREASE_WINDOW, MAX_INCREASE_WINDOW);
+-                update_delay(+1);
+-                reset_increase_timer();
+-
+-                // If we manage the next few frames, then we have reached a new
+-                // stable state
+-                expand_inc_window_on_miss = 20;
+-            } else
+-            {
+-                --expand_inc_window_on_miss;
+-            }
+-
+-            // Stop exponential decrease
+-            consecutive_decrease = 1;
+-        } else
+-        {
+-            // We missed last frame.
+-            update_delay(-consecutive_decrease);
+-            // Next decrease should be faster
+-            consecutive_decrease = clamp(consecutive_decrease * 2, 1, 32);
+-
+-            // Next increase should be tried after a longer interval
+-            if (expand_inc_window_on_miss >= 0)
+-            {
+-                increase_window = clamp(increase_window * 2,
+-                    MIN_INCREASE_WINDOW, MAX_INCREASE_WINDOW);
+-            }
+-
+-            reset_increase_timer();
+-        }
+-
+-        last_pageflip = get_current_time();
+-    }
+-
+-    /**
+-     * @return The delay in milliseconds for the current frame.
+-     */
+-    int get_delay()
+-    {
+-        return delay;
+-    }
+-
+-  private:
+-    int delay = 0;
+-
+-    void update_delay(int delta)
+-    {
+-        int config_delay = std::max(0,
+-            (int)(this->refresh_nsec / 1e6) - max_render_time);
+-
+-        int min = 0;
+-        int max = config_delay;
+-        if (max_render_time == -1)
+-        {
+-            max = 0;
+-        } else if (!dynamic_delay)
+-        {
+-            min = config_delay;
+-            max = config_delay;
+-        }
+-
+-        delay = clamp(delay + delta, min, max);
+-    }
+-
+-    void reset_increase_timer()
+-    {
+-        last_increase = get_current_time();
+-    }
+-
+-    static constexpr int64_t MIN_INCREASE_WINDOW = 200; // 200 ms
+-    static constexpr int64_t MAX_INCREASE_WINDOW = 30'000; // 30s
+-    int64_t increase_window = MIN_INCREASE_WINDOW;
+-    int64_t last_increase   = 0;
+-
+-    // > 0 => Increase increase_window
+-    int64_t expand_inc_window_on_miss = 0;
+-
+-    // Expontential decrease in case of missed frames
+-    int32_t consecutive_decrease = 1;
+-
+-    // Time of last frame
+-    int64_t last_pageflip = -1; // -1 is invalid
+-
+-    int64_t refresh_nsec = 0;
+-    wf::option_wrapper_t<int> max_render_time{"core/max_render_time"};
+-    wf::option_wrapper_t<bool> dynamic_delay{"workarounds/dynamic_repaint_delay"};
+-
+-    wf::wl_listener_wrapper on_present;
+-};
+-
+ class wf::render_manager::impl
+ {
+   public:
+@@ -841,11 +703,12 @@
+     };
+ 
+     wf::wl_listener_wrapper on_frame;
+-    wf::wl_timer<false> repaint_timer;
+     render_budget_timer_t budget_callback_timer, budget_repaint_timer;
+     wf::wl_listener_wrapper on_budget_output_commit;
+     wf::option_wrapper_t<double> compositor_render_budget{"core/compositor_render_budget"};
+     wf::option_wrapper_t<double> client_render_budget{"core/client_render_budget"};
++    wf::option_wrapper_t<bool> dynamic_repaint_delay{"workarounds/dynamic_repaint_delay"};
++    int64_t budget_refresh_nsec = 0, budget_presented_nsec = 0;
+     bool trace_enabled = false;
+     int64_t trace_callback_target = 0, trace_repaint_target = 0;
+     wf::wl_listener_wrapper on_trace_present, on_trace_commit;
+@@ -857,7 +720,8 @@
+         trace("output_state");
+     };
+ 
+-    void trace(const char *name, char phase = 'i', int64_t target = 0)
++    void trace(const char *name, char phase = 'i', int64_t target = 0,
++        std::optional<double> effective_budget = std::nullopt)
+     {
+         if (!trace_enabled)
+         {
+@@ -871,10 +735,10 @@
+         ev.output_name = output->handle->name;
+         ev.timestamp_ns = render_budget_now();
+         ev.target_ns = target;
+-        ev.presentation_ns = delay_manager->budget_presented_nsec;
+-        ev.refresh_ns = delay_manager->budget_refresh_nsec;
++        ev.presentation_ns = budget_presented_nsec;
++        ev.refresh_ns = budget_refresh_nsec;
+         ev.sequence = output->handle->commit_seq;
+-        ev.compositor_ms = compositor_render_budget;
++        ev.compositor_ms = effective_budget.value_or(double(compositor_render_budget));
+         ev.client_ms = client_render_budget;
+         ev.vrr = output->handle->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
+         wf::get_core().emit(&ev);
+@@ -931,6 +795,9 @@
+         if (can_render())
+         {
+             paint();
++        } else
++        {
++            delay_manager->skip_frame();
+         }
+     }
+ 
+@@ -939,9 +806,17 @@
+         const auto now = render_budget_now();
+         const bool fixed_refresh = output->handle->adaptive_sync_status ==
+             WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED;
+-        const auto schedule = render_budget_schedule(now, delay_manager->budget_presented_nsec,
+-            fixed_refresh ? delay_manager->budget_refresh_nsec : 0,
+-            compositor_render_budget, client_render_budget);
++        auto schedule = render_budget_schedule(now, budget_presented_nsec,
++            fixed_refresh ? budget_refresh_nsec : 0, compositor_render_budget, client_render_budget);
++        const bool adaptive = dynamic_repaint_delay && schedule.presentation_target_ns > 0;
++        const double effective = delay_manager->effective_budget(now, budget_refresh_nsec,
++            compositor_render_budget, adaptive);
++        if (adaptive)
++        {
++            schedule = render_budget_schedule(now, budget_presented_nsec, budget_refresh_nsec,
++                effective, client_render_budget);
++            trace("adaptive_budget", 'i', 0, effective);
++        }
+         trace(fixed_refresh ? schedule.reason : "scheduler: adaptive-sync");
+         trace("presentation_deadline", 'i', schedule.presentation_target_ns);
+         trace_callback_target = schedule.callback_ns;
+@@ -983,7 +858,7 @@
+     std::unique_ptr<effect_hook_manager_t> effects;
+     std::unique_ptr<postprocessing_manager_t> postprocessing;
+     std::unique_ptr<depth_buffer_manager_t> depth_buffer_manager;
+-    std::unique_ptr<repaint_delay_manager_t> delay_manager;
++    std::unique_ptr<adaptive_render_budget_t> delay_manager;
+ 
+     wf::option_wrapper_t<wf::color_t> background_color_opt;
+     std::unique_ptr<wf::render_pass_t> current_pass;
+@@ -1107,7 +982,7 @@
+         effects = std::make_unique<effect_hook_manager_t>();
+         postprocessing = std::make_unique<postprocessing_manager_t>(o);
+         depth_buffer_manager = std::make_unique<depth_buffer_manager_t>();
+-        delay_manager = std::make_unique<repaint_delay_manager_t>(o);
++        delay_manager = std::make_unique<adaptive_render_budget_t>();
+         wf::get_core().connect(&trace_control);
+         render_trace_query_signal query;
+         wf::get_core().emit(&query);
+@@ -1117,12 +992,15 @@
+         on_trace_commit.connect(&output->handle->events.commit);
+         on_trace_present.set_callback([this] (void *data)
+         {
++            auto present = static_cast<wlr_output_event_present*>(data);
++            budget_refresh_nsec = present->presented && (present->flags & WLR_OUTPUT_PRESENT_VSYNC) ?
++                present->refresh : 0;
++            budget_presented_nsec = int64_t(present->when.tv_sec) * 1'000'000'000 + present->when.tv_nsec;
+             if (!trace_enabled)
+             {
+                 return;
+             }
+ 
+-            auto present = static_cast<wlr_output_event_present*>(data);
+             render_trace_event_signal ev;
+             ev.name = present->presented ? "presented" : "discarded";
+             ev.output = reinterpret_cast<uintptr_t>(output);
+@@ -1163,8 +1041,9 @@
+             {
+                 const bool pending = budget_repaint_pending;
+                 cancel_budget_timers();
+-                delay_manager->budget_refresh_nsec = 0;
+-                delay_manager->budget_presented_nsec = 0;
++                budget_refresh_nsec = 0;
++                budget_presented_nsec = 0;
++                delay_manager->reset();
+                 if (pending && can_render())
+                 {
+                     damage_manager->schedule_repaint();
+@@ -1178,47 +1057,13 @@
+             trace("output_frame");
+             cancel_budget_timers();
+             trace_callback_target = trace_repaint_target = 0;
+-            /* If the session is not active, don't paint.
+-             * This is the case when e.g. switching to another tty */
+-            if (wf::get_core().session && !wf::get_core().session->active)
++            if (!can_render())
+             {
+-                return;
+-            }
+-
+-            if ((compositor_render_budget >= 0) && (client_render_budget >= 0))
+-            {
+-                repaint_timer.disconnect();
+                 delay_manager->skip_frame();
+-                schedule_budget_frame();
+                 return;
+             }
+ 
+-            delay_manager->start_frame();
+-
+-            auto repaint_delay = delay_manager->get_delay();
+-            // Leave a bit of time for clients to render, see
+-            // https://github.com/swaywm/sway/pull/4588
+-            if (repaint_delay < 1)
+-            {
+-                output->handle->frame_pending = false;
+-                trace("repaint_immediate");
+-                paint();
+-            } else
+-            {
+-                output->handle->frame_pending = true;
+-                trace_repaint_target = render_budget_now() + int64_t(repaint_delay) * 1'000'000;
+-                trace("composition_deadline", 'i', trace_repaint_target);
+-                repaint_timer.set_timeout(repaint_delay, [=] ()
+-                {
+-                    trace("repaint_timer_fired", 'i', trace_repaint_target);
+-                    output->handle->frame_pending = false;
+-                    paint();
+-                });
+-            }
+-
+-            trace("callbacks_sent");
+-            frame_done_signal ev;
+-            output->emit(&ev);
++            schedule_budget_frame();
+         });
+ 
+         on_frame.connect(&output->handle->events.frame);

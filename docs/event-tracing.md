@@ -66,7 +66,8 @@ Events include:
 | `callback_to_next_commit` | Observed interval from a callback sent to the next commit received |
 | `response_interrupted` | Response window ended at surface destruction or capture stop, not a commit |
 | `callback_deadline`, `composition_deadline`, `presentation_deadline` | Scheduling decisions and intended presentation, with absolute `target_ns` |
-| `scheduler: scheduled`, `scheduler: ...` | Budget scheduling enabled, or explicit fallback reason such as stale/unknown/future feedback, insufficient headroom or adaptive sync |
+| `scheduler: scheduled`, `scheduler: ...` | Budget scheduling enabled, or explicit fallback reason such as disabled/stale/unknown/future feedback, insufficient headroom or adaptive sync |
+| `adaptive_budget` | Dynamic compositor headroom for this frame, in `args.compositor_budget_ms`; never below the configured minimum |
 | `... (target)` | Marker at the planned deadline, not evidence it was met |
 | `callbacks_sent`, `callback_timer_fired`, `repaint_timer_fired` | Actual callback-broadcast/timer dispatch; `lateness_ns` compares with its target |
 | `repaint_immediate` | No repaint timer was used |
@@ -85,9 +86,12 @@ The two new render budgets, VRR state, refresh feedback, targets and output comm
 sequences are attached to relevant native events. Budget arguments preserve
 fractional milliseconds, such as `1.25`; they are not truncated to integers.
 The double-valued tracing bridge requires matching updated compositor/plugin
-binaries; rebuild both and restart after upgrading from the integer-only bridge. The legacy scheduler is also
-traced; tracing does not require enabling the new budget scheduler. The legacy
-max-render/dynamic settings themselves are not included in capture metadata.
+binaries; rebuild both and restart after upgrading from the integer-only bridge.
+There is one scheduler: `max_render_time` is removed, and `dynamic_repaint_delay`
+adjusts headroom above `compositor_render_budget`. Native events show configured
+budgets; `adaptive_budget` specifically shows the effective headroom selected by
+the cadence heuristic. Disabled budgeting is also traced. The dynamic flag itself
+is not included in capture metadata.
 Cancelled or pending plans can still have future target markers; inspect the
 actual dispatch/commit/presentation events instead of treating targets as facts.
 

@@ -4,7 +4,7 @@
 _pkgname=wayfire
 pkgname=wayfire-wfde
 pkgver=0.11.0
-pkgrel=8
+pkgrel=9
 pkgdesc='3D Wayland compositor, inspired by Compiz and based on wlroots (with wfde patches)'
 arch=(x86_64)
 url='https://wayfire.org/'
@@ -48,6 +48,7 @@ source=(
   0004-add-opt-in-render-trace-signals.patch
   0005-accept-near-future-presentation-estimates.patch
   0006-support-fractional-render-budgets.patch
+  0007-adapt-compositor-render-budget.patch
 )
 b2sums=(
   '2f8a1a56c75cf39498d12f5cc2284e0c370b1def8745d8e356ac0a4032fd86ce0370b08af6d9f0f48836d740608359c60ab04e52c4f03c1e1c33c5991fbc23dd'
@@ -57,6 +58,7 @@ b2sums=(
   'e81602afaa3637960393c9827323c33581e661a31b147d657fec6d2542bc0009b458be7925dd4b633a918469159c773641fd53ac64443c1dac5c0fe2c0928e7c'
   'b080b0e0b3e6eb1992c8e32f592c3f8ff0686b8f8f28b9e85578e18ec753e100d422c2ad2bb290008b1590f9140ff5682bb340b12576196046d849fea21996fc'
   '164a17ec7655561c69eca571844fd2ef008e427e3e2e36d9c90d0dc1cbee129416cb93750d0f3ce1bccc24d02a7073c44d736396b3cbb3a4fc4a000a61183406'
+  'f6f3b68321607ec3f0d1e431afaf91d690b2e765c95d615d7ccc93b4c0a1d7da935258db6254ef09a19584ab98def797a3760602cab8d2b2cab78cf0aac755e9'
 )
 
 prepare() {
