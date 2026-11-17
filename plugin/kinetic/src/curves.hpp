@@ -17,7 +17,7 @@ namespace kinetic
  */
 struct curve_t
 {
-    enum kind_t { LINEAR, SINE, QUAD, CUBIC, QUART, QUINT, EXPO, CIRC, WINDOW_OPEN, WINDOW_CLOSE };
+    enum kind_t { LINEAR, SINE, QUAD, CUBIC, QUART, QUINT, EXPO, CIRC };
     enum dir_t { IN, OUT, IN_OUT };
 
     kind_t kind = EXPO;
@@ -29,13 +29,6 @@ struct curve_t
         out = curve_t{};
         std::string rest = name;
         dir_t dir = OUT;
-        if (rest == "window-open" || rest == "window-close")
-        {
-            out.kind = rest == "window-open" ? WINDOW_OPEN : WINDOW_CLOSE;
-            out.dir = IN;
-            return true;
-        }
-
         if (rest == "linear")
         {
             out.kind = LINEAR;
@@ -103,26 +96,6 @@ struct curve_t
 
           case CIRC:
             return 1.0 - std::sqrt(std::max(0.0, 1.0 - x * x));
-
-          case WINDOW_OPEN:
-          case WINDOW_CLOSE:
-          {
-            if (x <= 0 || x >= 1) return x;
-            const double x1 = kind == WINDOW_OPEN ? 0.1 : 0.0;
-            const double x2 = kind == WINDOW_OPEN ? 0.2 : 0.58;
-            const double y1 = kind == WINDOW_OPEN ? 0.9 : 0.0;
-            double low = 0, high = 1, t = x;
-            // CSS curves require solving x(t) before evaluating y(t).
-            for (int i = 0; i < 32; ++i)
-            {
-                t = (low + high) / 2;
-                double s = 1 - t;
-                double value = 3 * s * s * t * x1 + 3 * s * t * t * x2 + t * t * t;
-                if (value < x) low = t; else high = t;
-            }
-            double s = 1 - t;
-            return 3 * s * s * t * y1 + 3 * s * t * t + t * t * t;
-          }
         }
 
         return x;
