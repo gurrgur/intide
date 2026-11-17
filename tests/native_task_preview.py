@@ -13,8 +13,6 @@ import subprocess
 import tempfile
 import time
 
-from render_backend import BUILD, WAYFIRE, RENDERER, check_renderer
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -96,19 +94,18 @@ def main():
         config = tmp / "wayfire.ini"
         config.write_text("[core]\nplugins = ipc ipc-rules stipc session-lock wfde place\nxwayland = false\n")
         env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime),
-               "WAYFIRE_PLUGIN_PATH": str(BUILD / "plugin"),
+               "WAYFIRE_PLUGIN_PATH": str(ROOT / "build/plugin"),
                "WAYFIRE_PLUGIN_XML_PATH": str(ROOT / "plugin/metadata"),
                "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
-               "WLR_RENDERER": RENDERER, "WLR_RENDERER_ALLOW_SOFTWARE": "1"}
+               "WLR_RENDERER": "gles2", "WLR_RENDERER_ALLOW_SOFTWARE": "1"}
         for key in ("WAYLAND_DISPLAY", "WAYFIRE_SOCKET", "DISPLAY"):
             env.pop(key, None)
         children = []
         with (tmp / "wayfire.log").open("w") as log:
-            compositor = subprocess.Popen([WAYFIRE, "-c", str(config)], env=env, stdout=log, stderr=log)
+            compositor = subprocess.Popen(["wayfire", "-c", str(config)], env=env, stdout=log, stderr=log)
             try:
                 path = until(lambda: next(iter(runtime.glob("wayfire-*.socket")), None))
                 ipc = IPC(path)
-                check_renderer(compositor, tmp / "wayfire.log")
                 owner = IPC(path)
                 other = IPC(path)
                 env["WAYLAND_DISPLAY"] = next(p.name for p in runtime.glob("wayland-*") if p.suffix != ".lock")
@@ -376,7 +373,7 @@ def main():
                 until(lambda: focused() == ids[0])
                 print("PASS close-only target and card removal")
                 def pixel_at(name, point=(16, 510)):
-                    subprocess.run(["grim", "-l", "0", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
+                    subprocess.run(["grim", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
                     return Image.open(tmp / name).convert("RGB").getpixel(point)
                 # Exercise the shell's running -> pinned-empty route, not just raw hide IPC.
                 import sys
@@ -587,23 +584,13 @@ def main():
                 # Sample actual thumbnail alpha relative to chrome, not only popup bounds.
                 # Synthetic clients have zero red; dividing cancels the global closing fade.
                 def content_fade(name):
-                    subprocess.run(["grim", "-l", "0", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
+                    subprocess.run(["grim", str(tmp / name)], env=env, check=True, stderr=log, timeout=5)
                     image = Image.open(tmp / name).convert("RGB")
                     chrome = image.getpixel((316, 530))[0]
                     content = image.getpixel((420, 590))[0]
-                    def channel(value):
-                        value /= 255
-                        if RENDERER == "vulkan":
-                            return value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4
-                        return value
-                    chrome, content = channel(chrome), channel(content)
-                    bg_chrome, bg_content = map(channel, backdrop)
-                    chrome_fill, card_fill = channel(246), channel(252)
-                    alpha = (chrome - bg_chrome) / (chrome_fill - bg_chrome)
+                    alpha = (chrome - backdrop[0]) / (246 - backdrop[0])
                     assert alpha > .2, (name, chrome, content)
-                    # The fading card is drawn over fading chrome, not directly over the desktop.
-                    under_card = chrome_fill * alpha + bg_content * (1-alpha)
-                    card = card_fill * alpha + under_card * (1-alpha)
+                    card = 252 * alpha + backdrop[1] * (1-alpha)
                     return (card - content) / (alpha * card)
                 for mid_fade in (False, True):
                     ipc.call("stipc/move_cursor", dict(x=420, y=700))

@@ -56,8 +56,6 @@ fi
 # Loaded once, after the D-Bus re-exec, so that values like PATH=$HOME/bin:$PATH
 # are expanded a single time. The file is parsed, not executed.
 user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval "$user_env"
-# VulkanFX builds default to Vulkan; explicit renderer overrides still win.
-export WLR_RENDERER="${WLR_RENDERER:-@default_renderer@}"
 
 # Neither environment overrides nor user-local metadata select session policy.
 unset WAYFIRE_DEFAULT_CONFIG_BACKEND WAYFIRE_CONFIG_FILE WAYFIRE_PLUGIN_PATH WAYFIRE_PLUGIN_XML_PATH

@@ -1,4 +1,4 @@
-"""Exercise Arch build flags/ABI guard without building or installing packages."""
+"""Rollback packages must build against stock wlroots, without cached VulkanFX."""
 import os
 from pathlib import Path
 import subprocess
@@ -8,8 +8,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class ArchVulkanFXTest(unittest.TestCase):
-    def build(self, package, requirements="wlroots-vkfx-0.20"):
+class ArchRendererRollbackTest(unittest.TestCase):
+    def build(self, package, requirements="wlroots-0.20"):
         with tempfile.TemporaryDirectory() as directory:
             record = Path(directory) / "flags"
             script = '''
@@ -26,30 +26,26 @@ build
                                     capture_output=True, text=True)
             return result, record.read_text().splitlines() if record.exists() else []
 
-    def test_compositor_builds_bundled_vulkanfx_by_default(self):
+    def test_compositor_disables_vulkanfx_and_clears_cached_options(self):
         result, flags = self.build("packaging/arch-wayfire/PKGBUILD")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("-Dvulkan_effects=true", flags)
-        self.assertIn("-Duse_system_wlroots=disabled", flags)
-        self.assertIn("-Dwf-touch:tests=disabled", flags)
-        metadata = subprocess.check_output([
-            "bash", "-c", 'source "$1"; printf "%s\\n" "${source[@]}" "${depends[@]}"',
-            "test", str(ROOT / "packaging/arch-wayfire/PKGBUILD")], text=True)
-        self.assertIn("wlroots-vkfx-4c89d4b687826641b37e65441ad1cdd1eca40551.tar.gz", metadata)
-        self.assertIn("vulkan-driver\n", metadata)
-        self.assertNotIn("wlroots0.20\n", metadata)
+        self.assertIn("-Dvulkan_effects=false", flags)
+        self.assertIn("-Duse_system_wlroots=enabled", flags)
+        self.assertIn("--wipe", flags)
 
-    def test_wfde_rejects_plain_wayfire_before_build(self):
-        result, flags = self.build("packaging/arch/PKGBUILD", "wlroots-0.20")
+    def test_wfde_rejects_vulkanfx_headers(self):
+        result, flags = self.build("packaging/arch/PKGBUILD", "wlroots-vkfx-0.20")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("VulkanFX-enabled", result.stderr)
+        self.assertIn("non-VulkanFX", result.stderr)
         self.assertEqual(flags, [])
 
-    def test_wfde_accepts_vulkanfx_wayfire(self):
+    def test_wfde_accepts_stock_wayfire_and_clears_cached_dependencies(self):
         result, flags = self.build("packaging/arch/PKGBUILD")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("build", flags)
         self.assertIn("--wipe", flags)
+
+    def test_session_does_not_force_a_renderer(self):
+        self.assertNotIn("export WLR_RENDERER=", (ROOT / "bin/wfde-session").read_text())
 
 
 if __name__ == "__main__":

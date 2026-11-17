@@ -1,6 +1,8 @@
-# Wayfire exports its matching wlroots ABI, including wlroots-vkfx for VulkanFX.
-# Linking stock wlroots as well can load two incompatible implementations.
 wayfire  = dependency('wayfire')
+wlroots  = dependency('wlroots-0.20', required: false)
+if not wlroots.found()
+    wlroots = dependency('wlroots-0.19')
+endif
 wfconfig = dependency('wf-config')
 glm      = dependency('glm', fallback: ['glm', 'glm_dep'])
 cairo    = dependency('cairo')
@@ -10,7 +12,7 @@ rsvg     = dependency('librsvg-2.0')
 glib     = dependency('glib-2.0')
 gio      = dependency('gio-2.0')
 
-plugin_deps = [wayfire, wfconfig, glm]
+plugin_deps = [wayfire, wlroots, wfconfig, glm]
 text_deps = [cairo, pango, pangocairo]
 
 plugin_args = ['-DWLR_USE_UNSTABLE', '-DWAYFIRE_PLUGIN', '-Wno-unused-parameter']
@@ -138,7 +140,8 @@ test('curves', curves_test)
 layout_test = executable('layout-test', ['alttab/tests/layout-test.cpp', 'alttab/src/layout.cpp'],
     cpp_args: plugin_args,
     include_directories: include_directories('alttab/src'),
-    dependencies: wayfire.partial_dependency(compile_args: true, includes: true))
+    dependencies: [wayfire.partial_dependency(compile_args: true, includes: true),
+                   wlroots.partial_dependency(compile_args: true, includes: true)])
 test('layout', layout_test)
 
 shadow_test = executable('shadow-test', ['alttab/tests/shadow-test.cpp', 'alttab/src/shadow.cpp'],

@@ -13,7 +13,6 @@ import tempfile
 import time
 
 from native_task_preview import IPC, until
-from render_backend import BUILD, WAYFIRE, RENDERER, check_renderer
 
 ROOT = Path(__file__).resolve().parents[1]
 CSD_CLIENT = '''
@@ -35,7 +34,7 @@ app.run(None)
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock", action="store_true")
-    parser.add_argument("--build-dir", type=Path, default=BUILD)
+    parser.add_argument("--build-dir", type=Path, default=ROOT / "build")
     parser.add_argument("--scale", type=float, default=1)
     parser.add_argument("--negative-origin", action="store_true")
     args = parser.parse_args()
@@ -64,19 +63,18 @@ def main():
                "WAYFIRE_PLUGIN_PATH": str(tmp) + ":" + str(args.build_dir / "plugin"),
                "WAYFIRE_PLUGIN_XML_PATH": str(ROOT / "plugin/metadata"),
                "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
-               "WLR_RENDERER": RENDERER, "WLR_RENDERER_ALLOW_SOFTWARE": "1",
+               "WLR_RENDERER": "gles2", "WLR_RENDERER_ALLOW_SOFTWARE": "1",
                "GDK_BACKEND": "wayland", "GSETTINGS_BACKEND": "memory"}
         for key in ("WAYLAND_DISPLAY", "WAYFIRE_SOCKET", "DISPLAY"):
             env.pop(key, None)
         children = []
         ipc = None
         with (tmp / "wayfire.log").open("w") as log:
-            compositor = subprocess.Popen([WAYFIRE, "-c", str(config)], env=env,
+            compositor = subprocess.Popen(["wayfire", "-c", str(config)], env=env,
                                           stdout=log, stderr=log)
             try:
                 path = until(lambda: next(iter(runtime.glob("wayfire-*.socket")), None))
                 ipc = IPC(path)
-                check_renderer(compositor, tmp / "wayfire.log")
                 output = ipc.call("window-rules/list-outputs")[0]
                 print("output", output, flush=True)
                 origin = output["geometry"]

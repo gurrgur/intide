@@ -10,8 +10,6 @@ like any GTK 4 app: kinetic, at the speed set in Settings.
 
 [Labwc design backports](docs/wayfire-backports.md) bring updated open/close
 motion and per-monitor-combination layout recall to this Wayfire branch.
-The bundled plugins also support [Wayfire's VulkanFX build](docs/vulkanfx.md),
-using the compositor's matching wlroots renderer ABI.
 
 ## What's in it
 
@@ -29,13 +27,9 @@ session, from the next login on, without touching other desktops:
 
 ```sh
 # ~/.config/wfde/environment
-# Optional override of the Arch package's Vulkan default:
-WLR_RENDERER=gles2
+WLR_RENDERER=vulkan
 PATH=$HOME/.local/bin:$PATH
 ```
-
-VulkanFX builds default the session to Vulkan; explicit renderer overrides win.
-Plain Wayfire builds retain a GLES default. See [VulkanFX packaging and recovery](docs/vulkanfx.md).
 
 The file is parsed, never executed. Variables the session owns
 (`WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`, `WAYFIRE_*`, …) are refused
@@ -292,7 +286,7 @@ Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme.
 Arch Linux:
 
 ```sh
-cd packaging/arch-wayfire && makepkg -si   # Patched Wayfire + bundled VulkanFX (replaces wayfire)
+cd packaging/arch-wayfire && makepkg -si   # Wayfire with wfde's patches (replaces wayfire)
 cd ../arch && makepkg -si
 ```
 

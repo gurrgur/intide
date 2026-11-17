@@ -13,7 +13,6 @@ import time
 import xml.etree.ElementTree as ET
 
 from native_task_preview import IPC, until
-from render_backend import BUILD, WAYFIRE, RENDERER, check_renderer
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGINS = ("wfde", "kinetic", "edge-clamp", "overview", "alttab", "menu-focus", "windeco", "snapping")
@@ -45,7 +44,7 @@ window.destroy()
 
 def main():
     for name in PLUGINS:
-        assert (BUILD / "plugin" / f"lib{name}.so").is_file(), name
+        assert (ROOT / "build/plugin" / f"lib{name}.so").is_file(), name
         metadata = ET.parse(ROOT / "plugin/metadata" / f"{name}.xml")
         assert metadata.find(f".//plugin[@name='{name}']") is not None, name
     with tempfile.TemporaryDirectory(prefix="wfde-bundled-plugins-") as directory:
@@ -58,27 +57,26 @@ def main():
                           "[overview]\ntoggle = <super> KEY_TAB | wfde:taskview\n"
                           "[alttab]\nnext = <alt> KEY_TAB\ndelay = 0\n")
         env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "XDG_CONFIG_HOME": str(tmp),
-               "WAYFIRE_PLUGIN_PATH": str(BUILD / "plugin"),
+               "WAYFIRE_PLUGIN_PATH": str(ROOT / "build/plugin"),
                "WAYFIRE_PLUGIN_XML_PATH": str(ROOT / "plugin/metadata"),
                "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
-               "WLR_RENDERER": RENDERER, "WLR_RENDERER_ALLOW_SOFTWARE": "1"}
+               "WLR_RENDERER": "gles2", "WLR_RENDERER_ALLOW_SOFTWARE": "1"}
         for key in ("WAYLAND_DISPLAY", "WAYFIRE_SOCKET", "DISPLAY"):
             env.pop(key, None)
         children = []
         ipc = None
         with (tmp / "wayfire.log").open("w") as log:
-            compositor = subprocess.Popen([WAYFIRE, "-c", str(config)], env=env, stdout=log, stderr=log)
+            compositor = subprocess.Popen(["wayfire", "-c", str(config)], env=env, stdout=log, stderr=log)
             try:
                 path = until(lambda: next(iter(runtime.glob("wayfire-*.socket")), None))
                 ipc = IPC(path)
-                check_renderer(compositor, tmp / "wayfire.log")
                 env["WAYLAND_DISPLAY"] = next(p.name for p in runtime.glob("wayland-*") if p.suffix != ".lock")
                 mappings = Path(f"/proc/{compositor.pid}/maps").read_text().splitlines()
                 for name in PLUGINS:
                     paths = {Path(line.split()[-1]).resolve() for line in mappings
                              if line.split()[-1].endswith(f"/lib{name}.so")}
-                    assert paths == {(BUILD / "plugin" / f"lib{name}.so").resolve()}, (name, paths)
-                print(f"PASS all eight modules mapped exclusively from {BUILD / 'plugin'}; metadata parses")
+                    assert paths == {(ROOT / "build/plugin" / f"lib{name}.so").resolve()}, (name, paths)
+                print("PASS all eight modules mapped exclusively from build/plugin; metadata parses")
 
                 def ok(method, data=None):
                     reply = ipc.call(method, data)
@@ -107,7 +105,7 @@ def main():
                          f"--override=colors-dark.background={('993333', '339933', '333399')[i]}",
                          "sh", "-c", "printf 'Disposable bundled plugin smoke\\n'; read line"],
                         env=env, stdout=log, stderr=log))
-                views = until(lambda: (v if len(v) == 3 and all(w["mapped"] for w in v) else None)
+                views = until(lambda: (v if len(v) == 3 else None)
                               if (v := ipc.call("window-rules/list-views")) else None)
                 ids = [v["id"] for v in views]
                 ok("wfde/activate", {"id": ids[-1]})

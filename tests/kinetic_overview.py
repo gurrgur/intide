@@ -10,7 +10,6 @@ import tempfile
 import time
 
 from native_task_preview import IPC, until
-from render_backend import BUILD, WAYFIRE, RENDERER, check_renderer
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,24 +35,23 @@ def main():
                           "restore_duration = 2000\nrestore_curve = linear\n"
                           "restore_fade_duration = 2000\nrestore_fade_curve = linear\n")
         env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "XDG_CONFIG_HOME": str(tmp),
-               "WAYFIRE_PLUGIN_PATH": str(tmp) + ":" + str(BUILD / "plugin"),
+               "WAYFIRE_PLUGIN_PATH": str(tmp) + ":" + str(ROOT / "build/plugin"),
                "WAYFIRE_PLUGIN_XML_PATH": str(ROOT / "plugin/metadata"),
                "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
-               "WLR_RENDERER": RENDERER, "WLR_RENDERER_ALLOW_SOFTWARE": "1"}
+               "WLR_RENDERER": "gles2", "WLR_RENDERER_ALLOW_SOFTWARE": "1"}
         for name in ("WAYLAND_DISPLAY", "WAYFIRE_SOCKET", "DISPLAY"):
             env.pop(name, None)
         children = []
         ipc = None
         with (tmp / "wayfire.log").open("w") as log:
-            compositor = subprocess.Popen([WAYFIRE, "-c", str(config)], env=env, stdout=log, stderr=log)
+            compositor = subprocess.Popen(["wayfire", "-c", str(config)], env=env, stdout=log, stderr=log)
             try:
                 ipc = IPC(until(lambda: next(iter(runtime.glob("wayfire-*.socket")), None)))
-                check_renderer(compositor, tmp / "wayfire.log")
                 env["WAYLAND_DISPLAY"] = next(p.name for p in runtime.glob("wayland-*") if p.suffix != ".lock")
                 maps = Path(f"/proc/{compositor.pid}/maps").read_text().splitlines()
                 for name in ("kinetic", "overview"):
                     assert {Path(line.split()[-1]).resolve() for line in maps
-                            if line.endswith(f"/lib{name}.so")} == {(BUILD / f"plugin/lib{name}.so").resolve()}
+                            if line.endswith(f"/lib{name}.so")} == {(ROOT / f"build/plugin/lib{name}.so").resolve()}
                 children.append(subprocess.Popen(
                     ["foot", "--config=/dev/null", "--title=Kinetic overview regression",
                      "--override=colors-dark.background=993333", "sh", "-c", "read line"],
