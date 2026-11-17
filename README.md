@@ -10,6 +10,8 @@ like any GTK 4 app: kinetic, at the speed set in Settings.
 
 [Labwc design backports](docs/wayfire-backports.md) bring updated open/close
 motion and per-monitor-combination layout recall to this Wayfire branch.
+The bundled plugins also support [Wayfire's VulkanFX build](docs/vulkanfx.md),
+using the compositor's matching wlroots renderer ABI.
 
 ## What's in it
 
