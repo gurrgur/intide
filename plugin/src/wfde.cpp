@@ -54,6 +54,7 @@
 #include <wayfire/util.hpp>
 #include <wayfire/debug.hpp>
 
+#include <gio/gdesktopappinfo.h>
 #include <map>
 #include <fstream>
 #include <cstdlib>
@@ -761,7 +762,26 @@ class wfde_plugin_t : public wf::plugin_interface_t
             int limit = data.has_member("max_events") ? data["max_events"].as_int() : 100000;
             try
             {
-                auto error = event_trace.start(wf::get_core().display, wf::get_core(), limit);
+                auto error = event_trace.start(wf::get_core().display, wf::get_core(), limit,
+                    [] (wl_client *client)
+                    {
+                        for (auto view : wf::get_core().get_all_views())
+                        {
+                            if (view->get_client() != client) continue;
+                            auto id = view->get_app_id();
+                            if (id.empty()) continue;
+                            auto desktop_id = id.size() >= 8 && id.substr(id.size() - 8) == ".desktop" ?
+                                id : id + ".desktop";
+                            if (auto info = g_desktop_app_info_new(desktop_id.c_str()))
+                            {
+                                std::string name = g_app_info_get_display_name(G_APP_INFO(info));
+                                g_object_unref(info);
+                                return name + " [" + id + "]";
+                            }
+                            return id;
+                        }
+                        return std::string{};
+                    });
                 if (!error.empty()) return wf::ipc::json_error(error);
             } catch (const std::exception& error)
             {

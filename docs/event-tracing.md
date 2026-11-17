@@ -46,9 +46,14 @@ with a different writable filename. Plugin unload discards unsaved capture data.
 Perfetto shows virtual processes/tracks, not actual OS thread scheduling:
 
 - **Wayfire → Output NAME**: each output lifetime has its own track.
-- **Client #N (PID P) → wl_surface@ID (#N)**: each observed surface lifetime
-  has its own track. Connection serials distinguish clients even with the same
-  PID; new tracks prevent object-ID reuse from joining unrelated surfaces.
+- **APPLICATION [app ID] — Client #N (PID P) → wl_surface@ID (#N)**: each
+  observed surface lifetime has its own track. Application names come from
+  Wayfire view app IDs and installed desktop entries, falling back to the app ID
+  or `/proc/PID/comm`. Names are discovered once per client and refreshed at stop
+  when a late app ID becomes available. Clients that exit early keep their cached
+  name. Names are best-effort: several apps sharing one Wayland connection share
+  a process label. Connection serials distinguish clients even with the same PID;
+  new tracks prevent object-ID reuse from joining unrelated surfaces.
 
 Events include:
 
@@ -60,7 +65,8 @@ Events include:
 | `commit_received` | Received commit request; `sequence` is this surface's capture-local commit count |
 | `callback_to_next_commit` | Observed interval from a callback sent to the next commit received |
 | `response_interrupted` | Response window ended at surface destruction or capture stop, not a commit |
-| `callback_deadline`, `composition_deadline` | Scheduling decisions, with absolute `target_ns` |
+| `callback_deadline`, `composition_deadline`, `presentation_deadline` | Scheduling decisions and intended presentation, with absolute `target_ns` |
+| `scheduler: scheduled`, `scheduler: ...` | Budget scheduling enabled, or explicit fallback reason such as stale/unknown/future feedback, insufficient headroom or adaptive sync |
 | `... (target)` | Marker at the planned deadline, not evidence it was met |
 | `callbacks_sent`, `callback_timer_fired`, `repaint_timer_fired` | Actual callback-broadcast/timer dispatch; `lateness_ns` compares with its target |
 | `repaint_immediate` | No repaint timer was used |
@@ -69,7 +75,10 @@ Events include:
 | `repaint_skipped`, `direct_scanout` | Repaint outcome/path |
 | `output_commit` | Successful wlroots output commit; output commit sequence attached |
 | `presented`, `discarded` | Receipt of wlroots presentation feedback, with commit/vblank sequences |
-| `presentation (reported)` | Marker at the reported presentation timestamp, when in the capture's clock range |
+| `presentation (reported)` | Output marker at the reported presentation timestamp, including near-future DRM estimates |
+| `presentation_requested` | Client requested `wp_presentation` feedback for its next surface commit |
+| `client_presented`, `client_discarded` | Receipt/send time of per-surface presentation feedback, associated with that surface's capture-local commit sequence |
+| `client presentation (reported)` | Per-surface marker at the timestamp carried by the client's presentation feedback |
 | `output_created`, `output_destroyed`, `schedule_cancelled` | Output/scheduler lifecycle |
 
 The two new render budgets, VRR state, refresh feedback, targets and output commit
@@ -87,29 +96,40 @@ callback. Truncation may leave unfinished slices. Existing callback requests
 from before capture started are not retrospectively associated with surfaces.
 
 Commit receipt is not proof that synchronized subsurface state was applied or
-that Wayfire used that buffer. Buffer IDs can be reused; no cross-client buffer
-flow or client-to-output consumption arrows are inferred. Xwayland appears as a
-Wayland client connection, not separate fully instrumented X11 applications.
+that Wayfire used that buffer. Per-client presentation events are recorded only
+when the application requests `wp_presentation` feedback; no extra requests are
+injected. Feedback requests predating capture cannot be associated retroactively.
+Their arguments retain `presentation_ns`, `refresh_ns`, `vblank_sequence`,
+`presentation_flags`, and the client's `output_resource_id` when supplied by
+`sync_output`. Output resource IDs are client-local, not global output IDs.
+
+Buffer IDs can be reused; no cross-client buffer flow or client-to-output
+consumption arrows are inferred. Xwayland appears as a Wayland client connection,
+not separate fully instrumented X11 applications.
 
 ## Timing, overhead and privacy
 
 All capture timestamps use `CLOCK_MONOTONIC`, exported as relative microseconds;
 `metadata.origin_ns` preserves the absolute origin. Presentation feedback also
-keeps its reported timestamp as an argument. This milestone does **not** record
+keeps its reported timestamp as an argument. A reported presentation timestamp
+can slightly precede or follow delivery of its notification. Near-future values
+within half a refresh interval are shown, rather than discarded as clock errors.
+They remain estimates, not proof of physical scanout timing. This milestone does **not** record
 kernel vblank interrupts, CPU scheduling, GPU completion or physical scanout.
 Headless presentation feedback is synthetic, not a physical refresh measurement.
 
 Recording is off by default. Enabled capture adds a filtered protocol logger,
-small event records and bounded lifetime maps. No JSON serialization or disk
-writes happen on capture paths. Export is synchronous **after capture stops**
+small event records and bounded lifetime maps. Application-name discovery may
+read desktop metadata or `/proc` once per client, not once per frame. No JSON
+serialization or trace-file writes happen on capture paths. Export is synchronous **after capture stops**
 and can briefly stall the compositor for large files; use short captures first.
 Traces include a visible truncated-capture marker and dropped-observation count.
 Neither count measures lost display frames. Tracing itself can perturb timing.
 
 Files are created exclusively with mode **0600**; existing files and final-path
 symlinks are refused. No window titles, input contents, pixels, command lines or
-arbitrary protocol arguments are recorded. PIDs, surface/resource IDs, connector
-names and activity timings remain potentially sensitive. Inspect files before
+arbitrary protocol arguments are recorded. Application names/IDs, PIDs,
+surface/resource IDs, connector names and activity timings remain potentially sensitive. Inspect files before
 sharing; opening a local trace in Perfetto does not require publishing it.
 
 ## IPC and validation
@@ -129,8 +149,10 @@ python tests/event_trace_headless.py
 ```
 
 The fixture uses actual libwayland clients/server and the actual recorder;
-checks callback filtering, commits, multiple connections, resource reuse,
-restart/teardown, bounds, JSON escaping and private/exclusive export. It applies
+checks callback filtering, commits, per-client presentation/discard feedback,
+near-future presentation markers, application-name refresh/UTF-8 bounds,
+multiple connections, resource reuse, restart/teardown, bounds, JSON escaping and
+private/exclusive export. It applies
 all shared compositor patches to upstream and checks bridge/patch parity.
 The headless test checks native hooks, a GTK client's activity, IPC export and
 output hotplug without touching the desktop session. Real DRM timing and visual

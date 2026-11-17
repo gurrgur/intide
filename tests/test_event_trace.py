@@ -20,7 +20,7 @@ class EventTraceTests(unittest.TestCase):
         archive = ROOT / "packaging/arch-wayfire/wayfire-0.11.0.tar.xz"
         if not archive.exists():
             raise unittest.SkipTest("Download upstream Wayfire tarball with makepkg first")
-        for tool in ("c++", "pkg-config", "patch", "tar"):
+        for tool in ("c++", "cc", "pkg-config", "patch", "tar", "wayland-scanner"):
             if not shutil.which(tool):
                 raise unittest.SkipTest(f"Missing {tool}")
         cls.temp = tempfile.TemporaryDirectory()
@@ -33,9 +33,20 @@ class EventTraceTests(unittest.TestCase):
                            cwd=cls.source, capture_output=True, check=True)
         flags = shlex.split(subprocess.check_output(
             ["pkg-config", "--cflags", "--libs", "wayfire", "wayland-client", "yyjson"], text=True))
+        protocol_dir = Path(subprocess.check_output(
+            ["pkg-config", "--variable=pkgdatadir", "wayland-protocols"], text=True).strip())
+        protocol = protocol_dir / "stable/presentation-time/presentation-time.xml"
+        for mode, name in (("server-header", "presentation-time-server-protocol.h"),
+                           ("client-header", "presentation-time-client-protocol.h"),
+                           ("private-code", "presentation-time.c")):
+            subprocess.run(["wayland-scanner", mode, str(protocol), str(cls.directory / name)], check=True)
+        protocol_object = cls.directory / "presentation-time.o"
+        subprocess.run(["cc", "-c", str(cls.directory / "presentation-time.c"),
+                        "-o", str(protocol_object)], check=True)
         binary = cls.directory / "recorder-test"
         subprocess.run(["c++", "-std=c++17", "-UNDEBUG", "-Wall", "-Wextra", "-Werror",
-                        "-I", str(ROOT / "plugin/src"), str(ROOT / "tests/event_trace_fixture.cpp"),
+                        "-I", str(ROOT / "plugin/src"), "-I", str(cls.directory),
+                        str(ROOT / "tests/event_trace_fixture.cpp"), str(protocol_object),
                         str(cls.source / "src/core/object.cpp"),
                         str(cls.source / "subprojects/wf-json/src/json.cpp"),
                         *flags, "-o", str(binary)], check=True)
@@ -72,9 +83,28 @@ class EventTraceTests(unittest.TestCase):
         self.assertAlmostEqual(target["ts"] - planned["ts"], 5000)
         sent = next(event for event in events if event["name"] == "callbacks_sent")
         self.assertEqual(sent["args"]["lateness_ns"], 1000)
-        self.assertTrue(any(event["name"] == "presentation (reported)" for event in events))
+        reported = next(event for event in events if event["name"] == "presentation (reported)")
+        self.assertAlmostEqual(reported["ts"] - presentation["ts"], 410.783)
+        labels = [event.get("args", {}).get("name", "") for event in events if event["name"] == "process_name"]
+        self.assertTrue(any(name.startswith("Updated application — Client #1") for name in labels))
+        self.assertTrue(any(name.startswith("Fixture application — Client #2") for name in labels))
         self.assertEqual(self.trace["metadata"]["clock"], "CLOCK_MONOTONIC")
         self.assertGreater(self.trace["metadata"]["origin_ns"], 0)
+
+    def test_client_presentation_feedback(self):
+        events = self.trace["traceEvents"]
+        presented = next(event for event in events if event["name"] == "client_presented")
+        discarded = next(event for event in events if event["name"] == "client_discarded")
+        reported = next(event for event in events if event["name"] == "client presentation (reported)")
+        self.assertEqual(presented["args"]["sequence"], 1)
+        self.assertEqual(discarded["args"]["sequence"], 2)
+        self.assertEqual(presented["args"]["vblank_sequence"], 99)
+        self.assertEqual(presented["args"]["refresh_ns"], 8333333)
+        self.assertTrue(presented["args"]["presented"])
+        self.assertFalse(discarded["args"]["presented"])
+        self.assertEqual(reported["tid"], presented["tid"])
+        self.assertGreater(reported["ts"], presented["ts"])
+        self.assertEqual(sum(event["name"] == "presentation_requested" for event in events), 2)
 
     def test_bounded_capture_and_private_file(self):
         bounded = json.loads(Path(str(self.path) + ".bounded").read_text())
@@ -91,6 +121,10 @@ class EventTraceTests(unittest.TestCase):
         self.assertTrue(any(event["name"] == "response_interrupted" for event in events))
         response = [event["ph"] for event in events if event["name"] == "callback_to_next_commit"]
         self.assertEqual(response, ["B", "E"])
+        label = next(event["args"]["name"] for event in events if event["name"] == "process_name")
+        application = label.split(" — ")[0]
+        self.assertEqual(application, "x" * 99 + "\ufffd" + "😀" * 6)
+        self.assertLessEqual(len(application.encode("utf-8")), 127)
 
     def test_bridge_and_patch_copies_match(self):
         self.assertEqual((ROOT / "plugin/common/render-trace.hpp").read_bytes(),

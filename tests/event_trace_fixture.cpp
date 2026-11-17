@@ -1,4 +1,6 @@
 #include "event-trace.hpp"
+#include "presentation-time-client-protocol.h"
+#include "presentation-time-server-protocol.h"
 #include <cassert>
 #include <sys/socket.h>
 #include <wayland-client.h>
@@ -7,6 +9,14 @@
 struct server_state
 {
     wl_resource* callback = nullptr;
+    wl_resource* feedback = nullptr;
+    bool discard = false;
+};
+
+struct client_globals
+{
+    wl_compositor* compositor = nullptr;
+    wp_presentation* presentation = nullptr;
 };
 
 static void
@@ -30,6 +40,28 @@ commit(wl_client*, wl_resource* surface)
         wl_resource_destroy(state->callback);
         state->callback = nullptr;
     }
+    if (state->feedback)
+    {
+        if (state->discard)
+            wp_presentation_feedback_send_discarded(state->feedback);
+        else
+        {
+            timespec stamp;
+            clock_gettime(CLOCK_MONOTONIC, &stamp);
+            uint64_t time = uint64_t(stamp.tv_sec) * 1'000'000'000 + stamp.tv_nsec + 410'783;
+            uint64_t seconds = time / 1'000'000'000;
+            wp_presentation_feedback_send_presented(state->feedback,
+                                                    seconds >> 32,
+                                                    seconds,
+                                                    time % 1'000'000'000,
+                                                    8'333'333,
+                                                    0,
+                                                    99,
+                                                    WP_PRESENTATION_FEEDBACK_KIND_VSYNC);
+        }
+        wl_resource_destroy(state->feedback);
+        state->feedback = nullptr;
+    }
 }
 static void
 create_surface(wl_client* client, wl_resource* compositor, uint32_t id)
@@ -50,11 +82,61 @@ bind_compositor(wl_client* client, void* data, uint32_t, uint32_t id)
     wl_resource_set_implementation(resource, &implementation, data, nullptr);
 }
 static void
+presentation_feedback(wl_client* client, wl_resource* presentation, wl_resource*, uint32_t id)
+{
+    auto state = static_cast<server_state*>(wl_resource_get_user_data(presentation));
+    state->feedback = wl_resource_create(client, &wp_presentation_feedback_interface, 1, id);
+}
+static void
+bind_presentation(wl_client* client, void* data, uint32_t, uint32_t id)
+{
+    static struct wp_presentation_interface implementation{};
+    implementation.destroy = destroy_surface;
+    implementation.feedback = presentation_feedback;
+    auto resource = wl_resource_create(client, &wp_presentation_interface, 1, id);
+    wl_resource_set_implementation(resource, &implementation, data, nullptr);
+    wp_presentation_send_clock_id(resource, CLOCK_MONOTONIC);
+}
+static void
+clock_id(void*, wp_presentation*, uint32_t)
+{
+}
+static const wp_presentation_listener presentation_listener{ clock_id };
+static void
+feedback_sync(void*, struct wp_presentation_feedback*, wl_output*)
+{
+}
+static void
+feedback_presented(void*,
+                   struct wp_presentation_feedback* feedback,
+                   uint32_t,
+                   uint32_t,
+                   uint32_t,
+                   uint32_t,
+                   uint32_t,
+                   uint32_t,
+                   uint32_t)
+{
+    wp_presentation_feedback_destroy(feedback);
+}
+static void
+feedback_discarded(void*, struct wp_presentation_feedback* feedback)
+{
+    wp_presentation_feedback_destroy(feedback);
+}
+static const wp_presentation_feedback_listener feedback_listener{ feedback_sync,
+                                                                  feedback_presented,
+                                                                  feedback_discarded };
+
+static void
 global(void* data, wl_registry* registry, uint32_t name, const char* interface, uint32_t)
 {
     if (!std::strcmp(interface, "wl_compositor"))
-        *static_cast<wl_compositor**>(data) =
+        static_cast<client_globals*>(data)->compositor =
           static_cast<wl_compositor*>(wl_registry_bind(registry, name, &wl_compositor_interface, 4));
+    if (!std::strcmp(interface, "wp_presentation"))
+        static_cast<client_globals*>(data)->presentation =
+          static_cast<wp_presentation*>(wl_registry_bind(registry, name, &wp_presentation_interface, 1));
 }
 static void
 removed(void*, wl_registry*, uint32_t)
@@ -80,7 +162,14 @@ main(int argc, char** argv)
     wf::signal::connection_t<wf::render_trace_control_signal> control = [](auto* event) { ++event->outputs; };
     core.connect(&control);
     assert(!trace.start(display, core, 999).empty());
-    assert(trace.start(display, core).empty());
+    bool application_ready = false;
+    assert(trace
+             .start(display,
+                    core,
+                    100000,
+                    [&](wl_client*)
+                    { return application_ready ? "Updated application" : "Fixture application"; })
+             .empty());
     assert(!trace.start(display, core).empty());
     assert(!trace.save(argv[1]).empty()); // Must stop before file I/O.
     wf::render_trace_query_signal query;
@@ -89,29 +178,37 @@ main(int argc, char** argv)
 
     server_state state;
     assert(wl_global_create(display, &wl_compositor_interface, 4, &state, bind_compositor));
+    assert(wl_global_create(display, &wp_presentation_interface, 1, &state, bind_presentation));
     int sockets[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sockets) == 0);
     auto server_client = wl_client_create(display, sockets[0]);
     assert(server_client);
     auto connection = wl_display_connect_to_fd(sockets[1]);
     assert(connection);
-    wl_compositor* compositor = nullptr;
+    client_globals globals;
     auto registry = wl_display_get_registry(connection);
     const wl_registry_listener registry_listener{ global, removed };
-    wl_registry_add_listener(registry, &registry_listener, &compositor);
+    wl_registry_add_listener(registry, &registry_listener, &globals);
     assert(wl_display_flush(connection) >= 0);
     assert(wl_event_loop_dispatch(loop, 0) == 0);
     wl_display_flush_clients(display);
     assert(wl_display_dispatch(connection) >= 0);
-    assert(compositor);
+    auto compositor = globals.compositor;
+    assert(compositor && globals.presentation);
+    wp_presentation_add_listener(globals.presentation, &presentation_listener, nullptr);
 
     auto surface = wl_compositor_create_surface(compositor);
     auto callback = wl_surface_frame(surface);
     const wl_callback_listener callback_listener{ callback_done };
     wl_callback_add_listener(callback, &callback_listener, nullptr);
+    auto feedback = wp_presentation_feedback(globals.presentation, surface);
+    wp_presentation_feedback_add_listener(feedback, &feedback_listener, nullptr);
     wl_surface_commit(surface);
     assert(wl_display_flush(connection) >= 0);
     assert(wl_event_loop_dispatch(loop, 0) == 0);
+    state.discard = true;
+    feedback = wp_presentation_feedback(globals.presentation, surface);
+    wp_presentation_feedback_add_listener(feedback, &feedback_listener, nullptr);
     wl_surface_commit(surface);
     wl_surface_destroy(surface);
     assert(wl_display_flush(connection) >= 0);
@@ -139,19 +236,22 @@ main(int argc, char** argv)
     auto other_connection = wl_display_connect_to_fd(other_sockets[1]);
     assert(other_client && other_connection);
     auto other_registry = wl_display_get_registry(other_connection);
-    wl_compositor* other_compositor = nullptr;
-    wl_registry_add_listener(other_registry, &registry_listener, &other_compositor);
+    client_globals other_globals;
+    wl_registry_add_listener(other_registry, &registry_listener, &other_globals);
     assert(wl_display_flush(other_connection) >= 0);
     assert(wl_event_loop_dispatch(loop, 0) == 0);
     wl_display_flush_clients(display);
     assert(wl_display_dispatch(other_connection) >= 0);
-    assert(other_compositor);
+    auto other_compositor = other_globals.compositor;
+    assert(other_compositor && other_globals.presentation);
+    wp_presentation_add_listener(other_globals.presentation, &presentation_listener, nullptr);
     auto other_surface = wl_compositor_create_surface(other_compositor);
     wl_surface_commit(other_surface);
     assert(wl_display_flush(other_connection) >= 0);
     assert(wl_event_loop_dispatch(loop, 0) == 0);
     wl_client_destroy(other_client);
     wl_surface_destroy(other_surface);
+    wp_presentation_destroy(other_globals.presentation);
     wl_compositor_destroy(other_compositor);
     wl_registry_destroy(other_registry);
     wl_display_disconnect(other_connection);
@@ -178,9 +278,10 @@ main(int argc, char** argv)
     event.phase = 'i';
     event.sequence = 42;
     event.presented = true;
-    event.presentation_ns = event.timestamp_ns;
+    event.presentation_ns = event.timestamp_ns + 410'783;
     event.refresh_ns = 8'333'333;
     core.emit(&event);
+    application_ready = true;
     trace.stop();
     query.enabled = false;
     core.emit(&query);
@@ -194,8 +295,13 @@ main(int argc, char** argv)
     assert(!trace.save("relative.json").empty());
     assert(!trace.save(std::string(argv[1]) + std::string("\0bad", 4)).empty());
 
-    // Stop with live resources and an outstanding response window, then restart.
-    assert(trace.start(display, core, 1000).empty());
+    // Stop with live resources; application names must remain bounded, valid UTF-8.
+    assert(trace
+             .start(display,
+                    core,
+                    1000,
+                    [](wl_client*) { return std::string(99, 'x') + char(0xff) + u8"😀😀😀😀😀😀😀😀😀😀"; })
+             .empty());
     surface = wl_compositor_create_surface(compositor);
     callback = wl_surface_frame(surface);
     wl_callback_add_listener(callback, &callback_listener, nullptr);
@@ -218,6 +324,7 @@ main(int argc, char** argv)
     trace.stop();
     assert(trace.save(std::string(argv[1]) + ".bounded").empty());
     wl_surface_destroy(surface);
+    wp_presentation_destroy(globals.presentation);
     wl_compositor_destroy(compositor);
     wl_registry_destroy(registry);
     wl_display_disconnect(connection);

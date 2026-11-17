@@ -38,11 +38,14 @@ def main():
         tmp = Path(directory)
         runtime = tmp / "runtime"
         runtime.mkdir(mode=0o700)
+        desktop = tmp / "share/applications/org.wfde.TraceFixture.desktop"
+        desktop.parent.mkdir(parents=True)
+        desktop.write_text("[Desktop Entry]\nType=Application\nName=Trace fixture application\nExec=true\n")
         config = tmp / "wayfire.ini"
         config.write_text("[core]\nplugins = ipc ipc-rules wfde\nxwayland = false\n"
                           "compositor_render_budget = 2\nclient_render_budget = 5\n"
                           "[output:HEADLESS-1]\nmode = 800x600@60000\n")
-        env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime),
+        env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "XDG_DATA_HOME": str(tmp / "share"),
                "WAYFIRE_PLUGIN_PATH": str(BUILD / "plugin"),
                "WAYFIRE_PLUGIN_XML_PATH": f"{ROOT / 'plugin/metadata'}:{CORE / 'wayfire-0.11.0/metadata'}",
                "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
@@ -73,6 +76,9 @@ def main():
                 required = {"frame_requested", "frame_callback_sent", "commit_received", "composition",
                             "render_pass_submit", "output_commit", "presented", "output_created", "output_destroyed"}
                 assert required <= names, required - names
+                assert any("Trace fixture application [org.wfde.TraceFixture]" in event.get("args", {}).get("name", "")
+                           for event in trace["traceEvents"] if event["name"] == "process_name"), "Missing app ID label"
+                assert any(name.startswith("scheduler:") for name in names), "Missing scheduler diagnostics"
                 assert trace["metadata"]["dropped_events"] == 0
                 assert stat.S_IMODE(path.stat().st_mode) == 0o600
                 print(f"headless capture/export/hotplug passed: {reply['events']} events")

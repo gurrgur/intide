@@ -11,6 +11,7 @@ pangocairo = dependency('pangocairo')
 rsvg     = dependency('librsvg-2.0')
 glib     = dependency('glib-2.0')
 gio      = dependency('gio-2.0')
+giounix  = dependency('gio-unix-2.0')
 
 plugin_deps = [wayfire, wlroots, wfconfig, glm]
 text_deps = [cairo, pango, pangocairo]
@@ -70,7 +71,7 @@ xdg_shell_header = custom_target('xdg-shell-protocol.h',
 shared_module('wfde',
     ['src/wfde.cpp', xdg_shell_header],
     cpp_args: plugin_args,
-    dependencies: plugin_deps + [pangocairo],
+    dependencies: plugin_deps + [pangocairo, giounix],
     install: true,
     install_dir: plugindir)
 

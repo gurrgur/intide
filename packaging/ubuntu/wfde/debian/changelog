@@ -1,3 +1,11 @@
+wfde (0.1.0-32) resolute; urgency=medium
+
+  * Label traced clients with desktop application names/app IDs, with a
+    process-name fallback. Record per-client presentation/discard feedback.
+  * Show valid near-future presentation timestamps and presentation targets.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Tue, 17 Nov 2026 23:09:43 +0100
+
 wfde (0.1.0-31) resolute; urgency=medium
 
   * Add bounded client/compositor event recording through wfde/trace-events
