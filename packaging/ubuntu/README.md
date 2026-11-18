@@ -9,7 +9,7 @@ source packages in an `ubuntu:26.04` container (podman or docker):
 | wlroots (`libwlroots-0.20`) | 0.20.2-1~wfde26.04.2 | Debian sid package + `../wlroots-wfde` cursor patch; installs next to Ubuntu's 0.19 |
 | wf-config (`libwf-config1`) | 0.11.0-0wfde1 | upstream release + `wf-config/debian` |
 | wayfire | 0.11.0-0wfde11 | upstream release + `wayfire/debian` + `../patches/wayfire` (replaces Ubuntu's 0.10) |
-| wfde | 0.1.0+wfde40 | tracked files from this checkout, including local edits + `wfde/debian` |
+| wfde | 0.1.0+wfde41 | tracked files from this checkout, including local edits + `wfde/debian` |
 
 ```sh
 cd packaging/ubuntu

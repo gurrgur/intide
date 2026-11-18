@@ -302,13 +302,8 @@ plugin set fixed while Settings continues to apply user preferences live.
 
 ## Build and install
 
-Needs Wayfire 0.11, Python 3 with PyGObject, GTK 4, gtk4-layer-shell,
-libadwaita, libnm, WirePlumber (with GObject introspection), BlueZ, UPower,
-wlr-randr, swayidle, gtklock, polkit-gnome, grim/slurp/wl-clipboard.
-Building the bundled plugins also needs cairo, pango/pangocairo, librsvg,
-GLib/GIO development files and `wayland-scanner` (plus glm and wf-config).
-Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme,
-plasma-integration (Qt/KDE apps follow light/dark mode).
+See [package dependencies](packaging/DEPENDENCIES.md) for required runtime
+packages, build tools, and optional integrations on Arch and Ubuntu.
 
 Arch Linux:
 

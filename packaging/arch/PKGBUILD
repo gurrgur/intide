@@ -2,31 +2,30 @@
 # Needs the patched Wayfire first:        cd packaging/arch-wayfire && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=34
+pkgrel=35
 pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('wayfire-wfde>=0.11.0-11' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
-         'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
+depends=('wayfire-wfde>=0.11.0-12' 'python' 'python-gobject' 'dbus' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+         'gdk-pixbuf2' 'graphene' 'libnm' 'networkmanager' 'bluez' 'upower'
+         'libwireplumber' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'swayidle' 'gtklock' 'polkit-gnome'
          'grim' 'slurp' 'wl-clipboard' 'libnotify' 'xorg-xwayland'
-         'cairo' 'pango' 'librsvg' 'glib2')
+         'cairo' 'pango' 'librsvg' 'glib2' 'plasma-integration' 'qt6-base>=6.12' 'union>=6.8')
 optdepends=('power-profiles-daemon: power mode in quick settings'
             'gammastep: night light'
             'playerctl: media controls in quick settings'
             'adw-gtk-theme: GTK 3 apps that follow light/dark mode'
-            'plasma-integration: Qt and KDE apps that follow light/dark mode and the chosen color schemes'
             'mousepad: opt-in GTK 3 appearance preview (wfde-mousepad)'
             'network-manager-applet: advanced network settings (nm-connection-editor)'
             'gnome-keyring: secrets portal'
-            'qt6-wayland: Qt 6 apps as native Wayland clients (sharp at fractional scales)'
             'qt5-wayland: Qt 5 apps as native Wayland clients')
 makedepends=('meson' 'ninja' 'glm' 'wayland' 'wayland-protocols')
 
 build() {
   if pkg-config --print-requires wayfire | grep -q '^wlroots-vkfx-'; then
-    error 'Build/install non-VulkanFX wayfire-wfde>=0.11.0-11 first'
+    error 'Build/install non-VulkanFX wayfire-wfde>=0.11.0-12 first'
     return 1
   fi
   # LTO writes large temporary files; keep them next to the build instead of

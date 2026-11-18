@@ -1,3 +1,10 @@
+wfde (0.1.0+wfde41) resolute; urgency=medium
+
+  * Require Qt 6 Wayland support, KDE palette integration and Wayfire
+    with the resize focus fix. Include the managed Union style assets.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 22:23:00 +0100
+
 wfde (0.1.0+wfde40) resolute; urgency=medium
 
   * Keep keyboard focus on windows while moving them.
