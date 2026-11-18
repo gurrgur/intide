@@ -5,6 +5,13 @@
 vars="WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID
       XDG_SESSION_TYPE DESKTOP_SESSION QT_QPA_PLATFORM QT_QPA_PLATFORMTHEME MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT
       _JAVA_AWT_WM_NONREPARENTING WFDE_SESSION_VARS ${WFDE_SESSION_VARS:-}"
+# systemctl import-environment rejects the whole list if a name repeats, which
+# happens when ~/.config/wfde/environment sets one of the variables above.
+unique=
+for var in $vars; do
+    case " $unique " in *" $var "*) ;; *) unique="$unique $var" ;; esac
+done
+vars=${unique# }
 
 if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
     # shellcheck disable=SC2086

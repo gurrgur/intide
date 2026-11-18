@@ -80,9 +80,15 @@ status=$?
 python3 -m wfde.common.session_styles disable || true
 if command -v systemctl >/dev/null; then
     systemctl --user stop wfde-session.target wfde-shell.service wfde-polkit-agent.service 2>/dev/null
+    # unset-environment rejects the whole list if a name repeats, which happens
+    # when ~/.config/wfde/environment sets one of the fixed variables.
+    unique=
+    for var in WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG XDG_CURRENT_DESKTOP \
+               XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME WFDE_SESSION_VARS \
+               ${WFDE_SESSION_VARS:-}; do
+        case " $unique " in *" $var "*) ;; *) unique="$unique $var" ;; esac
+    done
     # shellcheck disable=SC2086
-    systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG \
-        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME WFDE_SESSION_VARS \
-        ${WFDE_SESSION_VARS:-} 2>/dev/null
+    systemctl --user unset-environment $unique 2>/dev/null
 fi
 exit $status
