@@ -222,6 +222,33 @@ def _theme_names(kind):
     return sorted(names, key=str.lower)
 
 
+def _title_font_row(g):
+    """windeco's title font: family and face go to windeco/font (a Pango font
+    string without size), the size in points to windeco/font_size."""
+    from gi.repository import Pango
+    family = IniKey("windeco/font", str, "Segoe UI")
+    size = IniKey("windeco/font_size", float, 9.0)
+    r = W.row(Adw.ActionRow, "Title bar font")
+    desc = Pango.FontDescription.from_string(family.get() or "Segoe UI")
+    desc.set_size(int(round((size.get() or 9.0) * Pango.SCALE)))
+    btn = Gtk.FontDialogButton(dialog=Gtk.FontDialog(), valign=Gtk.Align.CENTER,
+                               level=Gtk.FontLevel.FONT, use_font=True, use_size=True)
+    btn.set_font_desc(desc)
+
+    def changed(b, _):
+        d = b.get_font_desc()
+        if not d:
+            return
+        pt = d.get_size() / Pango.SCALE if d.get_size() else 9.0
+        d = d.copy()
+        d.unset_fields(Pango.FontMask.SIZE)
+        family.set(d.to_string())
+        size.set(min(32.0, max(4.0, pt)))
+    btn.connect("notify::font-desc", changed)
+    r.add_suffix(btn)
+    g.add(r)
+
+
 def themes():
     p = W.page()
     iface = "org.gnome.desktop.interface"
@@ -259,6 +286,7 @@ def themes():
     W.combo_row(frames, "Frame colors", IniKey("windeco/theme", str, "auto"),
                 [("auto", "Follow system"), ("light", "Light"), ("dark", "Dark")])
     W.switch_row(frames, "Window shadows", IniKey("windeco/shadows", bool, True))
+    _title_font_row(frames)
     W.nav_row(frames, "Outline-only apps", "Apps that draw their own title bar, like Chrome or VS Code",
               None, lambda: p.get_root().push("outline-apps"))
 
