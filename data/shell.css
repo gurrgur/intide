@@ -278,28 +278,45 @@ window.flyout-surface {
   min-width: 640px;
 }
 
-.start-menu.opening .start-apps,
-.start-menu.opening .start-pinned > .start-heading,
-.start-menu.opening .pinned-tile {
-  animation: start-content-in 210ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+/* Keep the panel opaque so it doesn't mask the content fade. */
+.start-menu.opening {
+  animation: start-panel-in 160ms cubic-bezier(0.1, 0.9, 0.2, 1);
 }
 
-.start-menu.opening .start-pinned > .start-heading,
+.start-menu.opening .start-apps,
+.start-menu.opening .start-pinned > .start-heading {
+  animation: start-content-in 180ms ease-out backwards;
+}
+
+.start-menu.opening .start-pinned > .start-heading {
+  animation-delay: 28ms;
+}
+
 .start-menu.opening .pinned-tile {
-  animation-delay: 24ms;
+  animation: start-tile-in 180ms ease-out 28ms backwards;
 }
 
 /* Four tiles per row; cap the stagger so long grids still settle promptly. */
 .start-menu.opening flowboxchild:nth-child(n+5) > .pinned-tile {
-  animation-delay: 48ms;
+  animation-delay: 68ms;
 }
 
 .start-menu.opening flowboxchild:nth-child(n+9) > .pinned-tile {
-  animation-delay: 72ms;
+  animation-delay: 108ms;
+}
+
+@keyframes start-panel-in {
+  from { transform: translateY(24px); }
+  to { transform: none; }
 }
 
 @keyframes start-content-in {
-  from { transform: translateY(16px); opacity: 0; }
+  from { transform: translateY(20px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes start-tile-in {
+  from { transform: translateY(44px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
 
