@@ -333,13 +333,18 @@ class SettingsWindow(Adw.ApplicationWindow):
             self.nav.replace([self._home_page()])
             self.split.set_show_content(True)
             return
-        self.nav.replace([self._category_page(row.cid)])
+        self.nav.replace(self._stack(row.cid))
         self.split.set_show_content(True)
-        cat = next(c for c in CATEGORIES if c[0] == row.cid)
-        if len(cat[3]) == 1:
-            self.push(cat[3][0], animate=False)
 
-    def push(self, pid, animate=True):
+    def _stack(self, cid, pid=None):
+        """Navigation pages for a category, optionally down to one of its pages.
+        A category with a single page shows that page directly (no list of one)."""
+        subs = next(c[3] for c in CATEGORIES if c[0] == cid)
+        if len(subs) == 1:
+            return [self._page(subs[0])]
+        return [self._category_page(cid)] + ([self._page(pid)] if pid and pid != cid else [])
+
+    def _page(self, pid):
         title, icon = PAGE_INFO[pid]
         try:
             content = build_page(pid)
@@ -351,7 +356,10 @@ class SettingsWindow(Adw.ApplicationWindow):
         tv = Adw.ToolbarView()
         tv.add_top_bar(_configure_headerbar(Adw.HeaderBar()))
         tv.set_content(content)
-        page = Adw.NavigationPage(title=title, child=tv, tag=pid)
+        return Adw.NavigationPage(title=title, child=tv, tag=pid)
+
+    def push(self, pid, animate=True):
+        page = self._page(pid)
         if animate:
             self.nav.push(page)
         else:
@@ -373,9 +381,7 @@ class SettingsWindow(Adw.ApplicationWindow):
             if pid in subs or pid == cid:
                 self._current_cat = cid
                 self.sidebar.select_row(self.sidebar.get_row_at_index(i))
-                self.nav.replace([self._category_page(cid)])
-                if pid != cid:
-                    self.push(pid, animate=False)
+                self.nav.replace(self._stack(cid, pid))
                 self.split.set_show_content(True)
                 return
         print(f"wfde-settings: unknown page {pid}")
