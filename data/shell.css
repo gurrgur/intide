@@ -278,28 +278,32 @@ window.flyout-surface {
   min-width: 640px;
 }
 
+/* Let the panel become mostly opaque before revealing its contents. */
 .start-menu.opening .start-apps,
-.start-menu.opening .start-pinned > .start-heading,
-.start-menu.opening .pinned-tile {
-  animation: start-content-in 210ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+.start-menu.opening .start-pinned > .start-heading {
+  animation: start-content-in 190ms ease-out 75ms backwards;
 }
 
-.start-menu.opening .start-pinned > .start-heading,
 .start-menu.opening .pinned-tile {
-  animation-delay: 24ms;
+  animation: start-tile-in 140ms ease-out 80ms backwards;
 }
 
-/* Four tiles per row; cap the stagger so long grids still settle promptly. */
+/* Four tiles per row; finish the stagger before .opening is cleared at 300ms. */
 .start-menu.opening flowboxchild:nth-child(n+5) > .pinned-tile {
-  animation-delay: 48ms;
+  animation-delay: 115ms;
 }
 
 .start-menu.opening flowboxchild:nth-child(n+9) > .pinned-tile {
-  animation-delay: 72ms;
+  animation-delay: 150ms;
 }
 
 @keyframes start-content-in {
   from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes start-tile-in {
+  from { transform: translateY(44px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
 
