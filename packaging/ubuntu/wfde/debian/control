@@ -66,6 +66,7 @@ Recommends:
  gir1.2-playerctl-2.0,
  gnome-keyring,
  network-manager-gnome,
+ plasma-integration,
  playerctl,
  power-profiles-daemon,
  qt6-wayland,

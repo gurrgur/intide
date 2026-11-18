@@ -55,6 +55,12 @@ fi
 # The user's session variables (~/.config/wfde/environment), e.g. WLR_RENDERER=vulkan.
 # Loaded once, after the D-Bus re-exec, so that values like PATH=$HOME/bin:$PATH
 # are expanded a single time. The file is parsed, not executed.
+# Qt apps take their colors (and the light/dark switch) from kdeglobals through
+# plasma-integration's platform theme. Set before the user's variables, which
+# may choose another theme (qt6ct, ...); a value from the login manager wins too.
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && python3 -m wfde.common.qt_theme --has-kde-platformtheme; then
+    export QT_QPA_PLATFORMTHEME=kde
+fi
 user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval "$user_env"
 
 # Neither environment overrides nor user-local metadata select session policy.
@@ -72,7 +78,7 @@ if command -v systemctl >/dev/null; then
     systemctl --user stop wfde-session.target wfde-shell.service wfde-polkit-agent.service 2>/dev/null
     # shellcheck disable=SC2086
     systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG \
-        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID WFDE_SESSION_VARS \
+        XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME WFDE_SESSION_VARS \
         ${WFDE_SESSION_VARS:-} 2>/dev/null
 fi
 exit $status
