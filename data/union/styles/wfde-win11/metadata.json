@@ -1,0 +1,8 @@
+{
+    "input-type": "css",
+    "name": "WFDE Win11",
+    "description": "Windows 11-inspired controls using the active KDE color scheme.",
+    "version": "0.1.0",
+    "license": "MIT",
+    "authors": ["WFDE contributors"]
+}

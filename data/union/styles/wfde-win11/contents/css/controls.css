@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: MIT */
+
+:root {
+    --corner-radius: 4px;
+    --button-default-size: 34px;
+    --tab-default-height: 30px;
+    --tab-highlight-size: 2px;
+    --tab-background-color: mix(var(--view-background-color), var(--view-text-color), 0.08);
+    --button-active-highlight-color: mix(var(--button-active-background-color), var(--highlight-color), 0.15);
+}
+
+textfield:active-focus,
+searchfield:active-focus,
+textarea:active-focus,
+spinbox:active-focus {
+    border-bottom: 2px solid var(--highlight-color);
+}
+
+checkbox:checked > indicator {
+    background-color: var(--highlight-color);
+    border-color: var(--highlight-color);
+    background-image: url("../../../breeze/contents/images/checkmark.svg") mask var(--highlight-text-color);
+}
+
+checkbox:checked:disabled > indicator {
+    background-color: var(--checkable-indicator-disabled-background-color);
+    border-color: var(--checkable-indicator-disabled-border-color);
+    background-image-mask-color: var(--checkable-indicator-disabled-text-color);
+}
