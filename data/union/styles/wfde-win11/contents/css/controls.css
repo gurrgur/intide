@@ -4,9 +4,56 @@
     --corner-radius: 4px;
     --button-default-size: 34px;
     --tab-default-height: 30px;
-    --tab-highlight-size: 2px;
-    --tab-background-color: mix(var(--view-background-color), var(--view-text-color), 0.08);
+    --tab-highlight-size: 0px;
+    --tab-background-color: transparent;
+    --wfde-tab-hover: mix(var(--window-background-color), var(--window-text-color), 0.08);
+    --wfde-tab-selected: mix(var(--view-background-color), var(--view-text-color), 0.05);
+    --wfde-tab-border: mix(var(--wfde-tab-selected), var(--view-text-color), 0.22);
     --button-active-highlight-color: mix(var(--button-active-background-color), var(--highlight-color), 0.15);
+}
+
+/* Use a raised surface for selection, with accent reserved for keyboard focus. */
+tabbutton,
+tabbutton.immutable {
+    border: 1px solid transparent;
+    border-radius: 6px;
+
+    &:hovered,
+    &:pressed {
+        background-color: var(--wfde-tab-hover);
+    }
+
+    &:checked,
+    &:highlighted {
+        background-color: var(--wfde-tab-selected);
+        color: var(--tab-open-text-color);
+        border: 1px solid var(--wfde-tab-border);
+        border-radius: 6px;
+
+        &[direction="top"],
+        &[direction="bottom"],
+        &[direction="left"],
+        &[direction="right"] {
+            border: 1px solid var(--wfde-tab-border);
+            border-radius: 6px;
+        }
+    }
+
+    &:visual-focus {
+        outline: 2px solid var(--highlight-color);
+    }
+
+    &:disabled {
+        background-color: var(--tab-disabled-background-color);
+        color: var(--tab-disabled-text-color);
+    }
+
+    & > closebutton:hovered,
+    & > closebutton:pressed {
+        background-color: var(--wfde-tab-hover);
+        color: var(--tab-open-text-color);
+        border-radius: 4px;
+    }
 }
 
 textfield:active-focus,
