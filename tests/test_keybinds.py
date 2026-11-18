@@ -21,9 +21,8 @@ class KeybindsTest(unittest.TestCase):
 
     def test_defaults_match_template(self):
         ini = WayfireIni(str(ROOT / "data" / "wayfire.ini"))
-        for _, items in K.SHORTCUTS:
-            for section, key, title, default in items:
-                self.assertEqual(ini.get(section, key), default, f"{section}/{key} ({title})")
+        for section, key, title, default in [i for _, items in K.SHORTCUTS for i in items] + K.RESERVED:
+            self.assertEqual(ini.get(section, key), default, f"{section}/{key} ({title})")
 
     def test_split_keeps_other_alternatives(self):
         self.assertEqual(K.split("<super> KEY_TAB | wfde:taskview"), ("<super> KEY_TAB", ["wfde:taskview"]))
@@ -67,6 +66,11 @@ class KeybindsTest(unittest.TestCase):
         s.remove_custom("custom1", "binding_custom1")
         self.assertNotIn("name_custom1", s.ini.items("command"))
         self.assertEqual(len(s.customs()), 1)
+
+    def test_reserved_media_keys_are_not_custom(self):
+        s = self.store("[command]\nbinding_mute = KEY_MUTE\ncommand_mute = wfde-ctl volume-mute\n")
+        self.assertEqual(s.customs(), [])
+        self.assertEqual(s.conflict("KEY_MUTE", ("", ""))[:2], ("command", "binding_mute"))
 
 
 if __name__ == "__main__":

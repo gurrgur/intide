@@ -356,6 +356,12 @@ class ShortcutsPage(Adw.PreferencesPage):
             apply()
             return
         section, key, other = clash
+        if any((section, key) == (s, k) for s, k, _, _ in K.RESERVED):
+            d = Adw.AlertDialog(heading="Shortcut Not Available",
+                                body=f"{label(binding)} is reserved for “{other}”.")
+            d.add_response("ok", "OK")
+            d.present(parent or self)
+            return
         d = Adw.AlertDialog(heading="Replace Shortcut?",
                             body=f"{label(binding)} is already used for “{other}”. "
                                  f"Replacing it will disable “{other}”.")

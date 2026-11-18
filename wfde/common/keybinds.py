@@ -70,20 +70,23 @@ SHORTCUTS = [
         ("oswitch", "prev_output_with_win", "Move window to previous display", "<super> <shift> KEY_LEFT"),
         ("oswitch", "next_output_with_win", "Move window to next display", "<super> <shift> KEY_RIGHT"),
     ]),
-    ("Sound and media", [
-        ("command", "repeatable_binding_volup", "Volume up", "KEY_VOLUMEUP"),
-        ("command", "repeatable_binding_voldown", "Volume down", "KEY_VOLUMEDOWN"),
-        ("command", "binding_mute", "Mute", "KEY_MUTE"),
-        ("command", "binding_micmute", "Mute microphone", "KEY_MICMUTE"),
-        ("command", "binding_play", "Play or pause", "KEY_PLAYPAUSE"),
-        ("command", "binding_next", "Next track", "KEY_NEXTSONG"),
-        ("command", "binding_prev", "Previous track", "KEY_PREVIOUSSONG"),
-        ("command", "repeatable_binding_lightup", "Brightness up", "KEY_BRIGHTNESSUP"),
-        ("command", "repeatable_binding_lightdown", "Brightness down", "KEY_BRIGHTNESSDOWN"),
-    ]),
 ]
 
-BUILTIN = {(s, k) for _, items in SHORTCUTS for s, k, _, _ in items}
+# Media and hardware keys: bound by WFDE, not shown for remapping, but never
+# offered to another shortcut either.
+RESERVED = [
+    ("command", "repeatable_binding_volup", "Volume up", "KEY_VOLUMEUP"),
+    ("command", "repeatable_binding_voldown", "Volume down", "KEY_VOLUMEDOWN"),
+    ("command", "binding_mute", "Mute", "KEY_MUTE"),
+    ("command", "binding_micmute", "Mute microphone", "KEY_MICMUTE"),
+    ("command", "binding_play", "Play or pause", "KEY_PLAYPAUSE"),
+    ("command", "binding_next", "Next track", "KEY_NEXTSONG"),
+    ("command", "binding_prev", "Previous track", "KEY_PREVIOUSSONG"),
+    ("command", "repeatable_binding_lightup", "Brightness up", "KEY_BRIGHTNESSUP"),
+    ("command", "repeatable_binding_lightdown", "Brightness down", "KEY_BRIGHTNESSDOWN"),
+]
+
+BUILTIN = {(s, k) for _, items in SHORTCUTS for s, k, _, _ in items} | {(s, k) for s, k, _, _ in RESERVED}
 
 _BINDING_PREFIXES = ("binding_", "repeatable_binding_", "always_binding_")
 _KEYBOARD = re.compile(r"^\s*(?:<\w+>\s*)*(?:KEY_\w+)?\s*$")
@@ -252,11 +255,10 @@ class Store:
     # Conflicts
 
     def all_bindings(self):
-        """[(section, key, title, binding)] of every built-in and custom shortcut."""
+        """[(section, key, title, binding)] of every built-in, reserved and custom shortcut."""
         out = []
-        for _, items in SHORTCUTS:
-            for s, k, title, default in items:
-                out.append((s, k, title, self.binding(s, k, default)))
+        for s, k, title, default in [i for _, items in SHORTCUTS for i in items] + RESERVED:
+            out.append((s, k, title, self.binding(s, k, default)))
         for cid, k, name, _, b in self.customs():
             out.append(("command", k, name, b))
         return out
