@@ -177,6 +177,8 @@ High-rate mice fill the bounded buffer faster; keep captures short or increase
 `--max-events`. Tracing adds overhead but does not change cursor policy, rendering
 budgets, acceleration, cursor-plane selection or input delivery.
 
+Backend feasibility and next steps: [asynchronous cursor investigation](async-cursor-investigation.md).
+
 ## Timing, overhead and privacy
 
 All capture timestamps use `CLOCK_MONOTONIC`, exported as relative microseconds;
