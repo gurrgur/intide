@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from native_task_preview import until
 
@@ -72,10 +72,23 @@ def run(screenshot, start_shell):
                     if image.getpixel((0, 0)) == (17, 22, 34):
                         return image
 
-                frame = until(splash_frame)
-                assert frame.getpixel((frame.width // 2, frame.height // 2)) != (17, 22, 34), "logo missing"
+                first = until(splash_frame)
+                x, y = first.width // 2, first.height // 2
+                tile = (x - 80, y - 80, x + 80, y + 80)
+                blank = Image.new("RGB", (160, 160), (17, 22, 34))
+
+                def has_spinner(frame):
+                    return ImageChops.difference(frame.crop(tile), blank).getbbox() is not None
+
+                time.sleep(.2)
+                spinning = splash_frame()
+                assert spinning and has_spinner(spinning), "spinner missing"
+                time.sleep(.08)
+                later = splash_frame()
+                assert later and has_spinner(later), "spinner disappeared"
+                assert spinning.crop(tile).tobytes() != later.crop(tile).tobytes(), "spinner is static"
                 if screenshot:
-                    frame.save(screenshot)
+                    spinning.save(screenshot)
 
                 if start_shell:
                     for name in ("desktop", "taskbar"):
@@ -87,16 +100,17 @@ def run(screenshot, start_shell):
                             time.sleep(.4)
                             assert splash_frame(), "splash dismissed before taskbar mapped"
 
-                    def revealed():
-                        frame = capture()
-                        return (frame.getpixel((0, 0)) == (32, 80, 128) and
-                                frame.getpixel((frame.width // 2, frame.height - 20)) == (204, 102, 34))
-
                     # Complete the reveal well before the independent 5 s safety timeout.
                     deadline = time.monotonic() + 2
-                    while not revealed():
+                    blended = False
+                    while True:
+                        frame = capture()
+                        corner = frame.getpixel((0, 0))
+                        if corner == (32, 80, 128) and frame.getpixel((x, frame.height - 20)) == (204, 102, 34):
+                            break
+                        blended |= 22 < corner[1] < 80
                         assert time.monotonic() < deadline, "desktop and taskbar did not dismiss the splash"
-                        time.sleep(.03)
+                    assert blended, "splash disappeared without fading into the desktop"
                 else:
                     until(lambda: capture().getpixel((0, 0)) == (102, 102, 102))
             except BaseException:
@@ -113,4 +127,4 @@ def run(screenshot, start_shell):
 if __name__ == "__main__":
     run(sys.argv[1] if len(sys.argv) > 1 else None, start_shell=True)
     run(None, start_shell=False)
-    print("PASS startup logo, reveal after both surfaces map, and timeout fallback")
+    print("PASS animated spinner, desktop crossfade after both surfaces map, and timeout fallback")
