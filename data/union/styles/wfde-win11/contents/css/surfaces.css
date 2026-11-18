@@ -51,18 +51,25 @@ menuitem {
 
 menuseparator {
     background-color: var(--wfde-divider);
-    inset: 2px 8px;
+    inset: 0px;
+    inset-left: 8px;
+    inset-right: 8px;
+    padding: 1px 0px;
 
     &.with-title {
-        height: 24px;
+        height: 20px;
         inset: 0px;
-        padding: 4px 8px;
+        padding: 0px 8px;
         background-color: transparent;
         border: none;
-        font-size: 11px;
-        font-weight: normal;
-        color: mix(var(--window-text-color), var(--window-background-color), 0.38);
     }
+}
+
+/* Union Widgets paints section labels as menu items, not separators. */
+menuitem.with-title {
+    font-size: 11px;
+    font-weight: normal;
+    color: mix(var(--window-text-color), var(--window-background-color), 0.43);
 }
 
 toolbar.header {
