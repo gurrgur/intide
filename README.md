@@ -142,7 +142,9 @@ Qt and KDE apps follow light/dark mode too, while they run. Settings → Colors 
 *Qt and KDE apps* picks the KDE color scheme for each mode (any `.colors` file
 in `~/.local/share/color-schemes` or `/usr/share/color-schemes`; default:
 the bundled *WFDE Light* / *WFDE Dark*, matching libadwaita) and whether the
-accent color recolors selections and focus. The shell copies the active scheme
+accent color recolors selections and focus. The header area of KDE apps (Dolphin's toolbar, with the Breeze style)
+takes the window frame's title bar colors, active and inactive, so frame and
+toolbar read as one surface for every frame style and mode. The shell copies the active scheme
 into `~/.config/kdeglobals` (as Plasma does) and broadcasts Plasma's palette
 change signal. This needs plasma-integration: with it installed, the session
 sets `QT_QPA_PLATFORMTHEME=kde` unless the login manager or

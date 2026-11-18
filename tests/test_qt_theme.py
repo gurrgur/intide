@@ -111,6 +111,45 @@ class QtThemeTest(unittest.TestCase):
         found = Q.schemes([str(user), str(SCHEMES)])
         self.assertEqual(found["WFDEDark"], ("Mine", str(user / "WFDEDark.colors")))
 
+    def test_decoration_colors_follow_windeco_style(self):
+        def ini(**opts):
+            class Ini:
+                def get(self, section, key):
+                    return opts.get(key) if section == "windeco" else None
+            return Ini()
+        white, f3, d20, d2b, black = (255,) * 3, (243,) * 3, (32,) * 3, (43,) * 3, (0,) * 3
+        self.assertEqual(Q.decoration_colors(False, ini(style="win11")), (white, f3))
+        self.assertEqual(Q.decoration_colors(True, ini(style="win11")), (d20, d2b))
+        self.assertEqual(Q.decoration_colors(True, ini(style="win10")), (black, d2b))
+        self.assertEqual(Q.decoration_colors(False, ini()), (white, white))  # windeco default: win10
+        self.assertEqual(Q.decoration_colors(False, ini(style="win11", theme="dark")), (d20, d2b))
+        self.assertEqual(Q.decoration_colors(True, ini(style="win11", theme="light")), (white, f3))
+        self.assertEqual(Q.decoration_colors(False, ini(style="win11", accent_titlebar="true",
+                                                        accent_color="#0078D7FF"))[0], (0, 120, 215))
+        self.assertEqual(Q.decoration_colors(False, ini(style="win11", active_titlebar_color="0.5 0 1 1",
+                                                        inactive_titlebar_color="#112233"))
+                         , ((128, 0, 255), (17, 34, 51)))
+        self.assertEqual(Q.decoration_colors(False, ini(style="win11", active_titlebar_color="bogus"))[0], white)
+
+    def test_header_matches_decoration(self):
+        text = (SCHEMES / "WFDELight.colors").read_text()
+        new = Q.merge("", "WFDELight", text, decoration=((255, 255, 255), (243, 243, 243)))
+        parsed = Q.parse(new)
+        header = dict(Q._entries(parsed, "Colors:Header"))
+        self.assertEqual(header["BackgroundNormal"], "255,255,255")
+        self.assertEqual(header["ForegroundNormal"], "50,50,55")  # scheme text stays readable
+        self.assertEqual(dict(Q._entries(parsed, "Colors:Header][Inactive"))["BackgroundNormal"], "243,243,243")
+        wm = dict(Q._entries(parsed, "WM"))
+        self.assertEqual((wm["activeBackground"], wm["inactiveBackground"]), ("255,255,255", "243,243,243"))
+        # Window/View colors are untouched.
+        self.assertEqual(dict(Q._entries(parsed, "Colors:Window"))["BackgroundNormal"], "250,250,251")
+
+        # A dark accent title bar on the light scheme flips header text to white.
+        new = Q.merge("", "WFDELight", text, decoration=((0, 120, 215), (243, 243, 243)))
+        header = dict(Q._entries(Q.parse(new), "Colors:Header"))
+        self.assertEqual(header["ForegroundNormal"], "255,255,255")
+        self.assertEqual(dict(Q._entries(Q.parse(new), "WM"))["activeForeground"], "255,255,255")
+
     def test_platform_theme_detection(self):
         plugins = self.root / "plugins" / "platformthemes"
         plugins.mkdir(parents=True)

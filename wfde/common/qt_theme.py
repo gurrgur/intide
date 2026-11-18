@@ -5,8 +5,9 @@ plasma-integration) take their palette from ~/.config/kdeglobals. Plasma's
 color settings copy the chosen .colors file into kdeglobals and broadcast
 org.kde.KGlobalSettings.notifyChange(PaletteChanged); running apps then
 reload the palette. wfde does the same whenever light/dark mode, the chosen
-schemes, the accent color or the icon theme change, so the dark mode toggle
-recolors open KDE apps.
+schemes, the accent color, the icon theme or the window frame colors change,
+so the dark mode toggle recolors open KDE apps and their toolbar area matches
+the title bar.
 
 The session selects QT_QPA_PLATFORMTHEME=kde when plasma-integration is
 installed (see bin/wfde-session); without it, Qt apps can't follow.
@@ -190,12 +191,101 @@ def apply_accent(scheme_groups, accent_hex):
     return out
 
 
-def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=None):
-    """kdeglobals contents with the scheme's colors copied in."""
+# ---- window decoration match ------------------------------------------------------
+# Breeze paints the toolbar area of KDE apps (Dolphin, Kate, ...) with the
+# Header colors, right below the title bar the windeco plugin draws. Using
+# windeco's title bar colors there makes frame and toolbar one surface.
+
+def _parse_wf_color(value):
+    """A Wayfire color option ("#RRGGBB[AA]" or "r g b a" in 0..1) as an RGB tuple."""
+    value = (value or "").strip()
+    try:
+        if value.startswith("#") and len(value) in (7, 9):
+            return _rgb(value[:7])
+        parts = [float(x) for x in value.split()]
+        if len(parts) in (3, 4):
+            return tuple(max(0, min(255, round(c * 255))) for c in parts[:3])
+    except ValueError:
+        pass
+    return None
+
+
+def decoration_colors(system_dark, ini=None):
+    """(active, inactive) title bar RGB, the same choice plugin/windeco/src/style.cpp makes."""
+    if ini is None:
+        from wfde.common.ini import WayfireIni
+        ini = WayfireIni()
+
+    def opt(key, default=""):
+        v = ini.get("windeco", key)
+        return default if v is None else v.strip()
+    theme = opt("theme", "auto")
+    dark = theme == "dark" or (theme == "auto" and system_dark)
+    if opt("style", "win10") == "win11":
+        active, inactive = ((0x20, 0x20, 0x20), (0x2B, 0x2B, 0x2B)) if dark else \
+            ((0xFF, 0xFF, 0xFF), (0xF3, 0xF3, 0xF3))
+    else:
+        active, inactive = ((0x00, 0x00, 0x00), (0x2B, 0x2B, 0x2B)) if dark else \
+            ((0xFF, 0xFF, 0xFF), (0xFF, 0xFF, 0xFF))
+    if opt("accent_titlebar", "false").lower() in ("true", "1", "yes"):
+        active = _parse_wf_color(opt("accent_color", "#0078D7FF")) or active
+    active = _parse_wf_color(opt("active_titlebar_color")) or active
+    inactive = _parse_wf_color(opt("inactive_titlebar_color")) or inactive
+    return active, inactive
+
+
+def _is_dark_bg(rgb):
+    # windeco's caption_foreground_for(): Windows' black/white caption text rule.
+    r, g, b = rgb
+    return 0.25 * r + 0.625 * g + 0.125 * b <= 128.0
+
+
+def _color(entries, key):
+    try:
+        return tuple(int(x) for x in entries[key].split(",")[:3])
+    except (KeyError, ValueError):
+        return None
+
+
+def apply_decoration(scheme_groups, active, inactive):
+    """Header and WM colors set to the title bar colors; header text flips to
+    white/black where the scheme's text would not be readable on them."""
+    out = []
+    for name, lines in scheme_groups:
+        lines = list(lines)
+        bg = {"Colors:Header": active, "Colors:Header][Inactive": inactive}.get(name)
+        if bg:
+            entries = [(name, lines)]
+            old = dict(_entries(entries, name))
+            _set_key(entries, name, "BackgroundNormal", _fmt(bg))
+            fg = _color(old, "ForegroundNormal")
+            if fg is None or _is_dark_bg(fg) == _is_dark_bg(bg):
+                caption = (255, 255, 255) if _is_dark_bg(bg) else (0, 0, 0)
+                dim = tuple(round(c * 0.6 + b * 0.4) for c, b in zip(caption, bg))
+                _set_key(entries, name, "ForegroundNormal", _fmt(caption))
+                _set_key(entries, name, "ForegroundInactive", _fmt(dim))
+        elif name == "WM":
+            entries = [(name, lines)]
+            for key, bg in (("active", active), ("inactive", inactive)):
+                caption = (255, 255, 255) if _is_dark_bg(bg) else (0, 0, 0)
+                if key == "inactive":  # windeco draws it at 0x66 alpha
+                    caption = tuple(round(c * 0.4 + b * 0.6) for c, b in zip(caption, bg))
+                _set_key(entries, name, f"{key}Background", _fmt(bg))
+                _set_key(entries, name, f"{key}Foreground", _fmt(caption))
+                _set_key(entries, name, f"{key}Blend", _fmt(caption))
+        out.append((name, lines))
+    return out
+
+
+def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=None, decoration=None):
+    """kdeglobals contents with the scheme's colors copied in. decoration:
+    (active, inactive) title bar RGB to match the header area to."""
     groups = [(g, list(lines)) for g, lines in parse(kdeglobals_text) if not _owned(g)]
     scheme = parse(scheme_text)
     if accent_hex:
         scheme = apply_accent(scheme, accent_hex)
+    if decoration:
+        scheme = apply_decoration(scheme, *decoration)
     # Plain keys first, so the color groups always end up last (stable output).
     _set_key(groups, "General", "ColorScheme", scheme_id)
     contrast = dict(_entries(scheme, "KDE")).get("contrast")
@@ -228,7 +318,7 @@ def desired(dark, light_id, dark_id):
 
 
 def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, icon_theme=None,
-          path=None, bus=None):
+          path=None, bus=None, decoration=None):
     """Write kdeglobals and tell running apps. Returns True if anything changed."""
     sid, scheme_path = desired(dark, light_id, dark_id)
     if not sid:
@@ -241,7 +331,7 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
     except (OSError, UnicodeDecodeError):
         return False
     old_icons = dict(_entries(parse(old), "Icons")).get("Theme")
-    new = merge(old, sid, _read(scheme_path), accent_hex, icon_theme)
+    new = merge(old, sid, _read(scheme_path), accent_hex, icon_theme, decoration)
     if new == old:
         return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -297,6 +387,11 @@ class Sync:
             if key in self._settings.props.settings_schema.list_keys():
                 self._settings.connect(f"changed::{key}", lambda *_: self.queue())
         cfg.connect("changed", lambda c, k: k.startswith("appearance.qt_") and self.queue())
+        # Frame style/colors live in wayfire.ini (Settings -> Themes -> Window frames).
+        from wfde.common.ini import wayfire_config_path
+        self._ini_monitor = Gio.File.new_for_path(wayfire_config_path()).monitor_file(
+            Gio.FileMonitorFlags.NONE, None)
+        self._ini_monitor.connect("changed", lambda *_: self.queue())
         self.sync()
 
     def queue(self):
@@ -313,8 +408,10 @@ class Sync:
         theme, cfg = self._theme, self._cfg
         accent = theme.ACCENT_HEX.get(theme.accent()) if cfg["appearance.qt_accent"] else None
         try:
-            apply(theme.is_dark(), cfg["appearance.qt_light_scheme"], cfg["appearance.qt_dark_scheme"],
-                  accent, self._settings.get_string("icon-theme") or None)
+            dark = theme.is_dark()
+            apply(dark, cfg["appearance.qt_light_scheme"], cfg["appearance.qt_dark_scheme"],
+                  accent, self._settings.get_string("icon-theme") or None,
+                  decoration=decoration_colors(dark))
         except (OSError, UnicodeError) as e:
             print(f"wfde: cannot update kdeglobals: {e}", file=sys.stderr)
 
