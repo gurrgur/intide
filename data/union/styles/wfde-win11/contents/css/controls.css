@@ -7,16 +7,16 @@
     --tab-highlight-size: 0px;
     --tab-background-color: transparent;
     --wfde-tab-hover: mix(var(--window-background-color), var(--window-text-color), 0.08);
-    --wfde-tab-selected: mix(var(--view-background-color), var(--view-text-color), 0.05);
-    --wfde-tab-border: mix(var(--wfde-tab-selected), var(--view-text-color), 0.22);
+    --wfde-tab-page: var(--view-background-color);
+    --wfde-tab-border: mix(var(--wfde-tab-page), var(--view-text-color), 0.22);
     --button-active-highlight-color: mix(var(--button-active-background-color), var(--highlight-color), 0.15);
 }
 
-/* Use a raised surface for selection, with accent reserved for keyboard focus. */
+/* Square, page-connected tabs. Only the edge facing the page blends in. */
 tabbutton,
 tabbutton.immutable {
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 0px;
 
     &:hovered,
     &:pressed {
@@ -25,18 +25,23 @@ tabbutton.immutable {
 
     &:checked,
     &:highlighted {
-        background-color: var(--wfde-tab-selected);
-        color: var(--tab-open-text-color);
+        background-color: var(--wfde-tab-page);
+        color: var(--view-text-color);
         border: 1px solid var(--wfde-tab-border);
-        border-radius: 6px;
+        border-radius: 0px;
 
         &[direction="top"],
         &[direction="bottom"],
         &[direction="left"],
         &[direction="right"] {
             border: 1px solid var(--wfde-tab-border);
-            border-radius: 6px;
+            border-radius: 0px;
         }
+
+        &[direction="top"] { border-bottom-color: var(--wfde-tab-page); }
+        &[direction="bottom"] { border-top-color: var(--wfde-tab-page); }
+        &[direction="left"] { border-right-color: var(--wfde-tab-page); }
+        &[direction="right"] { border-left-color: var(--wfde-tab-page); }
     }
 
     &:visual-focus {
@@ -52,8 +57,14 @@ tabbutton.immutable {
     & > closebutton:pressed {
         background-color: var(--wfde-tab-hover);
         color: var(--tab-open-text-color);
-        border-radius: 4px;
+        border-radius: 0px;
     }
+}
+
+tabwidget {
+    background-color: var(--wfde-tab-page);
+    border: 1px solid var(--wfde-tab-border);
+    border-radius: 0px;
 }
 
 textfield:active-focus,
