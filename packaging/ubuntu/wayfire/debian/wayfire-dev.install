@@ -23,6 +23,7 @@ usr/include/wayfire/plugins/
 usr/include/wayfire/region.hpp
 usr/include/wayfire/render.hpp
 usr/include/wayfire/render-manager.hpp
+usr/include/wayfire/render-trace.hpp
 usr/include/wayfire/scene-input.hpp
 usr/include/wayfire/scene-operations.hpp
 usr/include/wayfire/scene-render.hpp

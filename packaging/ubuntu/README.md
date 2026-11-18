@@ -6,10 +6,10 @@ source packages in an `ubuntu:26.04` container (podman or docker):
 
 | Package | Version | Source |
 |---|---|---|
-| wlroots (`libwlroots-0.20`) | 0.20.2-1~wfde26.04.1 | Debian sid package, rebuilt; installs next to Ubuntu's 0.19 |
+| wlroots (`libwlroots-0.20`) | 0.20.2-1~wfde26.04.2 | Debian sid package + `../wlroots-wfde` cursor patch; installs next to Ubuntu's 0.19 |
 | wf-config (`libwf-config1`) | 0.11.0-0wfde1 | upstream release + `wf-config/debian` |
 | wayfire | 0.11.0-0wfde9 | upstream release + `wayfire/debian` + `../patches/wayfire` (replaces Ubuntu's 0.10) |
-| wfde | 0.1.0 | this checkout, uncommitted changes included + `wfde/debian` |
+| wfde | 0.1.0+wfde35 | tracked files from this checkout, including local edits + `wfde/debian` |
 
 ```sh
 cd packaging/ubuntu
@@ -30,12 +30,12 @@ sudo apt update
 sudo apt install wfde
 ```
 
-Or install the files directly:
+For direct installation, pass one `.deb` per package to `apt install` (wfde,
+wayfire, libwf-config1, libwf-utils0t64, and libwlroots-0.20). `out/` may
+contain older builds, so avoid wildcards that match multiple versions.
 
-```sh
-sudo apt install ./out/wfde_*.deb ./out/wayfire_*.deb ./out/libwf-config1_*.deb \
-    ./out/libwf-utils0t64_*.deb ./out/libwlroots-0.20_*.deb
-```
+Independent DRM cursor updates are off by default. See
+[`../wlroots-wfde/README.md`](../wlroots-wfde/README.md) for opt-in and limitations.
 
 Wayfire 0.11 replaces Ubuntu's 0.10, so packages built for 0.10
 (`wayfire-plugins-extra`, `wf-shell`, `wcm`) have to be removed first.

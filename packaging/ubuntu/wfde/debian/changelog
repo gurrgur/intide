@@ -1,3 +1,9 @@
+wfde (0.1.0+wfde35) resolute; urgency=medium
+
+  * Build the current checkout as a native source package.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 02:40:00 +0100
+
 wfde (0.1.0-34) resolute; urgency=medium
 
   * Record cursor timelines with motion IDs and output commit/presentation

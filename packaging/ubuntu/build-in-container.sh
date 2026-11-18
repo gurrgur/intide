@@ -68,13 +68,16 @@ build_tree() {
     name=$(dpkg-parsechangelog -l "$dir/debian/changelog" -S Source)
     ver=$(dpkg-parsechangelog -l "$dir/debian/changelog" -S Version)
     ver=${ver#*:}
-    cp "$build/${name}_${ver%-*}".orig.* "$build/${name}_${ver}"[._]* "$build"/*_"${ver}"_*.deb /out/
+    if [[ $ver == *-* ]]; then
+        cp "$build/${name}_${ver%-*}".orig.* /out/
+    fi
+    cp "$build/${name}_${ver}"[._]* "$build"/*_"${ver}"_*.deb /out/
     reindex
 }
 
 # --- wlroots 0.20 (Debian sid) -----------------------------------------------
 wlroots_ver=0.20.2-1
-wlroots_bpo=0.20.2-1~wfde26.04.1
+wlroots_bpo=0.20.2-1~wfde26.04.2
 if built libwlroots-0.20 "$wlroots_bpo"; then
     echo "== wlroots $wlroots_bpo already built"
 else
@@ -89,8 +92,13 @@ else
         $pool/wlroots_$wlroots_ver.debian.tar.xz $snap/1a41d839b45f388e1066673f92f951147fcdbe55
     rm -rf "$build/wlroots-0.20.2"
     (cd "$build" && dpkg-source -x wlroots_$wlroots_ver.dsc)
+    patch=/src/packaging/wlroots-wfde/0001-drm-add-independent-cursor-updates.patch
+    patches=$build/wlroots-0.20.2/debian/patches
+    mkdir -p "$patches"
+    cp "$patch" "$patches/"
+    basename "$patch" >> "$patches/series"
     (cd "$build/wlroots-0.20.2" &&
-        dch -b -v "$wlroots_bpo" -D resolute --force-distribution "Rebuild for Ubuntu 26.04 (wfde).")
+        dch -b -v "$wlroots_bpo" -D resolute --force-distribution "Add opt-in independent DRM cursor updates.")
     build_tree "$build/wlroots-0.20.2"
 fi
 
@@ -122,20 +130,18 @@ backport wf-config libwf-config1 0.11.0 b7721326ade8d42b25ecd2d572e5deb853b13276
 backport wayfire wayfire 0.11.0 29dc95468c4f954341c9ecbad889b661eb849bdb96fb47e19c9d6edc8d49640b \
     https://github.com/WayfireWM/wayfire/releases/download/v0.11.0/wayfire-0.11.0.tar.xz
 
-# --- wfde (this checkout, including uncommitted changes) --------------------
+# --- wfde (tracked files from this checkout, including local edits) --------
 ver=$(dpkg-parsechangelog -l "$pkgdir/wfde/debian/changelog" -S Version)
-upver=${ver%-*}
 echo "== wfde $ver"
-rm -rf "$build/wfde-$upver" "$build"/wfde_*
-mkdir "$build/wfde-$upver"
+rm -rf "$build/wfde-$ver" "$build"/wfde_*
+mkdir "$build/wfde-$ver"
 git config --global --add safe.directory /src
-(cd /src && git ls-files -z --cached --others --exclude-standard |
+(cd /src && git ls-files -z --cached |
     xargs -0 sh -c 'for f; do [ -e "$f" ] && printf "%s\0" "$f"; done' sh |
-    tar --null -T - -cf -) | tar -C "$build/wfde-$upver" -xf -
-tar -C "$build" -czf "$build/wfde_$upver.orig.tar.gz" "wfde-$upver"
-rm -rf "$build/wfde-$upver/debian"
-cp -r "$pkgdir/wfde/debian" "$build/wfde-$upver/"
-build_tree "$build/wfde-$upver"
+    tar --null -T - -cf -) | tar -C "$build/wfde-$ver" -xf -
+rm -rf "$build/wfde-$ver/debian"
+cp -r "$pkgdir/wfde/debian" "$build/wfde-$ver/"
+build_tree "$build/wfde-$ver"
 
 echo
 echo "Packages in packaging/ubuntu/out:"
