@@ -278,6 +278,31 @@ window.flyout-surface {
   min-width: 640px;
 }
 
+.start-menu.opening .start-apps,
+.start-menu.opening .start-pinned > .start-heading,
+.start-menu.opening .pinned-tile {
+  animation: start-content-in 210ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.start-menu.opening .start-pinned > .start-heading,
+.start-menu.opening .pinned-tile {
+  animation-delay: 24ms;
+}
+
+/* Four tiles per row; cap the stagger so long grids still settle promptly. */
+.start-menu.opening flowboxchild:nth-child(n+5) > .pinned-tile {
+  animation-delay: 48ms;
+}
+
+.start-menu.opening flowboxchild:nth-child(n+9) > .pinned-tile {
+  animation-delay: 72ms;
+}
+
+@keyframes start-content-in {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
 .start-top {
   padding: 24px 28px 12px 28px;
 }
