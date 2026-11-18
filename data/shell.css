@@ -278,23 +278,53 @@ window.flyout-surface {
   min-width: 640px;
 }
 
-/* Let the panel become mostly opaque before revealing its contents. */
-.start-menu.opening .start-apps,
-.start-menu.opening .start-pinned > .start-heading {
-  animation: start-content-in 190ms ease-out 75ms backwards;
+/* Ease-out expo: a quick lift with a soft landing. Keep the sweep under 300ms. */
+.start-menu.opening .start-home .start-heading,
+.start-menu.opening .start-app-list > button,
+.start-menu.opening .pinned-tile {
+  animation: start-content-in 160ms cubic-bezier(0.19, 1, 0.22, 1) backwards;
+}
+
+.start-menu.opening .start-app-list > button:nth-child(n+2) {
+  animation-delay: 18ms;
+}
+
+.start-menu.opening .start-app-list > button:nth-child(n+3) {
+  animation-delay: 36ms;
+}
+
+.start-menu.opening .start-app-list > button:nth-child(n+5) {
+  animation-delay: 54ms;
+}
+
+.start-menu.opening .start-app-list > button:nth-child(n+7) {
+  animation-delay: 72ms;
+}
+
+.start-menu.opening .start-app-list > button:nth-child(n+9) {
+  animation-delay: 90ms;
+}
+
+.start-menu.opening .start-app-list > button:nth-child(n+11) {
+  animation-delay: 108ms;
 }
 
 .start-menu.opening .pinned-tile {
-  animation: start-tile-in 140ms ease-out 80ms backwards;
+  animation-name: start-tile-in;
+  animation-delay: 28ms;
 }
 
-/* Four tiles per row; finish the stagger before .opening is cleared at 300ms. */
+/* Four tiles per row. */
 .start-menu.opening flowboxchild:nth-child(n+5) > .pinned-tile {
-  animation-delay: 115ms;
+  animation-delay: 64ms;
 }
 
 .start-menu.opening flowboxchild:nth-child(n+9) > .pinned-tile {
-  animation-delay: 150ms;
+  animation-delay: 100ms;
+}
+
+.start-menu.opening flowboxchild:nth-child(n+13) > .pinned-tile {
+  animation-delay: 128ms;
 }
 
 @keyframes start-content-in {
@@ -303,7 +333,7 @@ window.flyout-surface {
 }
 
 @keyframes start-tile-in {
-  from { transform: translateY(44px); opacity: 0; }
+  from { transform: translateY(44px) scale(0.94); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
 

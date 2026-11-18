@@ -131,7 +131,7 @@ class StartMenu(Flyout):
         left.append(lt)
         self.app_overlay = Gtk.Overlay(vexpand=True)
         self.app_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
-        self.app_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.app_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["start-app-list"])
         self.app_scroll.set_child(self.app_list)
         self.app_overlay.set_child(self.app_scroll)
         self.letter_grid = Gtk.FlowBox(max_children_per_line=4, min_children_per_line=4, homogeneous=True,
