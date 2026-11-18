@@ -1,11 +1,12 @@
 # Bundled window-management plugins
 
-WFDE builds and installs its compositor bridge plus seven plugins in one package:
+WFDE builds and installs its compositor bridge and plugins in one package:
 
 | Plugin ID | Original project | Purpose |
 | --- | --- | --- |
 | `wfde` | WFDE | Shell IPC, taskbar actions and native previews |
 | `kinetic` | wf-animations | Window and popup animations |
+| `wfde-splash` | WFDE | Show the startup logo until the desktop and taskbar are ready |
 | `edge-clamp` | wf-edge-clamp | Window edge interaction |
 | `overview` | wf-overview | Task View and workspace gestures |
 | `alttab` | wf-switcher | Window switching |
@@ -21,7 +22,7 @@ not build dependencies and are not deleted by this migration.
 All modules are built into `build/plugin/`, including the existing `libwfde.so`.
 This keeps `dev/run-nested.sh` self-contained. Meson installs modules and metadata
 into Wayfire's configured directories; `wayfire_plugindir` and
-`wayfire_metadatadir` overrides apply to all eight compositor modules. The managed
+`wayfire_metadatadir` overrides apply to all compositor modules. The managed
 configuration backend installs alongside them. `-Dplugin=false` disables the
 compositor modules and backend, not just the shell bridge.
 
@@ -90,10 +91,10 @@ meson compile -C build
 meson test -C build --print-errorlogs
 python3 -m unittest discover -s tests
 python3 tests/bundled_plugins.py
+python3 tests/wfde_splash.py build/wfde-splash.png
 ```
 
-The integration check launches a disposable headless Wayfire with a private
-runtime/configuration and verifies that all eight modules load from this build,
-not an older system or user-local installation. It never reloads the live
-session or changes physical display modes. Interactive hardware gestures and
-rendering still require desktop testing.
+The integration checks launch disposable headless Wayfire sessions with private
+configuration, not the live desktop. The splash check captures a screenshot,
+verifies the reveal waits for both shell surfaces, and tests the five-second
+fallback when the shell does not start.

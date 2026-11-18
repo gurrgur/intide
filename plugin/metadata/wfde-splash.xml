@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<wayfire>
+	<plugin name="wfde-splash">
+		<_short>WFDE startup splash</_short>
+		<_long>Show the WFDE logo while the desktop and taskbar are starting.</_long>
+		<category>Effects</category>
+	</plugin>
+</wayfire>

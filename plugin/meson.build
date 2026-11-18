@@ -116,6 +116,19 @@ layer_shell_header = custom_target('wlr-layer-shell-unstable-v1-protocol.h',
     output: 'wlr-layer-shell-unstable-v1-protocol.h',
     command: [wayland_scanner, 'server-header', '@INPUT@', '@OUTPUT@'])
 
+splash_logo = custom_target('splash-logo.hpp',
+    input: '../data/icons/hicolor/scalable/actions/wfde-logo-dark.svg',
+    output: 'splash-logo.hpp',
+    command: [python, '-c',
+        'from pathlib import Path; import sys; print(\'constexpr char splash_logo[] = R"svg(\' + Path(sys.argv[1]).read_text(encoding="utf-8") + \')svg";\')',
+        '@INPUT@'],
+    capture: true)
+shared_module('wfde-splash', ['wfde-splash/splash.cpp', splash_logo, layer_shell_header],
+    cpp_args: plugin_args,
+    dependencies: plugin_deps + text_deps + [rsvg],
+    install: true,
+    install_dir: plugindir)
+
 shared_module('menu-focus', ['menu-focus/src/menu-focus.cpp', layer_shell_header],
     cpp_args: plugin_args,
     dependencies: plugin_deps,
@@ -157,6 +170,6 @@ test('output-config', output_config_test)
 
 install_data('metadata/wfde.xml', 'metadata/kinetic.xml', 'metadata/edge-clamp.xml',
     'metadata/overview.xml', 'metadata/alttab.xml', 'metadata/menu-focus.xml',
-    'metadata/windeco.xml', 'metadata/snapping.xml', install_dir: metadatadir)
+    'metadata/windeco.xml', 'metadata/snapping.xml', 'metadata/wfde-splash.xml', install_dir: metadatadir)
 install_data('snapping/LICENSE.wayfire',
     install_dir: get_option('datadir') / 'licenses' / 'wfde', rename: 'Wayfire-snapping')
