@@ -23,16 +23,15 @@ scrollbar.vertical {
     }
 }
 
-scrollbar.horizontal > handle {
-    inset-top: 7px;
-    inset-bottom: 7px;
-}
+scrollbar.horizontal > handle,
 scrollbar.vertical > handle {
-    inset-left: 7px;
-    inset-right: 7px;
+    inset: 7px;
 }
-scrollbar.horizontal.noninteractive > handle { inset: 2px; }
-scrollbar.vertical.noninteractive > handle { inset: 2px; }
+
+scrollbar.horizontal.noninteractive > handle,
+scrollbar.vertical.noninteractive > handle {
+    inset: 2px;
+}
 
 progressbar,
 slider,
