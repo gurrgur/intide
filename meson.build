@@ -54,6 +54,8 @@ install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'd
              install_dir: pkgdatadir)
 install_subdir('data/icons', install_dir: pkgdatadir)
 install_subdir('data/caption-icons', install_dir: pkgdatadir)
+install_data('data/color-schemes/WFDELight.colors', 'data/color-schemes/WFDEDark.colors',
+             install_dir: datadir / 'color-schemes')
 configure_file(input: 'data/wayfire.ini', output: 'wayfire.ini', configuration: conf,
                install: true, install_dir: pkgdatadir)
 install_data('data/org.wfde.Settings.desktop', install_dir: datadir / 'applications')

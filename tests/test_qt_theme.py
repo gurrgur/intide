@@ -1,0 +1,123 @@
+"""kdeglobals merging for Qt/KDE light/dark mode, using temporary files only."""
+from pathlib import Path
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from wfde.common import qt_theme as Q
+
+ROOT = Path(__file__).resolve().parents[1]
+SCHEMES = ROOT / "data" / "color-schemes"
+
+
+class FakeBus:
+    def __init__(self):
+        self.signals = []
+
+    def emit_signal(self, dest, obj, iface, name, args):
+        self.signals.append((obj, iface, name, args.unpack()))
+
+    def flush_sync(self, cancellable):
+        pass
+
+
+def groups(text):
+    return [g for g, _ in Q.parse(text) if g]
+
+
+class QtThemeTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.dir.name)
+        self.kdeglobals = self.root / "kdeglobals"
+        patcher = patch.object(Q, "scheme_dirs", return_value=[str(SCHEMES)])
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_bundled_schemes_are_complete(self):
+        found = Q.schemes()
+        self.assertEqual(found[Q.DEFAULT_LIGHT][0], "WFDE Light")
+        self.assertEqual(found[Q.DEFAULT_DARK][0], "WFDE Dark")
+        sets = {"Button", "View", "Window", "Selection", "Tooltip", "Complementary", "Header"}
+        for sid in (Q.DEFAULT_LIGHT, Q.DEFAULT_DARK):
+            text = (SCHEMES / f"{sid}.colors").read_text()
+            for name in sets:
+                entries = dict(Q._entries(Q.parse(text), f"Colors:{name}"))
+                self.assertIn("BackgroundNormal", entries, (sid, name))
+                self.assertIn("ForegroundNormal", entries, (sid, name))
+
+    def test_merge_replaces_colors_and_keeps_other_settings(self):
+        old = ("[Colors:View]\nBackgroundNormal=1,2,3\n\n[Colors:Button][Inactive]\nBackgroundNormal=1,1,1\n\n"
+               "[General]\nfont=Noto Sans,10\nColorScheme=Old\n\n[KFileDialog Settings]\nShow hidden=true\n\n"
+               "[WM]\nactiveBackground=0,0,0\n")
+        new = Q.merge(old, "WFDEDark", (SCHEMES / "WFDEDark.colors").read_text())
+        self.assertNotIn("Colors:Button][Inactive", groups(new))
+        self.assertNotIn("BackgroundNormal=1,2,3", new)
+        self.assertIn("font=Noto Sans,10", new)
+        self.assertIn("Show hidden=true", new)
+        self.assertEqual(dict(Q._entries(Q.parse(new), "General"))["ColorScheme"], "WFDEDark")
+        self.assertEqual(dict(Q._entries(Q.parse(new), "Colors:Window"))["BackgroundNormal"], "34,34,38")
+        self.assertIn("Colors:Header][Inactive", groups(new))
+        self.assertEqual(groups(new).count("WM"), 1)
+        # Name/shadeSortColumn of the scheme's [General] are not copied.
+        self.assertNotIn("Name=WFDE Dark", new)
+        # Stable: merging again changes nothing.
+        self.assertEqual(Q.merge(new, "WFDEDark", (SCHEMES / "WFDEDark.colors").read_text()), new)
+
+    def test_accent_recolors_selection_and_focus(self):
+        new = Q.merge("", "WFDELight", (SCHEMES / "WFDELight.colors").read_text(), accent_hex="#e62d42")
+        parsed = Q.parse(new)
+        sel = dict(Q._entries(parsed, "Colors:Selection"))
+        self.assertEqual(sel["BackgroundNormal"], "230,45,66")
+        self.assertEqual(sel["BackgroundAlternate"], "196,38,56")
+        self.assertEqual(dict(Q._entries(parsed, "Colors:View"))["DecorationFocus"], "230,45,66")
+        self.assertEqual(dict(Q._entries(parsed, "Colors:Window"))["BackgroundNormal"], "250,250,251")
+
+    def test_apply_writes_once_and_notifies(self):
+        self.kdeglobals.write_text("[General]\nfont=x\n")
+        os.chmod(self.kdeglobals, 0o600)
+        bus = FakeBus()
+        self.assertTrue(Q.apply(True, icon_theme="Papirus-Dark", path=str(self.kdeglobals), bus=bus))
+        self.assertEqual(self.kdeglobals.stat().st_mode & 0o777, 0o600)
+        names = [(obj, name) for obj, _, name, _ in bus.signals]
+        self.assertIn(("/KGlobalSettings", "notifyChange"), names)
+        self.assertIn(("/kdeglobals", "ConfigChanged"), names)
+        self.assertIn(("/KIconLoader", "iconChanged"), names)
+        notify = next(s for s in bus.signals if s[2] == "notifyChange")
+        self.assertEqual(notify[3], (Q.PALETTE_CHANGED, 0))
+
+        bus.signals.clear()
+        self.assertFalse(Q.apply(True, icon_theme="Papirus-Dark", path=str(self.kdeglobals), bus=bus))
+        self.assertEqual(bus.signals, [])
+
+        # Back to light: palette signal, but no icon signal for an unchanged theme.
+        self.assertTrue(Q.apply(False, icon_theme="Papirus-Dark", path=str(self.kdeglobals), bus=bus))
+        self.assertEqual([name for _, _, name, _ in bus.signals], ["ConfigChanged", "notifyChange"])
+        self.assertIn("ColorScheme=WFDELight", self.kdeglobals.read_text())
+
+    def test_missing_scheme_falls_back_to_bundled(self):
+        self.assertEqual(Q.desired(True, "BreezeLight", "Gone")[0], "WFDEDark")
+        self.assertEqual(Q.desired(False, "WFDELight", "WFDEDark")[0], "WFDELight")
+
+    def test_user_scheme_overrides_system(self):
+        user = self.root / "user"
+        user.mkdir()
+        (user / "WFDEDark.colors").write_text("[General]\nName=Mine\n[Colors:View]\nBackgroundNormal=0,0,0\n")
+        found = Q.schemes([str(user), str(SCHEMES)])
+        self.assertEqual(found["WFDEDark"], ("Mine", str(user / "WFDEDark.colors")))
+
+    def test_platform_theme_detection(self):
+        plugins = self.root / "plugins" / "platformthemes"
+        plugins.mkdir(parents=True)
+        with patch.dict(os.environ, {"QT_PLUGIN_PATH": ""}):
+            self.assertFalse(Q.platform_theme_available([str(self.root / "plugins")]))
+            (plugins / "KDEPlasmaPlatformTheme6.so").write_bytes(b"")
+            self.assertTrue(Q.platform_theme_available([str(self.root / "plugins")]))
+
+
+if __name__ == "__main__":
+    unittest.main()

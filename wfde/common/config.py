@@ -66,6 +66,9 @@ DEFAULTS = {
         "wallpaper_color": "#1c3f6e",
         "transparency": True,
         "dark_shell": True,
+        "qt_light_scheme": "WFDELight",  # KDE color scheme ids (.colors file names) for Qt apps
+        "qt_dark_scheme": "WFDEDark",
+        "qt_accent": True,            # recolor selection/focus in Qt apps with the accent color
         "start_logo": "wfde",         # wfde | distro (from os-release LOGO=)           # taskbar, Start and flyouts stay dark in light mode
     },
     "commands": {
