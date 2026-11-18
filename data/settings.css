@@ -179,3 +179,20 @@ window.wfde-integrated headerbar windowcontrols > button.close:active {
 .wide-combo popover > contents {
   min-width: 420px;
 }
+
+/* Settings home page (Windows 10 style category tiles). */
+.home-search {
+  min-height: 40px;
+}
+
+button.home-tile {
+  padding: 0;
+}
+
+button.home-tile label {
+  font-weight: inherit;
+}
+
+button.home-tile label.heading {
+  font-weight: bold;
+}

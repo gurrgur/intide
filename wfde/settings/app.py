@@ -29,6 +29,20 @@ CATEGORIES = [
 
 PAGE_INFO = {pid: (title, icon) for pid, title, icon, _ in PAGES}
 
+HOME = ("home", "Home", "go-home-symbolic")
+
+# Home page tiles, like Windows 10 Settings.
+CATEGORY_SUBTITLES = {
+    "system": "Display, sound, notifications, power",
+    "devices": "Bluetooth, mouse, touchpad, keyboard",
+    "net": "Wi-Fi, Ethernet, airplane mode, VPN",
+    "personalization": "Background, colors, themes, taskbar, Start",
+    "apps": "Default apps, startup",
+    "accounts-cat": "Your info, profile picture",
+    "time": "Date and time, language, region",
+    "access": "Text size, cursor, animations",
+}
+
 # Pages reached from another page rather than from a category.
 PARENT_PAGES = {"outline-apps": "themes", "shortcuts": "keyboard"}
 
@@ -167,7 +181,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         self.sidebar = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
         self.sidebar.add_css_class("navigation-sidebar")
         self.sidebar.connect("row-selected", self._on_category)
-        for cid, title, icon, _ in CATEGORIES:
+        for cid, title, icon, _ in [HOME + (None,)] + CATEGORIES:
             row = Gtk.ListBoxRow()
             row.cid = cid
             b = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=6)
@@ -236,10 +250,89 @@ class SettingsWindow(Adw.ApplicationWindow):
             tv.set_content(p)
             return Adw.NavigationPage(title=title, child=tv, tag=cid)
 
+    def _home_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=36, margin_bottom=36,
+                      margin_start=24, margin_end=24)
+        title = Gtk.Label(label="Settings")
+        title.add_css_class("title-1")
+        box.append(title)
+
+        search = Gtk.SearchEntry(placeholder_text="Find a setting", halign=Gtk.Align.CENTER, hexpand=True)
+        search.set_size_request(420, -1)
+        search.add_css_class("home-search")
+        box.append(search)
+        self.home_search = search
+
+        results = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, visible=False, halign=Gtk.Align.CENTER)
+        results.set_size_request(420, -1)
+        results.add_css_class("boxed-list")
+        results.connect("row-activated", lambda lb, row: self.open_page(row.pid))
+        box.append(results)
+        none = Gtk.Label(label="No settings found", visible=False)
+        none.add_css_class("dim-label")
+        box.append(none)
+
+        tiles = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1,
+                            max_children_per_line=4, column_spacing=12, row_spacing=12, valign=Gtk.Align.START)
+        for i, (cid, ctitle, icon, _) in enumerate(CATEGORIES, start=1):
+            b = Gtk.Box(spacing=14, margin_top=14, margin_bottom=14, margin_start=14, margin_end=14)
+            b.append(Gtk.Image(icon_name=icon, pixel_size=32, valign=Gtk.Align.START))
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            t = Gtk.Label(label=ctitle, xalign=0, wrap=True)
+            t.add_css_class("heading")
+            sub = Gtk.Label(label=CATEGORY_SUBTITLES.get(cid, ""), xalign=0, wrap=True, max_width_chars=24,
+                            natural_wrap_mode=Gtk.NaturalWrapMode.WORD)
+            sub.add_css_class("dim-label")
+            sub.add_css_class("caption")
+            text.append(t)
+            text.append(sub)
+            b.append(text)
+            btn = Gtk.Button(child=b)
+            btn.add_css_class("card")
+            btn.add_css_class("home-tile")
+            # Through the sidebar, so one-page categories open their page directly.
+            btn.connect("clicked", lambda *_, i=i: self.sidebar.select_row(self.sidebar.get_row_at_index(i)))
+            tiles.append(btn)
+        box.append(tiles)
+
+        def on_search(*_):
+            from wfde.settings.registry import search_pages
+            text = search.get_text()
+            while (r := results.get_row_at_index(0)) is not None:
+                results.remove(r)
+            hits = search_pages(text, limit=12) if text else []
+            for pid, ptitle, picon in hits:
+                r = W.row(Adw.ActionRow, ptitle, activatable=True)
+                r.pid = pid
+                r.add_prefix(Gtk.Image(icon_name=picon))
+                r.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+                results.append(r)
+            results.set_visible(bool(hits))
+            none.set_visible(bool(text) and not hits)
+            tiles.set_visible(not text)
+
+        def on_activate(*_):
+            r = results.get_row_at_index(0)
+            if r is not None:
+                self.open_page(r.pid)
+        search.connect("search-changed", on_search)
+        search.connect("activate", on_activate)
+
+        clamp = Adw.Clamp(maximum_size=1000, child=box)
+        sc = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, child=clamp)
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(_configure_headerbar(Adw.HeaderBar(show_title=False)))
+        tv.set_content(sc)
+        return Adw.NavigationPage(title="Home", child=tv, tag="home")
+
     def _on_category(self, lb, row):
         if row is None or row.cid == self._current_cat:
             return
         self._current_cat = row.cid
+        if row.cid == "home":
+            self.nav.replace([self._home_page()])
+            self.split.set_show_content(True)
+            return
         self.nav.replace([self._category_page(row.cid)])
         self.split.set_show_content(True)
         cat = next(c for c in CATEGORIES if c[0] == row.cid)
@@ -272,7 +365,11 @@ class SettingsWindow(Adw.ApplicationWindow):
             self.open_page(PARENT_PAGES[pid])
             self.push(pid, animate=False)
             return
-        for i, (cid, _, _, subs) in enumerate(CATEGORIES):
+        if pid == "home":
+            self._current_cat = None
+            self.sidebar.select_row(self.sidebar.get_row_at_index(0))
+            return
+        for i, (cid, _, _, subs) in enumerate(CATEGORIES, start=1):
             if pid in subs or pid == cid:
                 self._current_cat = cid
                 self.sidebar.select_row(self.sidebar.get_row_at_index(i))
@@ -332,10 +429,13 @@ class SettingsApp(Adw.Application):
         if self.win is None:
             self.win = SettingsWindow(self)
             if not args:
-                self.win.open_page("system")
+                self.win.open_page("home")
         if args:
             self.win.open_page(args[0])
         self.win.present()
+        if not args and self.win._current_cat == "home":
+            # Type right away to search, like Windows Settings' home page.
+            GLib.idle_add(lambda: self.win.home_search.grab_focus() and False)
         return 0
 
 
