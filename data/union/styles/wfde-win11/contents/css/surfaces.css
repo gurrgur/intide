@@ -54,8 +54,12 @@ menuseparator {
     inset: 3px 8px;
 
     &.with-title {
+        height: 26px;
+        inset: 0px;
+        padding: 4px 8px;
         background-color: transparent;
-        border-bottom-color: var(--wfde-divider);
+        border: none;
+        color: mix(var(--window-text-color), var(--window-background-color), 0.32);
     }
 }
 
