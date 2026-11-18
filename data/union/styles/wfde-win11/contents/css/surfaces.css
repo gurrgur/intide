@@ -50,11 +50,13 @@ menuitem {
 }
 
 menuseparator {
+    /* Union adds insets to the row and subtracts them from the paint. */
+    height: 5px;
     background-color: var(--wfde-divider);
-    inset: 0px;
+    inset-top: 2px;
+    inset-bottom: 2px;
     inset-left: 8px;
     inset-right: 8px;
-    padding: 1px 0px;
 
     &.with-title {
         height: 20px;
