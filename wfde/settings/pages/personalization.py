@@ -160,7 +160,40 @@ def colors():
         acc.add(row)
     else:
         acc.set_description("Your GNOME settings schemas don't support accent colors.")
+    _qt_colors(p)
     return p
+
+
+_QT_STATUS = {
+    "missing": "Install plasma-integration so Qt and KDE apps can use these colors, then sign in again.",
+    "relogin": "Sign out and back in so Qt and KDE apps start using these colors.",
+    "other": "Qt apps use the \u201c{}\u201d platform theme (QT_QPA_PLATFORMTHEME), so they ignore these colors.",
+}
+
+
+def _qt_colors(p):
+    from wfde.common import qt_theme
+    g = W.group(p, "Qt and KDE apps", "Color schemes that Qt and KDE apps use in light and dark mode")
+    status, detail = qt_theme.platform_theme_status()
+    if status in _QT_STATUS:
+        note = W.row(Adw.ActionRow, _QT_STATUS[status].format(detail))
+        note.add_css_class("property")
+        note.add_prefix(Gtk.Image(icon_name="dialog-information-symbolic"))
+        g.add(note)
+    found = qt_theme.schemes()
+    options = sorted(((sid, name) for sid, (name, _) in found.items()), key=lambda o: o[1].lower())
+    cfg = Config.get()
+    for key, title, default in (("appearance.qt_light_scheme", "Light mode colors", qt_theme.DEFAULT_LIGHT),
+                                ("appearance.qt_dark_scheme", "Dark mode colors", qt_theme.DEFAULT_DARK)):
+        current = cfg[key]
+        opts = list(options)
+        if current not in found:
+            # Missing (uninstalled) scheme: show it, the shell falls back to wfde's own.
+            opts.insert(0, (current, f"{current} (not installed)"))
+        W.combo_row(g, title, ConfigKey(key), opts,
+                    subtitle="Default: " + (found[default][0] if default in found else default))
+    W.switch_row(g, "Use my accent color", ConfigKey("appearance.qt_accent"),
+                 subtitle="Selection and focus highlights in Qt apps follow the accent color")
 
 
 def _theme_names(kind):

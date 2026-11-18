@@ -120,7 +120,7 @@ stylesheet that follow the wallpaper, accent color and clock format.
 | System | Display (drag to arrange monitors, resolution, refresh rate, scale, orientation, VRR, "Keep these display settings?" countdown, night light), Sound (devices, volumes, app mixer), Notifications, Power & battery, Multitasking, About |
 | Bluetooth & devices | Bluetooth (pair, connect, remove), Mouse, Touchpad (tap, scroll speed, natural scrolling, ...), Keyboard (layouts, repeat, Caps Lock, compose) |
 | Network & internet | Wi-Fi (networks, known networks), status, Ethernet, airplane mode, VPN |
-| Personalization | Background, Colors (light/dark, accent color, transparency), Themes & fonts (with outline-only apps: pick a window to give apps with their own title bar just the outline, rounded corners and shadow), Taskbar, Start |
+| Personalization | Background, Colors (light/dark, accent color, transparency, Qt/KDE color schemes), Themes & fonts (with outline-only apps: pick a window to give apps with their own title bar just the outline, rounded corners and shadow), Taskbar, Start |
 | Apps | Default apps, Startup apps |
 | Accounts, Time & language, Accessibility | name and picture, time zone, clock format, language, text size, pointer size |
 
@@ -137,6 +137,17 @@ Mirrored/sleeping outputs must be unmirrored/awakened before editing them.
 Shell settings live in `~/.config/wfde/shell.json`. Light/dark mode and the accent color are the
 standard GNOME settings, so GTK, libadwaita, Firefox, Chromium/Electron and
 the Wayfire window decorations follow them.
+
+Qt and KDE apps follow light/dark mode too, while they run. Settings → Colors →
+*Qt and KDE apps* picks the KDE color scheme for each mode (any `.colors` file
+in `~/.local/share/color-schemes` or `/usr/share/color-schemes`; default:
+the bundled *WFDE Light* / *WFDE Dark*, matching libadwaita) and whether the
+accent color recolors selections and focus. The shell copies the active scheme
+into `~/.config/kdeglobals` (as Plasma does) and broadcasts Plasma's palette
+change signal. This needs plasma-integration: with it installed, the session
+sets `QT_QPA_PLATFORMTHEME=kde` unless the login manager or
+`~/.config/wfde/environment` chooses another platform theme. kdeglobals is
+shared with Plasma, so a Plasma session sees the last colors wfde applied.
 
 ### Application appearance
 
@@ -285,7 +296,8 @@ libadwaita, libnm, WirePlumber (with GObject introspection), BlueZ, UPower,
 wlr-randr, swayidle, gtklock, polkit-gnome, grim/slurp/wl-clipboard.
 Building the bundled plugins also needs cairo, pango/pangocairo, librsvg,
 GLib/GIO development files and `wayland-scanner` (plus glm and wf-config).
-Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme.
+Optional: power-profiles-daemon, gammastep, playerctl, adw-gtk-theme,
+plasma-integration (Qt/KDE apps follow light/dark mode).
 
 Arch Linux:
 
