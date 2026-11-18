@@ -18,9 +18,6 @@ class FakeBus:
     def emit_signal(self, dest, obj, iface, name, args):
         self.signals.append((obj, iface, name, args.unpack()))
 
-    def flush_sync(self, cancellable):
-        pass
-
 
 def groups(text):
     return [g for g, _ in Q.parse(text) if g]
@@ -102,6 +99,10 @@ class QtThemeTest(unittest.TestCase):
     def test_missing_scheme_falls_back_to_bundled(self):
         self.assertEqual(Q.desired(True, "BreezeLight", "Gone")[0], "WFDEDark")
         self.assertEqual(Q.desired(False, "WFDELight", "WFDEDark")[0], "WFDELight")
+
+    def test_invalid_scheme_ids_fall_back_to_bundled(self):
+        self.assertEqual(Q.desired(True, "WFDELight", ["WFDEDark"])[0], Q.DEFAULT_DARK)
+        self.assertEqual(Q.desired(False, {}, "WFDEDark")[0], Q.DEFAULT_LIGHT)
 
     def test_user_scheme_overrides_system(self):
         user = self.root / "user"

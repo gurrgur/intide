@@ -222,7 +222,7 @@ def desired(dark, light_id, dark_id):
     want = dark_id if dark else light_id
     fallback = DEFAULT_DARK if dark else DEFAULT_LIGHT
     for sid in (want, fallback):
-        if sid in found:
+        if isinstance(sid, str) and sid in found:
             return sid, found[sid][1]
     return None, None
 
@@ -280,10 +280,6 @@ def notify(icons_changed=False, bus=None):
             bus.emit_signal(None, obj, iface, name, args)
         except GLib.Error:
             pass
-    try:
-        bus.flush_sync(None)
-    except GLib.Error:
-        pass
 
 
 class Sync:
@@ -319,7 +315,7 @@ class Sync:
         try:
             apply(theme.is_dark(), cfg["appearance.qt_light_scheme"], cfg["appearance.qt_dark_scheme"],
                   accent, self._settings.get_string("icon-theme") or None)
-        except OSError as e:
+        except (OSError, UnicodeError) as e:
             print(f"wfde: cannot update kdeglobals: {e}", file=sys.stderr)
 
 

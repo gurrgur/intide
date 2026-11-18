@@ -186,6 +186,7 @@ def _qt_colors(p):
     for key, title, default in (("appearance.qt_light_scheme", "Light mode colors", qt_theme.DEFAULT_LIGHT),
                                 ("appearance.qt_dark_scheme", "Dark mode colors", qt_theme.DEFAULT_DARK)):
         current = cfg[key]
+        current = current if isinstance(current, str) else default
         opts = list(options)
         if current not in found:
             # Missing (uninstalled) scheme: show it, the shell falls back to wfde's own.

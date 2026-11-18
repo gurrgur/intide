@@ -1,3 +1,9 @@
+wfde (0.1.0+wfde37) resolute; urgency=medium
+
+  * Keep optional Qt theme sync failures from blocking shell startup.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 19:31:00 +0100
+
 wfde (0.1.0+wfde36) resolute; urgency=medium
 
   * Qt and KDE apps follow light/dark mode at runtime through kdeglobals and
