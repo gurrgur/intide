@@ -1,3 +1,9 @@
+wayfire (0.11.0-0wfde11) resolute; urgency=medium
+
+  * Preserve keyboard focus while interactively resizing windows.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 21:27:00 +0100
+
 wayfire (0.11.0-0wfde10) resolute; urgency=medium
 
   * Support pointer and touch grabs that preserve keyboard focus.

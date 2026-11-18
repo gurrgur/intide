@@ -1,0 +1,10 @@
+--- a/plugins/single_plugins/resize.cpp
++++ b/plugins/single_plugins/resize.cpp
+@@ -77,6 +77,7 @@
+     void init() override
+     {
+         input_grab = std::make_unique<wf::input_grab_t>("resize", output, nullptr, this, this);
++        input_grab->set_preserves_keyboard_focus(true);
+ 
+         activate_binding = [=] (auto)
+         {

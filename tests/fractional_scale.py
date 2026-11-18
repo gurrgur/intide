@@ -50,12 +50,33 @@ static int width = 400, height = 300, pending_w, pending_h;
 static double scale = 1.0;
 static int configured;
 
+/* Subscribe only when a test needs wl_keyboard focus events in its trace. */
+static void keymap(void *d, struct wl_keyboard *k, uint32_t format, int fd, uint32_t size) { close(fd); }
+static void enter(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s, struct wl_array *keys) {}
+static void leave(void *d, struct wl_keyboard *k, uint32_t serial, struct wl_surface *s) {}
+static void key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t time, uint32_t code, uint32_t state) {}
+static void modifiers(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t depressed,
+                      uint32_t latched, uint32_t locked, uint32_t group) {}
+static const struct wl_keyboard_listener keyboard_listener = {keymap, enter, leave, key, modifiers};
+static void capabilities(void *d, struct wl_seat *seat, uint32_t caps) {
+    static struct wl_keyboard *keyboard;
+    if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !keyboard) {
+        keyboard = wl_seat_get_keyboard(seat);
+        wl_keyboard_add_listener(keyboard, &keyboard_listener, NULL);
+    }
+}
+static const struct wl_seat_listener seat_listener = {.capabilities = capabilities};
+
 static void global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t v) {
     if (!strcmp(iface, "wl_compositor")) compositor = wl_registry_bind(r, name, &wl_compositor_interface, 4);
     else if (!strcmp(iface, "wl_subcompositor")) subcomp = wl_registry_bind(r, name, &wl_subcompositor_interface, 1);
     else if (!strcmp(iface, "wl_shm")) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
     else if (!strcmp(iface, "xdg_wm_base")) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
     else if (!strcmp(iface, "wp_viewporter")) viewporter = wl_registry_bind(r, name, &wp_viewporter_interface, 1);
+    else if (!strcmp(iface, "wl_seat") && getenv("CHECKER_KEYBOARD")) {
+        struct wl_seat *seat = wl_registry_bind(r, name, &wl_seat_interface, 1);
+        wl_seat_add_listener(seat, &seat_listener, NULL);
+    }
     else if (!strcmp(iface, "wp_fractional_scale_manager_v1"))
         fsm = wl_registry_bind(r, name, &wp_fractional_scale_manager_v1_interface, 1);
 }

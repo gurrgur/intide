@@ -3,12 +3,15 @@
 Uses the same Wayfire, stipc and checkerboard client as fractional_scale.py.
 """
 import math
+from pathlib import Path
 import time
 
 import fractional_scale as fixture
 
 
 def resize_borders(ipc, place, _shot, outline, band):
+    protocol = Path(ipc.sock.getpeername()).parents[1] / "wayfire.log"
+
     def drag(edge_x, edge_y, distance, resize):
         view = place(103, 79, 401, 301)
         g = view["geometry"]
@@ -22,6 +25,15 @@ def resize_borders(ipc, place, _shot, outline, band):
             return v["geometry"]["width"], v["geometry"]["height"]
 
         before = dimensions()
+        if resize:
+            # Make sure there is keyboard focus to lose before attempting the resize.
+            ipc.call("stipc/move_cursor", dict(x=round(g["x"] + g["width"] / 2),
+                                             y=round(g["y"] + g["height"] / 2)))
+            ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
+            ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="release"))
+            fixture.until(lambda: any("wl_keyboard" in line and ".enter(" in line
+                                      for line in protocol.read_text().splitlines()))
+        start = protocol.stat().st_size
         ipc.call("stipc/move_cursor", dict(x=x, y=y))
         ipc.call("stipc/feed_button", dict(combo="BTN_LEFT", mode="press"))
         for step in range(1, 7):
@@ -39,6 +51,9 @@ def resize_borders(ipc, place, _shot, outline, band):
             except AssertionError as exc:
                 raise AssertionError(f"wrong resize at {fixture.SCALE:g}x, outline={outline}, "
                                      f"edges={(edge_x, edge_y)}, {before} -> {dimensions()}") from exc
+            focus_events = [line for line in protocol.read_bytes()[start:].decode(errors="replace").splitlines()
+                            if "wl_keyboard" in line and ".leave(" in line]
+            assert not focus_events, (fixture.SCALE, outline, (edge_x, edge_y), focus_events)
         else:
             time.sleep(.25)
             assert dimensions() == before, f"resized outside the configured band at {fixture.SCALE:g}x"
@@ -61,5 +76,6 @@ if __name__ == "__main__":
                             extra_config=f'[windeco]\n{rule} = app_id is "crisp"\nshadows = false\n'
                                          f'resize_border = {band}\n',
                             plugins="ipc ipc-rules stipc resize windeco",
-                            client_env={"CHECKER_MARGIN": "13"} if outline else None)
+                            client_env={"WAYLAND_DEBUG": "client", "CHECKER_KEYBOARD": "1",
+                                        **({"CHECKER_MARGIN": "13"} if outline else {})})
         print(f"Resize borders passed at {fixture.SCALE:g}x", flush=True)

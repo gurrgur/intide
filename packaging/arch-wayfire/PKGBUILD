@@ -4,7 +4,7 @@
 _pkgname=wayfire
 pkgname=wayfire-wfde
 pkgver=0.11.0
-pkgrel=11
+pkgrel=12
 pkgdesc='3D Wayland compositor, inspired by Compiz and based on wlroots (with wfde patches)'
 arch=(x86_64)
 url='https://wayfire.org/'
@@ -51,6 +51,7 @@ source=(
   0007-adapt-compositor-render-budget.patch
   0008-trace-pointer-and-output-cursor-updates.patch
   0009-preserve-keyboard-focus-during-pointer-grabs.patch
+  0010-preserve-keyboard-focus-during-resize.patch
 )
 b2sums=(
   '2f8a1a56c75cf39498d12f5cc2284e0c370b1def8745d8e356ac0a4032fd86ce0370b08af6d9f0f48836d740608359c60ab04e52c4f03c1e1c33c5991fbc23dd'
@@ -63,6 +64,7 @@ b2sums=(
   'f6f3b68321607ec3f0d1e431afaf91d690b2e765c95d615d7ccc93b4c0a1d7da935258db6254ef09a19584ab98def797a3760602cab8d2b2cab78cf0aac755e9'
   '28a513c66c2223d0a166e19f2d65cfd197b6b4375d4386f6bec58df1b2d8c683bd4b002afc61f7e302c97d3a47e0215f8c224e02c55cb6c143fa6dccf84a2a84'
   'a53baee4401e04196334cd46b3fe356da5eac846c23e1606b9a1aacc72059ae01a946d8048e752394bb55247259f1f90a22aa2d9b9ed66aa44bf5ba2b67e81de'
+  'e269d1351a32ad0bfda330dc379a504294443b1da4e43d001d2b6946af128ae0f80cb6fa8193029cdf14f15245d0cc419c71c97574b85cadcb6b63c7bba2a039'
 )
 
 prepare() {
