@@ -1,3 +1,11 @@
+wfde (0.1.0+wfde39) resolute; urgency=medium
+
+  * Start the session when ~/.config/wfde/environment repeats a variable the
+    session already publishes (e.g. QT_QPA_PLATFORM); systemctl rejected the
+    duplicate name, so the shell never started.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 21:00:00 +0100
+
 wfde (0.1.0+wfde38) resolute; urgency=medium
 
   * Publish the Wayland socket directly to the systemd user manager.
