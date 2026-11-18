@@ -51,15 +51,17 @@ menuitem {
 
 menuseparator {
     background-color: var(--wfde-divider);
-    inset: 3px 8px;
+    inset: 2px 8px;
 
     &.with-title {
-        height: 26px;
+        height: 24px;
         inset: 0px;
         padding: 4px 8px;
         background-color: transparent;
         border: none;
-        color: mix(var(--window-text-color), var(--window-background-color), 0.32);
+        font-size: 11px;
+        font-weight: normal;
+        color: mix(var(--window-text-color), var(--window-background-color), 0.38);
     }
 }
 
