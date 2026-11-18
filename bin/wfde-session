@@ -49,7 +49,11 @@ esac
 export WFDE_WAYFIRE_CONFIG="$config_dir/wayfire.ini"
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-    exec dbus-run-session -- "$0" "$@"
+    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    else
+        exec dbus-run-session -- "$0" "$@"
+    fi
 fi
 
 # The user's session variables (~/.config/wfde/environment), e.g. WLR_RENDERER=vulkan.

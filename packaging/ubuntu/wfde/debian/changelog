@@ -1,3 +1,9 @@
+wfde (0.1.0+wfde38) resolute; urgency=medium
+
+  * Publish the Wayland socket directly to the systemd user manager.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 20:00:00 +0100
+
 wfde (0.1.0+wfde37) resolute; urgency=medium
 
   * Keep optional Qt theme sync failures from blocking shell startup.
