@@ -152,17 +152,33 @@ combobox.flat.editable {
     }
 }
 
-toolbutton.with-menu-button > indicator,
-toolbar toolbutton.with-menu-button > indicator {
-    border-left: 1px solid var(--wfde-divider);
-    &:hovered { background-color: var(--wfde-hover); }
-    &:pressed { background-color: var(--wfde-pressed); }
-}
+toolbutton.with-menu-button,
+toolbar toolbutton.with-menu-button,
+toolbar.header toolbutton.with-menu-button,
+applicationheader toolbutton.with-menu-button {
+    &:hovered,
+    &:pressed,
+    &.menu-open {
+        border-color: var(--wfde-divider);
+    }
 
-toolbutton.with-menu-button.menu-open > indicator,
-toolbar toolbutton.with-menu-button.menu-open > indicator {
-    background-color: var(--wfde-pressed);
-    border-left: 1px solid var(--wfde-divider);
+    & > indicator {
+        border-left: 1px solid var(--wfde-divider);
+        &:hovered {
+            background-color: var(--wfde-hover);
+            border-left-color: var(--wfde-divider);
+        }
+        &:pressed {
+            background-color: var(--wfde-pressed);
+            border-left-color: var(--wfde-divider);
+        }
+    }
+
+    &.menu-open > indicator {
+        background-color: var(--wfde-pressed);
+        border: none;
+        border-left: 1px solid var(--wfde-divider);
+    }
 }
 
 popup.combobox {
