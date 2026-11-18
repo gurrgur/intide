@@ -69,6 +69,9 @@ class Shell:
 
         from wfde.services.nightlight import NightLight
         NightLight.get().apply()
+        # Qt/KDE apps follow light/dark mode through kdeglobals.
+        from wfde.common.qt_theme import Sync as QtThemeSync
+        self.qt_theme = QtThemeSync(self.cfg)
         from wfde.shell.idle import Idle
         self.idle = Idle()
         from wfde.services.bluetooth import Bluetooth
