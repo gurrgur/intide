@@ -12,11 +12,11 @@
     --button-active-highlight-color: mix(var(--button-active-background-color), var(--highlight-color), 0.15);
 }
 
-/* Square, page-connected tabs. Only the edge facing the page blends in. */
+/* Round the outer corners; keep the page-facing edge flush. */
 tabbutton,
 tabbutton.immutable {
     border: 1px solid transparent;
-    border-radius: 0px;
+    border-radius: var(--corner-radius);
 
     &:hovered,
     &:pressed {
@@ -28,20 +28,36 @@ tabbutton.immutable {
         background-color: var(--wfde-tab-page);
         color: var(--view-text-color);
         border: 1px solid var(--wfde-tab-border);
-        border-radius: 0px;
+        border-radius: var(--corner-radius);
 
         &[direction="top"],
         &[direction="bottom"],
         &[direction="left"],
         &[direction="right"] {
             border: 1px solid var(--wfde-tab-border);
-            border-radius: 0px;
+            border-radius: var(--corner-radius);
         }
 
-        &[direction="top"] { border-bottom-color: var(--wfde-tab-page); }
-        &[direction="bottom"] { border-top-color: var(--wfde-tab-page); }
-        &[direction="left"] { border-right-color: var(--wfde-tab-page); }
-        &[direction="right"] { border-left-color: var(--wfde-tab-page); }
+        &[direction="top"] {
+            border-bottom-color: var(--wfde-tab-page);
+            border-bottom-left-radius: 0px;
+            border-bottom-right-radius: 0px;
+        }
+        &[direction="bottom"] {
+            border-top-color: var(--wfde-tab-page);
+            border-top-left-radius: 0px;
+            border-top-right-radius: 0px;
+        }
+        &[direction="left"] {
+            border-right-color: var(--wfde-tab-page);
+            border-top-right-radius: 0px;
+            border-bottom-right-radius: 0px;
+        }
+        &[direction="right"] {
+            border-left-color: var(--wfde-tab-page);
+            border-top-left-radius: 0px;
+            border-bottom-left-radius: 0px;
+        }
     }
 
     &:visual-focus {
