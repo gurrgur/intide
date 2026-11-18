@@ -159,11 +159,13 @@ applicationheader toolbutton.with-menu-button {
     &:hovered,
     &:pressed,
     &.menu-open {
-        border-color: var(--wfde-divider);
+        border-color: transparent;
     }
 
     & > indicator {
         border-left: 1px solid var(--wfde-divider);
+        border-top-right-radius: var(--corner-radius);
+        border-bottom-right-radius: var(--corner-radius);
         &:hovered {
             background-color: var(--wfde-hover);
             border-left-color: var(--wfde-divider);
