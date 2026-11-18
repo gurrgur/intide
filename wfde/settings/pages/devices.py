@@ -264,4 +264,7 @@ def keyboard():
     W.switch_row(g2, "Num Lock on at sign-in", IniKey("input/kb_numlock_default_state", bool, False))
     test = W.row(Adw.EntryRow, "Type here to test")
     g2.add(test)
+    g3 = W.group(p, "Shortcuts")
+    W.nav_row(g3, "Keyboard shortcuts", "View and customize keyboard shortcuts", None,
+              lambda: p.get_root().push("shortcuts"))
     return p

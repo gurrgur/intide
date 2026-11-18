@@ -12,6 +12,7 @@ PAGES = [
     ("mouse", "Mouse", "input-mouse-symbolic", "pointer speed scroll buttons"),
     ("touchpad", "Touchpad", "input-touchpad-symbolic", "tap scrolling gestures speed natural"),
     ("keyboard", "Keyboard", "input-keyboard-symbolic", "layout repeat language input"),
+    ("shortcuts", "Keyboard shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", "shortcuts hotkeys keybindings bindings keys custom command"),
     ("wifi", "Wi-Fi", "network-wireless-symbolic", "network wireless internet"),
     ("network", "Network & internet", "network-workgroup-symbolic", "ethernet airplane vpn proxy"),
     ("background", "Background", "preferences-desktop-wallpaper-symbolic", "wallpaper picture"),

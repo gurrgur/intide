@@ -30,7 +30,7 @@ CATEGORIES = [
 PAGE_INFO = {pid: (title, icon) for pid, title, icon, _ in PAGES}
 
 # Pages reached from another page rather than from a category.
-PARENT_PAGES = {"outline-apps": "themes"}
+PARENT_PAGES = {"outline-apps": "themes", "shortcuts": "keyboard"}
 
 SUBTITLES = {
     "display": "Monitors, resolution, scale, night light",
@@ -42,7 +42,7 @@ SUBTITLES = {
     "bluetooth": "Devices, pairing",
     "mouse": "Buttons, pointer speed, scrolling",
     "touchpad": "Taps, gestures, scrolling, zooming",
-    "keyboard": "Layouts, key repeat",
+    "keyboard": "Layouts, key repeat, shortcuts",
     "wifi": "Connect, manage known networks",
     "network": "Status, Ethernet, airplane mode, VPN",
     "background": "Picture, solid color",
@@ -61,12 +61,12 @@ SUBTITLES = {
 
 def build_page(pid):
     from wfde.settings.pages import (accessibility, apps, devices, display, network, outline, personalization,
-                                     system, timelang)
+                                     shortcuts, system, timelang)
     builders = {
         "display": display.build, "sound": system.sound, "notifications": system.notifications,
         "power": system.power, "multitasking": system.multitasking, "about": system.about,
         "bluetooth": devices.bluetooth, "mouse": devices.mouse, "touchpad": devices.touchpad,
-        "keyboard": devices.keyboard, "wifi": network.wifi, "network": network.overview,
+        "keyboard": devices.keyboard, "shortcuts": shortcuts.build, "wifi": network.wifi, "network": network.overview,
         "background": personalization.background, "colors": personalization.colors,
         "themes": personalization.themes, "outline-apps": outline.build,
         "taskbar": personalization.taskbar, "start": personalization.start,
