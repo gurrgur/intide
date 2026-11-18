@@ -283,8 +283,6 @@ def themes():
     frames = W.group(p, "Window frames", "For windows decorated by the compositor")
     W.combo_row(frames, "Frame style", IniKey("windeco/style", str, "win10"),
                 [("win10", "Windows 10"), ("win11", "Windows 11")])
-    W.combo_row(frames, "Frame colors", IniKey("windeco/theme", str, "auto"),
-                [("auto", "Follow system"), ("light", "Light"), ("dark", "Dark")])
     W.switch_row(frames, "Window shadows", IniKey("windeco/shadows", bool, True))
     _title_font_row(frames)
     W.nav_row(frames, "Outline-only apps", "Apps that draw their own title bar, like Chrome or VS Code",
