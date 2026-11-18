@@ -1,3 +1,11 @@
+wfde (0.1.0-34) resolute; urgency=medium
+
+  * Record cursor timelines with motion IDs and output commit/presentation
+    correlation. Report cursor hook capability and visibility snapshots;
+    omit pointer coordinates, deltas and button/key contents.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 01:06:30 +0100
+
 wfde (0.1.0-33) resolute; urgency=medium
 
   * Preserve fractional render budgets in traces and require matching

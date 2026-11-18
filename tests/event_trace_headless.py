@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -49,7 +50,8 @@ def main():
                "WAYFIRE_PLUGIN_PATH": str(BUILD / "plugin"),
                "WAYFIRE_PLUGIN_XML_PATH": f"{ROOT / 'plugin/metadata'}:{CORE / 'wayfire-0.11.0/metadata'}",
                "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
-               "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1"}
+               "WLR_RENDERER": "pixman", "WLR_LIBINPUT_NO_DEVICES": "1",
+               "WLR_NO_HARDWARE_CURSORS": "1"}
         for key in ("WAYLAND_DISPLAY", "WAYFIRE_SOCKET", "DISPLAY", "WAYFIRE_CONFIG_FILE"):
             env.pop(key, None)
         client = None
@@ -61,14 +63,25 @@ def main():
                     option = ipc.call("wayfire/get-config-option", {"option": f"core/{name}"})
                     assert float(option["value"]) == value, option
                 reply = ipc.call("wfde/trace-events", {"action": "start", "max_events": 20000})
-                assert reply.get("result") == "ok", reply
+                assert reply.get("result") == "ok" and reply["cursor_tracing"], reply
                 display = until(lambda: next((p.name for p in runtime.glob("wayland-*")
                                               if not p.name.endswith(".lock")), None))
                 client = subprocess.Popen([sys.executable, "-c", CLIENT],
                                           env={**env, "WAYLAND_DISPLAY": display, "GSK_RENDERER": "cairo"},
                                           stdout=log, stderr=log)
                 until(lambda: ipc.call("wfde/trace-events", {"action": "status"}).get("events", 0) > 100)
-                created = ipc.call("wayfire/create-headless-output", {"width": 640, "height": 480})
+                protocol = CORE / "wayfire-0.11.0/subprojects/wlroots/protocol/wlr-virtual-pointer-unstable-v1.xml"
+                for mode, filename in (("client-header", "virtual-pointer-client-protocol.h"),
+                                       ("private-code", "virtual-pointer.c")):
+                    subprocess.run(["wayland-scanner", mode, str(protocol), str(tmp / filename)], check=True)
+                flags = shlex.split(subprocess.check_output(
+                    ["pkg-config", "--cflags", "--libs", "wayland-client"], text=True))
+                pointer = tmp / "cursor-client"
+                subprocess.run(["cc", "-UNDEBUG", "-Wall", "-Wextra", "-Werror", "-I", str(tmp),
+                                str(ROOT / "tests/cursor_trace_client.c"), str(tmp / "virtual-pointer.c"),
+                                *flags, "-o", str(pointer)], check=True)
+                subprocess.run([str(pointer)], env={**env, "WAYLAND_DISPLAY": display}, check=True, timeout=10)
+                created = ipc.call("wayfire/create-headless-output",  {"width": 640, "height": 480})
                 assert created.get("result") == "ok", created
                 ipc.call("wayfire/destroy-headless-output", {"output": created["output"]["name"]})
                 path = tmp / "capture.json"
@@ -77,11 +90,19 @@ def main():
                 trace = json.loads(path.read_text())
                 names = {event["name"] for event in trace["traceEvents"]}
                 required = {"frame_requested", "frame_callback_sent", "commit_received", "composition",
-                            "render_pass_submit", "output_commit", "presented", "output_created", "output_destroyed"}
+                            "render_pass_submit", "output_commit", "presented", "output_created", "output_destroyed",
+                            "pointer_motion_received", "cursor_position_updated", "pointer_dispatch_complete",
+                            "cursor_state_at_commit", "software_cursor_draw", "cursor_presentation_feedback"}
                 assert required <= names, required - names
                 assert any("Trace fixture application [org.wfde.TraceFixture]" in event.get("args", {}).get("name", "")
                            for event in trace["traceEvents"] if event["name"] == "process_name"), "Missing app ID label"
                 assert any(name.startswith("scheduler:") for name in names), "Missing scheduler diagnostics"
+                assert trace["metadata"]["cursor_tracing"] is True
+                motions = [event for event in trace["traceEvents"] if event["name"] == "pointer_motion_received"]
+                assert {event["args"]["absolute"] for event in motions} == {False, True}
+                assert all(event["args"]["motion_id"] > 0 for event in motions)
+                assert any(event["args"].get("software_cursor_visible") for event in trace["traceEvents"]
+                           if event["name"] == "cursor_state_at_commit")
                 assert trace["metadata"]["dropped_events"] == 0
                 assert stat.S_IMODE(path.stat().st_mode) == 0o600
                 for label, compositor_budget, client_budget, reason in (

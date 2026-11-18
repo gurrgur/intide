@@ -1,3 +1,10 @@
+wayfire (0.11.0-0wfde9) resolute; urgency=medium
+
+  * Add opt-in pointer receipt/position/dispatch, cursor image/warp and
+    software draw/output cursor-state hooks for Perfetto event recording.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 01:06:30 +0100
+
 wayfire (0.11.0-0wfde8) resolute; urgency=medium
 
   * Remove max_render_time and its legacy scheduler. Adapt compositor

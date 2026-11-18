@@ -36,8 +36,10 @@ python dev/trace-events.py start --max-events 500000
 
 The accepted range is 1,000–1,000,000. Once full, the recorder retains the first
 part and counts omitted observations; it does not grow or overwrite old events.
-Status reports `running`, `events`, `dropped_events`, and the most recent exported
-`path`. A capture remains enabled until stopped, even when full. A fresh `start`
+Status reports `running`, `events`, `dropped_events`, `cursor_tracing`, and the
+most recent exported `path`. Start a capture before checking `cursor_tracing`;
+it reports whether cursor hooks were available for that capture. If false,
+application tracing still works, but update both compositor and wfde for cursor events. A capture remains enabled until stopped, even when full. A fresh `start`
 discards the previous in-memory capture. Failed export retains it: retry `stop`
 with a different writable filename. Plugin unload discards unsaved capture data.
 
@@ -114,6 +116,67 @@ Buffer IDs can be reused; no cross-client buffer flow or client-to-output
 consumption arrows are inferred. Xwayland appears as a Wayland client connection,
 not separate fully instrumented X11 applications.
 
+## Cursor latency tracks
+
+Cursor tracing uses the same start/stop commands, with no coordinates, deltas,
+button values or key contents recorded. New captures report `cursor_tracing: true`
+with updated compositor and wfde packages. Perfetto adds:
+
+- **Wayfire → Pointer input & position**: input receipt, logical cursor updates,
+  dispatch slices, programmatic warps and cursor-image set/hide calls.
+- **Wayfire → Output NAME / cursor**: software draw commands, cursor state at
+  output commit, and presentation feedback matched to that output/commit sequence.
+
+| Event | Meaning |
+|---|---|
+| `pointer_motion_received` | Wayfire's wlroots relative/absolute pointer callback began, before input-plugin handling |
+| `pointer_motion_dispatch` | CPU slice through motion handling and post-input observers |
+| `cursor_position_updated` | `wlr_cursor_move`/absolute warp completed; position can remain unchanged at constraints/edges |
+| `pointer_dispatch_complete` | Processing returned, not proof a client received the motion |
+| `pointer_dispatch_interrupted` | Stop/replaced unmatched input closed a dispatch without claiming normal completion |
+| `cursor_warp` | Wayfire's programmatic warp call completed, without a device timestamp |
+| `cursor_image_updated`, `cursor_hidden` | Cursor image set/hide call completed; animated image frames are not individually instrumented |
+| `software_cursor_draw` | A software cursor texture draw was added to the CPU render pass, not GPU completion |
+| `cursor_state_at_commit` | Successful output commit with a snapshot of wlroots hardware/software cursor visibility |
+| `cursor_presentation_feedback`, `cursor_commit_discarded` | Output presentation/discard feedback matched to a recorded cursor-state commit |
+| `cursor commit presentation (reported)` | Marker at the reported output presentation timestamp, not a hardware-cursor latch acknowledgment |
+
+`motion_id` joins receipt, position update and dispatch events. IDs are capture-local;
+source-event addresses are internal correlation cookies and are never exported.
+`absolute` distinguishes input types. `input_time_msec` is the original observed
+**32-bit millisecond event timestamp**: it wraps and virtual clients can supply
+arbitrary values. It is not automatically converted to the trace clock. Relative
+and absolute pointer devices are covered, not tablet/touch tool event paths.
+
+Output events carry `latest_position_sequence`, the latest logical position update
+**observed at commit**, and `output_commit_sequence` where applicable. Several mouse
+updates can coalesce into one commit; intermediate updates are not falsely marked
+presented. Later input cannot overwrite an already captured commit snapshot.
+`hardware_cursor_visible` and `software_cursor_visible` describe wlroots state at
+commit, aggregated across that output's cursor objects—not verified DRM plane use.
+Both can be false (hidden/off-output), or true if multiple cursors are involved.
+
+`first_feedback_for_position` distinguishes the first matched successful output
+feedback for a new position sequence from repeated commits while stationary.
+For that first feedback only, when a cursor was visible and timestamps are
+plausible, `latest_position_age_ns` is reported presentation time minus the
+logical position-update time. It is an **observed interval, not measured mouse
+input-to-photon latency**. It excludes device polling/kernel-to-Wayfire delay,
+may refer to another output's latest global position, and cannot prove which
+position the cursor plane latched. Programmatic warps also have position IDs.
+
+To inspect compositor-side delays, compare receipt → position update → software
+draw/output commit → matched presentation. Check visibility/path, motion/commit
+IDs, target deadlines, and dropped-event count. Missing cursor-only/async-plane
+presentation feedback is not evidence of infinite latency: independent hardware
+cursor updates may not have an output-frame acknowledgment. Exact hardware cursor
+visibility timing still needs DRM/driver tracing or physical measurement. Headless
+cursor visibility flags and feedback are synthetic and do not establish DRM use.
+
+High-rate mice fill the bounded buffer faster; keep captures short or increase
+`--max-events`. Tracing adds overhead but does not change cursor policy, rendering
+budgets, acceleration, cursor-plane selection or input delivery.
+
 ## Timing, overhead and privacy
 
 All capture timestamps use `CLOCK_MONOTONIC`, exported as relative microseconds;
@@ -134,8 +197,9 @@ Traces include a visible truncated-capture marker and dropped-observation count.
 Neither count measures lost display frames. Tracing itself can perturb timing.
 
 Files are created exclusively with mode **0600**; existing files and final-path
-symlinks are refused. No window titles, input contents, pixels, command lines or
-arbitrary protocol arguments are recorded. Application names/IDs, PIDs,
+symlinks are refused. No window titles, pointer coordinates/deltas, button/key contents, pixels,
+command lines or arbitrary protocol arguments are recorded. Cursor timestamps,
+relative/absolute input kind and activity sequences are included. Application names/IDs, PIDs,
 surface/resource IDs, connector names and activity timings remain potentially sensitive. Inspect files before
 sharing; opening a local trace in Perfetto does not require publishing it.
 
@@ -161,6 +225,9 @@ near-future presentation markers, application-name refresh/UTF-8 bounds,
 multiple connections, resource reuse, restart/teardown, bounds, JSON escaping and
 private/exclusive export. It applies
 all shared compositor patches to upstream and checks bridge/patch parity.
-The headless test checks native hooks, a GTK client's activity, IPC export and
-output hotplug without touching the desktop session. Real DRM timing and visual
+The headless test checks native hooks, a GTK client's activity, IPC export,
+output hotplug, real virtual-pointer relative/absolute input dispatch and forced
+software-cursor drawing without touching the desktop session. Cursor fixtures
+also cover coalesced input, reused event addresses, source timestamp/output sequence
+wrap, commit matching, output teardown, incomplete dispatches and metadata privacy. Real DRM timing and visual
 Perfetto UI inspection still require a physical-session check.

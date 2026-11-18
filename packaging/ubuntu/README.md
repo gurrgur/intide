@@ -8,7 +8,7 @@ source packages in an `ubuntu:26.04` container (podman or docker):
 |---|---|---|
 | wlroots (`libwlroots-0.20`) | 0.20.2-1~wfde26.04.1 | Debian sid package, rebuilt; installs next to Ubuntu's 0.19 |
 | wf-config (`libwf-config1`) | 0.11.0-0wfde1 | upstream release + `wf-config/debian` |
-| wayfire | 0.11.0-0wfde8 | upstream release + `wayfire/debian` + `../patches/wayfire` (replaces Ubuntu's 0.10) |
+| wayfire | 0.11.0-0wfde9 | upstream release + `wayfire/debian` + `../patches/wayfire` (replaces Ubuntu's 0.10) |
 | wfde | 0.1.0 | this checkout, uncommitted changes included + `wfde/debian` |
 
 ```sh

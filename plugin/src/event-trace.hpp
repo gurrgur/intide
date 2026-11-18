@@ -38,6 +38,12 @@ namespace wfde
             double compositor = -1, client = -1;
             char phase = 'i';
             bool presented = false, vrr = false, feedback = false;
+            bool cursor = false, cursor_snapshot = false, cursor_feedback = false;
+            bool first_cursor_feedback = false;
+            bool hardware = false, software = false, absolute = false, input_timestamp = false;
+            uint64_t motion_id = 0;
+            uint32_t input_msec = 0;
+            int64_t position_time = 0;
             uint32_t output_resource = 0, presentation_flags = 0;
             std::array<char, 40> name{};
         };
@@ -68,7 +74,14 @@ namespace wfde
             uint32_t output = 0;
         };
 
-        bool active = false, exhausted = false;
+        bool active = false, exhausted = false, cursor_supported = false;
+        int pointer_track = 0;
+        uint64_t next_motion = 1;
+        event_t latest_position;
+        std::map<const void*, event_t> motions;
+        std::map<uintptr_t, int> cursor_outputs;
+        std::map<uintptr_t, uint64_t> cursor_feedback_motion;
+        std::map<std::pair<uintptr_t, uint32_t>, event_t> cursor_commits;
         size_t limit = 0, dropped = 0;
         int64_t origin = 0, stopped = 0;
         int next_client = 1;
@@ -417,6 +430,133 @@ namespace wfde
             }
         }
 
+        void record_cursor(wf::cursor_trace_event_v1_signal* source)
+        {
+            if (!active)
+                return;
+            if (full())
+            {
+                ++dropped;
+                return;
+            }
+            event_t event;
+            event.cursor = true;
+            event.time = source->timestamp_ns ? source->timestamp_ns : now();
+            event.absolute = source->absolute;
+            event.input_timestamp = source->source_event != nullptr;
+            event.input_msec = source->input_time_msec;
+            const bool begin = !std::strcmp(source->name, "pointer_motion_received");
+            const bool end = !std::strcmp(source->name, "pointer_dispatch_complete");
+            const bool position = !std::strcmp(source->name, "cursor_position_updated") ||
+                                  !std::strcmp(source->name, "cursor_warp");
+            if (source->output)
+            {
+                auto found = cursor_outputs.find(source->output);
+                if (found == cursor_outputs.end())
+                {
+                    int id = track(1, std::string("Output ") + source->output_name + " / cursor", "Wayfire");
+                    found = cursor_outputs.emplace(source->output, id).first;
+                }
+                event = latest_position;
+                event.cursor = true;
+                event.cursor_snapshot = true;
+                event.track = found->second;
+                event.time = source->timestamp_ns ? source->timestamp_ns : now();
+                event.hardware = source->hardware_visible;
+                event.software = source->software_visible;
+                const bool commit = !std::strcmp(source->name, "cursor_state_at_commit");
+                event.sequence = commit ? source->commit_sequence : 0;
+                record(event, source->name);
+                if (commit)
+                {
+                    if (cursor_commits.size() < limit)
+                        cursor_commits[{ source->output, source->commit_sequence }] = event;
+                    else
+                        ++dropped;
+                }
+                return;
+            }
+            if (!pointer_track)
+                pointer_track = track(1, "Pointer input & position", "Wayfire");
+            event.track = pointer_track;
+            auto pending = motions.find(source->source_event);
+            if (begin)
+            {
+                if (pending != motions.end())
+                {
+                    auto interrupted = pending->second;
+                    interrupted.time = event.time;
+                    record(interrupted, "pointer_dispatch_interrupted");
+                    interrupted.phase = 'E';
+                    record(interrupted, "pointer_motion_dispatch");
+                    motions.erase(pending);
+                }
+                event.motion_id = next_motion++;
+                record(event, source->name);
+                if (motions.size() < limit && source->source_event)
+                    motions[source->source_event] = event;
+                event.phase = 'B';
+                record(event, "pointer_motion_dispatch");
+                return;
+            }
+            if (pending != motions.end())
+            {
+                event.motion_id = pending->second.motion_id;
+                event.input_msec = pending->second.input_msec;
+                event.absolute = pending->second.absolute;
+            }
+            if (position)
+            {
+                if (!event.motion_id)
+                    event.motion_id = next_motion++;
+                event.position_time = event.time;
+                latest_position = event;
+            }
+            record(event, source->name);
+            if (end && pending != motions.end())
+            {
+                event.phase = 'E';
+                record(event, "pointer_motion_dispatch");
+                motions.erase(pending);
+            }
+        }
+
+        wf::signal::connection_t<wf::cursor_trace_event_v1_signal> cursor_events =
+          [this](wf::cursor_trace_event_v1_signal* event)
+        {
+            try
+            {
+                record_cursor(event);
+            }
+            catch (...)
+            {
+                exhausted = true;
+                ++dropped;
+            }
+        };
+
+        void cursor_presentation(wf::render_trace_event_signal* source)
+        {
+            auto found = cursor_commits.find({ source->output, uint32_t(source->sequence) });
+            if (found == cursor_commits.end())
+                return;
+            auto event = found->second;
+            cursor_commits.erase(found);
+            event.time = source->timestamp_ns;
+            event.presentation = source->presentation_ns;
+            event.refresh = source->refresh_ns;
+            event.vblank = source->vblank_sequence;
+            event.presented = source->presented;
+            event.cursor_feedback = true;
+            if (source->presented && event.motion_id > 0)
+            {
+                auto& previous = cursor_feedback_motion[source->output];
+                event.first_cursor_feedback = event.motion_id > previous;
+                previous = std::max(previous, event.motion_id);
+            }
+            record(event, source->presented ? "cursor_presentation_feedback" : "cursor_commit_discarded");
+        }
+
         wf::signal::connection_t<wf::render_trace_query_signal> query =
           [this](wf::render_trace_query_signal* event) { event->enabled = active; };
         wf::signal::connection_t<wf::render_trace_event_signal> native =
@@ -462,13 +602,27 @@ namespace wfde
             entry.presented = event->presented;
             entry.vrr = event->vrr;
             record(entry, event->name);
+            if (!std::strcmp(event->name, "presented") || !std::strcmp(event->name, "discarded"))
+                cursor_presentation(event);
             if (!std::strcmp(event->name, "output_destroyed"))
+            {
+                cursor_outputs.erase(event->output);
+                cursor_feedback_motion.erase(event->output);
+                for (auto pending = cursor_commits.begin(); pending != cursor_commits.end();)
+                {
+                    if (pending->first.first == event->output)
+                        pending = cursor_commits.erase(pending);
+                    else
+                        ++pending;
+                }
                 outputs.erase(it);
+            }
         }
 
       public:
         ~event_trace_t() { stop(); }
         bool running() const { return active; }
+        bool has_cursor_tracing() const { return cursor_supported; }
         size_t count() const { return events.size(); }
         size_t dropped_events() const { return dropped; }
 
@@ -490,6 +644,14 @@ namespace wfde
             dropped = 0;
             exhausted = false;
             next_client = 1;
+            cursor_supported = false;
+            pointer_track = 0;
+            next_motion = 1;
+            latest_position = {};
+            motions.clear();
+            cursor_outputs.clear();
+            cursor_feedback_motion.clear();
+            cursor_commits.clear();
             origin = now();
             stopped = 0;
             events.reserve(limit);
@@ -498,6 +660,10 @@ namespace wfde
             active = true;
             provider.connect(&query);
             provider.connect(&native);
+            provider.connect(&cursor_events);
+            wf::cursor_trace_probe_v1_signal cursor_probe;
+            provider.emit(&cursor_probe);
+            cursor_supported = cursor_probe.supported;
             logger = wl_display_add_protocol_logger(display, protocol, this);
             if (!logger)
             {
@@ -551,11 +717,22 @@ namespace wfde
             clients.clear();
             callbacks.clear();
             presentations.clear();
+            for (auto& [cookie, event] : motions)
+            {
+                auto interrupted = event;
+                interrupted.time = now();
+                record(interrupted, "pointer_dispatch_interrupted");
+                interrupted.phase = 'E';
+                record(interrupted, "pointer_motion_dispatch");
+            }
+            motions.clear();
+            cursor_commits.clear();
             stopped = now();
             active = false;
             wf::render_trace_control_signal control;
             core->emit(&control);
             native.disconnect();
+            cursor_events.disconnect();
             query.disconnect();
             core = nullptr;
             resolve_application = {};
@@ -621,7 +798,7 @@ namespace wfde
                     auto& track = tracks.at(event.track - 1);
                     wf::json_t json;
                     json["name"] = event.name.data();
-                    json["cat"] = track.process == 1 ? "wayfire" : "wayland";
+                    json["cat"] = event.cursor ? "cursor" : track.process == 1 ? "wayfire" : "wayland";
                     json["ph"] = std::string(1, event.phase);
                     json["pid"] = track.process;
                     json["tid"] = event.track;
@@ -630,7 +807,7 @@ namespace wfde
                         json["s"] = "t";
                     json["args"]["sequence"] = event.sequence;
                     json["args"]["object_id"] = event.object;
-                    if (track.process == 1)
+                    if (track.process == 1 && !event.cursor)
                     {
                         json["args"]["target_ns"] = event.target;
                         if (event.target && (std::strstr(event.name.data(), "timer_fired") ||
@@ -654,12 +831,39 @@ namespace wfde
                         json["args"]["output_resource_id"] = event.output_resource;
                         json["args"]["presentation_flags"] = event.presentation_flags;
                     }
+                    if (event.cursor)
+                    {
+                        json["args"][event.cursor_snapshot ? "latest_position_sequence" : "motion_id"] =
+                          event.motion_id;
+                        if (event.input_timestamp)
+                        {
+                            json["args"]["input_time_msec"] = event.input_msec;
+                            json["args"]["absolute"] = event.absolute;
+                        }
+                        if (event.cursor_snapshot)
+                        {
+                            json["args"]["hardware_cursor_visible"] = event.hardware;
+                            json["args"]["software_cursor_visible"] = event.software;
+                            json["args"]["position_update_ns"] = event.position_time;
+                        }
+                        if (!std::strcmp(event.name.data(), "cursor_state_at_commit") ||
+                            event.cursor_feedback)
+                            json["args"]["output_commit_sequence"] = event.sequence;
+                        if (event.cursor_feedback)
+                            json["args"]["first_feedback_for_position"] = event.first_cursor_feedback;
+                        if (event.cursor_feedback && event.presented && event.first_cursor_feedback &&
+                            (event.hardware || event.software) && event.position_time > 0 &&
+                            event.presentation >= event.position_time &&
+                            event.presentation <= event.time + std::max<int64_t>(0, event.refresh / 2))
+                            json["args"]["latest_position_age_ns"] = event.presentation - event.position_time;
+                    }
                     write(json);
                     if (event.presented && event.presentation >= origin &&
                         event.presentation <= event.time + std::max<int64_t>(0, event.refresh / 2))
                     {
-                        json["name"] =
-                          event.feedback ? "client presentation (reported)" : "presentation (reported)";
+                        json["name"] = event.cursor_feedback ? "cursor commit presentation (reported)"
+                                       : event.feedback      ? "client presentation (reported)"
+                                                             : "presentation (reported)";
                         json["ts"] = double(event.presentation - origin) / 1000.0;
                         write(json);
                     }
@@ -674,14 +878,15 @@ namespace wfde
                         write(json);
                     }
                 }
-                std::fprintf(
-                  file,
-                  "],\"displayTimeUnit\":\"ms\",\"metadata\":{\"clock\":\"CLOCK_MONOTONIC\","
-                  "\"origin_ns\":%lld,\"wayfire_pid\":%d,\"dropped_events\":%zu,\"max_events\":%zu}}\n",
-                  (long long)origin,
-                  getpid(),
-                  dropped,
-                  limit);
+                std::fprintf(file,
+                             "],\"displayTimeUnit\":\"ms\",\"metadata\":{\"clock\":\"CLOCK_MONOTONIC\","
+                             "\"origin_ns\":%lld,\"wayfire_pid\":%d,\"dropped_events\":%zu,\"max_events\":%"
+                             "zu,\"cursor_tracing\":%s}}\n",
+                             (long long)origin,
+                             getpid(),
+                             dropped,
+                             limit,
+                             cursor_supported ? "true" : "false");
                 bool failed = std::ferror(file);
                 if (std::fclose(file))
                     failed = true;

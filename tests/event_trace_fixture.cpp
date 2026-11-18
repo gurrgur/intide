@@ -161,6 +161,12 @@ main(int argc, char** argv)
     assert(!trace.running());
     wf::signal::connection_t<wf::render_trace_control_signal> control = [](auto* event) { ++event->outputs; };
     core.connect(&control);
+    assert(trace.start(display, core).empty());
+    assert(!trace.has_cursor_tracing()); // Older render hooks remain usable, but capability is explicit.
+    trace.stop();
+    wf::signal::connection_t<wf::cursor_trace_probe_v1_signal> cursor_probe = [](auto* event)
+    { event->supported = true; };
+    core.connect(&cursor_probe);
     assert(!trace.start(display, core, 999).empty());
     bool application_ready = false;
     assert(trace
@@ -170,6 +176,7 @@ main(int argc, char** argv)
                     [&](wl_client*)
                     { return application_ready ? "Updated application" : "Fixture application"; })
              .empty());
+    assert(trace.has_cursor_tracing());
     assert(!trace.start(display, core).empty());
     assert(!trace.save(argv[1]).empty()); // Must stop before file I/O.
     wf::render_trace_query_signal query;
@@ -283,6 +290,93 @@ main(int argc, char** argv)
     event.presentation_ns = event.timestamp_ns + 410'783;
     event.refresh_ns = 8'333'333;
     core.emit(&event);
+    // Cursor event addresses are internal cookies; reused addresses still get distinct IDs.
+    int cookie;
+    wf::cursor_trace_event_v1_signal cursor;
+    cursor.source_event = &cookie;
+    cursor.timestamp_ns = event.timestamp_ns + 1000;
+    auto motion = [&](uint32_t time, bool absolute)
+    {
+        cursor.output = 0;
+        cursor.input_time_msec = time;
+        cursor.absolute = absolute;
+        cursor.name = "pointer_motion_received";
+        core.emit(&cursor);
+        cursor.timestamp_ns += 100;
+        cursor.name = "cursor_position_updated";
+        core.emit(&cursor);
+        cursor.timestamp_ns += 100;
+        cursor.name = "pointer_dispatch_complete";
+        core.emit(&cursor);
+        cursor.timestamp_ns += 100;
+    };
+    motion(UINT32_MAX, false);
+    motion(0, true);
+    cursor.source_event = nullptr;
+    cursor.output = 123;
+    cursor.output_name = "TEST-\"output";
+    cursor.name = "cursor_state_at_commit";
+    cursor.commit_sequence = 0; // Valid wrapped output sequence.
+    cursor.hardware_visible = true;
+    core.emit(&cursor);
+    cursor.commit_sequence = 3;
+    core.emit(&cursor); // Same position in another commit is not another latency sample.
+    cursor.source_event = &cookie;
+    motion(1, false); // Newer movement must not replace the already committed snapshot.
+    event.name = "presented";
+    event.sequence = 0;
+    event.timestamp_ns = cursor.timestamp_ns + 1000;
+    event.presentation_ns = event.timestamp_ns + 410'783;
+    core.emit(&event);
+    event.sequence = 3;
+    core.emit(&event);
+    cursor.source_event = nullptr;
+    cursor.output = 123;
+    cursor.name = "software_cursor_draw";
+    cursor.hardware_visible = false;
+    cursor.software_visible = true;
+    core.emit(&cursor);
+    cursor.name = "cursor_state_at_commit";
+    cursor.commit_sequence = 1;
+    core.emit(&cursor);
+    event.name = "discarded";
+    event.sequence = 1;
+    event.presented = false;
+    core.emit(&event);
+    cursor.commit_sequence = 2;
+    core.emit(&cursor);
+    event.name = "output_destroyed";
+    core.emit(&event);
+    event.name = "presented";
+    event.sequence = 2;
+    event.presented = true;
+    core.emit(&event); // Pending state for destroyed output must not match.
+    cursor.output = 0;
+    cursor.name = "cursor_warp";
+    core.emit(&cursor);
+    cursor.name = "cursor_image_updated";
+    core.emit(&cursor);
+    cursor.source_event = &cookie;
+    cursor.name = "pointer_motion_received";
+    core.emit(&cursor);
+    cursor.name = "pointer_dispatch_complete";
+    core.emit(&cursor); // Ignored input has no position update and cannot replace the latest position.
+    cursor.source_event = nullptr;
+    cursor.output = 456;
+    cursor.output_name = "HIDDEN";
+    cursor.commit_sequence = 10;
+    cursor.hardware_visible = cursor.software_visible = false;
+    cursor.name = "cursor_state_at_commit";
+    core.emit(&cursor);
+    event.output = 456;
+    event.sequence = 10;
+    core.emit(&event); // No age sample for an invisible cursor.
+    event.output = 123;
+    cursor.output = 0;
+    cursor.source_event = &cookie;
+    cursor.name = "pointer_motion_received";
+    core.emit(&cursor); // Capture stop closes an incomplete dispatch, without a fake position update.
+    event.name = "presented";
     application_ready = true;
     trace.stop();
     query.enabled = false;

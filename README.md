@@ -13,7 +13,7 @@ motion and per-monitor-combination layout recall to this Wayfire branch.
 Optional [render budgets](docs/render-budgets.md) schedule client callbacks and
 composition ahead of the same presentation target.
 [Event tracing](docs/event-tracing.md) records client callbacks/commits and
-compositor activity as a Perfetto timeline.
+compositor activity, including pointer/cursor updates, as a Perfetto timeline.
 
 ## What's in it
 

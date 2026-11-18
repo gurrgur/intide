@@ -808,6 +808,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         auto reply = wf::ipc::json_ok();
         reply["running"] = event_trace.running();
         reply["events"] = uint64_t(event_trace.count());
+        reply["cursor_tracing"] = event_trace.has_cursor_tracing();
         reply["dropped_events"] = uint64_t(event_trace.dropped_events());
         reply["path"] = event_trace_path;
         return reply;

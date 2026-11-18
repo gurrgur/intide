@@ -33,6 +33,25 @@ namespace wf
         bool vrr = false;
     };
 
+    struct cursor_trace_probe_v1_signal
+    {
+        bool supported = false;
+    };
+
+    struct cursor_trace_event_v1_signal
+    {
+        const char* name = "";
+        const void* source_event = nullptr; // Correlation only; never exported.
+        int64_t timestamp_ns = 0;
+        uint32_t input_time_msec = 0;
+        bool absolute = false;
+        uintptr_t output = 0;
+        const char* output_name = "";
+        uint32_t commit_sequence = 0;
+        bool hardware_visible = false;
+        bool software_visible = false;
+    };
+
     // Versioned identities reject mixed int/double tracing binaries without reading incompatible data.
     using render_trace_control_signal = render_trace_control_v2_signal;
     using render_trace_query_signal = render_trace_query_v2_signal;

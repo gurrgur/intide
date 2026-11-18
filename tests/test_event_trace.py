@@ -108,6 +108,50 @@ class EventTraceTests(unittest.TestCase):
         self.assertGreater(reported["ts"], presented["ts"])
         self.assertEqual(sum(event["name"] == "presentation_requested" for event in events), 2)
 
+    def test_cursor_sequence_commit_matching_and_privacy(self):
+        events = self.trace["traceEvents"]
+        self.assertTrue(self.trace["metadata"]["cursor_tracing"])
+        received = [e for e in events if e["name"] == "pointer_motion_received"]
+        updated = [e for e in events if e["name"] == "cursor_position_updated"]
+        self.assertEqual([e["args"]["motion_id"] for e in received], [1, 2, 3, 5, 6])
+        self.assertEqual([e["args"]["motion_id"] for e in updated], [1, 2, 3])
+        self.assertEqual(received[0]["args"]["input_time_msec"], 2**32 - 1)
+        self.assertEqual(received[1]["args"]["input_time_msec"], 0)
+        self.assertTrue(received[1]["args"]["absolute"])
+        spans = [e["ph"] for e in events if e["name"] == "pointer_motion_dispatch"]
+        self.assertEqual(spans, ["B", "E"] * 5)
+        self.assertTrue(any(e["name"] == "pointer_dispatch_interrupted" for e in events))
+        all_feedback = [e for e in events if e["name"] == "cursor_presentation_feedback"]
+        hidden = next(e for e in all_feedback if not e["args"]["hardware_cursor_visible"] and
+                      not e["args"]["software_cursor_visible"])
+        self.assertEqual(hidden["args"]["latest_position_sequence"], 4)
+        self.assertNotIn("latest_position_age_ns", hidden["args"])
+        feedback = [e for e in all_feedback if e is not hidden]
+        self.assertEqual(len(feedback), 2)  # Destroyed/unmatched commits produce no invented match.
+        self.assertTrue(feedback[0]["args"]["first_feedback_for_position"])
+        self.assertFalse(feedback[1]["args"]["first_feedback_for_position"])
+        self.assertNotIn("latest_position_age_ns", feedback[1]["args"])
+        args = feedback[0]["args"]
+        self.assertEqual(args["output_commit_sequence"], 0)  # Wrapped sequence is valid.
+        self.assertEqual(args["latest_position_sequence"], 2)  # Not overwritten by motion 3.
+        self.assertTrue(args["hardware_cursor_visible"])
+        self.assertFalse(args["software_cursor_visible"])
+        self.assertEqual(args["latest_position_age_ns"], args["presentation_ns"] - args["position_update_ns"])
+        discarded = next(e for e in events if e["name"] == "cursor_commit_discarded")
+        self.assertEqual(discarded["args"]["latest_position_sequence"], 3)
+        self.assertNotIn("latest_position_age_ns", discarded["args"])
+        software = next(e for e in events if e["name"] == "software_cursor_draw")
+        self.assertTrue(software["args"]["software_cursor_visible"])
+        self.assertNotIn("output_commit_sequence", software["args"])
+        warp = next(e for e in events if e["name"] == "cursor_warp")
+        self.assertEqual(warp["args"]["motion_id"], 4)
+        self.assertNotIn("input_time_msec", warp["args"])
+        self.assertTrue(any(e["name"] == "cursor commit presentation (reported)" for e in events))
+        for event in events:
+            if event.get("cat") == "cursor":
+                self.assertFalse({"x", "y", "delta_x", "delta_y", "button", "key", "source_event"}
+                                 & event["args"].keys())
+
     def test_bounded_capture_and_private_file(self):
         bounded = json.loads(Path(str(self.path) + ".bounded").read_text())
         self.assertEqual(bounded["metadata"]["max_events"], 1000)
@@ -133,10 +177,11 @@ class EventTraceTests(unittest.TestCase):
         self.assertEqual(bridge, (self.source / "src/api/wayfire/render-trace.hpp").read_bytes())
         for kind in ("control", "query", "event"):
             self.assertIn(f"struct render_trace_{kind}_v2_signal".encode(), bridge)
-        shared = (ROOT / "packaging/patches/wayfire" / PATCH).read_bytes()
-        self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / PATCH).read_bytes())
-        self.assertIn(hashlib.blake2b(shared).hexdigest(),
-                      (ROOT / "packaging/arch-wayfire/PKGBUILD").read_text())
+        for patch in (PATCH, "0008-trace-pointer-and-output-cursor-updates.patch"):
+            shared = (ROOT / "packaging/patches/wayfire" / patch).read_bytes()
+            self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / patch).read_bytes())
+            self.assertIn(hashlib.blake2b(shared).hexdigest(),
+                          (ROOT / "packaging/arch-wayfire/PKGBUILD").read_text())
 
 
 if __name__ == "__main__":
