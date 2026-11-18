@@ -74,6 +74,8 @@ EMPTY=
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.touch()
             self.assertEqual(run(), "<union> <wfde-win11>")
+            (tmp / "plugins/styles/libwfde-union.so").touch()
+            self.assertEqual(run(), "<wfde-union> <wfde-win11>")
 
     def test_shell_round_trip_never_executes(self):
         with tempfile.TemporaryDirectory() as directory:

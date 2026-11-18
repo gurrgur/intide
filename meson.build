@@ -16,11 +16,22 @@ if get_option('plugin')
     subdir('plugin')
 endif
 
+qt6_plugindir = prefix / get_option('libdir') / 'qt6' / 'plugins'
+qtwidgets = dependency('qt6', modules: ['Widgets'], required: false)
+if qtwidgets.found()
+    qt = import('qt6')
+    wfde_union = shared_module('wfde-union', 'theme/qt-style.cpp',
+                               qt.compile_moc(sources: 'theme/qt-style.cpp', dependencies: qtwidgets),
+                               dependencies: qtwidgets, install: true, install_dir: qt6_plugindir / 'styles')
+    qt_style_test = executable('qt-style-test', 'tests/qt-style.cpp', dependencies: qtwidgets)
+    test('qt-style', qt_style_test, args: [wfde_union], env: ['QT_QPA_PLATFORM=offscreen', 'UNION_STYLE_NAME=breeze'])
+endif
+
 conf = configuration_data()
 conf.set('bindir', bindir)
 conf.set('datadir', pkgdatadir)
 conf.set('union_styledir', datadir / 'union' / 'styles')
-conf.set('qt6_plugindir', prefix / get_option('libdir') / 'qt6' / 'plugins')
+conf.set('qt6_plugindir', qt6_plugindir)
 conf.set('pkgdatadir', pkgdatadir)
 conf.set('libexecdir', libexecdir)
 conf.set('polkit_agent', get_option('polkit_agent'))
