@@ -634,6 +634,7 @@ class wayfire_kinetic : public wf::plugin_interface_t, public wf::per_output_tra
           case kind_t::MINIMIZE:
             anim.from   = {};
             anim.to     = mix({}, minimized_visual(toplevel), minimize_distance, 1.0);
+            anim.to.alpha = 0.2; // KWin Kinetic's squash stops fading before the window is hidden.
             anim.motion = {(double)minimize_duration, parse_curve(minimize_curve)};
             anim.fade   = {(double)minimize_fade_duration, parse_curve(minimize_fade_curve)};
             break;

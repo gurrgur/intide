@@ -25,13 +25,13 @@ def main():
                         "-DWAYFIRE_PLUGIN", str(ROOT / "tests/kinetic_overview_fixture.cpp"),
                         "-o", str(tmp / "libkinetic-overview-fixture.so"), *flags], check=True)
         config = tmp / "wayfire.ini"
-        # Long linear channels make mid-animation assertions independent of frame rate.
+        # Keep minimize motion running after the fade so we can inspect its final opacity.
         config.write_text("[core]\nplugins = ipc ipc-rules stipc place kinetic overview kinetic-overview-fixture\n"
                           "xwayland = false\nvwidth = 1\nvheight = 1\n"
                           "[overview]\ntoggle = <super> KEY_TAB\nduration = 600\ninclude_minimized = true\n"
                           "[kinetic]\nopen_duration = 0\nopen_fade_duration = 0\n"
                           "minimize_duration = 2000\nminimize_curve = linear\n"
-                          "minimize_fade_duration = 2000\nminimize_fade_curve = linear\n"
+                          "minimize_fade_duration = 100\nminimize_fade_curve = linear\n"
                           "restore_duration = 2000\nrestore_curve = linear\n"
                           "restore_fade_duration = 2000\nrestore_fade_curve = linear\n")
         env = {**os.environ, "XDG_RUNTIME_DIR": str(runtime), "XDG_CONFIG_HOME": str(tmp),
@@ -105,6 +105,8 @@ def main():
                         s = state()
                         assert not s["overview"] and s["minimized"] == minimized and s["transform"], s
                         assert 0 < s["alpha"] < 1 and s["scale"] < 1 and s["dy"] != 0, s
+                        if minimized:
+                            assert abs(s["alpha"] - 0.2) < 1e-6, s
                         assert image("moving") != normal, "animation did not change rendered pixels"
                         until(lambda: not state()["transform"])
                         assert state()["enabled"] == (not minimized)
