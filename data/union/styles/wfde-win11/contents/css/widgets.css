@@ -156,10 +156,13 @@ toolbutton.with-menu-button,
 toolbar toolbutton.with-menu-button,
 toolbar.header toolbutton.with-menu-button,
 applicationheader toolbutton.with-menu-button {
+    /* A transparent border still consumes a pixel on each edge in Union. */
     &:hovered,
     &:pressed,
     &.menu-open {
-        border-color: transparent;
+        border: none;
+        border-top-right-radius: 0px;
+        border-bottom-right-radius: 0px;
     }
 
     & > indicator {
