@@ -9,12 +9,13 @@ source packages in an `ubuntu:26.04` container (podman or docker):
 | wlroots (`libwlroots-0.20`) | 0.20.2-1~wfde26.04.2 | Debian sid package + `../wlroots-wfde` cursor patch; installs next to Ubuntu's 0.19 |
 | wf-config (`libwf-config1`) | 0.11.0-0wfde1 | upstream release + `wf-config/debian` |
 | wayfire | 0.11.0-0wfde9 | upstream release + `wayfire/debian` + `../patches/wayfire` (replaces Ubuntu's 0.10) |
-| wfde | 0.1.0+wfde35 | tracked files from this checkout, including local edits + `wfde/debian` |
+| wfde | 0.1.0+wfde36 | tracked files from this checkout, including local edits + `wfde/debian` |
 
 ```sh
 cd packaging/ubuntu
 ./build.sh             # backports are only built once, wfde every time
 ./build.sh --rebuild   # rebuild the backports too
+CONTAINER_NETWORK=host ./build.sh   # without a bridge network (no veth)
 ```
 
 Downloads are checked against pinned SHA-256 sums and cached in `cache/`.

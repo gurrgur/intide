@@ -1,3 +1,11 @@
+wfde (0.1.0+wfde36) resolute; urgency=medium
+
+  * Qt and KDE apps follow light/dark mode at runtime through kdeglobals and
+    plasma-integration; ship WFDE Light/Dark color schemes and let Settings
+    choose the scheme for each mode.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 19:05:00 +0100
+
 wfde (0.1.0+wfde35) resolute; urgency=medium
 
   * Build the current checkout as a native source package.

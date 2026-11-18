@@ -16,7 +16,10 @@ if [ -z "$engine" ]; then
 fi
 
 mkdir -p "$here/out" "$here/cache"
-exec "$engine" run --rm \
+# CONTAINER_NETWORK=host skips the bridge network (e.g. when veth is unavailable
+# because the running kernel's modules were replaced by an upgrade).
+# shellcheck disable=SC2086
+exec "$engine" run --rm ${CONTAINER_NETWORK:+--network="$CONTAINER_NETWORK"} \
     -v "$src:/src:ro" \
     -v "$here/out:/out" \
     -v "$here/cache:/cache" \
