@@ -2,11 +2,11 @@
 # Needs the patched Wayfire first:        cd packaging/arch-wayfire && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=33
+pkgrel=34
 pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('wayfire-wfde>=0.11.0-4' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+depends=('wayfire-wfde>=0.11.0-11' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
          'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'swayidle' 'gtklock' 'polkit-gnome'
@@ -26,7 +26,7 @@ makedepends=('meson' 'ninja' 'glm' 'wayland' 'wayland-protocols')
 
 build() {
   if pkg-config --print-requires wayfire | grep -q '^wlroots-vkfx-'; then
-    error 'Build/install non-VulkanFX wayfire-wfde>=0.11.0-4 first'
+    error 'Build/install non-VulkanFX wayfire-wfde>=0.11.0-11 first'
     return 1
   fi
   # LTO writes large temporary files; keep them next to the build instead of

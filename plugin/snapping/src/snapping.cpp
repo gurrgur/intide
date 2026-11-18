@@ -270,6 +270,9 @@ class wfde_snapping : public wf::per_output_plugin_instance_t,
         }
         input = std::make_unique<wf::input_grab_t>("snapping", output, nullptr, this, this);
         input->set_wants_raw_input(true);
+#ifdef WF_HAS_POINTER_TOUCH_GRAB
+        input->set_preserves_keyboard_focus(true);
+#endif
         activation.cancel = [=] { if (waiting) deactivate(); else release(); };
         binding = [=] (auto)
         {

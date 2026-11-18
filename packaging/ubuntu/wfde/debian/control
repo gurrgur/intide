@@ -18,7 +18,7 @@ Build-Depends:
  meson,
  pkgconf,
  python3,
- wayfire-dev (>= 0.11.0),
+ wayfire-dev (>= 0.11.0-0wfde10),
  wayland-protocols,
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
@@ -49,7 +49,7 @@ Depends:
  slurp,
  swayidle,
  upower,
- wayfire (>= 0.11.0-0wfde3),
+ wayfire (>= 0.11.0-0wfde10),
  wayfire (<< 0.12),
  wireplumber,
  wl-clipboard,

@@ -1,3 +1,9 @@
+wayfire (0.11.0-0wfde10) resolute; urgency=medium
+
+  * Support pointer and touch grabs that preserve keyboard focus.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 18 Nov 2026 21:04:00 +0100
+
 wayfire (0.11.0-0wfde9) resolute; urgency=medium
 
   * Add opt-in pointer receipt/position/dispatch, cursor image/warp and

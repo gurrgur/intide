@@ -126,7 +126,10 @@ def main():
                     command = ([sys.executable, "-c", CSD_CLIENT] if csd else
                                ["foot", "--config=/dev/null", "--title=" + title, "--override=colors-dark.background=0077aa",
                                 "sh", "-c", "read line"])
-                    child = subprocess.Popen(command, env=env, stdout=log, stderr=log)
+                    protocol = tmp / (title + ".wayland.log")
+                    with protocol.open("w") as protocol_log:
+                        child = subprocess.Popen(command, env={**env, "WAYLAND_DEBUG": "client"},
+                                                 stdout=log, stderr=protocol_log)
                     children.append(child)
                     view = until(lambda: next((v for v in ipc.call("window-rules/list-views")
                                                if v.get("title") == title), None))
@@ -183,7 +186,15 @@ def main():
                     # Ordinary titlebar movement keeps its absolute grab offset.
                     before = info()["geometry"]
                     sx = int(before["x"] + before["width"] / 3)
+                    if not args.stock:
+                        until(lambda: any("wl_keyboard" in line and ".enter(" in line
+                                          for line in protocol.read_text().splitlines()))
+                    start = protocol.stat().st_size
                     drag_to(sx + 30, before["y"] + 42)
+                    if not args.stock:
+                        focus_events = [line for line in protocol.read_bytes()[start:].decode(errors="replace").splitlines()
+                                        if "wl_keyboard" in line and ".leave(" in line]
+                        assert not focus_events, (title, focus_events)
                     moved = info()["geometry"]
                     assert abs(moved["x"] - before["x"] - 30) <= 2, (before, moved)
                     assert abs(moved["y"] - before["y"] - 30) <= 2, (before, moved)
