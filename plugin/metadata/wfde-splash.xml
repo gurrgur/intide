@@ -2,7 +2,7 @@
 <wayfire>
 	<plugin name="wfde-splash">
 		<_short>WFDE startup splash</_short>
-		<_long>Show the WFDE logo while the desktop and taskbar are starting.</_long>
+		<_long>Fade from a dark backdrop into the desktop and taskbar at startup.</_long>
 		<category>Effects</category>
 	</plugin>
 </wayfire>

@@ -6,7 +6,7 @@ WFDE builds and installs its compositor bridge and plugins in one package:
 | --- | --- | --- |
 | `wfde` | WFDE | Shell IPC, taskbar actions and native previews |
 | `kinetic` | wf-animations | Window and popup animations |
-| `wfde-splash` | WFDE | Animate the startup logo, then fade into the desktop and taskbar |
+| `wfde-splash` | WFDE | Fade from a dark backdrop into the desktop and taskbar |
 | `edge-clamp` | wf-edge-clamp | Window edge interaction |
 | `overview` | wf-overview | Task View and workspace gestures |
 | `alttab` | wf-switcher | Window switching |
@@ -95,6 +95,6 @@ python3 tests/wfde_splash.py build/wfde-splash.png
 ```
 
 The integration checks launch disposable headless Wayfire sessions with private
-configuration, not the live desktop. The splash check captures a screenshot,
-verifies that the logo spins and crossfades after both shell surfaces map, and
-tests the five-second fallback when the shell does not start.
+configuration, not the live desktop. The splash check verifies a plain backdrop,
+the fade after both shell surfaces map, and the five-second fallback when the
+shell does not start.

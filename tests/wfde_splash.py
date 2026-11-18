@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-from PIL import Image, ImageChops
+from PIL import Image
 
 from native_task_preview import until
 
@@ -72,23 +72,11 @@ def run(screenshot, start_shell):
                     if image.getpixel((0, 0)) == (17, 22, 34):
                         return image
 
-                first = until(splash_frame)
-                x, y = first.width // 2, first.height // 2
-                tile = (x - 80, y - 80, x + 80, y + 80)
-                blank = Image.new("RGB", (160, 160), (17, 22, 34))
-
-                def has_spinner(frame):
-                    return ImageChops.difference(frame.crop(tile), blank).getbbox() is not None
-
-                time.sleep(.2)
-                spinning = splash_frame()
-                assert spinning and has_spinner(spinning), "spinner missing"
-                time.sleep(.08)
-                later = splash_frame()
-                assert later and has_spinner(later), "spinner disappeared"
-                assert spinning.crop(tile).tobytes() != later.crop(tile).tobytes(), "spinner is static"
+                backdrop = until(splash_frame)
+                assert backdrop.getextrema() == ((17, 17), (22, 22), (34, 34)), "backdrop is not plain"
+                x = backdrop.width // 2
                 if screenshot:
-                    spinning.save(screenshot)
+                    backdrop.save(screenshot)
 
                 if start_shell:
                     for name in ("desktop", "taskbar"):
@@ -127,4 +115,4 @@ def run(screenshot, start_shell):
 if __name__ == "__main__":
     run(sys.argv[1] if len(sys.argv) > 1 else None, start_shell=True)
     run(None, start_shell=False)
-    print("PASS animated spinner, desktop crossfade after both surfaces map, and timeout fallback")
+    print("PASS plain startup backdrop, desktop fade after both surfaces map, and timeout fallback")
