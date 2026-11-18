@@ -96,6 +96,33 @@ class QtThemeTest(unittest.TestCase):
         self.assertEqual([name for _, _, name, _ in bus.signals], ["ConfigChanged", "notifyChange"])
         self.assertIn("ColorScheme=WFDELight", self.kdeglobals.read_text())
 
+    def test_qt_font_strings(self):
+        self.assertEqual(Q.qt_font("Noto Sans 10"), "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
+        self.assertEqual(Q.qt_font("Inter Semi-Bold Italic 11"), "Inter,11,-1,5,600,1,0,0,0,0,0,0,0,0,0,1")
+        self.assertEqual(Q.qt_font("Cantarell, Sans 11", 0.8), "Cantarell,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
+        self.assertEqual(Q.qt_font("Monospace 10").split(",")[8], "1")
+        self.assertIsNone(Q.qt_font(""))
+        fonts = Q.kde_fonts("Noto Sans 10", "")
+        self.assertEqual(set(fonts), {"font", "menuFont", "toolBarFont", "smallestReadableFont"})
+
+    def test_apply_writes_fonts_and_notifies_font_change(self):
+        self.kdeglobals.write_text("[General]\nfont=x\nfoo=bar\n")
+        bus = FakeBus()
+        fonts = Q.kde_fonts("Inter 10", "JetBrains Mono 10")
+        self.assertTrue(Q.apply(True, path=str(self.kdeglobals), bus=bus, fonts=fonts))
+        general = dict(Q._entries(Q.parse(self.kdeglobals.read_text()), "General"))
+        self.assertEqual(general["font"], "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
+        self.assertTrue(general["fixed"].startswith("JetBrains Mono,10,"))
+        self.assertEqual(general["foo"], "bar")
+        kinds = [s[3][0] for s in bus.signals if s[2] == "notifyChange"]
+        self.assertEqual(kinds, [Q.PALETTE_CHANGED, Q.FONT_CHANGED])
+
+        # Colors change, fonts don't: no font signal.
+        bus.signals.clear()
+        self.assertTrue(Q.apply(False, path=str(self.kdeglobals), bus=bus, fonts=fonts))
+        kinds = [s[3][0] for s in bus.signals if s[2] == "notifyChange"]
+        self.assertEqual(kinds, [Q.PALETTE_CHANGED])
+
     def test_missing_scheme_falls_back_to_bundled(self):
         self.assertEqual(Q.desired(True, "BreezeLight", "Gone")[0], "WFDEDark")
         self.assertEqual(Q.desired(False, "WFDELight", "WFDEDark")[0], "WFDELight")

@@ -7,7 +7,8 @@ org.kde.KGlobalSettings.notifyChange(PaletteChanged); running apps then
 reload the palette. wfde does the same whenever light/dark mode, the chosen
 schemes, the accent color, the icon theme or the window frame colors change,
 so the dark mode toggle recolors open KDE apps and their toolbar area matches
-the title bar.
+the title bar. The interface and monospace fonts from Settings -> Themes &
+fonts are copied too, as Plasma's font settings would (FontChanged).
 
 The session selects QT_QPA_PLATFORMTHEME=kde when plasma-integration is
 installed (see bin/wfde-session); without it, Qt apps can't follow.
@@ -25,7 +26,11 @@ DEFAULT_DARK = "WFDEDark"
 
 # KGlobalSettings::ChangeType
 PALETTE_CHANGED = 0
+FONT_CHANGED = 1
 ICON_CHANGED = 4
+
+# kdeglobals [General] font keys, the ones Plasma's font settings write.
+FONT_KEYS = ("font", "menuFont", "toolBarFont", "smallestReadableFont", "fixed")
 
 # Groups a color scheme owns in kdeglobals (Plasma's colors KCM replaces the same).
 _OWNED_PREFIXES = ("Colors:", "ColorEffects:")
@@ -191,6 +196,54 @@ def apply_accent(scheme_groups, accent_hex):
     return out
 
 
+# ---- fonts -----------------------------------------------------------------------
+
+# Pango style -> QFont::Style (Pango: normal, oblique, italic; Qt: normal, italic, oblique)
+_QT_STYLE = {0: 0, 1: 2, 2: 1}
+
+
+def qt_font(pango_desc, scale=1.0):
+    """A Pango font string ("Noto Sans Semi-Bold 10") as QFont::toString() of
+    Qt 6, as kdeglobals stores it. scale shrinks the size (smallest readable
+    font). None for an empty or unusable description."""
+    if not pango_desc:
+        return None
+    import gi
+    gi.require_version("Pango", "1.0")
+    from gi.repository import Pango
+    d = Pango.FontDescription.from_string(pango_desc)
+    family = (d.get_family() or "").split(",")[0].strip()
+    if not family:
+        return None
+    size = d.get_size() / Pango.SCALE
+    if d.get_size_is_absolute():
+        size = size * 72.0 / 96.0
+    if size <= 0:
+        size = 10.0
+    size = max(1.0, round(size * scale * 2) / 2)
+    weight = int(d.get_weight()) if d.get_set_fields() & Pango.FontMask.WEIGHT else 400
+    style = _QT_STYLE.get(int(d.get_style()), 0)
+    fixed = 1 if family.lower() in ("monospace", "mono") else 0
+    # family, pointSizeF, pixelSize, styleHint, weight, style, underline, strikeOut,
+    # fixedPitch, rawMode, capitalization, letterSpacingType, letterSpacing,
+    # wordSpacing, stretch, styleStrategy
+    return f"{family},{size:g},-1,5,{weight},{style},0,0,{fixed},0,0,0,0,0,0,1"
+
+
+def kde_fonts(interface, monospace):
+    """{kdeglobals [General] key: QFont string} for the GNOME interface and
+    monospace font settings; keys whose font is missing are left out."""
+    out = {}
+    ui = qt_font(interface)
+    if ui:
+        out.update(font=ui, menuFont=ui, toolBarFont=ui,
+                   smallestReadableFont=qt_font(interface, 0.8))
+    mono = qt_font(monospace)
+    if mono:
+        out["fixed"] = mono
+    return out
+
+
 # ---- window decoration match ------------------------------------------------------
 # Breeze paints the toolbar area of KDE apps (Dolphin, Kate, ...) with the
 # Header colors, right below the title bar the windeco plugin draws. Using
@@ -277,9 +330,11 @@ def apply_decoration(scheme_groups, active, inactive):
     return out
 
 
-def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=None, decoration=None):
+def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=None, decoration=None,
+          fonts=None):
     """kdeglobals contents with the scheme's colors copied in. decoration:
-    (active, inactive) title bar RGB to match the header area to."""
+    (active, inactive) title bar RGB to match the header area to. fonts:
+    {[General] key: QFont string}, see kde_fonts()."""
     groups = [(g, list(lines)) for g, lines in parse(kdeglobals_text) if not _owned(g)]
     scheme = parse(scheme_text)
     if accent_hex:
@@ -288,6 +343,8 @@ def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=N
         scheme = apply_decoration(scheme, *decoration)
     # Plain keys first, so the color groups always end up last (stable output).
     _set_key(groups, "General", "ColorScheme", scheme_id)
+    for key, value in (fonts or {}).items():
+        _set_key(groups, "General", key, value)
     contrast = dict(_entries(scheme, "KDE")).get("contrast")
     if contrast:
         _set_key(groups, "KDE", "contrast", contrast)
@@ -318,7 +375,7 @@ def desired(dark, light_id, dark_id):
 
 
 def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, icon_theme=None,
-          path=None, bus=None, decoration=None):
+          path=None, bus=None, decoration=None, fonts=None):
     """Write kdeglobals and tell running apps. Returns True if anything changed."""
     sid, scheme_path = desired(dark, light_id, dark_id)
     if not sid:
@@ -330,8 +387,10 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
         old = ""
     except (OSError, UnicodeDecodeError):
         return False
-    old_icons = dict(_entries(parse(old), "Icons")).get("Theme")
-    new = merge(old, sid, _read(scheme_path), accent_hex, icon_theme, decoration)
+    old_groups = parse(old)
+    old_icons = dict(_entries(old_groups, "Icons")).get("Theme")
+    old_general = dict(_entries(old_groups, "General"))
+    new = merge(old, sid, _read(scheme_path), accent_hex, icon_theme, decoration, fonts)
     if new == old:
         return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -343,17 +402,20 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
     except OSError:
         pass
     os.replace(tmp, path)
-    notify(icons_changed=bool(icon_theme) and icon_theme != old_icons, bus=bus)
+    fonts_changed = [k for k, v in (fonts or {}).items() if old_general.get(k) != v]
+    notify(icons_changed=bool(icon_theme) and icon_theme != old_icons, bus=bus,
+           fonts_changed=fonts_changed)
     return True
 
 
-def notify(icons_changed=False, bus=None):
-    """Broadcast the signals Plasma sends after changing colors (and icons)."""
+def notify(icons_changed=False, bus=None, fonts_changed=()):
+    """Broadcast the signals Plasma sends after changing colors (and icons,
+    fonts: the [General] font keys that changed)."""
     try:
         bus = bus or Gio.bus_get_sync(Gio.BusType.SESSION, None)
     except GLib.Error:
         return
-    changed = {"General": [b"ColorScheme"]}
+    changed = {"General": [b"ColorScheme"] + [k.encode() for k in fonts_changed]}
     if icons_changed:
         changed["Icons"] = [b"Theme"]
     signals = [
@@ -363,6 +425,9 @@ def notify(icons_changed=False, bus=None):
         ("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange",
          GLib.Variant("(ii)", (PALETTE_CHANGED, 0))),
     ]
+    if fonts_changed:
+        signals.append(("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange",
+                        GLib.Variant("(ii)", (FONT_CHANGED, 0))))
     if icons_changed:
         signals.append(("/KIconLoader", "org.kde.KIconLoader", "iconChanged", GLib.Variant("(i)", (0,))))
     for obj, iface, name, args in signals:
@@ -373,7 +438,7 @@ def notify(icons_changed=False, bus=None):
 
 
 class Sync:
-    """Keeps kdeglobals in step with wfde's mode, schemes, accent and icon theme.
+    """Keeps kdeglobals in step with wfde's mode, schemes, accent, icon theme and fonts.
     Runs in the shell, so changes made anywhere (quick settings, Settings,
     gsettings) reach Qt apps."""
 
@@ -383,7 +448,7 @@ class Sync:
         self._cfg = cfg
         self._settings = Gio.Settings.new(theme.IFACE)
         self._pending = 0
-        for key in ("color-scheme", "icon-theme", "accent-color"):
+        for key in ("color-scheme", "icon-theme", "accent-color", "font-name", "monospace-font-name"):
             if key in self._settings.props.settings_schema.list_keys():
                 self._settings.connect(f"changed::{key}", lambda *_: self.queue())
         cfg.connect("changed", lambda c, k: k.startswith("appearance.qt_") and self.queue())
@@ -411,7 +476,9 @@ class Sync:
             dark = theme.is_dark()
             apply(dark, cfg["appearance.qt_light_scheme"], cfg["appearance.qt_dark_scheme"],
                   accent, self._settings.get_string("icon-theme") or None,
-                  decoration=decoration_colors(dark))
+                  decoration=decoration_colors(dark),
+                  fonts=kde_fonts(self._settings.get_string("font-name"),
+                                  self._settings.get_string("monospace-font-name")))
         except (OSError, UnicodeError) as e:
             print(f"wfde: cannot update kdeglobals: {e}", file=sys.stderr)
 
