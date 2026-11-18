@@ -67,6 +67,15 @@ if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && python3 -m wfde.common.qt_theme --has-k
 fi
 user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval "$user_env"
 
+# WFDE owns the Qt Widgets style. Publish empty values when Union is absent
+# so launchers cannot inherit the previous session’s style override.
+export QT_STYLE_OVERRIDE= UNION_STYLE_NAME=
+if [ -r "@qt6_plugindir@/styles/UnionWidgetsStyle.so" ] &&
+   [ -r "@union_styledir@/breeze/contents/css/style.css" ] &&
+   [ -r "@union_styledir@/wfde-win11/contents/css/style.css" ]; then
+    export QT_STYLE_OVERRIDE=union UNION_STYLE_NAME=wfde-win11
+fi
+
 # Neither environment overrides nor user-local metadata select session policy.
 unset WAYFIRE_DEFAULT_CONFIG_BACKEND WAYFIRE_CONFIG_FILE WAYFIRE_PLUGIN_PATH WAYFIRE_PLUGIN_XML_PATH
 python3 -m wfde.common.managed_config "$WFDE_WAYFIRE_CONFIG" "@datadir@/wayfire.ini" || exit $?
@@ -84,7 +93,8 @@ if command -v systemctl >/dev/null; then
     # when ~/.config/wfde/environment sets one of the fixed variables.
     unique=
     for var in WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG XDG_CURRENT_DESKTOP \
-               XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME WFDE_SESSION_VARS \
+               XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME \
+               QT_STYLE_OVERRIDE UNION_STYLE_NAME WFDE_SESSION_VARS \
                ${WFDE_SESSION_VARS:-}; do
         case " $unique " in *" $var "*) ;; *) unique="$unique $var" ;; esac
     done

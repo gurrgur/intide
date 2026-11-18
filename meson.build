@@ -19,6 +19,8 @@ endif
 conf = configuration_data()
 conf.set('bindir', bindir)
 conf.set('datadir', pkgdatadir)
+conf.set('union_styledir', datadir / 'union' / 'styles')
+conf.set('qt6_plugindir', prefix / get_option('libdir') / 'qt6' / 'plugins')
 conf.set('pkgdatadir', pkgdatadir)
 conf.set('libexecdir', libexecdir)
 conf.set('polkit_agent', get_option('polkit_agent'))
