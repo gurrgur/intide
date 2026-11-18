@@ -150,7 +150,14 @@ static void draw(void) {
     struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, bw, bh, stride, WL_SHM_FORMAT_ARGB8888);
     wl_shm_pool_destroy(pool);
     close(fd);
-    if (margin || late_margin) xdg_surface_set_window_geometry(xsurface, ml, mt, width, height);
+    if (margin || late_margin) {
+        xdg_surface_set_window_geometry(xsurface, ml, mt, width, height);
+        /* The transparent shadow is not client input. */
+        struct wl_region *input = wl_compositor_create_region(compositor);
+        wl_region_add(input, ml, mt, width, height);
+        wl_surface_set_input_region(surface, input);
+        wl_region_destroy(input);
+    }
     wp_viewport_set_destination(viewport, sw, sh);
     wl_surface_attach(surface, buffer, 0, 0);
     wl_surface_damage_buffer(surface, 0, 0, bw, bh);

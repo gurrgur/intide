@@ -393,6 +393,17 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
         return std::max(a, b) + 2;
     }
 
+    wf::geometry_t frame_box() const
+    {
+        auto v = view();
+        auto g = v->get_geometry();
+        auto m = v->toplevel()->current().margins;
+        auto co = client_origin();
+        const double ring = outline && !frame_state().maximized ?
+            current_style().border_px / output_scale() : 0;
+        return {co.x - m.left - ring, co.y - m.top - ring, g.width + 2 * ring, g.height + 2 * ring};
+    }
+
     wf::geometry_t get_bounding_box() override
     {
         auto v = view();
@@ -401,10 +412,7 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
             return {0, 0, 0, 0};
         }
 
-        auto g = v->get_geometry();
-        auto m = v->toplevel()->current().margins;
-        auto co = client_origin();
-        wf::geometry_t frame{co.x - m.left, co.y - m.top, g.width, g.height};
+        const auto frame = frame_box();
         double reach = std::max(current_style().resize_border, shadow_reach()) + 1;
         if (frame_state().maximized)
         {
@@ -1099,175 +1107,86 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
             return hit;
         }
 
-        const auto& st = current_style();
-        const auto L   = input_layout();
-        const double s = L.scale;
-        const auto co  = client_origin();
-        const double x = (logical.x - co.x) * s, y = (logical.y - co.y) * s;
-        const auto& f  = L.frame;
-        const bool resizable = !frame_state().maximized;
-
-        if ((x >= 0) && (x < L.cw) && (y >= 0) && (y < L.ch))
+        const auto co = client_origin();
+        const auto cs = client_size();
+        if ((logical.x >= co.x) && (logical.x < co.x + cs.width) &&
+            (logical.y >= co.y) && (logical.y < co.y + cs.height))
         {
-            return hit; // client area
+            return hit;
         }
 
-        for (size_t i = 0; i < L.buttons.size(); i++)
+        const auto f = frame_box();
+        const double x = logical.x - f.x, y = logical.y - f.y;
+        const bool caption = !outline && (x >= 0) && (x < f.width) && (y >= 0) && (logical.y < co.y);
+        if (caption)
         {
-            if (L.buttons[i].box.contains(x, y))
+            const auto L = input_layout();
+            const double px = (logical.x - co.x) * L.scale, py = (logical.y - co.y) * L.scale;
+            for (size_t i = 0; i < L.buttons.size(); i++)
             {
-                hit.kind   = HIT_BUTTON;
-                hit.button = i;
-                return hit;
-            }
-        }
-
-        const int corner = (int)std::lround(CORNER_ZONE * s);
-        if (L.outline)
-        {
-            return hit_test_outline(L, x, y, corner);
-        }
-
-        if (L.titlebar.contains(x, y))
-        {
-            if (resizable && (y < f.y + L.bt + std::lround(st.top_resize_inside * s)))
-            {
-                hit.kind  = HIT_RESIZE;
-                hit.edges = WLR_EDGE_TOP;
-                if (x < f.x + corner)
+                if (L.buttons[i].box.contains(px, py))
                 {
-                    hit.edges |= WLR_EDGE_LEFT;
-                } else if (x >= f.right() - corner)
-                {
-                    hit.edges |= WLR_EDGE_RIGHT;
+                    hit.kind = HIT_BUTTON;
+                    hit.button = i;
+                    return hit;
                 }
-
-                return hit;
             }
 
-            if (resizable && ((x < f.x + L.bl) || (x >= f.right() - L.br)))
-            {
-                hit.kind  = HIT_RESIZE;
-                hit.edges = (x < f.x + L.bl) ? WLR_EDGE_LEFT : WLR_EDGE_RIGHT;
-                if (y < f.y + corner)
-                {
-                    hit.edges |= WLR_EDGE_TOP;
-                }
-
-                return hit;
-            }
-
-            hit.kind = L.icon.contains(x, y) ? HIT_ICON : HIT_TITLE;
-            return hit;
+            hit.kind = L.icon.contains(px, py) ? HIT_ICON : HIT_TITLE;
         }
 
-        if (!resizable)
-        {
-            return hit;
-        }
-
-        /* Left, right and bottom: border plus the invisible band outside. */
-        const int band = (int)std::lround(st.resize_border * s);
-        ibox_t outer{f.x - band, f.y, f.w + 2 * band, f.h + band};
-        if (!outer.contains(x, y))
-        {
-            return hit;
-        }
-
-        uint32_t edges = 0;
-        if (x < f.x + L.bl)
-        {
-            edges |= WLR_EDGE_LEFT;
-        } else if (x >= f.right() - L.br)
-        {
-            edges |= WLR_EDGE_RIGHT;
-        }
-
-        if (y >= f.bottom() - L.bb)
-        {
-            edges |= WLR_EDGE_BOTTOM;
-        }
-
-        if (edges & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT))
-        {
-            if (y >= f.bottom() - corner)
-            {
-                edges |= WLR_EDGE_BOTTOM;
-            }
-        }
-
-        if (edges & WLR_EDGE_BOTTOM)
-        {
-            if (x < f.x + corner)
-            {
-                edges |= WLR_EDGE_LEFT;
-            } else if (x >= f.right() - corner)
-            {
-                edges |= WLR_EDGE_RIGHT;
-            }
-        }
-
-        if (edges)
-        {
-            hit.kind  = HIT_RESIZE;
-            hit.edges = edges;
-        }
-
-        return hit;
-    }
-
-    /** Outline mode: only resizing, from the ring and the invisible band around it. */
-    hit_t hit_test_outline(const px_layout_t& L, double x, double y, int corner) const
-    {
-        hit_t hit;
         if (frame_state().maximized)
         {
             return hit;
         }
 
-        const auto& f  = L.frame;
-        const int band = (int)std::lround(current_style().resize_border * L.scale);
-        ibox_t outer{f.x - band, f.y - band, f.w + 2 * band, f.h + 2 * band};
-        if (!outer.contains(x, y))
+        /* Hit slop is logical, not rounded to the framebuffer pixel grid. */
+        const auto& st = current_style();
+        const double band = st.resize_border;
+        if ((x < -band) || (x >= f.width + band) || (y < -band) || (y >= f.height + band))
         {
             return hit;
         }
 
         uint32_t edges = 0;
-        if (x < f.x + L.bl)
+        if (logical.x < co.x)
         {
             edges |= WLR_EDGE_LEFT;
-        } else if (x >= f.right() - L.br)
+        } else if (logical.x >= co.x + cs.width)
         {
             edges |= WLR_EDGE_RIGHT;
         }
 
-        if (y < f.y + L.bt)
+        const double top = outline ? co.y : std::min(co.y, f.y + st.border_px / output_scale() +
+            st.top_resize_inside);
+        if (logical.y < top)
         {
             edges |= WLR_EDGE_TOP;
-        } else if (y >= f.bottom() - L.bb)
+        } else if (logical.y >= co.y + cs.height)
         {
             edges |= WLR_EDGE_BOTTOM;
         }
 
-        /* Diagonal zones along the edges near the corners. */
-        if (edges & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT))
+        // Clamp corner zones so opposite corners cannot overlap on small windows.
+        const double corner_x = std::min(CORNER_ZONE, f.width / 2);
+        const double corner_y = std::min(CORNER_ZONE, f.height / 2);
+        if ((edges & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT)) && !(edges & (WLR_EDGE_TOP | WLR_EDGE_BOTTOM)))
         {
-            if (y < f.y + corner)
+            if (y < corner_y)
             {
                 edges |= WLR_EDGE_TOP;
-            } else if (y >= f.bottom() - corner)
+            } else if (y >= f.height - corner_y)
             {
                 edges |= WLR_EDGE_BOTTOM;
             }
         }
 
-        if (edges & (WLR_EDGE_TOP | WLR_EDGE_BOTTOM))
+        if ((edges & (WLR_EDGE_TOP | WLR_EDGE_BOTTOM)) && !(edges & (WLR_EDGE_LEFT | WLR_EDGE_RIGHT)))
         {
-            if (x < f.x + corner)
+            if (x < corner_x)
             {
                 edges |= WLR_EDGE_LEFT;
-            } else if (x >= f.right() - corner)
+            } else if (x >= f.width - corner_x)
             {
                 edges |= WLR_EDGE_RIGHT;
             }
@@ -1275,12 +1194,13 @@ class back_node_t : public wf::scene::node_t, public wf::pointer_interaction_t,
 
         if (edges)
         {
-            hit.kind  = HIT_RESIZE;
+            hit.kind = HIT_RESIZE;
             hit.edges = edges;
         }
 
         return hit;
     }
+
 
     std::optional<wf::scene::input_node_t> find_node_at(const wf::pointf_t& at) override
     {

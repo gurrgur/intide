@@ -101,7 +101,7 @@
 			</option>
 			<option name="resize_border" type="int">
 				<_short>Invisible resize border</_short>
-				<_long>Width of the invisible resize area outside the left, right and bottom borders.</_long>
+				<_long>Width of the invisible resize area outside each window border, in logical pixels. Zero disables the extra area.</_long>
 				<default>7</default>
 				<min>0</min>
 				<max>32</max>
