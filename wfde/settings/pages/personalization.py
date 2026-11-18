@@ -5,7 +5,7 @@ import os
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from wfde.common import theme
+from wfde.common import theme, thumbnails
 from wfde.common.config import Config
 from wfde.settings import widgets as W
 from wfde.settings.widgets import ConfigKey, GSetting, IniKey
@@ -35,8 +35,13 @@ def background():
 
     def update_preview():
         path = os.path.expanduser(cfg["appearance.wallpaper"] or "")
+        preview.want = path
         if path and os.path.exists(path):
-            preview.set_filename(path)
+            # Decoding a full-size wallpaper on the UI thread stalls the page.
+            def show(tex):
+                if preview.want == path:
+                    preview.set_paintable(tex)
+            thumbnails.load(path, "x-large", show)
             preview.set_visible(True)
         else:
             preview.set_paintable(None)
@@ -59,8 +64,7 @@ def background():
                           can_shrink=True)
         pic.add_css_class("wallpaper-thumb")
         pic.set_overflow(Gtk.Overflow.HIDDEN)
-        # Load thumbnails lazily so the page opens fast.
-        GLib.idle_add(lambda pic=pic, path=path: (pic.set_filename(path), False)[1], priority=GLib.PRIORITY_LOW)
+        thumbnails.load(path, "large", pic.set_paintable)
         btn.set_child(pic)
         btn.set_tooltip_text(os.path.basename(path))
         btn.connect("clicked", lambda *_, path=path: (cfg.set("appearance.wallpaper", path), update_preview()))
