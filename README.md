@@ -152,8 +152,9 @@ sets `QT_QPA_PLATFORMTHEME=kde` unless the login manager or
 shared with Plasma, so a Plasma session sees the last colors wfde applied.
 
 **WFDE Win11 (experimental)** is an opt-in [KDE Union](https://github.com/KDE/union)
-style for Qt 6. It inherits Union's Breeze controls and uses the same KDE
-palette; it does not change session defaults. It needs Union 6.8 with its
+style for Qt 6. It uses the same KDE palette, with connected rounded tabs,
+compact toolbars, neutral menu hovers, and softly tinted selections. It uses
+Union's Breeze for other controls and does not change session defaults. It needs Union 6.8 with its
 Breeze style installed in the same `share/union/styles` directory as WFDE.
 From a WFDE terminal, try it on a new app instance:
 

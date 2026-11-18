@@ -1,0 +1,164 @@
+/* SPDX-License-Identifier: MIT */
+
+:root {
+    --wfde-hover: mix(var(--window-background-color), var(--window-text-color), 0.08);
+    --wfde-pressed: mix(var(--window-background-color), var(--window-text-color), 0.15);
+    --wfde-divider: mix(var(--window-background-color), var(--window-text-color), 0.19);
+    --wfde-view-hover: mix(var(--view-background-color), var(--view-text-color), 0.08);
+    --wfde-view-inactive-selection: mix(var(--view-background-color), var(--view-text-color), 0.17);
+}
+
+menu {
+    border-radius: 8px;
+    padding: 4px;
+    border-color: var(--wfde-divider);
+}
+
+menuitem,
+menubaritem {
+    border-radius: var(--corner-radius);
+
+    &:hovered,
+    &:highlighted,
+    &.with-submenu:highlighted {
+        background-color: var(--wfde-hover);
+        border: 1px solid transparent;
+    }
+
+    &:pressed,
+    &.with-submenu:pressed {
+        background-color: var(--wfde-pressed);
+        color: var(--window-text-color);
+        border: 1px solid transparent;
+    }
+
+    &:visual-focus {
+        outline: 2px solid var(--highlight-color);
+    }
+
+    &:disabled,
+    &.with-submenu:disabled {
+        background-color: transparent;
+        border-color: transparent;
+        color: var(--window-disabled-text-color);
+    }
+}
+
+menuitem {
+    height: 32px;
+    padding: 5px 8px;
+}
+
+menuseparator {
+    background-color: var(--wfde-divider);
+    inset: 3px 8px;
+
+    &.with-title {
+        background-color: transparent;
+        border-bottom-color: var(--wfde-divider);
+    }
+}
+
+toolbar.header {
+    height: 38px;
+    padding: 3px 6px;
+    border: none;
+    border-bottom: 1px solid var(--wfde-divider);
+    background-color: var(--header-active-background-color);
+
+    .inactive & {
+        background-color: var(--header-inactive-background-color);
+    }
+}
+
+menubar {
+    background-color: var(--header-active-background-color);
+    .inactive & {
+        background-color: var(--header-inactive-background-color);
+    }
+}
+
+toolbar toolbutton,
+toolbar.header toolbutton,
+applicationheader toolbutton {
+    --wfde-tool-hover: mix(var(--header-background-color), var(--header-text-color), 0.09);
+    --wfde-tool-pressed: mix(var(--header-background-color), var(--header-text-color), 0.17);
+    --wfde-tool-checked: mix(var(--header-background-color), var(--header-text-color), 0.13);
+    icon-size: 20px;
+    padding: 5px 6px;
+    border: 1px solid transparent;
+    background-color: transparent;
+    box-shadow: none;
+
+    &:hovered,
+    &.menu-open {
+        background-color: var(--wfde-tool-hover);
+        border-color: transparent;
+    }
+
+    &:checked {
+        background-color: var(--wfde-tool-checked);
+        border-color: var(--wfde-divider);
+    }
+
+    &:pressed {
+        background-color: var(--wfde-tool-pressed);
+        border-color: var(--wfde-divider);
+    }
+
+    &:visual-focus {
+        border-color: transparent;
+        outline: 2px solid var(--highlight-color);
+    }
+
+    &:disabled {
+        background-color: transparent;
+        border-color: transparent;
+    }
+}
+
+itemdelegate,
+checkdelegate,
+radiodelegate,
+switchdelegate,
+swipedelegate,
+itemviewitem,
+graphicsview itemviewitem {
+    &:hovered {
+        border-color: transparent;
+        background-color: var(--wfde-view-hover);
+    }
+
+    &:pressed {
+        background-color: mix(var(--view-background-color), var(--view-text-color), 0.14);
+        border-color: transparent;
+        color: var(--view-text-color);
+    }
+
+    &:highlighted {
+        background-color: mix(var(--view-background-color), var(--highlight-color), 0.24);
+        border-color: transparent;
+        color: var(--view-text-color);
+
+        &.inactive,
+        .inactive & {
+            background-color: var(--wfde-view-inactive-selection);
+        }
+    }
+
+    &:disabled {
+        color: var(--window-disabled-text-color);
+    }
+
+    &:active-focus,
+    &:visual-focus {
+        border-color: transparent;
+        outline: 2px solid var(--highlight-color);
+    }
+}
+
+/* Dolphin draws the file focus frame separately from its selection fill. */
+graphicsview focusframe,
+graphicsview focusframe:highlighted {
+    border: 2px solid var(--highlight-color);
+}
