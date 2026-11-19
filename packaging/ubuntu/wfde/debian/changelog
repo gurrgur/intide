@@ -1,3 +1,10 @@
+wfde (0.1.0+wfde42) resolute; urgency=medium
+
+  * Refresh settings navigation, keyboard shortcuts, clock controls, and
+    desktop menu placement. Include the latest Qt styling and animations.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Thu, 19 Nov 2026 01:53:00 +0100
+
 wfde (0.1.0+wfde41) resolute; urgency=medium
 
   * Require Qt 6 Wayland support, KDE palette integration and Wayfire
