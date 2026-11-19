@@ -1,0 +1,37 @@
+WFDE third-party notices
+
+WFDE is MIT licensed; see LICENSE. Copyright (c) 2026 gurrgur.
+
+Wayfire
+-------
+plugin/snapping/, plugin/overview/ and plugin/config-backend/ are derived from
+Wayfire (https://wayfire.org): snapping's move controller, the overview stage
+renderer's per-workspace buffering, damage tracking and buffer rescaling, and
+the configuration backend's INI watcher.
+Copyright (c) 2018 Iliya Bozhinov. MIT licensed; the full text is kept in
+plugin/snapping/LICENSE.wayfire and plugin/config-backend/LICENSE.wayfire.
+
+layer-shell protocol
+--------------------
+plugin/menu-focus/protocol/wlr-layer-shell-unstable-v1.xml
+Copyright (c) 2017 Drew DeVault. HPND licensed; the permission notice is kept
+in the file's header.
+
+Bundled window-management plugins
+---------------------------------
+plugin/kinetic, plugin/edge-clamp, plugin/overview, plugin/alttab,
+plugin/menu-focus and plugin/windeco originate in WFDE's own sibling projects
+(wf-animations, wf-edge-clamp, wf-overview, wf-switcher, wf-whiskermenu,
+wf-win10-decoration) and are MIT licensed. See docs/bundled-plugins.md.
+
+Qt style
+--------
+data/union/styles/wfde-win11 (MIT) is a style for KDE Union. It imports Union's
+Breeze stylesheet at runtime; Union and Breeze are not vendored here and keep
+their own licenses.
+
+Trademarks
+----------
+Windows is a trademark of Microsoft Corporation. WFDE is not affiliated with,
+endorsed by or sponsored by Microsoft, and ships no Microsoft assets. The
+Wayfire name and mark belong to the Wayfire project.
