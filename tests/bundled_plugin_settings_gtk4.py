@@ -53,7 +53,7 @@ class BundledPluginSettingsTest(unittest.TestCase):
     def test_defaults_choices_and_ranges(self):
         self.build()
         expected = {
-            "windeco/style": "win10", "windeco/theme": "auto", "windeco/shadows": True,
+            "windeco/style": "win10", "windeco/shadows": True,
             "alttab/style": "thumbnails", "alttab/all_workspaces": False,
             "alttab/include_minimized": True, "alttab/delay": 100,
             "overview/include_minimized": True, "overview/middle_click_close": True,
@@ -61,6 +61,7 @@ class BundledPluginSettingsTest(unittest.TestCase):
         }
         self.assertFalse(any(key.startswith("kinetic/") for key in self.controls),
                          "Animation tuning must not be exposed in Settings")
+        self.assertNotIn("windeco/theme", self.controls, "Frames follow the system light/dark mode")
         for key, default in expected.items():
             with self.subTest(key=key):
                 row, binding, args = self.controls[key]
@@ -76,7 +77,6 @@ class BundledPluginSettingsTest(unittest.TestCase):
                     self.assertEqual(args, bounds)
         choices = {
             "windeco/style": ["win10", "win11"],
-            "windeco/theme": ["auto", "light", "dark"],
             "alttab/style": ["thumbnails", "icons"],
         }
         for key, values in choices.items():
