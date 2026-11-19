@@ -246,7 +246,6 @@ def multitasking():
     g = W.group(p, "Snap windows")
     W.switch_row(g, "Snap windows", IniKey("snapping/enable_snap", bool, True),
                  subtitle="Drag a window to a screen edge or corner to snap it")
-    W.switch_row(g, "Drag a snapped window off the edge to restore it", IniKey("snapping/enable_snap_off", bool, True))
     g = W.group(p, "Desktops")
 
     class Grid(W.Binding):

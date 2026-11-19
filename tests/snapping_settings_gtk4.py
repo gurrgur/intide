@@ -12,7 +12,7 @@ class SnappingSettingsTest(bundled.BundledPluginSettingsTest):
         self.build()
         root = Path(__file__).resolve().parents[1]
         metadata = ET.parse(root / "plugin/metadata/snapping.xml")
-        for option in ("enable_snap", "enable_snap_off"):
+        for option in ("enable_snap",):
             row, binding, _ = self.controls[f"snapping/{option}"]
             self.assertTrue(binding.default)
             self.assertTrue(row.get_active())
@@ -22,6 +22,8 @@ class SnappingSettingsTest(bundled.BundledPluginSettingsTest):
             self.assertIsNone(WayfireIni().get("move", option))
             self.assertTrue(self.path.read_text().startswith(self.original))
         self.assertFalse(any(key.startswith("move/") for key in self.controls))
+        # Dragging a snapped window off always restores it, as in Windows and GNOME.
+        self.assertNotIn("snapping/enable_snap_off", self.controls)
 
 
 if __name__ == "__main__":
