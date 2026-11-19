@@ -20,6 +20,15 @@ plugin_args = ['-DWLR_USE_UNSTABLE', '-DWAYFIRE_PLUGIN', '-Wno-unused-parameter'
 # GNU unique symbols make dlclose() a no-op, so a rebuilt plugin could not be reloaded.
 plugin_args += meson.get_compiler('cpp').get_supported_arguments(['-fno-gnu-unique'])
 
+# Pointer grabs keep keyboard focus with WFDE's Wayfire patch and, once merged, with
+# stock Wayfire. Detect the API so snapping can opt in without assuming a patch.
+if meson.get_compiler('cpp').compiles(
+        '#include <wayfire/plugins/common/input-grab.hpp>\n'
+        + 'int main() { auto set = &wf::input_grab_t::set_preserves_keyboard_focus; (void)set; }',
+        dependencies: plugin_deps, args: plugin_args)
+    plugin_args += ['-DWF_HAS_POINTER_TOUCH_GRAB=1']
+endif
+
 plugindir   = get_option('wayfire_plugindir')
 metadatadir = get_option('wayfire_metadatadir')
 if plugindir == ''
