@@ -95,5 +95,8 @@ class Desktop(Gtk.Window):
         r.x, r.y, r.width, r.height = int(x), int(y), 1, 1
         pop.set_pointing_to(r)
         pop.set_position(Gtk.PositionType.BOTTOM)
+        # GTK centers bottom popovers on the anchor; measure contents, including CSS padding.
+        width = pop.get_first_child().measure(Gtk.Orientation.HORIZONTAL, -1).natural
+        pop.set_offset(width // 2, 0)
         self._pop = pop
         pop.popup()
