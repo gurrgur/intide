@@ -196,3 +196,9 @@ button.home-tile label {
 button.home-tile label.heading {
   font-weight: bold;
 }
+
+/* Date & time: hour and minute pickers */
+spinbutton.time-spin.vertical > text {
+  font-size: 1.6em;
+  min-width: 2.2em;
+}

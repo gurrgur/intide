@@ -24,49 +24,211 @@ def _zones():
         return ["UTC"]
 
 
+def _clock_24h():
+    return Gio.Settings.new("org.gnome.desktop.interface").get_string("clock-format") != "12h"
+
+
+def _tz(td):
+    """The system time zone as timedated reports it now. GLib caches the
+    process's local zone, which goes stale when the zone is changed here."""
+    v = td.get_cached_property("Timezone")
+    tz = GLib.TimeZone.new_identifier(v.unpack()) if v else None
+    return tz or GLib.TimeZone.new_local()
+
+
+def _format_now(td):
+    now = GLib.DateTime.new_now(_tz(td))
+    t = now.format("%H:%M:%S" if _clock_24h() else "%-I:%M:%S %p")
+    return f"{now.format('%A, %x')}, {t}"
+
+
+def _dbus_error(err):
+    """The message of a D-Bus error without its "GDBus.Error:name:" prefix."""
+    if Gio.DBusError.is_remote_error(err):
+        Gio.DBusError.strip_remote_error(err)
+    return err.message
+
+
+def _call(td, method, args, widget, on_done=None):
+    """Call timedated asynchronously (polkit may ask for a password); a toast
+    tells about failures, on_done(ok) runs either way."""
+    def done(proxy, res):
+        try:
+            proxy.call_finish(res)
+            ok = True
+        except GLib.Error as e:
+            ok = False
+            W.toast(widget, f"Couldn't change the time settings: {_dbus_error(e)}")
+        if on_done:
+            on_done(ok)
+    td.call(method, args, Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, -1, None, done)
+
+
+class SetTimeDialog(Adw.Dialog):
+    """Pick a date and time in the system time zone and set the clock."""
+
+    def __init__(self, td, page):
+        super().__init__(title="Change Date and Time", content_width=360)
+        self.td, self.page = td, page
+        self.tz = _tz(td)
+        now = GLib.DateTime.new_now(self.tz)
+        self.h24 = _clock_24h()
+
+        tv = Adw.ToolbarView()
+        header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", lambda *_: self.close())
+        header.pack_start(cancel)
+        self.apply = Gtk.Button(label="Change")
+        self.apply.add_css_class("suggested-action")
+        self.apply.connect("clicked", self._apply)
+        header.pack_end(self.apply)
+        tv.add_top_bar(header)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18, margin_top=12, margin_bottom=24,
+                      margin_start=24, margin_end=24)
+        self.calendar = Gtk.Calendar()
+        self.calendar.add_css_class("card")
+        self.calendar.select_day(now)
+        box.append(self.calendar)
+
+        time_box = Gtk.Box(spacing=6, halign=Gtk.Align.CENTER)
+        hour = now.get_hour()
+        if self.h24:
+            self.hour = self._spin(0, 23, hour)
+        else:
+            self.hour = self._spin(1, 12, (hour % 12) or 12)
+        self.minute = self._spin(0, 59, now.get_minute())
+        time_box.append(self.hour)
+        colon = Gtk.Label(label=":")
+        colon.add_css_class("title-2")
+        time_box.append(colon)
+        time_box.append(self.minute)
+        if not self.h24:
+            self.ampm = Gtk.DropDown.new_from_strings(["AM", "PM"])
+            self.ampm.set_selected(1 if hour >= 12 else 0)
+            self.ampm.set_valign(Gtk.Align.CENTER)
+            time_box.append(self.ampm)
+        box.append(time_box)
+        tz_name = self.td.get_cached_property("Timezone")
+        note = Gtk.Label(label=f"Time zone: {tz_name.unpack().replace('_', ' ') if tz_name else 'local'}")
+        note.add_css_class("dim-label")
+        note.add_css_class("caption")
+        box.append(note)
+        tv.set_content(box)
+        self.set_child(tv)
+
+    @staticmethod
+    def _spin(lo, hi, value):
+        sp = Gtk.SpinButton.new_with_range(lo, hi, 1)
+        sp.set_orientation(Gtk.Orientation.VERTICAL)
+        sp.set_wrap(True)
+        sp.set_numeric(True)
+        sp.set_value(value)
+        sp.add_css_class("time-spin")
+
+        def output(s):
+            s.set_text(f"{int(s.get_value()):02d}")
+            return True
+        sp.connect("output", output)
+        return sp
+
+    def selected(self):
+        """The chosen moment as a GLib.DateTime in the system time zone."""
+        day = self.calendar.get_date()
+        hour = int(self.hour.get_value())
+        if not self.h24:
+            hour = hour % 12 + (12 if self.ampm.get_selected() == 1 else 0)
+        return GLib.DateTime.new(self.tz, day.get_year(), day.get_month(), day.get_day_of_month(),
+                                 hour, int(self.minute.get_value()), 0)
+
+    def _apply(self, *_):
+        usec = self.selected().to_unix() * 1_000_000
+        self.apply.set_sensitive(False)
+
+        def done(ok):
+            self.apply.set_sensitive(True)
+            if ok:
+                self.close()
+        _call(self.td, "SetTime", GLib.Variant("(xbb)", (usec, False, True)), self.page, done)
+
+
 def datetime():
     p = W.page()
     td = _timedated()
-    now = W.row(Adw.ActionRow, "Current time")
-    clock = Gtk.Label()
-    clock.add_css_class("title-3")
-    now.add_suffix(clock)
 
-    def tick():
-        clock.set_text(GLib.DateTime.new_now_local().format("%X, %x"))
-        return True
-    tick()
-    src = GLib.timeout_add_seconds(1, tick)
-    p.connect("destroy", lambda *_: GLib.source_remove(src))
     g = W.group(p)
+    now = W.row(Adw.ActionRow, "Current date and time")
+    clock = Gtk.Label(xalign=1, wrap=True, natural_wrap_mode=Gtk.NaturalWrapMode.NONE)
+    clock.add_css_class("dim-label")
+    now.add_suffix(clock)
     g.add(now)
 
-    class NTP(W.Binding):
-        def get(self):
-            v = td.get_cached_property("NTP")
-            return bool(v and v.unpack())
+    def tick():
+        clock.set_text(_format_now(td))
+        return True
+    tick()
+    timer = []
 
-        def set(self, on):
-            td.call("SetNTP", GLib.Variant("(bb)", (on, True)), Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION,
-                    -1, None, None)
-    W.switch_row(g, "Set time automatically", NTP())
+    def start(*_):
+        if not timer:
+            tick()
+            timer.append(GLib.timeout_add_seconds(1, tick))
+
+    def stop(*_):
+        while timer:
+            GLib.source_remove(timer.pop())
+    p.connect("map", start)
+    p.connect("unmap", stop)
+
+    def prop(name, default=None):
+        v = td.get_cached_property(name)
+        return v.unpack() if v is not None else default
+
+    auto = W.row(Adw.SwitchRow, "Set time automatically")
+    g.add(auto)
+    manual = W.row(Adw.ActionRow, "Set the date and time manually")
+    change = Gtk.Button(label="Change", valign=Gtk.Align.CENTER)
+    change.connect("clicked", lambda *_: SetTimeDialog(td, p).present(p))
+    manual.add_suffix(change)
+    g.add(manual)
+    updating = []
+
+    def refresh(*_):
+        updating.append(True)
+        can = prop("CanNTP", True)
+        ntp = prop("NTP", False)
+        auto.set_sensitive(can)
+        auto.set_subtitle("" if can else "No time synchronization service is installed")
+        auto.set_active(bool(ntp) and can)
+        manual.set_sensitive(not ntp)
+        manual.set_subtitle("Turn off automatic time to change it" if ntp else "")
+        updating.pop()
+        tick()
+    refresh()
+    td.connect("g-properties-changed", refresh)
+
+    def on_auto(*_):
+        if updating:
+            return
+        _call(td, "SetNTP", GLib.Variant("(bb)", (auto.get_active(), True)), p,
+              lambda ok: None if ok else refresh())
+    auto.connect("notify::active", on_auto)
 
     zones = _zones()
 
     class Zone(W.Binding):
         def get(self):
-            v = td.get_cached_property("Timezone")
-            return v.unpack() if v else None
+            return prop("Timezone")
 
         def set(self, z):
-            td.call("SetTimezone", GLib.Variant("(sb)", (z, True)),
-                    Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, -1, None, None)
+            _call(td, "SetTimezone", GLib.Variant("(sb)", (z, True)), p)
     zr = W.combo_row(g, "Time zone", Zone(), [(z, z.replace("_", " ")) for z in zones])
     W.searchable(zr)
 
     g2 = W.group(p, "Format")
     W.combo_row(g2, "Clock", GSetting("org.gnome.desktop.interface", "clock-format"),
-                [("24h", "24-hour"), ("12h", "AM/PM")])
+                [("24h", "24-hour"), ("12h", "AM/PM")], on_change=lambda *_: tick())
     W.switch_row(g2, "Show seconds on the taskbar clock", ConfigKey("taskbar.seconds"))
     W.switch_row(g2, "Show week numbers in the calendar",
                  GSetting("org.gnome.desktop.calendar", "show-weekdate"))
