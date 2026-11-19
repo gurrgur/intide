@@ -68,15 +68,23 @@ window.wfde-integrated.tiled-left {
 
 /* Move padding to content, not controls: keep native toolbar metrics while
  * allowing the actual close button allocation to reach the window edge. */
-window.wfde-integrated headerbar {
+/* Header bars take the color of the pane below them, like Windows Settings:
+ * Home is one surface, a category page two columns (sidebar, content). A
+ * border appears under a header only while its page is scrolled. */
+window.wfde-integrated headerbar,
+window.wfde-integrated toolbarview > .top-bar {
   margin-left: 0;
   margin-right: 0;
-  background-color: var(--headerbar-bg-color);
+  background: none;
+  box-shadow: none;
   color: var(--headerbar-fg-color);
 }
 
+window.wfde-integrated toolbarview > .top-bar.raised.border {
+  box-shadow: 0 1px alpha(var(--headerbar-fg-color), 0.1);
+}
+
 window.wfde-integrated headerbar:backdrop {
-  background-color: var(--headerbar-backdrop-color);
   color: alpha(var(--headerbar-fg-color), 0.4);
 }
 

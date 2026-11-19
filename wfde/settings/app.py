@@ -126,6 +126,36 @@ def _update_caption_controls(widget, *_):
     visit(widget)
 
 
+def _scroll_border(tv):
+    """Flat header over the page; a border under it only while the page is
+    scrolled, so content doesn't look cut off at an invisible edge."""
+    def find(widget):
+        if isinstance(widget, Gtk.ScrolledWindow):
+            return widget
+        child = widget.get_first_child()
+        while child:
+            found = find(child)
+            if found:
+                return found
+            child = child.get_next_sibling()
+        return None
+
+    def update(adj):
+        tv.set_top_bar_style(Adw.ToolbarStyle.RAISED_BORDER if adj.get_value() > 0 else Adw.ToolbarStyle.FLAT)
+
+    def attach(*_):
+        content = tv.get_content()
+        sc = find(content) if content else None
+        if sc is None or getattr(tv, "_scroll_watched", None) is sc:
+            return
+        tv._scroll_watched = sc
+        adj = sc.get_vadjustment()
+        adj.connect("value-changed", update)
+        update(adj)
+    tv.connect("map", attach)
+    return tv
+
+
 def _configure_headerbar(bar):
     bar.connect("map", _update_caption_controls)
     return bar
@@ -208,6 +238,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         sc.set_child(sb2)
         sbox.append(sc)
         side.set_content(sbox)
+        _scroll_border(side)
         self.split.set_sidebar(Adw.NavigationPage(title="Settings", child=side))
 
         # content
@@ -321,6 +352,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         tv = Adw.ToolbarView()
         tv.add_top_bar(_configure_headerbar(Adw.HeaderBar(show_title=False)))
         tv.set_content(sc)
+        _scroll_border(tv)
         return tv
 
     # ---- navigation ------------------------------------------------------------
@@ -368,6 +400,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         tv = Adw.ToolbarView()
         tv.add_top_bar(_configure_headerbar(Adw.HeaderBar()))
         tv.set_content(content)
+        _scroll_border(tv)
         return Adw.NavigationPage(title=title, child=tv, tag=pid)
 
     def push(self, pid, animate=True):
