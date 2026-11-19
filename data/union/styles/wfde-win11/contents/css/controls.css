@@ -18,6 +18,17 @@ tabbutton.immutable {
     border: 1px solid transparent;
     border-radius: var(--corner-radius);
 
+    &[direction="top"],
+    &[direction="bottom"] {
+        padding-left: 10px;
+        padding-right: 10px;
+
+        &[display="icon-only"] {
+            padding-left: var(--medium-spacing);
+            padding-right: var(--medium-spacing);
+        }
+    }
+
     &:hovered,
     &:pressed {
         background-color: var(--wfde-tab-hover);
