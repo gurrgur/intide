@@ -12,20 +12,16 @@ class WfdeStyle final : public QProxyStyle
 public:
     explicit WfdeStyle(QStyle *base) : QProxyStyle(base) {}
 
-    QRect subElementRect(SubElement element, const QStyleOption *option, const QWidget *widget) const override
+    void polish(QWidget *widget) override
     {
-        if (element == SE_TabWidgetTabBar) {
-            const auto *tabs = qobject_cast<const QTabWidget *>(widget);
-            const auto *frame = qstyleoption_cast<const QStyleOptionTabWidgetFrame *>(option);
-            if (tabs && frame && tabs->documentMode() &&
-                (tabs->tabPosition() == QTabWidget::North || tabs->tabPosition() == QTabWidget::South)) {
-                // Document mode tells Qt to span the page even when the labels are short.
-                auto compact = *frame;
-                compact.tabBarSize.setWidth(qMin(frame->tabBarSize.width(), tabs->tabBar()->sizeHint().width()));
-                return QProxyStyle::subElementRect(element, &compact, widget);
-            }
+        QProxyStyle::polish(widget);
+        auto *bar = qobject_cast<QTabBar *>(widget);
+        const auto *tabs = bar ? qobject_cast<const QTabWidget *>(bar->parentWidget()) : nullptr;
+        if (tabs && tabs->documentMode() &&
+            (tabs->tabPosition() == QTabWidget::North || tabs->tabPosition() == QTabWidget::South)) {
+            // Keep the bar full width for the baseline, without stretching individual tabs.
+            bar->setExpanding(false);
         }
-        return QProxyStyle::subElementRect(element, option, widget);
     }
 
     void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter,

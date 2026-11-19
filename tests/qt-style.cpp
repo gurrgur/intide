@@ -30,7 +30,13 @@ int main(int argc, char **argv)
     tabs.show();
     app.processEvents();
     auto *bar = tabs.tabBar();
-    if (bar->width() != bar->sizeHint().width() || bar->width() >= tabs.width())
+    if (bar->width() != tabs.width() || bar->tabRect(1).right() >= bar->width() / 2)
+        return 1;
+    const auto rendered = bar->grab().toImage();
+    const auto y = rendered.height() - 1;
+    const auto x = rendered.width() / 2;
+    if (rendered.pixel(x, y) == rendered.pixel(x, y - 1) ||
+        rendered.pixel(x, y) != rendered.pixel(rendered.width() - 1, y))
         return 1;
     tabs.resize(150, 240);
     app.processEvents();
