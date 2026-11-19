@@ -1,0 +1,1051 @@
+From 7757d41593cf65d621b9c05c4a81851b8c252dd8 Mon Sep 17 00:00:00 2001
+From: gurrgur <marcus.gursch@gmail.com>
+Date: Thu, 19 Nov 2026 21:01:35 +0100
+Subject: [PATCH] output: add render budgets and presentation tracing
+
+Reserve headroom before the next fixed-refresh presentation instead of relying
+on max_render_time:
+
+- core/compositor_render_budget and core/client_render_budget set the minimum
+  compositor headroom and the gap between client frame callbacks and planned
+  composition, in fractional milliseconds (-1 disables each, both default -1).
+- workarounds/dynamic_repaint_delay makes the compositor budget a minimum:
+  stable cadence moves composition later in 1 ms steps, apparent misses move it
+  earlier with exponential backoff. The final step stays fractional.
+- core/max_render_time and the old repaint-delay manager are replaced. Integer
+  values keep their meaning, but the option set does not.
+- render_trace_* and cursor_trace_* signals export scheduling decisions,
+  presentation targets and pointer/cursor updates for opt-in tracing. These are
+  a private contract: WFDE's shell ships the same structs, so the compositor and
+  its plugins must be upgraded together.
+
+WFDE-local for now: it changes existing option semantics and the scheduling path
+wholesale.
+---
+ metadata/core.xml                |  15 +-
+ metadata/workarounds.xml         |   2 +-
+ src/api/wayfire/render-trace.hpp |  59 +++++
+ src/core/seat/cursor.cpp         |  34 ++-
+ src/core/seat/cursor.hpp         |   9 +
+ src/core/seat/pointer.cpp        |   2 +
+ src/output/render-budget.hpp     | 232 ++++++++++++++++++
+ src/output/render-manager.cpp    | 396 +++++++++++++++++++------------
+ 8 files changed, 593 insertions(+), 156 deletions(-)
+ create mode 100644 src/api/wayfire/render-trace.hpp
+ create mode 100644 src/output/render-budget.hpp
+
+diff --git a/metadata/core.xml b/metadata/core.xml
+index 6bb03af..861f47c 100644
+--- a/metadata/core.xml
++++ b/metadata/core.xml
+@@ -67,10 +67,19 @@
+ 			<_long>A script to execute when the XWayland server starts. This script is executed in a POSIX shell (/bin/sh).</_long>
+ 			<default></default>
+ 		</option>
+-		<option name="max_render_time" type="int">
+-			<_short>Maximum render time</_short>
+-			<_long>Sets the compositor render delay in milliseconds, which allows applications to render with low latency.</_long>
++		<option name="compositor_render_budget" type="double">
++			<_short>Compositor render budget</_short>
++			<_long>Minimum milliseconds reserved before the next fixed-refresh presentation for composition. dynamic_repaint_delay may reserve more time when frame cadence indicates missed refreshes. -1 disables delayed composition. Without recent presentation feedback or with adaptive sync, repaint immediately.</_long>
+ 			<default>-1</default>
++			<min>-1</min>
++			<max>1000</max>
++		</option>
++		<option name="client_render_budget" type="double">
++			<_short>Client render budget</_short>
++			<_long>Milliseconds allowed between client frame callbacks and planned composition, common to all clients on an output. -1 sends callbacks immediately. Nonnegative values delay callbacks relative to the effective compositor budget, including dynamic_repaint_delay adjustments. Requires enabled compositor_render_budget. This is not a measured duration or GPU timeout.</_long>
++			<default>-1</default>
++			<min>-1</min>
++			<max>1000</max>
+ 		</option>
+ 		<option name="transaction_timeout" type="int">
+ 			<_short>Timeout for transactions</_short>
+diff --git a/metadata/workarounds.xml b/metadata/workarounds.xml
+index 8d2988c..4592102 100644
+--- a/metadata/workarounds.xml
++++ b/metadata/workarounds.xml
+@@ -28,7 +28,7 @@
+ 		</option>
+ 		<option name="dynamic_repaint_delay" type="bool">
+ 			<_short>Allow dynamic repaint delay</_short>
+-			<_long>If true, allows Wayfire to dynamically recalculate its max_render_time, i.e allow render time higher than max_render_time.</_long>
++			<_long>If true, adapts the effective compositor render budget above the configured core.compositor_render_budget minimum using output frame cadence. Apparent missed refreshes render earlier; stable cadence gradually renders later. Client callbacks remain client_render_budget ahead of composition, or are immediate when client_render_budget is disabled. Requires enabled compositor_render_budget; this does not measure client or GPU render duration.</_long>
+ 			<default>false</default>
+ 		</option>
+ 		<option name="use_external_output_configuration" type="bool">
+diff --git a/src/api/wayfire/render-trace.hpp b/src/api/wayfire/render-trace.hpp
+new file mode 100644
+index 0000000..8923b7b
+--- /dev/null
++++ b/src/api/wayfire/render-trace.hpp
+@@ -0,0 +1,59 @@
++#pragma once
++#include <cstdint>
++
++namespace wf
++{
++    /** Private WFDE tracing bridge. Keep compositor and plugin copies identical. */
++    struct render_trace_control_v2_signal
++    {
++        bool enabled = false;
++        int outputs = 0;
++    };
++
++    struct render_trace_query_v2_signal
++    {
++        bool enabled = false;
++    };
++
++    struct render_trace_event_v2_signal
++    {
++        const char* name = "";
++        char phase = 'i';
++        uintptr_t output = 0;
++        const char* output_name = "";
++        int64_t timestamp_ns = 0;
++        int64_t target_ns = 0;
++        int64_t presentation_ns = 0;
++        int64_t refresh_ns = 0;
++        uint64_t sequence = 0;
++        uint64_t vblank_sequence = 0;
++        double compositor_ms = -1;
++        double client_ms = -1;
++        bool presented = false;
++        bool vrr = false;
++    };
++
++    struct cursor_trace_probe_v1_signal
++    {
++        bool supported = false;
++    };
++
++    struct cursor_trace_event_v1_signal
++    {
++        const char* name = "";
++        const void* source_event = nullptr; // Correlation only; never exported.
++        int64_t timestamp_ns = 0;
++        uint32_t input_time_msec = 0;
++        bool absolute = false;
++        uintptr_t output = 0;
++        const char* output_name = "";
++        uint32_t commit_sequence = 0;
++        bool hardware_visible = false;
++        bool software_visible = false;
++    };
++
++    // Versioned identities reject mixed int/double tracing binaries without reading incompatible data.
++    using render_trace_control_signal = render_trace_control_v2_signal;
++    using render_trace_query_signal = render_trace_query_v2_signal;
++    using render_trace_event_signal = render_trace_event_v2_signal;
++}
+diff --git a/src/core/seat/cursor.cpp b/src/core/seat/cursor.cpp
+index c61dd3d..97ee0be 100644
+--- a/src/core/seat/cursor.cpp
++++ b/src/core/seat/cursor.cpp
+@@ -7,11 +7,18 @@
+ #include "wayfire/output-layout.hpp"
+ #include "tablet.hpp"
+ #include "wayfire/signal-definitions.hpp"
++#include <type_traits>
++#include <time.h>
+ 
+ wf::cursor_t::cursor_t(wf::seat_t *seat)
+ {
+     cursor     = wlr_cursor_create();
+     this->seat = seat;
++    wf::get_core().connect(&trace_control);
++    wf::get_core().connect(&trace_probe);
++    wf::render_trace_query_signal query;
++    wf::get_core().emit(&query);
++    trace_enabled = query.enabled;
+ 
+     wlr_cursor_attach_output_layout(cursor,
+         wf::get_core().output_layout->get_handle());
+@@ -36,6 +43,21 @@ wf::cursor_t::cursor_t(wf::seat_t *seat)
+     request_set_cursor.connect(&seat->seat->events.request_set_cursor);
+ }
+ 
++void wf::cursor_t::trace_cursor(const char *name, const void *source_event,
++    uint32_t input_time_msec, bool absolute)
++{
++    if (!trace_enabled) return;
++    timespec stamp;
++    clock_gettime(CLOCK_MONOTONIC, &stamp);
++    wf::cursor_trace_event_v1_signal event;
++    event.name = name;
++    event.source_event = source_event;
++    event.timestamp_ns = int64_t(stamp.tv_sec) * 1'000'000'000 + stamp.tv_nsec;
++    event.input_time_msec = input_time_msec;
++    event.absolute = absolute;
++    wf::get_core().emit(&event);
++}
++
+ void wf::cursor_t::add_new_device(wlr_input_device *dev)
+ {
+     wlr_cursor_attach_input_device(cursor, dev);
+@@ -53,8 +75,12 @@ void wf::cursor_t::setup_listeners()
+ 
+ #define setup_passthrough_callback(evname) \
+     on_ ## evname.set_callback([&] (void *data) { \
+-        set_touchscreen_mode(false); \
+         auto ev   = static_cast<wlr_pointer_ ## evname ## _event*>(data); \
++        constexpr bool motion = std::is_same_v<decltype(ev), wlr_pointer_motion_event*> || \
++            std::is_same_v<decltype(ev), wlr_pointer_motion_absolute_event*>; \
++        constexpr bool absolute = std::is_same_v<decltype(ev), wlr_pointer_motion_absolute_event*>; \
++        if constexpr (motion) trace_cursor("pointer_motion_received", ev, ev->time_msec, absolute); \
++        set_touchscreen_mode(false); \
+         auto mode = emit_device_event_signal(ev, &ev->pointer->base); \
+         if (mode != wf::input_event_processing_mode_t::IGNORE) \
+         { \
+@@ -62,6 +88,7 @@ void wf::cursor_t::setup_listeners()
+             wf::get_core().seat->notify_activity(); \
+         } \
+         emit_device_post_event_signal(ev, &ev->pointer->base); \
++        if constexpr (motion) trace_cursor("pointer_dispatch_complete", ev, ev->time_msec, absolute); \
+     }); \
+     on_ ## evname.connect(&cursor->events.evname);
+ 
+@@ -161,6 +188,7 @@ void wf::cursor_t::init_cursor_shape_manager()
+         if (can_client_set_cursor())
+         {
+             wlr_cursor_set_xcursor(cursor, xcursor, shape_name);
++            trace_cursor("cursor_image_updated");
+             last_cursor_name = shape_name;
+         }
+     });
+@@ -189,6 +217,7 @@ void wf::cursor_t::set_cursor(std::string name)
+     idle_set_cursor.run_once([name, this] ()
+     {
+         wlr_cursor_set_xcursor(cursor, xcursor, name.c_str());
++        trace_cursor("cursor_image_updated");
+     });
+ }
+ 
+@@ -206,6 +235,7 @@ void wf::cursor_t::hide_cursor()
+ {
+     idle_set_cursor.disconnect();
+     wlr_cursor_set_surface(cursor, NULL, 0, 0);
++    trace_cursor("cursor_hidden");
+     this->hide_ref_counter++;
+     last_cursor_name.clear();
+ }
+@@ -213,6 +243,7 @@ void wf::cursor_t::hide_cursor()
+ void wf::cursor_t::warp_cursor(wf::pointf_t point)
+ {
+     wlr_cursor_warp_closest(cursor, NULL, point.x, point.y);
++    trace_cursor("cursor_warp");
+ }
+ 
+ wf::pointf_t wf::cursor_t::get_cursor_position()
+@@ -243,6 +274,7 @@ void wf::cursor_t::set_cursor(
+     }
+ 
+     wlr_cursor_set_surface(cursor, ev->surface, ev->hotspot_x, ev->hotspot_y);
++    trace_cursor("cursor_image_updated");
+ 
+     last_cursor_name.clear();
+ }
+diff --git a/src/core/seat/cursor.hpp b/src/core/seat/cursor.hpp
+index b0c0298..35fcbd8 100644
+--- a/src/core/seat/cursor.hpp
++++ b/src/core/seat/cursor.hpp
+@@ -5,6 +5,7 @@
+ #include "wayfire/plugin.hpp"
+ #include "wayfire/signal-definitions.hpp"
+ #include "wayfire/util.hpp"
++#include "wayfire/render-trace.hpp"
+ 
+ namespace wf
+ {
+@@ -52,6 +53,14 @@ struct cursor_t
+     void init_cursor_shape_manager();
+     void setup_listeners();
+ 
++    void trace_cursor(const char *name, const void *source_event = nullptr,
++        uint32_t input_time_msec = 0, bool absolute = false);
++    bool trace_enabled = false;
++    wf::signal::connection_t<wf::render_trace_control_signal> trace_control = [this]
++        (wf::render_trace_control_signal *event) { trace_enabled = event->enabled; };
++    wf::signal::connection_t<wf::cursor_trace_probe_v1_signal> trace_probe = []
++        (wf::cursor_trace_probe_v1_signal *event) { event->supported = true; };
++
+     // Device event listeners
+     wf::wl_listener_wrapper on_button, on_motion, on_motion_absolute, on_axis,
+ 
+diff --git a/src/core/seat/pointer.cpp b/src/core/seat/pointer.cpp
+index 90c001a..2a1b9d4 100644
+--- a/src/core/seat/pointer.cpp
++++ b/src/core/seat/pointer.cpp
+@@ -391,6 +391,7 @@ void wf::pointer_t::handle_pointer_motion(wlr_pointer_motion_event *ev,
+ {
+     /* XXX: maybe warp directly? */
+     wlr_cursor_move(seat->priv->cursor->cursor, &ev->pointer->base, ev->delta_x, ev->delta_y);
++    seat->priv->cursor->trace_cursor("cursor_position_updated", ev, ev->time_msec);
+     update_cursor_position(ev->time_msec);
+ }
+ 
+@@ -411,6 +412,7 @@ void wf::pointer_t::handle_pointer_motion_absolute(
+ 
+     // TODO: indirection via wf_cursor
+     wlr_cursor_warp_closest(seat->priv->cursor->cursor, NULL, cx, cy);
++    seat->priv->cursor->trace_cursor("cursor_position_updated", ev, ev->time_msec, true);
+     update_cursor_position(ev->time_msec);
+ }
+ 
+diff --git a/src/output/render-budget.hpp b/src/output/render-budget.hpp
+new file mode 100644
+index 0000000..4cd571c
+--- /dev/null
++++ b/src/output/render-budget.hpp
+@@ -0,0 +1,232 @@
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <cmath>
++#include <functional>
++#include <utility>
++#include <sys/timerfd.h>
++#include <unistd.h>
++#include <wayland-server-core.h>
++
++namespace wf
++{
++inline int64_t render_budget_now()
++{
++    timespec now;
++    clock_gettime(CLOCK_MONOTONIC, &now);
++    return int64_t(now.tv_sec) * 1'000'000'000 + now.tv_nsec;
++}
++
++struct render_budget_schedule_t
++{
++    int64_t callback_ns;
++    int64_t repaint_ns;
++    int64_t presentation_target_ns;
++    const char *reason;
++};
++
++inline render_budget_schedule_t render_budget_schedule(int64_t now, int64_t presented,
++    int64_t refresh, double compositor_ms, double client_ms)
++{
++    if (!std::isfinite(compositor_ms) || !std::isfinite(client_ms))
++    {
++        return {now, now, 0, "scheduler: invalid-budget"};
++    }
++
++    if (compositor_ms < 0)
++    {
++        return {now, now, 0, "scheduler: disabled"};
++    }
++
++    if ((refresh <= 0) || (refresh > 1'000'000'000))
++    {
++        return {now, now, 0, "scheduler: unknown-refresh"};
++    }
++
++    if (presented <= 0)
++    {
++        return {now, now, 0, "scheduler: unknown-presentation"};
++    }
++
++    // DRM estimates can precede their reported vblank timestamp by a fraction of a refresh.
++    if (presented - now > refresh / 2)
++    {
++        return {now, now, 0, "scheduler: future-feedback"};
++    }
++
++    if (now - presented >= refresh)
++    {
++        return {now, now, 0, "scheduler: stale-feedback"};
++    }
++
++    const auto repaint = std::max(now, presented + refresh -
++        int64_t(std::llround(std::clamp(compositor_ms, 0.0, 1000.0) * 1'000'000)));
++    const auto callback = client_ms < 0 ? now : std::max(now, repaint -
++        int64_t(std::llround(std::clamp(client_ms, 0.0, 1000.0) * 1'000'000)));
++    return {callback, repaint, presented + refresh,
++        repaint <= now ? "scheduler: insufficient-headroom" : "scheduler: scheduled"};
++}
++
++/** Cadence heuristic: grow repaint delay cautiously, back off on apparent missed refreshes. */
++class adaptive_render_budget_t
++{
++    static constexpr int64_t STEP = 1'000'000;
++    static constexpr int64_t MIN_WINDOW = 200'000'000;
++    static constexpr int64_t MAX_WINDOW = 30'000'000'000;
++    int64_t refresh = 0, minimum = -1, last_frame = -1, last_increase = 0;
++    int64_t delay = 0, increase_window = MIN_WINDOW, decrease = STEP;
++    int probation = -1;
++
++  public:
++    void reset()
++    {
++        *this = adaptive_render_budget_t{};
++    }
++
++    void skip_frame()
++    {
++        last_frame = -1;
++    }
++
++    double effective_budget(int64_t now, int64_t refresh_ns, double minimum_ms, bool dynamic)
++    {
++        if (!dynamic || !std::isfinite(minimum_ms) || minimum_ms < 0 ||
++            refresh_ns <= 0 || refresh_ns > 1'000'000'000)
++        {
++            reset();
++            return minimum_ms;
++        }
++
++        const int64_t minimum_ns = std::llround(std::clamp(minimum_ms, 0.0, 1000.0) * 1'000'000);
++        if (refresh != refresh_ns || minimum != minimum_ns || now < last_frame)
++        {
++            reset();
++            refresh = refresh_ns;
++            minimum = minimum_ns;
++            last_increase = now;
++        }
++
++        const int64_t maximum_delay = std::max<int64_t>(0, refresh - minimum);
++        if (last_frame >= 0)
++        {
++            if (now - last_frame <= refresh * 3 / 2)
++            {
++                if (now - last_increase >= increase_window)
++                {
++                    increase_window = std::clamp(increase_window * 3 / 4, MIN_WINDOW, MAX_WINDOW);
++                    delay = std::min(maximum_delay, delay + STEP);
++                    last_increase = now;
++                    probation = 20;
++                } else
++                {
++                    probation = std::max(-1, probation - 1);
++                }
++
++                decrease = STEP;
++            } else
++            {
++                delay = std::max<int64_t>(0, delay - decrease);
++                decrease = std::min(decrease * 2, 32 * STEP);
++                if (probation >= 0)
++                {
++                    increase_window = std::min(increase_window * 2, MAX_WINDOW);
++                }
++
++                last_increase = now;
++            }
++        }
++
++        last_frame = now;
++        return double(std::max(minimum, refresh - delay)) / 1'000'000;
++    }
++};
++
++/** Absolute monotonic deadlines preserve sub-millisecond refresh precision. */
++class render_budget_timer_t
++{
++    int fd = -1;
++    wl_event_source *source = nullptr;
++    std::function<void()> callback;
++
++    static int dispatch(int fd, uint32_t, void *data)
++    {
++        uint64_t expirations;
++        if (read(fd, &expirations, sizeof(expirations)) != sizeof(expirations))
++        {
++            return 0;
++        }
++
++        auto self = static_cast<render_budget_timer_t*>(data);
++        auto call = std::move(self->callback);
++        self->callback = nullptr;
++        if (call)
++        {
++            call();
++        }
++
++        return 0;
++    }
++
++  public:
++    render_budget_timer_t() = default;
++    render_budget_timer_t(const render_budget_timer_t&) = delete;
++    render_budget_timer_t& operator =(const render_budget_timer_t&) = delete;
++
++    ~render_budget_timer_t()
++    {
++        if (source)
++        {
++            wl_event_source_remove(source);
++        }
++
++        if (fd >= 0)
++        {
++            close(fd);
++        }
++    }
++
++    void disconnect()
++    {
++        callback = nullptr;
++        if (fd >= 0)
++        {
++            itimerspec disarmed{};
++            timerfd_settime(fd, 0, &disarmed, nullptr);
++        }
++    }
++
++    bool set_deadline(wl_event_loop *loop, int64_t deadline, std::function<void()> call)
++    {
++        disconnect();
++        if (fd < 0)
++        {
++            fd = timerfd_create(CLOCK_MONOTONIC, TFD_CLOEXEC | TFD_NONBLOCK);
++            if (fd < 0)
++            {
++                return false;
++            }
++        }
++
++        if (!source)
++        {
++            source = wl_event_loop_add_fd(loop, fd, WL_EVENT_READABLE, dispatch, this);
++            if (!source)
++            {
++                return false;
++            }
++        }
++
++        itimerspec timeout{};
++        timeout.it_value.tv_sec = deadline / 1'000'000'000;
++        timeout.it_value.tv_nsec = deadline % 1'000'000'000;
++        if (timerfd_settime(fd, TFD_TIMER_ABSTIME, &timeout, nullptr) < 0)
++        {
++            return false;
++        }
++
++        callback = std::move(call);
++        return true;
++    }
++};
++}
+diff --git a/src/output/render-manager.cpp b/src/output/render-manager.cpp
+index d32de2a..47012c7 100644
+--- a/src/output/render-manager.cpp
++++ b/src/output/render-manager.cpp
+@@ -14,6 +14,8 @@
+ #include "wayfire/output.hpp"
+ #include "wayfire/util.hpp"
+ #include "../main.hpp"
++#include "render-budget.hpp"
++#include "wayfire/render-trace.hpp"
+ #include "wayfire/workspace-set.hpp" // IWYU pragma: keep
+ #include <algorithm>
+ #include <filesystem>
+@@ -676,164 +678,198 @@ class depth_buffer_manager_t
+  * `increase_window` is doubled, otherwise, it is halved
+  * (but it must stay between `MIN_INCREASE_WINDOW` and `MAX_INCREASE_WINDOW`).
+  */
+-struct repaint_delay_manager_t
++class wf::render_manager::impl
+ {
+-    repaint_delay_manager_t(wf::output_t *output)
++  public:
++    struct color_transform_deleter_t
+     {
+-        on_present.set_callback([&] (void *data)
++        void operator ()(wlr_color_transform *transform) const
+         {
+-            auto ev = static_cast<wlr_output_event_present*>(data);
+-            this->refresh_nsec = ev->refresh;
+-        });
+-        on_present.connect(&output->handle->events.present);
+-    }
++            if (transform)
++            {
++                wlr_color_transform_unref(transform);
++            }
++        }
++    };
+ 
+-    /**
+-     * The next frame will be skipped.
+-     */
+-    void skip_frame()
++    using color_transform_ptr =
++        std::unique_ptr<wlr_color_transform, color_transform_deleter_t>;
++
++    struct output_inverse_eotf_cache_t
+     {
+-        // Mark last frame as invalid, because we don't know how much time
+-        // will pass until next frame
+-        last_pageflip = -1;
+-    }
++        color_transform_ptr transform;
++        wlr_color_transfer_function tf;
++        wlr_color_named_primaries primaries;
++    };
+ 
+-    /**
+-     * Starting a new frame.
+-     */
+-    void start_frame()
++    wf::wl_listener_wrapper on_frame;
++    render_budget_timer_t budget_callback_timer, budget_repaint_timer;
++    wf::wl_listener_wrapper on_budget_output_commit;
++    wf::option_wrapper_t<double> compositor_render_budget{"core/compositor_render_budget"};
++    wf::option_wrapper_t<double> client_render_budget{"core/client_render_budget"};
++    wf::option_wrapper_t<bool> dynamic_repaint_delay{"workarounds/dynamic_repaint_delay"};
++    int64_t budget_refresh_nsec = 0, budget_presented_nsec = 0;
++    bool trace_enabled = false;
++    int64_t trace_callback_target = 0, trace_repaint_target = 0;
++    wf::wl_listener_wrapper on_trace_present, on_trace_commit;
++    wf::signal::connection_t<render_trace_control_signal> trace_control = [this]
++        (render_trace_control_signal *ev)
++    {
++        trace_enabled = ev->enabled;
++        ++ev->outputs;
++        trace("output_state");
++    };
++
++    void trace(const char *name, char phase = 'i', int64_t target = 0,
++        std::optional<double> effective_budget = std::nullopt)
+     {
+-        if (last_pageflip == -1)
++        if (!trace_enabled)
+         {
+-            last_pageflip = get_current_time();
+             return;
+         }
+ 
+-        const int64_t refresh = this->refresh_nsec / 1e6;
+-        const int64_t on_time_thresh = refresh * 1.5;
+-        const int64_t last_frame_len = get_current_time() - last_pageflip;
+-        if (last_frame_len <= on_time_thresh)
+-        {
+-            // We rendered last frame on time
+-            if (get_current_time() - last_increase >= increase_window)
+-            {
+-                increase_window = clamp(int64_t(increase_window * 0.75),
+-                    MIN_INCREASE_WINDOW, MAX_INCREASE_WINDOW);
+-                update_delay(+1);
+-                reset_increase_timer();
+-
+-                // If we manage the next few frames, then we have reached a new
+-                // stable state
+-                expand_inc_window_on_miss = 20;
+-            } else
+-            {
+-                --expand_inc_window_on_miss;
+-            }
+-
+-            // Stop exponential decrease
+-            consecutive_decrease = 1;
+-        } else
++        render_trace_event_signal ev;
++        ev.name = name;
++        ev.phase = phase;
++        ev.output = reinterpret_cast<uintptr_t>(output);
++        ev.output_name = output->handle->name;
++        ev.timestamp_ns = render_budget_now();
++        ev.target_ns = target;
++        ev.presentation_ns = budget_presented_nsec;
++        ev.refresh_ns = budget_refresh_nsec;
++        ev.sequence = output->handle->commit_seq;
++        ev.compositor_ms = effective_budget.value_or(double(compositor_render_budget));
++        ev.client_ms = client_render_budget;
++        ev.vrr = output->handle->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
++        wf::get_core().emit(&ev);
++    }
++
++    void trace_cursor_output(const char *name)
++    {
++        if (!trace_enabled) return;
++        cursor_trace_event_v1_signal event;
++        event.name = name;
++        event.timestamp_ns = render_budget_now();
++        event.output = reinterpret_cast<uintptr_t>(output);
++        event.output_name = output->handle->name;
++        event.commit_sequence = output->handle->commit_seq;
++        wlr_output_cursor *cursor;
++        wl_list_for_each(cursor, &output->handle->cursors, link)
+         {
+-            // We missed last frame.
+-            update_delay(-consecutive_decrease);
+-            // Next decrease should be faster
+-            consecutive_decrease = clamp(consecutive_decrease * 2, 1, 32);
+-
+-            // Next increase should be tried after a longer interval
+-            if (expand_inc_window_on_miss >= 0)
+-            {
+-                increase_window = clamp(increase_window * 2,
+-                    MIN_INCREASE_WINDOW, MAX_INCREASE_WINDOW);
+-            }
+-
+-            reset_increase_timer();
++            if (!cursor->enabled || !cursor->visible) continue;
++            if (cursor == output->handle->hardware_cursor) event.hardware_visible = true;
++            else if (cursor->texture) event.software_visible = true;
+         }
+-
+-        last_pageflip = get_current_time();
++        wf::get_core().emit(&event);
+     }
+ 
+-    /**
+-     * @return The delay in milliseconds for the current frame.
+-     */
+-    int get_delay()
++    bool budget_callbacks_pending = false;
++    bool budget_repaint_pending = false;
++
++    bool can_render() const
+     {
+-        return delay;
++        return output->handle->enabled &&
++               (!wf::get_core().session || wf::get_core().session->active);
+     }
+ 
+-  private:
+-    int delay = 0;
+-
+-    void update_delay(int delta)
++    void cancel_budget_timers()
+     {
+-        int config_delay = std::max(0,
+-            (int)(this->refresh_nsec / 1e6) - max_render_time);
+-
+-        int min = 0;
+-        int max = config_delay;
+-        if (max_render_time == -1)
++        if (budget_repaint_pending)
+         {
+-            max = 0;
+-        } else if (!dynamic_delay)
+-        {
+-            min = config_delay;
+-            max = config_delay;
++            trace("schedule_cancelled");
+         }
+ 
+-        delay = clamp(delay + delta, min, max);
+-    }
+-
+-    void reset_increase_timer()
+-    {
+-        last_increase = get_current_time();
++        budget_callback_timer.disconnect();
++        budget_repaint_timer.disconnect();
++        budget_callbacks_pending = false;
++        if (budget_repaint_pending)
++        {
++            output->handle->frame_pending = false;
++            budget_repaint_pending = false;
++        }
+     }
+ 
+-    static constexpr int64_t MIN_INCREASE_WINDOW = 200; // 200 ms
+-    static constexpr int64_t MAX_INCREASE_WINDOW = 30'000; // 30s
+-    int64_t increase_window = MIN_INCREASE_WINDOW;
+-    int64_t last_increase   = 0;
+-
+-    // > 0 => Increase increase_window
+-    int64_t expand_inc_window_on_miss = 0;
+-
+-    // Expontential decrease in case of missed frames
+-    int32_t consecutive_decrease = 1;
+-
+-    // Time of last frame
+-    int64_t last_pageflip = -1; // -1 is invalid
+-
+-    int64_t refresh_nsec;
+-    wf::option_wrapper_t<int> max_render_time{"core/max_render_time"};
+-    wf::option_wrapper_t<bool> dynamic_delay{"workarounds/dynamic_repaint_delay"};
+-
+-    wf::wl_listener_wrapper on_present;
+-};
+-
+-class wf::render_manager::impl
+-{
+-  public:
+-    struct color_transform_deleter_t
++    void notify_budget_clients()
+     {
+-        void operator ()(wlr_color_transform *transform) const
++        budget_callback_timer.disconnect();
++        if (budget_callbacks_pending)
+         {
+-            if (transform)
++            budget_callbacks_pending = false;
++            if (can_render())
+             {
+-                wlr_color_transform_unref(transform);
++                trace("callbacks_sent", 'i', trace_callback_target);
++                frame_done_signal ev;
++                output->emit(&ev);
+             }
+         }
+-    };
++    }
+ 
+-    using color_transform_ptr =
+-        std::unique_ptr<wlr_color_transform, color_transform_deleter_t>;
++    void paint_budget_frame(bool timer_fired = false)
++    {
++        trace(timer_fired ? "repaint_timer_fired" : "repaint_immediate", 'i', trace_repaint_target);
++        budget_repaint_pending = false;
++        output->handle->frame_pending = false;
++        // Both deadlines may expire in the same event-loop iteration.
++        notify_budget_clients();
++        if (can_render())
++        {
++            paint();
++        } else
++        {
++            delay_manager->skip_frame();
++        }
++    }
+ 
+-    struct output_inverse_eotf_cache_t
++    void schedule_budget_frame()
+     {
+-        color_transform_ptr transform;
+-        wlr_color_transfer_function tf;
+-        wlr_color_named_primaries primaries;
+-    };
++        const auto now = render_budget_now();
++        const bool fixed_refresh = output->handle->adaptive_sync_status ==
++            WLR_OUTPUT_ADAPTIVE_SYNC_DISABLED;
++        auto schedule = render_budget_schedule(now, budget_presented_nsec,
++            fixed_refresh ? budget_refresh_nsec : 0, compositor_render_budget, client_render_budget);
++        const bool adaptive = dynamic_repaint_delay && schedule.presentation_target_ns > 0;
++        const double effective = delay_manager->effective_budget(now, budget_refresh_nsec,
++            compositor_render_budget, adaptive);
++        if (adaptive)
++        {
++            schedule = render_budget_schedule(now, budget_presented_nsec, budget_refresh_nsec,
++                effective, client_render_budget);
++            trace("adaptive_budget", 'i', 0, effective);
++        }
++        trace(fixed_refresh ? schedule.reason : "scheduler: adaptive-sync");
++        trace("presentation_deadline", 'i', schedule.presentation_target_ns);
++        trace_callback_target = schedule.callback_ns;
++        trace_repaint_target = schedule.repaint_ns;
++        trace("callback_deadline", 'i', schedule.callback_ns);
++        trace("composition_deadline", 'i', schedule.repaint_ns);
++        budget_callbacks_pending = true;
++        if (schedule.repaint_ns <= now)
++        {
++            paint_budget_frame();
++            return;
++        }
+ 
+-    wf::wl_listener_wrapper on_frame;
+-    wf::wl_timer<false> repaint_timer;
++        output->handle->frame_pending = true;
++        budget_repaint_pending = true;
++        if (!budget_repaint_timer.set_deadline(wf::get_core().ev_loop, schedule.repaint_ns,
++            [this] () { paint_budget_frame(true); }))
++        {
++            LOGE("Could not arm compositor render budget timer; repainting immediately");
++            paint_budget_frame();
++            return;
++        }
++
++        if ((schedule.callback_ns <= now) ||
++            !budget_callback_timer.set_deadline(wf::get_core().ev_loop, schedule.callback_ns,
++                [this] ()
++                {
++                    trace("callback_timer_fired", 'i', trace_callback_target);
++                    notify_budget_clients();
++                }))
++        {
++            notify_budget_clients();
++        }
++    }
+ 
+     output_t *output;
+     wf::region_t swap_damage;
+@@ -841,7 +877,7 @@ class wf::render_manager::impl
+     std::unique_ptr<effect_hook_manager_t> effects;
+     std::unique_ptr<postprocessing_manager_t> postprocessing;
+     std::unique_ptr<depth_buffer_manager_t> depth_buffer_manager;
+-    std::unique_ptr<repaint_delay_manager_t> delay_manager;
++    std::unique_ptr<adaptive_render_budget_t> delay_manager;
+ 
+     wf::option_wrapper_t<wf::color_t> background_color_opt;
+     std::unique_ptr<wf::render_pass_t> current_pass;
+@@ -965,7 +1001,45 @@ class wf::render_manager::impl
+         effects = std::make_unique<effect_hook_manager_t>();
+         postprocessing = std::make_unique<postprocessing_manager_t>(o);
+         depth_buffer_manager = std::make_unique<depth_buffer_manager_t>();
+-        delay_manager = std::make_unique<repaint_delay_manager_t>(o);
++        delay_manager = std::make_unique<adaptive_render_budget_t>();
++        wf::get_core().connect(&trace_control);
++        render_trace_query_signal query;
++        wf::get_core().emit(&query);
++        trace_enabled = query.enabled;
++        trace("output_created");
++        on_trace_commit.set_callback([this] (void*)
++        {
++            trace("output_commit");
++            trace_cursor_output("cursor_state_at_commit");
++        });
++        on_trace_commit.connect(&output->handle->events.commit);
++        on_trace_present.set_callback([this] (void *data)
++        {
++            auto present = static_cast<wlr_output_event_present*>(data);
++            budget_refresh_nsec = present->presented && (present->flags & WLR_OUTPUT_PRESENT_VSYNC) ?
++                present->refresh : 0;
++            budget_presented_nsec = int64_t(present->when.tv_sec) * 1'000'000'000 + present->when.tv_nsec;
++            if (!trace_enabled)
++            {
++                return;
++            }
++
++            render_trace_event_signal ev;
++            ev.name = present->presented ? "presented" : "discarded";
++            ev.output = reinterpret_cast<uintptr_t>(output);
++            ev.output_name = output->handle->name;
++            ev.timestamp_ns = render_budget_now();
++            ev.presentation_ns = int64_t(present->when.tv_sec) * 1'000'000'000 + present->when.tv_nsec;
++            ev.refresh_ns = present->refresh;
++            ev.sequence = present->commit_seq;
++            ev.vblank_sequence = present->seq;
++            ev.presented = present->presented;
++            ev.compositor_ms = compositor_render_budget;
++            ev.client_ms = client_render_budget;
++            ev.vrr = output->handle->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
++            wf::get_core().emit(&ev);
++        });
++        on_trace_present.connect(&output->handle->events.present);
+ 
+         int drm_fd = wlr_backend_get_drm_fd(output->handle->backend);
+         if ((drm_fd >= 0) && output->handle->backend->features.timeline &&
+@@ -982,36 +1056,37 @@ class wf::render_manager::impl
+             }
+         }
+ 
+-        on_frame.set_callback([&] (void*)
++        on_budget_output_commit.set_callback([this] (void *data)
+         {
+-            /* If the session is not active, don't paint.
+-             * This is the case when e.g. switching to another tty */
+-            if (wf::get_core().session && !wf::get_core().session->active)
++            auto ev = static_cast<wlr_output_event_commit*>(data);
++            if (ev->state->committed & (WLR_OUTPUT_STATE_MODE | WLR_OUTPUT_STATE_ENABLED |
++                WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED))
+             {
+-                return;
++                const bool pending = budget_repaint_pending;
++                cancel_budget_timers();
++                budget_refresh_nsec = 0;
++                budget_presented_nsec = 0;
++                delay_manager->reset();
++                if (pending && can_render())
++                {
++                    damage_manager->schedule_repaint();
++                }
+             }
++        });
++        on_budget_output_commit.connect(&output->handle->events.commit);
+ 
+-            delay_manager->start_frame();
+-
+-            auto repaint_delay = delay_manager->get_delay();
+-            // Leave a bit of time for clients to render, see
+-            // https://github.com/swaywm/sway/pull/4588
+-            if (repaint_delay < 1)
+-            {
+-                output->handle->frame_pending = false;
+-                paint();
+-            } else
++        on_frame.set_callback([&] (void*)
++        {
++            trace("output_frame");
++            cancel_budget_timers();
++            trace_callback_target = trace_repaint_target = 0;
++            if (!can_render())
+             {
+-                output->handle->frame_pending = true;
+-                repaint_timer.set_timeout(repaint_delay, [=] ()
+-                {
+-                    output->handle->frame_pending = false;
+-                    paint();
+-                });
++                delay_manager->skip_frame();
++                return;
+             }
+ 
+-            frame_done_signal ev;
+-            output->emit(&ev);
++            schedule_budget_frame();
+         });
+ 
+         on_frame.connect(&output->handle->events.frame);
+@@ -1091,6 +1166,8 @@ class wf::render_manager::impl
+ 
+     ~impl()
+     {
++        cancel_budget_timers();
++        trace("output_destroyed");
+         set_icc_transform(nullptr);
+         output_inverse_eotf_cache.reset();
+         if (render_timeline)
+@@ -1174,7 +1251,13 @@ class wf::render_manager::impl
+ 
+         auto result = scene::try_scanout_from_list(
+             damage_manager->instance_manager->get_instances(), output);
+-        return result == scene::direct_scanout::SUCCESS;
++        if (result == scene::direct_scanout::SUCCESS)
++        {
++            trace("direct_scanout");
++            return true;
++        }
++
++        return false;
+     }
+ 
+     /**
+@@ -1257,6 +1340,13 @@ class wf::render_manager::impl
+      * Repaints the whole output, includes all effects and hooks
+      */
+     void paint()
++    {
++        trace("composition", 'B');
++        paint_frame();
++        trace("composition", 'E');
++    }
++
++    void paint_frame()
+     {
+         /* Part 1: frame setup: query damage, etc. */
+         effects->run_effects(OUTPUT_EFFECT_PRE);
+@@ -1266,6 +1356,7 @@ class wf::render_manager::impl
+         // just skip the whole repaint
+         if (!damage_manager->should_repaint())
+         {
++            trace("repaint_skipped");
+             delay_manager->skip_frame();
+             return;
+         }
+@@ -1297,7 +1388,9 @@ class wf::render_manager::impl
+         }
+ 
+         /* Part 4: we are done with the main scene. Submit the main render pass. */
++        trace("render_pass_submit", 'B');
+         const bool pass_status = current_pass->submit();
++        trace("render_pass_submit", 'E');
+         current_pass.reset();
+         if (!pass_status)
+         {
+@@ -1424,6 +1517,7 @@ class wf::render_manager::impl
+             }
+ 
+             wlr_render_pass_add_texture(sw_cursor_pass, &opts);
++            trace_cursor_output("software_cursor_draw");
+         }
+ 
+         if (!wlr_render_pass_submit(sw_cursor_pass))

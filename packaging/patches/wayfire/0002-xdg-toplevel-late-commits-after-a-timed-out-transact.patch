@@ -1,6 +1,6 @@
-From dc954dfc16aeea670849ba7db4915caf5e8de412 Mon Sep 17 00:00:00 2001
+From 3424f77f24543fc161d7adde0c798012f355397e Mon Sep 17 00:00:00 2001
 From: gurrgur <marcus.gursch@gmail.com>
-Date: Thu, 12 Nov 2026 10:13:03 +0100
+Date: Thu, 19 Nov 2026 21:01:35 +0100
 Subject: [PATCH] xdg-toplevel: late commits after a timed-out transaction are
  not resizes
 
@@ -43,6 +43,3 @@ index fff930a..6151530 100644
      auto toplevel_size =
          expand_dimensions_by_margins(wf::dimensionsf_t{get_current_wlr_toplevel_size()}, _current.margins);
      if ((toplevel_size == wf::fdimensions(current().geometry)) || !current().mapped)
--- 
-2.56.1
-

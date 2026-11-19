@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-PATCH = "0004-add-opt-in-render-trace-signals.patch"
+PATCH = "0003-add-render-budgets-and-presentation-tracing.patch"
 
 
 class EventTraceTests(unittest.TestCase):
@@ -177,7 +177,7 @@ class EventTraceTests(unittest.TestCase):
         self.assertEqual(bridge, (self.source / "src/api/wayfire/render-trace.hpp").read_bytes())
         for kind in ("control", "query", "event"):
             self.assertIn(f"struct render_trace_{kind}_v2_signal".encode(), bridge)
-        for patch in (PATCH, "0008-trace-pointer-and-output-cursor-updates.patch"):
+        for patch in sorted(p.name for p in (ROOT / "packaging/patches/wayfire").glob("*.patch")):
             shared = (ROOT / "packaging/patches/wayfire" / patch).read_bytes()
             self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / patch).read_bytes())
             self.assertIn(hashlib.blake2b(shared).hexdigest(),

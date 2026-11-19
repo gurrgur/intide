@@ -4,7 +4,7 @@
 _pkgname=wayfire
 pkgname=wayfire-wfde
 pkgver=0.11.0
-pkgrel=12
+pkgrel=13
 pkgdesc='3D Wayland compositor, inspired by Compiz and based on wlroots (with wfde patches)'
 arch=(x86_64)
 url='https://wayfire.org/'
@@ -44,27 +44,15 @@ source=(
   "https://github.com/WayfireWM/wayfire/releases/download/v$pkgver/$_pkgname-$pkgver.tar.xz"
   0001-wlr-surface-node-subsurfaces-follow-their-root-s-native-size.patch
   0002-xdg-toplevel-late-commits-after-a-timed-out-transact.patch
-  0003-schedule-client-and-compositor-render-budgets.patch
-  0004-add-opt-in-render-trace-signals.patch
-  0005-accept-near-future-presentation-estimates.patch
-  0006-support-fractional-render-budgets.patch
-  0007-adapt-compositor-render-budget.patch
-  0008-trace-pointer-and-output-cursor-updates.patch
-  0009-preserve-keyboard-focus-during-pointer-grabs.patch
-  0010-preserve-keyboard-focus-during-resize.patch
+  0003-add-render-budgets-and-presentation-tracing.patch
+  0004-preserve-keyboard-focus-during-pointer-grabs.patch
 )
 b2sums=(
   '2f8a1a56c75cf39498d12f5cc2284e0c370b1def8745d8e356ac0a4032fd86ce0370b08af6d9f0f48836d740608359c60ab04e52c4f03c1e1c33c5991fbc23dd'
-  '3387a70022fef492efde68ba218a69bfff857430f3d012a7392cc1eb2154c8089644611cab66c8a58b40635083b8b8a3d37bebac9a1bc293cf79fa4da13367df'
-  '8417481d3fc5ee3d67b7d131989e697b7e14b19d6ae95f283fd6a4d9f7a08cf715e7799a26be21a8bf74b32d19a5c4a8ad982123c1cc04ea52b91ce8d61363bd'
-  '033087528646b83d70d51a432fe61b862f9bc3033afedf4303ba95ad42bdbf344183a65b36518548353ea8e570a92e8228ceafe5c9ca10431d94dca9b9afbac3'
-  'e81602afaa3637960393c9827323c33581e661a31b147d657fec6d2542bc0009b458be7925dd4b633a918469159c773641fd53ac64443c1dac5c0fe2c0928e7c'
-  'b080b0e0b3e6eb1992c8e32f592c3f8ff0686b8f8f28b9e85578e18ec753e100d422c2ad2bb290008b1590f9140ff5682bb340b12576196046d849fea21996fc'
-  '164a17ec7655561c69eca571844fd2ef008e427e3e2e36d9c90d0dc1cbee129416cb93750d0f3ce1bccc24d02a7073c44d736396b3cbb3a4fc4a000a61183406'
-  'f6f3b68321607ec3f0d1e431afaf91d690b2e765c95d615d7ccc93b4c0a1d7da935258db6254ef09a19584ab98def797a3760602cab8d2b2cab78cf0aac755e9'
-  '28a513c66c2223d0a166e19f2d65cfd197b6b4375d4386f6bec58df1b2d8c683bd4b002afc61f7e302c97d3a47e0215f8c224e02c55cb6c143fa6dccf84a2a84'
-  'a53baee4401e04196334cd46b3fe356da5eac846c23e1606b9a1aacc72059ae01a946d8048e752394bb55247259f1f90a22aa2d9b9ed66aa44bf5ba2b67e81de'
-  'e269d1351a32ad0bfda330dc379a504294443b1da4e43d001d2b6946af128ae0f80cb6fa8193029cdf14f15245d0cc419c71c97574b85cadcb6b63c7bba2a039'
+  '8a6b1123fb61c7260031c0d1e111ec257562bb806926dd4f97f62fb7889ebbf997377b338a1dbaa50f3f201e8d73d8cdcff25b3f673b9961077ebee0b17ffb61'
+  '5b37e32a16e329a9ae4c09bc03379708fe26f3cd5cd85571b84058096a829d5814aaea9431a216c3ff543f6d833defc9cb2e2b9df027ec37d54237904529c5fc'
+  'b989e5d8affbec51a101e846614efa731eea767a36f42694af08701924aa34ae0e9663b92a474414213ff2499f295e7d66784eb9629dd01ceb09a1a5326f6b35'
+  '787042a72776e861a68f92e0bb54ee0465ba522e4f3dd5e99c68fdab548146ce69ae705e14c380cd59a08806e568b24d3f4559c02729761661ed36bbe25ba6fe'
 )
 
 prepare() {

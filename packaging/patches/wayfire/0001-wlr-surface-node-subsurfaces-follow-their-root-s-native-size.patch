@@ -1,6 +1,6 @@
-From cd272d8767832544a63e5903323e517c0be30cbe Mon Sep 17 00:00:00 2001
+From 73ce18ffd36e6e47417a6160038c5532c98d22ed Mon Sep 17 00:00:00 2001
 From: gurrgur <marcus.gursch@gmail.com>
-Date: Mon, 9 Nov 2026 23:55:00 +0100
+Date: Thu, 19 Nov 2026 21:01:35 +0100
 Subject: [PATCH] wlr-surface-node: subsurfaces follow their root's native
  buffer size
 
@@ -83,6 +83,3 @@ index 6cd2c45..8df30ce 100644
      {
          auto vp = state.src_viewport.value_or(wlr_fbox{0, 0,
              (float)state.current_buffer->width, (float)state.current_buffer->height});
--- 
-2.56.0
-

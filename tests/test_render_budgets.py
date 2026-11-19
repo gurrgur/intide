@@ -15,7 +15,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-PATCH = "0003-schedule-client-and-compositor-render-budgets.patch"
+PATCH = "0003-add-render-budgets-and-presentation-tracing.patch"
 
 
 class RenderBudgetTests(unittest.TestCase):
@@ -63,9 +63,7 @@ class RenderBudgetTests(unittest.TestCase):
 
     def test_arch_patch_matches_shared_patch_and_checksum(self):
         pkgbuild = (ROOT / "packaging/arch-wayfire/PKGBUILD").read_text()
-        for patch in (PATCH, "0005-accept-near-future-presentation-estimates.patch",
-                      "0006-support-fractional-render-budgets.patch",
-                      "0007-adapt-compositor-render-budget.patch"):
+        for patch in sorted(p.name for p in (ROOT / "packaging/patches/wayfire").glob("*.patch")):
             shared = (ROOT / "packaging/patches/wayfire" / patch).read_bytes()
             self.assertEqual(shared, (ROOT / "packaging/arch-wayfire" / patch).read_bytes())
             self.assertIn(patch, pkgbuild)
