@@ -6,12 +6,31 @@ __pycache__/
 subprojects/*/
 !subprojects/*.wrap
 subprojects/.wraplock
+build-*/
+
+# Packaging output: keep manifests and patches, ignore build tree and binaries.
 packaging/arch/*
 !packaging/arch/PKGBUILD
-packaging/ubuntu/out/
-packaging/ubuntu/cache/
-packaging/ubuntu/*.zip
 packaging/arch-wayfire/*
 !packaging/arch-wayfire/PKGBUILD
 !packaging/arch-wayfire/*.patch
-build-*/
+packaging/wlroots-wfde/*
+!packaging/wlroots-wfde/PKGBUILD
+!packaging/wlroots-wfde/*.patch
+!packaging/wlroots-wfde/README.md
+packaging/ubuntu/out/
+packaging/ubuntu/cache/
+packaging/ubuntu/*.zip
+packaging/arch-labwc/
+packaging/*/pkg/
+packaging/*/src/
+packaging/*/work/
+*.pkg.tar.zst
+*.tar.gz
+*.tar.xz
+*.zip
+
+# Local scratch
+.cache/
+*.log
+log.txt
