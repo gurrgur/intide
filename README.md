@@ -42,6 +42,9 @@ with a warning in the journal.
 **Taskbar** (one per monitor). Every item reaches the screen edges (Fitts'
 law): push the pointer into the bottom edge and click, or into the bottom-left
 corner for Start and the bottom-right corner for Show desktop.
+Over a fullscreen window the taskbar is hidden; Super (or any flyout: quick
+settings, notification center, Win+X, Run) brings it back with the flyout,
+like on Windows.
 - Start button with a theme-aware matte Wayfire mark (or distribution logo),
   Task View button (Wayfire overview)
 - Window buttons: pinned and running apps grouped per app, Windows 11 style

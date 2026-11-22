@@ -45,6 +45,7 @@
 #include <wayfire/plugins/ipc/ipc-helpers.hpp>
 
 #include "output-config.hpp"
+#include "flyout-panels.hpp"
 #include "restore-size.hpp"
 #include "stall-profiler.hpp"
 #include "event-trace.hpp"
@@ -747,6 +748,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
     };
 
     std::unique_ptr<wfde::restore_size_t> restore_size;
+    std::unique_ptr<wfde::flyout_panels_t> flyout_panels;
 
     wfde::event_trace_t event_trace;
     std::string event_trace_path;
@@ -861,6 +863,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
         wf::get_core().connect(&on_parse_extension);
         wfde::warm_up_text("Sans 10"); // taskbar preview titles
         restore_size = std::make_unique<wfde::restore_size_t>();
+        flyout_panels = std::make_unique<wfde::flyout_panels_t>();
 
         for (auto& name : SHELL_ACTIONS)
         {
@@ -916,6 +919,7 @@ class wfde_plugin_t : public wf::plugin_interface_t
     void fini() override
     {
         restore_size.reset();
+        flyout_panels.reset();
         idle_check_outputs.disconnect();
         check_on_output_added.disconnect();
         check_on_output_removed.disconnect();
