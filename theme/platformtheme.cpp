@@ -11,6 +11,11 @@
 //
 // Qt apps in a KDE session get the same values from plasma-integration; the
 // two plugins are interchangeable for wfde's purposes.
+//
+// The theme derives from Qt's generic Unix theme rather than from
+// QPlatformTheme directly: Qt implements the StatusNotifierItem tray there
+// (createPlatformSystemTrayIcon), and without it QSystemTrayIcon reports "no
+// system tray" and applications such as CoreCtrl never minimize to the tray.
 
 #include <QApplication>
 #include <QColor>
@@ -30,6 +35,7 @@
 #include <qpa/qwindowsysteminterface.h>
 #include <QTimer>
 #include <QtGlobal>
+#include <private/qgenericunixtheme_p.h> // QGenericUnixTheme: Qt's tray/DBusMenu and icon paths
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
 
@@ -241,7 +247,7 @@ QColor shadeRole(const QColor &color, ShadeRole role, qreal contrast)
     }
 }
 
-class WfdeTheme final : public QPlatformTheme
+class WfdeTheme final : public QGenericUnixTheme
 {
 public:
     WfdeTheme();
@@ -420,7 +426,7 @@ const QFont *WfdeTheme::font(Font type) const
     if (it != m_fonts.constEnd())
         return &it.value();
     const auto system = m_fonts.constFind(SystemFont);
-    return system != m_fonts.constEnd() ? &system.value() : nullptr;
+    return system != m_fonts.constEnd() ? &system.value() : QGenericUnixTheme::font(type);
 }
 
 QVariant WfdeTheme::themeHint(ThemeHint hint) const
@@ -434,9 +440,9 @@ QVariant WfdeTheme::themeHint(ThemeHint hint) const
     case SystemIconThemeName:
         if (!m_iconTheme.isEmpty())
             return m_iconTheme;
-        return QPlatformTheme::themeHint(hint);
+        return QGenericUnixTheme::themeHint(hint);
     default:
-        return QPlatformTheme::themeHint(hint);
+        return QGenericUnixTheme::themeHint(hint);
     }
 }
 

@@ -28,19 +28,28 @@ if qtwidgets.found()
     test('qt-style', qt_style_test, args: [wfde_union], env: ['QT_QPA_PLATFORM=offscreen', 'UNION_STYLE_NAME=breeze'])
 
     # wfde's Qt platform theme keeps Qt apps on the kdeglobals palette without
-    # plasma-integration. QPlatformTheme only exists in Qt's versioned private
-    # include dir, which no distribution exposes through pkg-config metadata.
-    qt6_gui_includedir = qtwidgets.get_variable(pkgconfig: 'includedir', default_value: '') / 'QtGui'
-    qt6_qpa_includedir = qt6_gui_includedir / qtwidgets.version()
-    if fs.is_dir(qt6_qpa_includedir)
-        qt6_qpa_inc = include_directories(qt6_qpa_includedir, qt6_qpa_includedir / 'QtGui')
+    # plasma-integration. QPlatformTheme and QGenericUnixTheme (Qt's tray) only
+    # exist in Qt's versioned private include dirs, which no distribution
+    # exposes through pkg-config metadata.
+    qt6_includedir = qtwidgets.get_variable(pkgconfig: 'includedir', default_value: '')
+    qt6_private_incs = []
+    foreach module : ['QtGui', 'QtCore']
+        qt6_module_dir = qt6_includedir / module / qtwidgets.version()
+        qt6_private_incs += [qt6_module_dir, qt6_module_dir / module]
+    endforeach
+    if fs.is_dir(qt6_includedir / 'QtGui' / qtwidgets.version())
+        qt6_qpa_inc = include_directories(qt6_private_incs)
         wfde_platform_theme = shared_module('wfde-platformtheme', 'theme/platformtheme.cpp',
                                             qt.compile_moc(sources: 'theme/platformtheme.cpp',
                                                            dependencies: qtwidgets),
                                             dependencies: qtwidgets, include_directories: qt6_qpa_inc,
                                             install: true, install_dir: qt6_plugindir / 'platformthemes')
+        # QtDBus only for the test: it stands up a stub StatusNotifierWatcher host.
+        qt6_dbus_test = dependency('qt6', modules: ['Widgets', 'DBus'])
         platform_theme_test = executable('platform-theme-test', 'tests/platform-theme.cpp',
-                                         dependencies: qtwidgets, include_directories: qt6_qpa_inc)
+                                         qt.compile_moc(sources: 'tests/platform-theme.cpp',
+                                                        dependencies: qt6_dbus_test),
+                                         dependencies: qt6_dbus_test, include_directories: qt6_qpa_inc)
         test('platform-theme', platform_theme_test, args: [wfde_platform_theme],
              env: ['QT_QPA_PLATFORM=offscreen'])
     else

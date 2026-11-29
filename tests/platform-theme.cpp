@@ -8,8 +8,10 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFont>
+#include <QDBusConnection>
 #include <QPalette>
 #include <QPluginLoader>
+#include <QProcess>
 #include <QStyleHints>
 #include <QTemporaryDir>
 #include <QThread>
@@ -18,6 +20,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <qpa/qplatformsystemtrayicon.h>
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
 
@@ -89,6 +92,28 @@ font=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 Theme=Papirus-Dark
 )";
 
+// Stands in for wfde-shell's StatusNotifierWatcher: Qt's DBus tray is only
+// offered while a host is registered.
+class StubWatcher : public QObject
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.kde.StatusNotifierWatcher")
+    Q_PROPERTY(bool IsStatusNotifierHostRegistered READ hostRegistered)
+
+public:
+    bool hostRegistered() const { return true; }
+};
+
+QString startSessionBus()
+{
+    QProcess daemon;
+    daemon.start(QStringLiteral("dbus-daemon"), {QStringLiteral("--session"),
+                 QStringLiteral("--print-address=1"), QStringLiteral("--fork")});
+    if (!daemon.waitForStarted(5000) || !daemon.waitForFinished(5000))
+        return {};
+    return QString::fromUtf8(daemon.readAllStandardOutput()).trimmed();
+}
+
 bool writeKdeglobals(const QString &path, const char *contents)
 {
     QFile file(path);
@@ -134,6 +159,10 @@ int main(int argc, char **argv)
 
     // Before the platform theme reads it, as the session would.
     qputenv("XDG_CONFIG_HOME", config.path().toLocal8Bit());
+    // A private bus keeps the tray check away from the developer's session.
+    const QString bus = startSessionBus();
+    CHECK(!bus.isEmpty());
+    qputenv("DBUS_SESSION_BUS_ADDRESS", bus.toLocal8Bit());
     QApplication app(argc, argv);
 
     QPluginLoader loader(QString::fromLocal8Bit(argv[1]));
@@ -188,6 +217,21 @@ int main(int argc, char **argv)
     CHECK(theme->font(QPlatformTheme::SystemFont)->family() != QStringLiteral("Noto Mono"));
 
     CHECK(theme->themeHint(QPlatformTheme::SystemIconThemeName).toString() == QStringLiteral("breeze"));
+
+    // The theme must hand Qt the StatusNotifierItem tray implementation. Without
+    // it QSystemTrayIcon::isSystemTrayAvailable() is false and applications such
+    // as CoreCtrl never minimize to the tray (they show a window instead).
+    QDBusConnection session = QDBusConnection::sessionBus();
+    CHECK(session.isConnected());
+    StubWatcher watcher;
+    CHECK(session.registerService(QStringLiteral("org.kde.StatusNotifierWatcher")));
+    CHECK(session.registerObject(QStringLiteral("/StatusNotifierWatcher"), &watcher,
+                                 QDBusConnection::ExportAllProperties));
+    {
+        QScopedPointer<QPlatformSystemTrayIcon> tray(theme->createPlatformSystemTrayIcon());
+        CHECK(tray);
+    }
+    session.unregisterObject(QStringLiteral("/StatusNotifierWatcher"));
     CHECK(theme->themeHint(QPlatformTheme::StyleNames).toStringList().value(0)
           == QStringLiteral("wfde-union"));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -213,3 +257,5 @@ int main(int argc, char **argv)
     return 0;
 #undef CHECK
 }
+
+#include "platform-theme.moc"
