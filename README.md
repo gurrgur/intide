@@ -380,9 +380,9 @@ pixels, activation/restore, pagination, ownership/stale requests and session-loc
 cancellation. It never captures or reloads the running desktop. Preview frames
 stay compositor-local: the IPC exchanges IDs and logical output-local anchors,
 not images. The scene node sits below LOCK and is removed synchronously on
-plugin cancellation/inhibition. Like ordinary compositor UI, this does **not**
-promise disappearance at the instant a lock request is accepted: Wayfire can
-remain in its pending-lock phase before inhibiting outputs.
+plugin cancellation/inhibition. The session-lock plugin blanks all outputs as
+soon as a lock starts, so no ordinary compositor UI (including this preview)
+can be seen or clicked while the session is locked.
 
 These do not prove a particular monitor/backend supports VRR or a modeset.
 The GTK3 lock and GTK4 Start integration checks require separate isolated
