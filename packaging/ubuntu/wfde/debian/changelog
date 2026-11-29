@@ -1,3 +1,11 @@
+wfde (0.1.0+wfde44) resolute; urgency=medium
+
+  * Reflow Quick Settings tiles so unsupported hardware leaves no empty
+    slots, and add an HDR switch to Display settings for outputs that
+    report BT.2020/PQ support.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Sun, 29 Nov 2026 19:05:00 +0100
+
 wfde (0.1.0+wfde43) resolute; urgency=medium
 
   * Ship WFDE's own Qt platform theme instead of depending on
