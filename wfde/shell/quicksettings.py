@@ -200,11 +200,15 @@ class QuickSettings(Flyout):
                                lambda: self.caffeine.set_enabled(not self.caffeine.enabled))
         self.t_caffeine.toggle.set_tooltip_text(
             "Prevent automatic screen-off, lock and sleep; manual lock, sleep and lid actions still work")
-        tiles = [self.t_wifi, self.t_bt, self.t_air, self.t_profile, self.t_night, self.t_dark, self.t_dnd,
-                 self.t_caffeine]
-        for i, t in enumerate(tiles):
-            grid.attach(tile_cell(t), i % 3, i // 3, 1, 1)
+        self.tiles = [self.t_wifi, self.t_bt, self.t_air, self.t_profile, self.t_night, self.t_dark,
+                      self.t_dnd, self.t_caffeine]
+        # Keep the shell boxes: an unparented GTK widget only lives as long as
+        # its Python wrapper, and reflowing re-parents them.
+        self.tile_cells = [(t, tile_cell(t)) for t in self.tiles]
+        self.tile_grid = grid
+        self._laid_out = []
         body.append(grid)
+        self._reflow_tiles()
         self.caffeine_error = Gtk.Label(xalign=0, wrap=True, max_width_chars=32)
         self.caffeine_error.add_css_class("error")
         body.append(self.caffeine_error)
@@ -291,6 +295,19 @@ class QuickSettings(Flyout):
             self._fill_audio()
         self.stack.set_visible_child_name(name)
 
+    def _reflow_tiles(self):
+        """Lay out only the tiles that are available: a tile hidden for missing
+        hardware or software must not leave an empty cell behind."""
+        visible = [cell for _, cell in self.tile_cells if cell.get_visible()]
+        if visible == self._laid_out:
+            return
+        self._laid_out = visible
+        for _, cell in self.tile_cells:
+            if cell.get_parent() is self.tile_grid:
+                self.tile_grid.remove(cell)
+        for i, cell in enumerate(visible):
+            self.tile_grid.attach(cell, i % 3, i // 3, 1, 1)
+
     def update_all(self):
         self.update_network()
         self.update_bluetooth()
@@ -312,6 +329,7 @@ class QuickSettings(Flyout):
         self.t_wifi.get_parent().set_visible(has_wifi)
         self.t_wifi.set_state(on, icon if on else "network-wireless-disabled-symbolic", label)
         self.t_air.set_state(self.net.airplane)
+        self._reflow_tiles()
         self.wifi_page.set_switch(on)
         if self.stack.get_visible_child_name() == "wifi":
             self._fill_wifi()
@@ -324,6 +342,7 @@ class QuickSettings(Flyout):
         label = connected[0].name if len(connected) == 1 else ("Bluetooth" if not connected else
                                                                f"{len(connected)} devices")
         self.t_bt.set_state(on, "bluetooth-active-symbolic" if on else "bluetooth-disabled-symbolic", label)
+        self._reflow_tiles()
         self.bt_page.set_switch(on)
         if self.stack.get_visible_child_name() == "bluetooth":
             self._fill_bluetooth()
@@ -333,6 +352,7 @@ class QuickSettings(Flyout):
         self.t_night.get_parent().set_visible(self.night.available)
         self.t_night.set_state(self.night.enabled)
         self.t_dnd.set_state(self.notif.dnd)
+        self._reflow_tiles()
 
     def update_caffeine(self):
         self.t_caffeine.set_state(self.caffeine.enabled)
@@ -347,6 +367,7 @@ class QuickSettings(Flyout):
         self.t_profile.get_parent().set_visible(prof is not None)
         if prof:
             self.t_profile.set_state(prof != "balanced", PROFILE_ICONS.get(prof), PROFILE_LABELS.get(prof, prof))
+        self._reflow_tiles()
         self.battery.get_parent().set_visible(p.has_battery)
         if p.has_battery:
             self.bat_icon.set_from_icon_name(p.icon)
