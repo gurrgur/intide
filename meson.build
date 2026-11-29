@@ -10,6 +10,7 @@ datadir     = prefix / get_option('datadir')
 libexecdir  = prefix / 'lib' / 'wfde'
 pkgdatadir  = datadir / 'wfde'
 
+fs = import('fs')
 python = import('python').find_installation('python3')
 
 if get_option('plugin')
@@ -25,6 +26,26 @@ if qtwidgets.found()
                                dependencies: qtwidgets, install: true, install_dir: qt6_plugindir / 'styles')
     qt_style_test = executable('qt-style-test', 'tests/qt-style.cpp', dependencies: qtwidgets)
     test('qt-style', qt_style_test, args: [wfde_union], env: ['QT_QPA_PLATFORM=offscreen', 'UNION_STYLE_NAME=breeze'])
+
+    # wfde's Qt platform theme keeps Qt apps on the kdeglobals palette without
+    # plasma-integration. QPlatformTheme only exists in Qt's versioned private
+    # include dir, which no distribution exposes through pkg-config metadata.
+    qt6_gui_includedir = qtwidgets.get_variable(pkgconfig: 'includedir', default_value: '') / 'QtGui'
+    qt6_qpa_includedir = qt6_gui_includedir / qtwidgets.version()
+    if fs.is_dir(qt6_qpa_includedir)
+        qt6_qpa_inc = include_directories(qt6_qpa_includedir, qt6_qpa_includedir / 'QtGui')
+        wfde_platform_theme = shared_module('wfde-platformtheme', 'theme/platformtheme.cpp',
+                                            qt.compile_moc(sources: 'theme/platformtheme.cpp',
+                                                           dependencies: qtwidgets),
+                                            dependencies: qtwidgets, include_directories: qt6_qpa_inc,
+                                            install: true, install_dir: qt6_plugindir / 'platformthemes')
+        platform_theme_test = executable('platform-theme-test', 'tests/platform-theme.cpp',
+                                         dependencies: qtwidgets, include_directories: qt6_qpa_inc)
+        test('platform-theme', platform_theme_test, args: [wfde_platform_theme],
+             env: ['QT_QPA_PLATFORM=offscreen'])
+    else
+        warning('Qt 6 private headers not found, the Qt platform theme plugin is not built')
+    endif
 endif
 
 conf = configuration_data()
