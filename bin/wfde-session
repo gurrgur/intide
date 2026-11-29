@@ -60,10 +60,10 @@ fi
 # Loaded once, after the D-Bus re-exec, so that values like PATH=$HOME/bin:$PATH
 # are expanded a single time. The file is parsed, not executed.
 # Qt apps take their colors (and the light/dark switch) from kdeglobals through
-# plasma-integration's platform theme. Set before the user's variables, which
-# may choose another theme (qt6ct, ...); a value from the login manager wins too.
-if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && python3 -m wfde.common.qt_theme --has-kde-platformtheme; then
-    export QT_QPA_PLATFORMTHEME=kde
+# wfde's own platform theme plugin. Set before the user's variables, which may
+# choose another theme (qt6ct, kde, ...); a value from the login manager wins too.
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && python3 -m wfde.common.qt_theme --has-platformtheme; then
+    export QT_QPA_PLATFORMTHEME=wfde
 fi
 user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval "$user_env"
 

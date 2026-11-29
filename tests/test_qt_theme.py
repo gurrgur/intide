@@ -182,8 +182,29 @@ class QtThemeTest(unittest.TestCase):
         plugins.mkdir(parents=True)
         with patch.dict(os.environ, {"QT_PLUGIN_PATH": ""}):
             self.assertFalse(Q.platform_theme_available([str(self.root / "plugins")]))
-            (plugins / "KDEPlasmaPlatformTheme6.so").write_bytes(b"")
+            (plugins / "libwfde-platformtheme.so").write_bytes(b"")
             self.assertTrue(Q.platform_theme_available([str(self.root / "plugins")]))
+
+    def test_platform_theme_status(self):
+        plugins = self.root / "plugins" / "platformthemes"
+        plugins.mkdir(parents=True)
+        with patch.dict(os.environ, {"QT_PLUGIN_PATH": ""}), \
+                patch.object(Q, "_PLUGIN_DIRS", (str(self.root / "plugins"),)):
+            self.assertEqual(Q.platform_theme_status(), ("missing", ""))
+            (plugins / "libwfde-platformtheme.so").write_bytes(b"")
+            with patch.dict(os.environ, {"QT_QPA_PLATFORMTHEME": ""}):
+                self.assertEqual(Q.platform_theme_status(), ("relogin", ""))
+            with patch.dict(os.environ, {"QT_QPA_PLATFORMTHEME": "wfde"}):
+                self.assertEqual(Q.platform_theme_status(), ("ok", ""))
+            with patch.dict(os.environ, {"QT_QPA_PLATFORMTHEME": "qt6ct"}):
+                self.assertEqual(Q.platform_theme_status(), ("other", "qt6ct"))
+
+    def test_session_selects_own_platform_theme(self):
+        # The session points Qt at wfde's plugin, not at plasma-integration's.
+        launcher = (ROOT / "bin" / "wfde-session").read_text()
+        self.assertIn("python3 -m wfde.common.qt_theme --has-platformtheme", launcher)
+        self.assertIn("export QT_QPA_PLATFORMTHEME=wfde", launcher)
+        self.assertNotIn("QT_QPA_PLATFORMTHEME=kde", launcher)
 
 
 if __name__ == "__main__":

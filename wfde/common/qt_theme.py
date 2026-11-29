@@ -1,8 +1,8 @@
 """Light/dark color schemes for Qt and KDE apps.
 
-KDE apps (and any Qt app using the "kde" platform theme from
-plasma-integration) take their palette from ~/.config/kdeglobals. Plasma's
-color settings copy the chosen .colors file into kdeglobals and broadcast
+KDE apps (and Qt apps using wfde's "wfde" platform theme) take their palette
+from ~/.config/kdeglobals. Plasma's color settings copy the chosen .colors file
+into kdeglobals and broadcast
 org.kde.KGlobalSettings.notifyChange(PaletteChanged); running apps then
 reload the palette. wfde does the same whenever light/dark mode, the chosen
 schemes, the accent color, the icon theme or the window frame colors change,
@@ -10,8 +10,10 @@ so the dark mode toggle recolors open KDE apps and their toolbar area matches
 the title bar. The interface and monospace fonts from Settings -> Themes &
 fonts are copied too, as Plasma's font settings would (FontChanged).
 
-The session selects QT_QPA_PLATFORMTHEME=kde when plasma-integration is
-installed (see bin/wfde-session); without it, Qt apps can't follow.
+The session selects QT_QPA_PLATFORMTHEME=wfde, wfde's own platform theme
+plugin (theme/platformtheme.cpp); it reads the same kdeglobals, so Qt apps
+follow without the Plasma desktop installed. Without that plugin, neither
+Qt apps nor KDE apps follow (see bin/wfde-session).
 """
 
 import os
@@ -36,7 +38,9 @@ FONT_KEYS = ("font", "menuFont", "toolBarFont", "smallestReadableFont", "fixed")
 _OWNED_PREFIXES = ("Colors:", "ColorEffects:")
 _OWNED_GROUPS = ("WM",)
 
-_PLUGIN_NAME = "KDEPlasmaPlatformTheme6.so"
+# wfde's Qt platform theme plugin (theme/platformtheme.cpp), installed next to
+# Qt's own plugins. Qt loads it when QT_QPA_PLATFORMTHEME=wfde.
+_PLUGIN_NAME = "libwfde-platformtheme.so"
 _PLUGIN_DIRS = ("/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins",
                 "/usr/lib/x86_64-linux-gnu/qt6/plugins", "/usr/lib/aarch64-linux-gnu/qt6/plugins")
 
@@ -77,7 +81,7 @@ def schemes(dirs=None):
 
 
 def platform_theme_available(dirs=None):
-    """True when plasma-integration's Qt 6 platform theme plugin is installed."""
+    """True when wfde's Qt 6 platform theme plugin is installed."""
     search = [p for p in os.environ.get("QT_PLUGIN_PATH", "").split(":") if p]
     search += list(dirs or _PLUGIN_DIRS)
     return any(os.path.isfile(os.path.join(d, "platformthemes", _PLUGIN_NAME)) for d in search)
@@ -85,10 +89,10 @@ def platform_theme_available(dirs=None):
 
 def platform_theme_status():
     """("ok" | "missing" | "other" | "relogin", detail) for the settings page:
-    in use, plasma-integration not installed, another platform theme chosen
+    in use, the plugin not installed, another platform theme chosen
     (detail = its name), or installed but not active until the next login."""
     current = os.environ.get("QT_QPA_PLATFORMTHEME", "")
-    if current == "kde":
+    if current == "wfde":
         return "ok", ""
     if not platform_theme_available():
         return "missing", ""
@@ -421,7 +425,7 @@ def notify(icons_changed=False, bus=None, fonts_changed=()):
     signals = [
         # KConfigWatcher (apps watching kdeglobals directly)
         ("/kdeglobals", "org.kde.kconfig.notify", "ConfigChanged", GLib.Variant("(a{saay})", (changed,))),
-        # plasma-integration: reload kdeglobals and swap the application palette
+        # KGlobalSettings (older KDE apps, and Plasma's own reload path)
         ("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange",
          GLib.Variant("(ii)", (PALETTE_CHANGED, 0))),
     ]
@@ -485,9 +489,9 @@ class Sync:
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if argv == ["--has-kde-platformtheme"]:
+    if argv == ["--has-platformtheme"]:
         return 0 if platform_theme_available() else 1
-    print("usage: python3 -m wfde.common.qt_theme --has-kde-platformtheme", file=sys.stderr)
+    print("usage: python3 -m wfde.common.qt_theme --has-platformtheme", file=sys.stderr)
     return 2
 
 

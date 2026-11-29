@@ -169,7 +169,8 @@ def colors():
 
 
 _QT_STATUS = {
-    "missing": "Install plasma-integration so Qt and KDE apps can use these colors, then sign in again.",
+    "missing": "wfde's Qt platform theme plugin is missing, so Qt and KDE apps can't use these colors. "
+               "Reinstall wfde, then sign in again.",
     "relogin": "Sign out and back in so Qt and KDE apps start using these colors.",
     "other": "Qt apps use the \u201c{}\u201d platform theme (QT_QPA_PLATFORMTHEME), so they ignore these colors.",
 }
