@@ -116,6 +116,12 @@ password field, which hides again after 30 seconds. It's gtklock (which does
 the locking and the PAM password check) with a generated layout and
 stylesheet that follow the wallpaper, accent color and clock format.
 
+While a lock is pending, the compositor covers the desktop with an opaque
+blank and takes input away from it; the lock surfaces draw on top. A sleep
+request waits (logind delay inhibitor) until the locker reports the session
+locked, so resuming from sleep cannot reveal the desktop before the lock
+screen.
+
 **Settings app** (`wfde-settings [page]`)
 
 | | |

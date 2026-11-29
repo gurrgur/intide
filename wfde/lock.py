@@ -365,6 +365,20 @@ def write_files():
     return os.path.join(base, "config.ini")
 
 
+def lock_args(args):
+    """gtklock arguments plus the lock-state notifications the shell's sleep
+    guard waits for. An explicit -L/-U from the caller wins."""
+    if "-p" in args:
+        return args  # preview mode must not release a real sleep inhibitor
+    has = lambda names: any(a in names or a.startswith(names[1] + "=") for a in args)
+    extra = []
+    if not has(("-L", "--lock-command")):
+        extra += ["-L", f"{shutil.which('wfde-ctl') or 'wfde-ctl'} lock-ready"]
+    if not has(("-U", "--unlock-command")):
+        extra += ["-U", f"{shutil.which('wfde-ctl') or 'wfde-ctl'} lock-released"]
+    return args + extra
+
+
 def main():
     args = sys.argv[1:]
     if not shutil.which("gtklock"):
@@ -373,6 +387,7 @@ def main():
     if "-p" not in args and subprocess.run(["pgrep", "-x", "gtklock"], capture_output=True).returncode == 0:
         return 0  # already locked
     config = write_files()
+    args = lock_args(args)
     if "-p" not in args and "-d" not in args and "--daemonize" not in args:
         args = ["-d"] + args
     os.execvp("gtklock", ["gtklock", "-c", config] + args)

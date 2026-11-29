@@ -255,6 +255,10 @@ class Shell:
             self.toggle_power_menu()
         elif name == "lock":
             power.lock()
+        elif name == "lock-ready":
+            self.idle.lock_ready()
+        elif name == "lock-released":
+            self.idle.lock_released()
         elif name == "logout":
             power.logout()
         elif name in ("volume-up", "volume-down"):
