@@ -1,3 +1,12 @@
+wfde (0.1.0+wfde43) resolute; urgency=medium
+
+  * Ship WFDE's own Qt platform theme instead of depending on
+    plasma-integration, which pulled in xdg-desktop-portal-kde,
+    plasma-workspace and kwin. Qt apps keep following the KDE color scheme,
+    fonts and icon theme through ~/.config/kdeglobals.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Sun, 29 Nov 2026 18:00:00 +0100
+
 wfde (0.1.0+wfde42) resolute; urgency=medium
 
   * Refresh settings navigation, keyboard shortcuts, clock controls, and

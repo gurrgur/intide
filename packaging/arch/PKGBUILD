@@ -2,7 +2,7 @@
 # Needs the patched Wayfire first:        cd packaging/arch-wayfire && makepkg -si
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=35
+pkgrel=36
 pkgdesc='Windows 10/11 style desktop environment on the Wayfire compositor'
 arch=('x86_64')
 license=('MIT')
@@ -12,7 +12,7 @@ depends=('wayfire-wfde>=0.11.0-12' 'python' 'python-gobject' 'dbus' 'gtk4' 'gtk4
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'swayidle' 'gtklock' 'polkit-gnome'
          'grim' 'slurp' 'wl-clipboard' 'libnotify' 'xorg-xwayland'
-         'cairo' 'pango' 'librsvg' 'glib2' 'plasma-integration' 'qt6-base>=6.12' 'union>=6.8')
+         'cairo' 'pango' 'librsvg' 'glib2' 'qt6-base>=6.12' 'union>=6.8')
 optdepends=('power-profiles-daemon: power mode in quick settings'
             'gammastep: night light'
             'playerctl: media controls in quick settings'
