@@ -84,6 +84,15 @@ int main()
     auto without_hdr = requested_configuration(live, {hdr_request});
     assert(!without_hdr.at(&output).hdr && without_hdr.at(&output).depth == 8);
 
+    // Profiles saved before HDR existed must not switch it off: no request
+    // value keeps whatever the output currently has.
+    live.at(&output).hdr = true;
+    auto legacy = request;
+    legacy.hdr.reset();
+    auto kept = requested_configuration(live, {legacy});
+    assert(kept.at(&output).hdr);
+    live.at(&output).hdr = false;
+
     output_transaction transaction;
     transaction.current = [&] { return live; };
     int calls = 0;

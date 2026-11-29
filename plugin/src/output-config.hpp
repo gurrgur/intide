@@ -62,7 +62,10 @@ inline bool hardware_matches(const configuration& config)
 struct output_request
 {
     std::string name;
-    bool enabled, vrr, hdr;
+    bool enabled, vrr;
+    // Disengaged by saved profiles written before HDR existed: keep the
+    // output's current setting instead of silently switching HDR off.
+    std::optional<bool> hdr;
     int width, height, refresh, x, y, transform;
     double scale;
 };
@@ -186,11 +189,14 @@ inline configuration requested_configuration(const configuration& current, const
         if (state.vrr && !output->adaptive_sync_supported &&
             output->adaptive_sync_status != WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED)
             throw std::runtime_error("VRR is not supported by this output/backend: " + name);
-        state.hdr = item.hdr;
-        if (state.hdr && !hdr_supported(output))
-            throw std::runtime_error("HDR (BT2020/PQ) is not supported by this display or renderer: " + name);
-        // Wayfire applies HDR to a 10-bit render format; an 8-bit one would band.
-        if (state.hdr) state.depth = 10;
+        if (item.hdr)
+        {
+            state.hdr = *item.hdr;
+            if (state.hdr && !hdr_supported(output))
+                throw std::runtime_error("HDR (BT2020/PQ) is not supported by this display or renderer: " + name);
+            // Wayfire applies HDR to a 10-bit render format; an 8-bit one would band.
+            if (state.hdr) state.depth = 10;
+        }
         state.position = {item.x, item.y};
         state.scale = item.scale;
         state.transform = static_cast<wl_output_transform>(item.transform);

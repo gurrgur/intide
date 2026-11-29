@@ -273,21 +273,25 @@ class wfde_plugin_t : public wf::plugin_interface_t
         for (size_t i = 0; i < outputs.size(); ++i)
         {
             const auto item = outputs[i];
-            const std::set<std::string> fields = {"name", "enabled", "vrr", "hdr", "width", "height",
+            const std::set<std::string> fields = {"name", "enabled", "vrr", "width", "height",
                 "refresh", "x", "y", "transform", "scale"};
-            if (!item.is_object() || item.get_member_names().size() != fields.size())
+            // hdr is optional: display profiles saved before it existed keep
+            // whatever the output already has.
+            const bool has_hdr = item.is_object() && item.has_member("hdr");
+            if (!item.is_object() || item.get_member_names().size() != fields.size() + (has_hdr ? 1 : 0))
                 throw std::runtime_error("Invalid output settings");
             for (const auto& field : fields)
                 if (!item.has_member(field)) throw std::runtime_error("Missing output field: " + field);
             if (!item["name"].is_string() || !item["enabled"].is_bool() || !item["vrr"].is_bool() ||
-                !item["hdr"].is_bool())
+                (has_hdr && !item["hdr"].is_bool()))
                 throw std::runtime_error("Invalid output name, enabled, vrr or hdr");
             for (auto field : {"width", "height", "refresh", "x", "y", "transform"})
                 if (!item[field].is_int()) throw std::runtime_error(std::string("Invalid integer: ") + field);
             if (!item["scale"].is_double() && !item["scale"].is_int())
                 throw std::runtime_error("Invalid scale");
             requests.push_back({item["name"].as_string(), item["enabled"].as_bool(), item["vrr"].as_bool(),
-                item["hdr"].as_bool(), item["width"].as_int(), item["height"].as_int(), item["refresh"].as_int(),
+                has_hdr ? std::optional<bool>(item["hdr"].as_bool()) : std::nullopt,
+                item["width"].as_int(), item["height"].as_int(), item["refresh"].as_int(),
                 item["x"].as_int(), item["y"].as_int(), item["transform"].as_int(),
                 item["scale"].is_double() ? item["scale"].as_double() : double(item["scale"].as_int())});
         }
