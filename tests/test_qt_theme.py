@@ -31,6 +31,9 @@ class QtThemeTest(unittest.TestCase):
         patcher = patch.object(Q, "scheme_dirs", return_value=[str(SCHEMES)])
         patcher.start()
         self.addCleanup(patcher.stop)
+        patcher = patch.object(Q.GLib, "get_user_data_dir", return_value=str(self.root / "data"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.dir.cleanup()
@@ -95,6 +98,11 @@ class QtThemeTest(unittest.TestCase):
         self.assertTrue(Q.apply(False, icon_theme="Papirus-Dark", path=str(self.kdeglobals), bus=bus))
         self.assertEqual([name for _, _, name, _ in bus.signals], ["ConfigChanged", "notifyChange"])
         self.assertIn("ColorScheme=WFDELight", self.kdeglobals.read_text())
+        # KDE apps' KColorSchemeManager needs the id of a real .colors file.
+        self.assertEqual(dict(Q._entries(Q.parse(self.kdeglobals.read_text()), "UiSettings"))
+                         ["ColorScheme"], "WFDELight")
+        generated = self.root / "data" / "color-schemes" / "WFDELight.colors"
+        self.assertIn(Q._GENERATED_MARK, generated.read_text())
         # KConfigWatcher subscribers listen per group: every recolored group
         # must be listed, not just [General].
         config = next(s for s in bus.signals if s[2] == "ConfigChanged")
@@ -127,6 +135,21 @@ class QtThemeTest(unittest.TestCase):
         self.assertTrue(Q.apply(False, path=str(self.kdeglobals), bus=bus, fonts=fonts))
         kinds = [s[3][0] for s in bus.signals if s[2] == "notifyChange"]
         self.assertEqual(kinds, [Q.PALETTE_CHANGED])
+
+    def test_generated_scheme_carries_accent_for_kde_apps(self):
+        self.kdeglobals.write_text("[General]\nColorScheme=Old\n")
+        self.assertTrue(Q.apply(True, accent_hex="#e62d42", path=str(self.kdeglobals), bus=FakeBus()))
+        self.assertEqual(dict(Q._entries(Q.parse(self.kdeglobals.read_text()), "UiSettings"))
+                         ["ColorScheme"], "WFDEDark")
+        path = self.root / "data" / "color-schemes" / "WFDEDark.colors"
+        text = path.read_text()
+        self.assertIn(Q._GENERATED_MARK, text)
+        self.assertEqual(dict(Q._entries(Q.parse(text), "Colors:Selection"))["BackgroundNormal"], "230,45,66")
+
+        # A user's own .colors file with that id is never replaced.
+        path.write_text("[General]\nName=Mine\n")
+        self.assertTrue(Q.apply(False, path=str(self.kdeglobals), bus=FakeBus()))
+        self.assertEqual(path.read_text(), "[General]\nName=Mine\n")
 
     def test_missing_scheme_falls_back_to_bundled(self):
         self.assertEqual(Q.desired(True, "BreezeLight", "Gone")[0], "WFDEDark")

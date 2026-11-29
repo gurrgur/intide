@@ -334,19 +334,29 @@ def apply_decoration(scheme_groups, active, inactive):
     return out
 
 
-def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=None, decoration=None,
-          fonts=None):
-    """kdeglobals contents with the scheme's colors copied in. decoration:
-    (active, inactive) title bar RGB to match the header area to. fonts:
-    {[General] key: QFont string}, see kde_fonts()."""
-    groups = [(g, list(lines)) for g, lines in parse(kdeglobals_text) if not _owned(g)]
+def compose_scheme(scheme_text, accent_hex=None, decoration=None):
+    """Parsed .colors content with wfde's accent and title bar colors applied."""
     scheme = parse(scheme_text)
     if accent_hex:
         scheme = apply_accent(scheme, accent_hex)
     if decoration:
         scheme = apply_decoration(scheme, *decoration)
+    return scheme
+
+
+def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=None, decoration=None,
+          fonts=None, ui_scheme_id=None):
+    """kdeglobals contents with the scheme's colors copied in. decoration:
+    (active, inactive) title bar RGB to match the header area to. fonts:
+    {[General] key: QFont string}, see kde_fonts(). ui_scheme_id points KDE
+    apps' KColorSchemeManager at a generated .colors file with the same
+    accent/decorations."""
+    groups = [(g, list(lines)) for g, lines in parse(kdeglobals_text) if not _owned(g)]
+    scheme = compose_scheme(scheme_text, accent_hex, decoration)
     # Plain keys first, so the color groups always end up last (stable output).
     _set_key(groups, "General", "ColorScheme", scheme_id)
+    if ui_scheme_id:
+        _set_key(groups, "UiSettings", "ColorScheme", ui_scheme_id)
     for key, value in (fonts or {}).items():
         _set_key(groups, "General", key, value)
     contrast = dict(_entries(scheme, "KDE")).get("contrast")
@@ -406,6 +416,59 @@ def changed_groups(old, new):
     return changed
 
 
+_GENERATED_MARK = "X-WFDE-Generated"
+
+
+def generated_scheme_path(scheme_id):
+    return os.path.join(GLib.get_user_data_dir(), "color-schemes", scheme_id + ".colors")
+
+
+def _generated_scheme_text(scheme, scheme_id, name):
+    groups = [("General", [f"Name={name}", f"ColorScheme={scheme_id}", f"{_GENERATED_MARK}=true"])]
+    groups += [(g, list(lines)) for g, lines in scheme if _owned(g)]
+    contrast = dict(_entries(scheme, "KDE")).get("contrast")
+    if contrast:
+        groups.append(("KDE", [f"contrast={contrast}"]))
+    return serialize(groups)
+
+
+def write_generated_scheme(scheme, scheme_id, name):
+    """A .colors file KColorSchemeManager can activate, carrying the merged
+    colors (including accent and title bar match). A user file with that id
+    is left alone and used instead."""
+    path = generated_scheme_path(scheme_id)
+    text = _generated_scheme_text(scheme, scheme_id, name)
+    try:
+        if os.path.exists(path) and _GENERATED_MARK not in _read(path):
+            return  # the user's own scheme with this id wins
+        old = _read(path) if os.path.exists(path) else ""
+        if old != text:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = path + ".wfde-tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, path)
+    except (OSError, UnicodeDecodeError):
+        pass
+
+
+def _remove_old_generated_schemes(keep_id):
+    directory = os.path.dirname(generated_scheme_path(keep_id))
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for fn in names:
+        path = os.path.join(directory, fn)
+        if not fn.endswith(".colors") or fn[:-len(".colors")] == keep_id:
+            continue
+        try:
+            if _GENERATED_MARK in _read(path):
+                os.remove(path)
+        except (OSError, UnicodeDecodeError):
+            continue
+
+
 def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, icon_theme=None,
           path=None, bus=None, decoration=None, fonts=None):
     """Write kdeglobals and tell running apps. Returns True if anything changed."""
@@ -419,8 +482,13 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
         old = ""
     except (OSError, UnicodeDecodeError):
         return False
-    new = merge(old, sid, _read(scheme_path), accent_hex, icon_theme, decoration, fonts)
+    scheme_text = _read(scheme_path)
+    scheme = compose_scheme(scheme_text, accent_hex, decoration)
+    name = dict(_entries(parse(scheme_text), "General")).get("Name") or sid
+    write_generated_scheme(scheme, sid, name)
+    new = merge(old, sid, scheme_text, accent_hex, icon_theme, decoration, fonts, sid)
     if new == old:
+        _remove_old_generated_schemes(sid)
         return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".wfde-tmp"
@@ -431,6 +499,7 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
     except OSError:
         pass
     os.replace(tmp, path)
+    _remove_old_generated_schemes(sid)
     notify(changed_groups(old, new), bus=bus)
     return True
 
