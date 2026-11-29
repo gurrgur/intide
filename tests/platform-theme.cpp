@@ -143,6 +143,9 @@ int main(int argc, char **argv)
     QScopedPointer<QPlatformTheme> theme(plugin->create(QStringLiteral("wfde"), QStringList()));
     CHECK(theme);
 
+    // The file watcher starts once the application event dispatcher exists.
+    QCoreApplication::processEvents();
+
     const QPalette *palette = theme->palette();
     CHECK(palette);
     CHECK(palette->color(QPalette::Window) == QColor(250, 250, 251));
@@ -150,7 +153,13 @@ int main(int argc, char **argv)
     CHECK(palette->color(QPalette::Base) == QColor(255, 255, 255));
     CHECK(palette->color(QPalette::AlternateBase) == QColor(244, 244, 246));
     CHECK(palette->color(QPalette::Button) == QColor(239, 239, 240));
-    CHECK(palette->color(QPalette::BrightText) == QColor(192, 28, 28));
+    CHECK(palette->color(QPalette::BrightText) == QColor(Qt::white));
+    // KColorScheme's 3D shades and accent role, not QPalette's black defaults.
+    CHECK(palette->color(QPalette::Light) != QColor(Qt::black));
+    CHECK(palette->color(QPalette::Shadow) != QColor(Qt::black));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    CHECK(palette->color(QPalette::Accent) == QColor(53, 132, 228));
+#endif
     CHECK(palette->color(QPalette::Highlight) == QColor(53, 132, 228));
     CHECK(palette->color(QPalette::HighlightedText) == QColor(255, 255, 255));
     CHECK(palette->color(QPalette::ToolTipBase) == QColor(255, 255, 255));
@@ -164,6 +173,10 @@ int main(int argc, char **argv)
 
     const QFont *system = theme->font(QPlatformTheme::SystemFont);
     CHECK(system && system->family() == QStringLiteral("Noto Sans"));
+    // Qt caches its own default before consulting the platform theme; creating
+    // the theme must still put the configured font into QGuiApplication.
+    CHECK(QGuiApplication::font().family() == system->family());
+    CHECK(QGuiApplication::font().pointSizeF() == system->pointSizeF());
     const QFont *menu = theme->font(QPlatformTheme::MenuFont);
     CHECK(menu && menu->weight() > system->weight());
     const QFont *small = theme->font(QPlatformTheme::SmallFont);

@@ -95,6 +95,11 @@ class QtThemeTest(unittest.TestCase):
         self.assertTrue(Q.apply(False, icon_theme="Papirus-Dark", path=str(self.kdeglobals), bus=bus))
         self.assertEqual([name for _, _, name, _ in bus.signals], ["ConfigChanged", "notifyChange"])
         self.assertIn("ColorScheme=WFDELight", self.kdeglobals.read_text())
+        # KConfigWatcher subscribers listen per group: every recolored group
+        # must be listed, not just [General].
+        config = next(s for s in bus.signals if s[2] == "ConfigChanged")
+        self.assertIn(b"BackgroundNormal", [bytes(k) for k in config[3][0]["Colors:Window"]])
+        self.assertIn(b"BackgroundNormal", [bytes(k) for k in config[3][0]["Colors:View"]])
 
     def test_qt_font_strings(self):
         self.assertEqual(Q.qt_font("Noto Sans 10"), "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1")

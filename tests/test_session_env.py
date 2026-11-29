@@ -37,9 +37,10 @@ EMPTY=
         self.assertIn("line 4: expected NAME=VALUE", warnings[3])
 
     def test_qt_widget_style_is_managed(self):
-        variables, warnings = E.parse("QT_STYLE_OVERRIDE=breeze\nUNION_STYLE_NAME=breeze\nQT_QPA_PLATFORM=wayland", {})
+        variables, warnings = E.parse("QT_STYLE_OVERRIDE=breeze\nUNION_STYLE_NAME=breeze\n"
+                                      "QT_QUICK_CONTROLS_STYLE=Basic\nQT_QPA_PLATFORM=wayland", {})
         self.assertEqual(variables, [("QT_QPA_PLATFORM", "wayland")])
-        self.assertEqual(len(warnings), 2)
+        self.assertEqual(len(warnings), 3)
 
     def test_session_selects_union_only_when_installed(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -52,30 +53,32 @@ EMPTY=
             (tmp / "wfde-session").write_text(launcher)
             commands = {
                 "python3": f'#!/bin/sh\nif [ "$2" = wfde.common.session_env ]; then exec "{sys.executable}" "$@"; fi\n',
-                "wayfire": '#!/bin/sh\nprintf "<%s> <%s>\\n" "$QT_STYLE_OVERRIDE" "$UNION_STYLE_NAME"\n',
+                "wayfire": '#!/bin/sh\nprintf "<%s> <%s> <%s>\\n" "$QT_STYLE_OVERRIDE" "$UNION_STYLE_NAME" "$QT_QUICK_CONTROLS_STYLE"\n',
                 "systemctl": "#!/bin/sh\nexit 0\n",
             }
             for name, script in commands.items():
                 (tmp / name).write_text(script)
                 (tmp / name).chmod(0o755)
             (tmp / "wfde").mkdir()
-            (tmp / "wfde/environment").write_text("QT_STYLE_OVERRIDE=fusion\nUNION_STYLE_NAME=breeze\n")
+            (tmp / "wfde/environment").write_text("QT_STYLE_OVERRIDE=fusion\nUNION_STYLE_NAME=breeze\n"
+                                                   "QT_QUICK_CONTROLS_STYLE=Basic\n")
             env = {"PATH": f"{tmp}:/usr/bin:/bin", "PYTHONPATH": str(ROOT), "DBUS_SESSION_BUS_ADDRESS": "unused",
-                   "XDG_CONFIG_HOME": str(tmp), "QT_STYLE_OVERRIDE": "windows", "UNION_STYLE_NAME": "other"}
+                   "XDG_CONFIG_HOME": str(tmp), "QT_STYLE_OVERRIDE": "windows", "UNION_STYLE_NAME": "other",
+                   "QT_QUICK_CONTROLS_STYLE": "Basic"}
 
             def run():
                 return subprocess.run(["sh", str(tmp / "wfde-session")], env=env, capture_output=True,
                                       text=True, check=True).stdout.strip()
 
-            self.assertEqual(run(), "<> <>")
+            self.assertEqual(run(), "<> <> <>")
             for path in ("plugins/styles/UnionWidgetsStyle.so", "styles/breeze/contents/css/style.css",
                          "styles/wfde-win11/contents/css/style.css"):
                 file = tmp / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.touch()
-            self.assertEqual(run(), "<union> <wfde-win11>")
+            self.assertEqual(run(), "<union> <wfde-win11> <org.kde.union>")
             (tmp / "plugins/styles/libwfde-union.so").touch()
-            self.assertEqual(run(), "<wfde-union> <wfde-win11>")
+            self.assertEqual(run(), "<wfde-union> <wfde-win11> <org.kde.union>")
 
     def test_shell_round_trip_never_executes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -126,6 +129,7 @@ EMPTY=
             self.assertIn("WLR_RENDERER", imported)
             self.assertIn("QT_STYLE_OVERRIDE", imported)
             self.assertIn("UNION_STYLE_NAME", imported)
+            self.assertIn("QT_QUICK_CONTROLS_STYLE", imported)
             self.assertEqual(calls[-1], "--user start wfde-session.target")
 
 

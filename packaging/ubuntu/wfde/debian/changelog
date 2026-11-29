@@ -1,3 +1,11 @@
+wfde (0.1.0+wfde45) resolute; urgency=medium
+
+  * Complete the Qt platform theme: apply the configured font at startup,
+    derive KDE's shading roles, and refresh palette, color scheme, icons and
+    fonts when kdeglobals changes. Theme Qt Quick apps with Union too.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Sun, 29 Nov 2026 19:30:00 +0100
+
 wfde (0.1.0+wfde44) resolute; urgency=medium
 
   * Reflow Quick Settings tiles so unsupported hardware leaves no empty

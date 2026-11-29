@@ -29,7 +29,7 @@ _VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))"
 # The session sets these, or they select WFDE's policy; overriding them breaks the session.
 RESERVED = {"WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
             "WFDE_WAYFIRE_CONFIG", "WFDE_SESSION_VARS", "WAYFIRE_SOCKET",
-            "QT_STYLE_OVERRIDE", "UNION_STYLE_NAME"}
+            "QT_STYLE_OVERRIDE", "UNION_STYLE_NAME", "QT_QUICK_CONTROLS_STYLE"}
 RESERVED_PREFIXES = ("WAYFIRE_",)
 
 

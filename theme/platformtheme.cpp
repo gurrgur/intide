@@ -18,12 +18,16 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <memory>
 #include <QFont>
 #include <QGuiApplication>
 #include <QHash>
 #include <QPalette>
 #include <QStringList>
+#include <algorithm>
+#include <cmath>
 #include <QStyleHints>
+#include <qpa/qwindowsysteminterface.h>
 #include <QTimer>
 #include <QtGlobal>
 #include <qpa/qplatformtheme.h>
@@ -100,6 +104,143 @@ bool isDark(const QColor &color)
     return 0.25 * color.red() + 0.625 * color.green() + 0.125 * color.blue() <= 128.0;
 }
 
+// Colors for the 3D shading roles, as KColorScheme derives them from the
+// window background. Without this a hand-built QPalette leaves Light/Midlight/
+// Dark/Mid/Shadow black, which breaks frames and bevels in Breeze, Union and
+// Fusion. Ported from KColorUtils/KColorScheme (LGPL), same input => same color.
+qreal clamp01(qreal v)
+{
+    return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
+}
+
+qreal wrapHue(qreal v)
+{
+    const qreal r = std::fmod(v, 1.0);
+    return r < 0.0 ? 1.0 + r : r;
+}
+
+qreal gamma(qreal v) { return std::pow(clamp01(v), 2.2); }
+qreal igamma(qreal v) { return std::pow(clamp01(v), 1.0 / 2.2); }
+
+const qreal lumaWeights[3] = {0.2126, 0.7152, 0.0722};
+
+qreal luma(const QColor &c)
+{
+    return gamma(c.redF()) * lumaWeights[0] + gamma(c.greenF()) * lumaWeights[1] +
+        gamma(c.blueF()) * lumaWeights[2];
+}
+
+struct Hcy
+{
+    qreal h = 0, c = 0, y = 0, a = 1;
+
+    Hcy() = default;
+    Hcy(qreal h, qreal c, qreal y, qreal a) : h(h), c(c), y(y), a(a) {}
+
+    explicit Hcy(const QColor &color)
+    {
+        const qreal r = gamma(color.redF());
+        const qreal g = gamma(color.greenF());
+        const qreal b = gamma(color.blueF());
+        a = color.alphaF();
+        y = r * lumaWeights[0] + g * lumaWeights[1] + b * lumaWeights[2];
+        const qreal p = std::max({r, g, b});
+        const qreal n = std::min({r, g, b});
+        const qreal d = 6.0 * (p - n);
+        if (p == n)
+            h = 0.0;
+        else if (r == p)
+            h = (g - b) / d;
+        else if (g == p)
+            h = (b - r) / d + 1.0 / 3.0;
+        else
+            h = (r - g) / d + 2.0 / 3.0;
+        c = (r == g && g == b) ? 0.0 : std::max((y - n) / y, (p - y) / (1.0 - y));
+    }
+
+    QColor qColor() const
+    {
+        const qreal hh = wrapHue(h);
+        const qreal cc = clamp01(c);
+        const qreal yy = clamp01(y);
+        const qreal hs = hh * 6.0;
+        qreal th, tm;
+        if (hs < 1.0) { th = hs; tm = lumaWeights[0] + lumaWeights[1] * th; }
+        else if (hs < 2.0) { th = 2.0 - hs; tm = lumaWeights[1] + lumaWeights[0] * th; }
+        else if (hs < 3.0) { th = hs - 2.0; tm = lumaWeights[1] + lumaWeights[2] * th; }
+        else if (hs < 4.0) { th = 4.0 - hs; tm = lumaWeights[2] + lumaWeights[1] * th; }
+        else if (hs < 5.0) { th = hs - 4.0; tm = lumaWeights[2] + lumaWeights[0] * th; }
+        else { th = 6.0 - hs; tm = lumaWeights[0] + lumaWeights[2] * th; }
+
+        qreal tn, to, tp;
+        if (tm >= yy) {
+            tp = yy + yy * cc * (1.0 - tm) / tm;
+            to = yy + yy * cc * (th - tm) / tm;
+            tn = yy - yy * cc;
+        } else {
+            tp = yy + (1.0 - yy) * cc;
+            to = yy + (1.0 - yy) * cc * (th - tm) / (1.0 - tm);
+            tn = yy - (1.0 - yy) * cc * tm / (1.0 - tm);
+        }
+
+        if (hs < 1.0) return QColor::fromRgbF(igamma(tp), igamma(to), igamma(tn), a);
+        if (hs < 2.0) return QColor::fromRgbF(igamma(to), igamma(tp), igamma(tn), a);
+        if (hs < 3.0) return QColor::fromRgbF(igamma(tn), igamma(tp), igamma(to), a);
+        if (hs < 4.0) return QColor::fromRgbF(igamma(tn), igamma(to), igamma(tp), a);
+        if (hs < 5.0) return QColor::fromRgbF(igamma(to), igamma(tn), igamma(tp), a);
+        return QColor::fromRgbF(igamma(tp), igamma(tn), igamma(to), a);
+    }
+};
+
+QColor shade(const QColor &color, qreal ky, qreal kc = 0.0)
+{
+    Hcy c(color);
+    c.y = clamp01(c.y + ky);
+    c.c = clamp01(c.c + kc);
+    return c.qColor();
+}
+
+QColor darken(const QColor &color, qreal amount)
+{
+    Hcy c(color);
+    c.y = clamp01(c.y * (1.0 - amount));
+    return c.qColor();
+}
+
+enum ShadeRole { LightShade, MidlightShade, MidShade, DarkShade, ShadowShade };
+
+QColor shadeRole(const QColor &color, ShadeRole role, qreal contrast)
+{
+    contrast = std::clamp(contrast, -1.0, 1.0);
+    const qreal y = luma(color);
+    const qreal yi = 1.0 - y;
+    if (y < 0.006) {
+        switch (role) {
+        case LightShade: return shade(color, 0.05 + 0.95 * contrast);
+        case MidShade: return shade(color, 0.01 + 0.20 * contrast);
+        case DarkShade: return shade(color, 0.02 + 0.40 * contrast);
+        default: return shade(color, 0.03 + 0.60 * contrast);
+        }
+    }
+    if (y > 0.93) {
+        switch (role) {
+        case MidlightShade: return shade(color, -0.02 - 0.20 * contrast);
+        case DarkShade: return shade(color, -0.06 - 0.60 * contrast);
+        case ShadowShade: return shade(color, -0.10 - 0.90 * contrast);
+        default: return shade(color, -0.04 - 0.40 * contrast);
+        }
+    }
+    const qreal lightAmount = (0.05 + y * 0.55) * (0.25 + contrast * 0.75);
+    const qreal darkAmount = (-y) * (0.55 + contrast * 0.35);
+    switch (role) {
+    case LightShade: return shade(color, lightAmount);
+    case MidlightShade: return shade(color, (0.15 + 0.35 * yi) * lightAmount);
+    case MidShade: return shade(color, (0.35 + 0.15 * y) * darkAmount);
+    case DarkShade: return shade(color, darkAmount);
+    default: return darken(shade(color, darkAmount), 0.5 + 0.3 * y);
+    }
+}
+
 class WfdeTheme final : public QPlatformTheme
 {
 public:
@@ -122,7 +263,9 @@ private:
     QHash<int, QFont> m_fonts;
     QString m_iconTheme;
     bool m_dark = false;
-    QFileSystemWatcher m_watcher;
+    // Created lazily: QFileSystemWatcher builds its engine when constructed,
+    // and there is no event dispatcher yet during QApplication construction.
+    std::unique_ptr<QFileSystemWatcher> m_watcher;
     QTimer m_settle;
 };
 
@@ -135,23 +278,29 @@ WfdeTheme::WfdeTheme()
         reload(false);
         watch();
     });
-    QObject::connect(&m_watcher, &QFileSystemWatcher::fileChanged, &m_settle,
-                     [this] { m_settle.start(); });
-    QObject::connect(&m_watcher, &QFileSystemWatcher::directoryChanged, &m_settle,
-                     [this] { m_settle.start(); });
     reload(true);
-    watch();
+    // QFileSystemWatcher creates its inotify engine in the thread's event
+    // dispatcher, which does not exist yet while QApplication constructs the
+    // platform theme. Watching here would silently never report changes.
+    QTimer::singleShot(0, [this] { watch(); });
 }
 
 // The shell replaces kdeglobals with rename(), so the file itself disappears
 // and has to be watched again; the directory watch covers that gap.
 void WfdeTheme::watch()
 {
+    if (!m_watcher) {
+        m_watcher = std::make_unique<QFileSystemWatcher>();
+        QObject::connect(m_watcher.get(), &QFileSystemWatcher::fileChanged, &m_settle,
+                         [this] { m_settle.start(); });
+        QObject::connect(m_watcher.get(), &QFileSystemWatcher::directoryChanged, &m_settle,
+                         [this] { m_settle.start(); });
+    }
     const QStringList dirs{QFileInfo(m_path).absolutePath()};
-    if (m_watcher.directories() != dirs)
-        m_watcher.addPaths(dirs);
-    if (QFile::exists(m_path) && !m_watcher.files().contains(m_path))
-        m_watcher.addPath(m_path);
+    if (m_watcher->directories() != dirs)
+        m_watcher->addPaths(dirs);
+    if (QFile::exists(m_path) && !m_watcher->files().contains(m_path))
+        m_watcher->addPath(m_path);
 }
 
 void WfdeTheme::reload(bool initial)
@@ -190,7 +339,6 @@ void WfdeTheme::reload(bool initial)
     palette.setColor(QPalette::Text, viewFg);
     palette.setColor(QPalette::Button, buttonBg);
     palette.setColor(QPalette::ButtonText, buttonFg);
-    palette.setColor(QPalette::BrightText, groupColor("Colors:Button", "ForegroundNegative", QColor(Qt::red)));
     palette.setColor(QPalette::Highlight, selectionBg);
     palette.setColor(QPalette::HighlightedText, selectionFg);
     palette.setColor(QPalette::ToolTipBase, tooltipBg);
@@ -198,6 +346,17 @@ void WfdeTheme::reload(bool initial)
     palette.setColor(QPalette::Link, groupColor("Colors:View", "ForegroundLink", windowFg));
     palette.setColor(QPalette::LinkVisited, groupColor("Colors:View", "ForegroundVisited", viewFg));
     palette.setColor(QPalette::PlaceholderText, viewFgInactive);
+    bool contrastOk = false;
+    const int contrastValue = value("KDE", "contrast").toInt(&contrastOk);
+    const qreal contrast = 0.1 * (contrastOk ? contrastValue : 7);
+    palette.setColor(QPalette::Light, shadeRole(windowBg, LightShade, contrast));
+    palette.setColor(QPalette::Midlight, shadeRole(windowBg, MidlightShade, contrast));
+    palette.setColor(QPalette::Mid, shadeRole(windowBg, MidShade, contrast));
+    palette.setColor(QPalette::Dark, shadeRole(windowBg, DarkShade, contrast));
+    palette.setColor(QPalette::Shadow, shadeRole(windowBg, ShadowShade, contrast));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    palette.setColor(QPalette::Accent, selectionBg);
+#endif
     // Disabled text takes the scheme's inactive foreground, as KDE paints it.
     palette.setColor(QPalette::Disabled, QPalette::WindowText, windowFgInactive);
     palette.setColor(QPalette::Disabled, QPalette::Text, viewFgInactive);
@@ -209,23 +368,23 @@ void WfdeTheme::reload(bool initial)
     m_iconTheme = value("Icons", "Theme");
     m_dark = isDark(windowBg);
     setFonts(entries);
-
-    if (initial)
-        return; // Qt applies the platform theme palette and font itself at startup.
-    // QApplication keeps the widget-specific palettes in sync; a Qt Quick app
-    // has only the QGuiApplication palette.
-    if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance())) {
-        if (paletteChanged)
-            app->setPalette(m_palette);
-    } else if (paletteChanged) {
-        QGuiApplication::setPalette(m_palette);
-    }
+    // Qt caches its default font before the platform theme's virtual font()
+    // is consulted, so the selected font has to be pushed explicitly.
     if (const QFont *systemFont = font(SystemFont))
         QGuiApplication::setFont(*systemFont);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
-    QGuiApplication::styleHints()->setColorScheme(m_dark ? Qt::ColorScheme::Dark
-                                                        : Qt::ColorScheme::Light);
-#endif
+
+    if (initial)
+        return; // Qt applies the platform theme palette itself at startup.
+    // QApplication keeps the widget palettes in sync; Qt Quick reads the
+    // QGuiApplication one. Then let Qt re-read colorScheme(), icons and fonts
+    // through its theme-change path.
+    if (paletteChanged) {
+        if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance()))
+            app->setPalette(m_palette);
+        else
+            QGuiApplication::setPalette(m_palette);
+    }
+    QWindowSystemInterface::handleThemeChange();
 }
 
 // kdeglobals stores QFont::toString() strings, the same keys Plasma's font

@@ -378,6 +378,34 @@ def desired(dark, light_id, dark_id):
     return None, None
 
 
+def _entry_map(text):
+    """{group: {key: value}} as KConfigWatcher sees the file."""
+    out = {}
+    for group, lines in parse(text):
+        if group is not None:
+            out[group] = dict(_entries([(group, lines)], group))
+    return out
+
+
+def changed_groups(old, new):
+    """Groups and keys that differ, for KConfigWatcher's ConfigChanged signal.
+    A missing group maps to an empty key list, i.e. all of it changed."""
+    before, after = _entry_map(old), _entry_map(new)
+    changed = {}
+    for group, entries in after.items():
+        if group not in before:
+            changed[group] = []
+            continue
+        keys = [key.encode() for key, value in entries.items() if before[group].get(key) != value]
+        keys += [key.encode() for key in before[group] if key not in entries]
+        if keys:
+            changed[group] = keys
+    for group in before:
+        if group not in after:
+            changed[group] = []
+    return changed
+
+
 def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, icon_theme=None,
           path=None, bus=None, decoration=None, fonts=None):
     """Write kdeglobals and tell running apps. Returns True if anything changed."""
@@ -391,9 +419,6 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
         old = ""
     except (OSError, UnicodeDecodeError):
         return False
-    old_groups = parse(old)
-    old_icons = dict(_entries(old_groups, "Icons")).get("Theme")
-    old_general = dict(_entries(old_groups, "General"))
     new = merge(old, sid, _read(scheme_path), accent_hex, icon_theme, decoration, fonts)
     if new == old:
         return False
@@ -406,29 +431,32 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
     except OSError:
         pass
     os.replace(tmp, path)
-    fonts_changed = [k for k, v in (fonts or {}).items() if old_general.get(k) != v]
-    notify(icons_changed=bool(icon_theme) and icon_theme != old_icons, bus=bus,
-           fonts_changed=fonts_changed)
+    notify(changed_groups(old, new), bus=bus)
     return True
 
 
-def notify(icons_changed=False, bus=None, fonts_changed=()):
-    """Broadcast the signals Plasma sends after changing colors (and icons,
-    fonts: the [General] font keys that changed)."""
+def notify(changed, bus=None):
+    """Broadcast the signals Plasma sends after changing kdeglobals. changed is
+    changed_groups(); nested groups use KConfig's separator."""
     try:
         bus = bus or Gio.bus_get_sync(Gio.BusType.SESSION, None)
     except GLib.Error:
         return
-    changed = {"General": [b"ColorScheme"] + [k.encode() for k in fonts_changed]}
-    if icons_changed:
-        changed["Icons"] = [b"Theme"]
-    signals = [
+    changed = {group.replace("][", "\x1d"): keys for group, keys in changed.items()}
+    general = changed.get("General", [])
+    fonts_changed = any(key.decode() in FONT_KEYS for key in general)
+    palette_changed = any(group.startswith(("Colors:", "ColorEffects:")) or group in ("WM", "KDE")
+                          for group in changed)
+    icons_changed = "Icons" in changed
+    signals = []
+    if changed:
         # KConfigWatcher (apps watching kdeglobals directly)
-        ("/kdeglobals", "org.kde.kconfig.notify", "ConfigChanged", GLib.Variant("(a{saay})", (changed,))),
+        signals.append(("/kdeglobals", "org.kde.kconfig.notify", "ConfigChanged",
+                        GLib.Variant("(a{saay})", (changed,))))
+    if palette_changed or fonts_changed:
         # KGlobalSettings (older KDE apps, and Plasma's own reload path)
-        ("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange",
-         GLib.Variant("(ii)", (PALETTE_CHANGED, 0))),
-    ]
+        signals.append(("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange",
+                        GLib.Variant("(ii)", (PALETTE_CHANGED, 0))))
     if fonts_changed:
         signals.append(("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange",
                         GLib.Variant("(ii)", (FONT_CHANGED, 0))))

@@ -6,6 +6,7 @@
 #include <QStylePlugin>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QtGlobal>
 
 class WfdeStyle final : public QProxyStyle
 {
@@ -54,6 +55,10 @@ public:
     {
         if (key != QStringLiteral("wfde-union"))
             return nullptr;
+        // The Union style name lives in an environment variable, which is easy
+        // to lose for apps started outside the session manager.
+        if (qEnvironmentVariableIsEmpty("UNION_STYLE_NAME"))
+            qputenv("UNION_STYLE_NAME", "wfde-win11");
         auto *base = QStyleFactory::create(QStringLiteral("union"));
         return base ? new WfdeStyle(base) : nullptr;
     }

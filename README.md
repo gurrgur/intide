@@ -172,9 +172,10 @@ KDE's KIO dialogs.
 alongside WFDE. It uses the same KDE palette, with connected rounded tabs,
 compact toolbars, neutral menu hovers, and softly tinted selections. WFDE
 sets the style at login; `~/.config/wfde/environment` cannot override
-`QT_STYLE_OVERRIDE` or `UNION_STYLE_NAME`. Qt Quick styling is unchanged.
-Without Union (including on stock Ubuntu 26.04), WFDE leaves Qt's default
-widget style in place and still applies the KDE palette.
+`QT_STYLE_OVERRIDE`, `UNION_STYLE_NAME` or `QT_QUICK_CONTROLS_STYLE`. Qt Quick
+and Kirigami apps use Union's Qt Quick output (`org.kde.union`) with the same
+style. Without Union (including on stock Ubuntu 26.04), WFDE leaves Qt's
+default widget style in place and still applies the KDE palette.
 
 ### Application appearance
 

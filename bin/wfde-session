@@ -69,11 +69,11 @@ user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval
 
 # WFDE owns the Qt Widgets style. Publish empty values when Union is absent
 # so launchers cannot inherit the previous session’s style override.
-export QT_STYLE_OVERRIDE= UNION_STYLE_NAME=
+export QT_STYLE_OVERRIDE= UNION_STYLE_NAME= QT_QUICK_CONTROLS_STYLE=
 if [ -r "@qt6_plugindir@/styles/UnionWidgetsStyle.so" ] &&
    [ -r "@union_styledir@/breeze/contents/css/style.css" ] &&
    [ -r "@union_styledir@/wfde-win11/contents/css/style.css" ]; then
-    export QT_STYLE_OVERRIDE=union UNION_STYLE_NAME=wfde-win11
+    export QT_STYLE_OVERRIDE=union UNION_STYLE_NAME=wfde-win11 QT_QUICK_CONTROLS_STYLE=org.kde.union
     if [ -r "@qt6_plugindir@/styles/libwfde-union.so" ]; then
         export QT_STYLE_OVERRIDE=wfde-union
     fi
@@ -97,7 +97,7 @@ if command -v systemctl >/dev/null; then
     unique=
     for var in WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG XDG_CURRENT_DESKTOP \
                XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME \
-               QT_STYLE_OVERRIDE UNION_STYLE_NAME WFDE_SESSION_VARS \
+               QT_STYLE_OVERRIDE UNION_STYLE_NAME QT_QUICK_CONTROLS_STYLE WFDE_SESSION_VARS \
                ${WFDE_SESSION_VARS:-}; do
         case " $unique " in *" $var "*) ;; *) unique="$unique $var" ;; esac
     done
