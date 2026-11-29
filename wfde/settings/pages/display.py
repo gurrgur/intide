@@ -47,6 +47,8 @@ class Output:
         self.transform = str(d.get("transform") or "normal")
         self.vrr = bool(d.get("adaptive_sync"))
         self.vrr_available = d.get("vrr_available", True)
+        self.hdr = bool(d.get("hdr"))
+        self.hdr_available = bool(d.get("hdr_available", False))
         self.physical = d.get("physical_size") or {}
 
     @property
@@ -83,11 +85,11 @@ class Output:
 
     def snapshot(self):
         return (self.enabled, self.width, self.height, self.refresh, self.x, self.y, self.scale,
-                self.transform, self.vrr)
+                self.transform, self.vrr, self.hdr)
 
     def restore(self, snap):
         (self.enabled, self.width, self.height, self.refresh, self.x, self.y, self.scale,
-         self.transform, self.vrr) = snap
+         self.transform, self.vrr, self.hdr) = snap
 
 
 def read_outputs():
@@ -123,6 +125,12 @@ def write_outputs(outputs, ini=None):
         ini.set(sec, "scale", scale_text(o.scale))
         ini.set(sec, "transform", o.transform)
         ini.set(sec, "vrr", "true" if o.vrr else "false")
+        ini.set(sec, "hdr", "true" if o.hdr else "false")
+        # HDR is applied to a 10-bit render format (Wayfire option `depth`).
+        if o.hdr:
+            ini.set(sec, "depth", "10")
+        else:
+            ini.remove(sec, "depth")
     ini.save()
 
 
@@ -130,7 +138,7 @@ def output_request(o):
     transforms = ["normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"]
     return dict(name=o.name, enabled=o.enabled, width=o.width, height=o.height,
                 refresh=int(round(o.refresh * 1000)), x=int(o.x), y=int(o.y), scale=o.scale,
-                transform=transforms.index(o.transform), vrr=o.vrr)
+                transform=transforms.index(o.transform), vrr=o.vrr, hdr=o.hdr)
 
 
 class DisplayPreview:
@@ -164,7 +172,8 @@ class DisplayPreview:
             self.ini.lines = config.read().splitlines()
         self.original_options = {
             f"output:{o.name}": {key: self.ini.get(f"output:{o.name}", key)
-                                for key in ("mode", "position", "scale", "transform", "vrr")}
+                                for key in ("mode", "position", "scale", "transform", "vrr", "hdr",
+                                            "depth")}
             for o in self.outputs}
         original_lines = self.ini.lines[:]
         try:
@@ -422,6 +431,10 @@ class DisplayPage(Adw.PreferencesPage):
                                  subtitle="Adaptive sync (FreeSync / G-Sync compatible) for games and video")
         self.vrr.connect("notify::active", lambda *_: self._set("vrr", self.vrr.get_active()))
         ag.add(self.vrr)
+        self.hdr = W.row(Adw.SwitchRow, "High dynamic range",
+                         subtitle="10-bit output for HDR video; other apps are tone-mapped to it")
+        self.hdr.connect("notify::active", lambda *_: self._set("hdr", self.hdr.get_active()))
+        ag.add(self.hdr)
         self.info = W.row(Adw.ActionRow, "Display information")
         ag.add(self.info)
 
@@ -454,6 +467,11 @@ class DisplayPage(Adw.PreferencesPage):
         self.vrr.set_sensitive(o.vrr_available)
         self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
                               "Adaptive sync is unavailable on this display")
+        self.hdr.set_active(o.hdr)
+        self.hdr.set_sensitive(o.hdr_available)
+        self.hdr.set_subtitle("10-bit output for HDR video; other apps are tone-mapped to it"
+                              if o.hdr_available else
+                              "This display or renderer has no HDR (BT.2020/PQ) support")
         phys = o.physical
         size = ""
         if phys.get("width") and phys.get("height"):

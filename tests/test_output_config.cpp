@@ -28,16 +28,16 @@ int main()
     state.mode = native;
     state.scale = 2;
     state.position = {30, 50};
-    state.hdr = true;
-    state.depth = 10;
+    state.hdr = false;
+    state.depth = 8;
     auto mirror = state;
     mirror.source = wf::OUTPUT_IMAGE_SOURCE_MIRROR;
     mirror.mirror_from = "eDP-1";
     configuration live{{&output, state}, {&other, mirror}};
-    const output_request request{"eDP-1", true, false, 1920, 1080, 60001, 30, 50, 0, 2};
+    const output_request request{"eDP-1", true, false, false, 1920, 1080, 60001, 30, 50, 0, 2};
     auto target = requested_configuration(live, {request});
     assert(target.at(&output).mode.refresh == 60001);
-    assert(target.at(&output).hdr && target.at(&output).depth == 10);
+    assert(!target.at(&output).hdr && target.at(&output).depth == 8);
     assert(target.at(&output).position == state.position);
     assert(target.at(&output).scale == 2);
     assert(target.at(&other).source == wf::OUTPUT_IMAGE_SOURCE_MIRROR);
@@ -61,6 +61,28 @@ int main()
     invalid = request; invalid.vrr = true;
     output.adaptive_sync_supported = false; rejects({invalid}, "VRR is not supported");
     output.adaptive_sync_supported = true;
+
+    // HDR needs BT2020/PQ and a renderer that can transform the output; Wayfire
+    // only applies it to a 10-bit render format.
+    wlr_renderer renderer{};
+    renderer.features.output_color_transform = true;
+    assert(!hdr_supported(&output));
+    auto hdr_request = request;
+    hdr_request.hdr = true;
+    rejects({hdr_request}, "HDR (BT2020/PQ) is not supported");
+    output.supported_primaries = WLR_COLOR_NAMED_PRIMARIES_BT2020;
+    output.supported_transfer_functions = WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
+    assert(!hdr_supported(&output)); // no renderer yet
+    output.renderer = &renderer;
+    renderer.features.output_color_transform = false;
+    assert(!hdr_supported(&output));
+    renderer.features.output_color_transform = true;
+    assert(hdr_supported(&output));
+    auto with_hdr = requested_configuration(live, {hdr_request});
+    assert(with_hdr.at(&output).hdr && with_hdr.at(&output).depth == 10);
+    hdr_request.hdr = false;
+    auto without_hdr = requested_configuration(live, {hdr_request});
+    assert(!without_hdr.at(&output).hdr && without_hdr.at(&output).depth == 8);
 
     output_transaction transaction;
     transaction.current = [&] { return live; };

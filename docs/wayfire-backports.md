@@ -29,8 +29,11 @@ positions, transforms and hardware adaptive-sync capability. `wlr-randr` remains
 a discovery fallback for older plugins. Applying changes still requires the
 native Wayfire transaction: verified hardware state, a 20-second compositor
 watchdog, connection-owned rollback, and confirmation before persistence.
-All eight orientations, including mirrored rotations, are selectable. VRR is
-disabled in the UI when the native backend reports no support.
+All eight orientations, including mirrored rotations, are selectable. VRR and
+HDR are disabled in the UI when the native backend reports no support: HDR
+checks BT.2020 primaries, an ST2084 PQ transfer function and a renderer with
+output color transforms, and switches the output to a 10-bit format
+(`depth = 10`), which is persisted beside `hdr` in the managed INI.
 
 After **Keep changes**, Settings atomically saves the full connected layout in
 `~/.config/wfde/wayfire.ini.outputs.json` (beside the selected managed INI when

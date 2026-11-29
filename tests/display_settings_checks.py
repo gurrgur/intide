@@ -15,9 +15,10 @@ from wfde.settings.pages import display
 from wfde.common.ipc import IPCError
 
 
-def output(name="eDP-1"):
+def output(name="eDP-1", hdr=False, hdr_available=False):
     return display.Output(dict(name=name, enabled=True, scale=2, position={"x": 30, "y": 50},
-                               transform="normal", adaptive_sync=False, modes=[
+                               transform="normal", adaptive_sync=False, hdr=hdr,
+                               hdr_available=hdr_available, modes=[
         dict(width=2880, height=1800, refresh=120.0, current=True),
         dict(width=1920, height=1080, refresh=60.000999, current=False)]))
 
@@ -32,7 +33,7 @@ class DisplayTest(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name) / "wayfire.ini"
-        self.original = "# preserved\n[output:eDP-1]\nmode = auto\nscale = 2\nhdr = true\n[other]\nkey = value\n"
+        self.original = "# preserved\n[output:eDP-1]\nmode = auto\nscale = 2\n[other]\nkey = value\n"
         self.path.write_text(self.original)
         patcher = patch.dict(os.environ, WFDE_WAYFIRE_CONFIG=str(self.path))
         patcher.start()
@@ -68,6 +69,43 @@ class DisplayTest(unittest.TestCase):
         display.DisplayPage._set(page, "vrr", False)
         self.assertTrue(o.vrr)
 
+    def test_hdr_callback_and_support(self):
+        o = output(hdr_available=True)
+        page = Mock(_busy=False, selected=o, outputs=[o])
+        display.DisplayPage._set(page, "hdr", True)
+        self.assertTrue(o.hdr)
+        self.assertIn(o.hdr, o.snapshot())
+        page.mark_dirty.assert_called_once()
+        self.assertEqual(display.output_request(o)["hdr"], True)
+        # Off again, and a display without HDR reports no support at all.
+        display.DisplayPage._set(page, "vrr", False)
+        o.hdr = False
+        self.assertFalse(display.output_request(o)["hdr"])
+        self.assertFalse(output().hdr_available)
+        self.assertFalse(output(hdr_available=True).hdr)
+
+    def test_hdr_is_persisted_with_a_10_bit_depth(self):
+        o = output(hdr_available=True)
+        o.hdr = True
+        preview = display.DisplayPreview([o])
+        preview.persist()
+        text = self.path.read_text()
+        self.assertIn("hdr = true", text)
+        self.assertIn("depth = 10", text)
+        # Turning it back off removes the depth wfde added.
+        o.hdr = False
+        display.write_outputs([o])
+        text = self.path.read_text()
+        self.assertIn("hdr = false", text)
+        self.assertNotIn("depth", text)
+
+    def test_unsupported_hdr_never_persists(self):
+        self.client.call.side_effect = IPCError("HDR (BT2020/PQ) is not supported")
+        preview = display.DisplayPreview([output()])
+        with self.assertRaisesRegex(IPCError, "HDR .* not supported"):
+            preview.call("apply")
+        self.assertEqual(self.path.read_text(), self.original)
+
     def test_preview_does_not_persist_until_keep(self):
         o = output()
         o.width, o.height, o.refresh, o.vrr = 1920, 1080, 60.001, True
@@ -77,12 +115,13 @@ class DisplayTest(unittest.TestCase):
         method, data = self.client.call.call_args.args
         self.assertEqual(method, "wfde/configure-outputs")
         self.assertEqual(data["outputs"], [dict(name="eDP-1", enabled=True, width=1920, height=1080,
-            refresh=60001, x=30, y=50, scale=2.0, transform=0, vrr=True)])
+            refresh=60001, x=30, y=50, scale=2.0, transform=0, vrr=True, hdr=False)])
         preview.persist()
         text = self.path.read_text()
         self.assertIn("mode = 1920x1080@60001", text)
         self.assertIn("vrr = true", text)
-        self.assertIn("hdr = true", text)
+        self.assertIn("hdr = false", text)
+        self.assertNotIn("depth", text)
         self.assertIn("key = value", text)
         preview.call("keep")
         preview.close()

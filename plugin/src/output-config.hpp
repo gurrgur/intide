@@ -62,10 +62,19 @@ inline bool hardware_matches(const configuration& config)
 struct output_request
 {
     std::string name;
-    bool enabled, vrr;
+    bool enabled, vrr, hdr;
     int width, height, refresh, x, y, transform;
     double scale;
 };
+
+// Same checks Wayfire's apply_hdr() makes before it sets an ST2084 PQ image
+// description; failing them silently would leave the toggle looking applied.
+inline bool hdr_supported(const wlr_output *output)
+{
+    return (output->supported_primaries & WLR_COLOR_NAMED_PRIMARIES_BT2020) &&
+           (output->supported_transfer_functions & WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ) &&
+           output->renderer && output->renderer->features.output_color_transform;
+}
 
 inline bool is_internal_output(const wlr_output *output)
 {
@@ -177,6 +186,11 @@ inline configuration requested_configuration(const configuration& current, const
         if (state.vrr && !output->adaptive_sync_supported &&
             output->adaptive_sync_status != WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED)
             throw std::runtime_error("VRR is not supported by this output/backend: " + name);
+        state.hdr = item.hdr;
+        if (state.hdr && !hdr_supported(output))
+            throw std::runtime_error("HDR (BT2020/PQ) is not supported by this display or renderer: " + name);
+        // Wayfire applies HDR to a 10-bit render format; an 8-bit one would band.
+        if (state.hdr) state.depth = 10;
         state.position = {item.x, item.y};
         state.scale = item.scale;
         state.transform = static_cast<wl_output_transform>(item.transform);

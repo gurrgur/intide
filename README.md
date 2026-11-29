@@ -120,7 +120,7 @@ stylesheet that follow the wallpaper, accent color and clock format.
 
 | | |
 |---|---|
-| System | Display (drag to arrange monitors, resolution, refresh rate, scale, orientation, VRR, "Keep these display settings?" countdown, night light), Sound (devices, volumes, app mixer), Notifications, Power & battery, Multitasking, About |
+| System | Display (drag to arrange monitors, resolution, refresh rate, scale, orientation, VRR, HDR, "Keep these display settings?" countdown, night light), Sound (devices, volumes, app mixer), Notifications, Power & battery, Multitasking, About |
 | Bluetooth & devices | Bluetooth (pair, connect, remove), Mouse, Touchpad (tap, scroll speed, natural scrolling, ...), Keyboard (layouts, repeat, Caps Lock, compose) |
 | Network & internet | Wi-Fi (networks, known networks), status, Ethernet, airplane mode, VPN |
 | Personalization | Background, Colors (light/dark, accent color, transparency, Qt/KDE color schemes), Themes & fonts (with outline-only apps: pick a window to give apps with their own title bar just the outline, rounded corners and shadow), Taskbar, Start |
@@ -128,8 +128,11 @@ stylesheet that follow the wallpaper, accent color and clock format.
 | Accounts, Time & language, Accessibility | name and picture, time zone, clock format, language, text size, pointer size |
 
 Input settings use Wayfire's live config reload. Display changes instead use
-verified native output IPC: hardware rejection (including unsupported VRR) is
-reported, not treated as success. **Keep changes** saves accepted settings to
+verified native output IPC: hardware rejection (including unsupported VRR or
+HDR) is reported, not treated as success. *High dynamic range* switches the
+output to a 10-bit BT.2020/PQ signal for HDR video; SDR windows are
+tone-mapped onto it, and the switch stays unavailable where the display or
+renderer reports no HDR support. **Keep changes** saves accepted settings to
 `~/.config/wfde/wayfire.ini`; Revert, the countdown, or client disconnection
 restores the previous native output state. The compositor also enforces a
 20-second preview timeout. Display control requires the updated `wfde` plugin;
