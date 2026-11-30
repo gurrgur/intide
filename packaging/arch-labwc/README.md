@@ -15,7 +15,18 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, current source version **`0.20.2-31`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, current source version **`0.20.2-32`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Independent DRM cursor updates (pkgrel 32)
+
+`0015-async-cursor.patch` carries `../wlroots-wfde`'s opt-in independent
+cursor patch into the statically linked wlroots. labwc never loads the system
+`libwlroots-0.20.so`, so installing `wlroots-wfde` alone does not affect it.
+Set `WLR_DRM_ASYNC_CURSOR=1` (e.g. in `~/.config/wfde/environment`) before
+the session starts; it is off by default. Semantics, limits and hardware
+validation are documented in [`../wlroots-wfde/README.md`](../wlroots-wfde/README.md).
+`check()` only verifies that the option is linked in; the patch's unit test
+runs against wlroots-wfde's shared library.
 
 ## Steady dragging (pkgrel 31)
 
@@ -250,7 +261,7 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012, then 0013, then 0014**. The shadow repair
+The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012, then 0013, then 0014, then 0015**. The shadow repair
 is rebased onto fractional geometry in pkgrel 21. No new user configuration is required.
 
 The series also lives as commits in the in-tree fork at [`labwc/`](../../labwc): a pristine
