@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT
- * Private animation snapshots. Same leaf sampling and AA producers as outputs. */
+ * Private overview snapshots. Same leaf sampling as outputs. */
 #include <limits.h>
+#include <wlr/render/vulkan.h>
+#include "render/drm_format_set.h"
 #define SNAPSHOT_MAX_BYTES (128u * 1024u * 1024u)
 #define SNAPSHOT_MAX_SIDE 4096
 static size_t snapshot_bytes;
@@ -15,12 +17,44 @@ static void snapshot_buffer_destroy(struct wl_listener *listener, void *data) {
 	free(allocation);
 }
 
-void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed) {
-	if (node->render_suppressed == suppressed) {
-		return;
+static bool scene_output_sdr(const struct wlr_output_state *state, struct wlr_output *output) {
+	/* shortcut: Vulkan target readback control fails on this builder; enable
+	 * only after its color/synchronization pixel tests pass. */
+	if (wlr_renderer_is_vk(output->renderer)) {
+		return false;
 	}
-	node->render_suppressed = suppressed;
-	scene_node_update(node, NULL);
+	uint32_t format = state->committed & WLR_OUTPUT_STATE_RENDER_FORMAT ?
+		state->render_format : output->render_format;
+	if (format != DRM_FORMAT_XRGB8888 && format != DRM_FORMAT_ARGB8888 &&
+			format != DRM_FORMAT_XBGR8888 && format != DRM_FORMAT_ABGR8888) {
+		return false;
+	}
+	const struct wlr_output_image_description *desc = state->committed & WLR_OUTPUT_STATE_IMAGE_DESCRIPTION ?
+		state->image_description : output->image_description;
+	if (desc && (desc->primaries != WLR_COLOR_NAMED_PRIMARIES_SRGB ||
+			(desc->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_SRGB &&
+			desc->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_GAMMA22))) {
+		return false;
+	}
+	return true;
+}
+
+/* Snapshots are SDR images: every sampled buffer must be SDR too. */
+static bool snapshot_sdr(struct render_list_entry *entries, int len,
+		const struct wlr_output_state *state, struct wlr_output *output) {
+	if (!scene_output_sdr(state, output)) return false;
+	for (int i = 0; i < len; i++) {
+		if (entries[i].node->type != WLR_SCENE_NODE_BUFFER) {
+			continue;
+		}
+		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(entries[i].node);
+		if ((buffer->primaries && buffer->primaries != WLR_COLOR_NAMED_PRIMARIES_SRGB) ||
+				(buffer->transfer_function && buffer->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_SRGB &&
+				buffer->transfer_function != WLR_COLOR_TRANSFER_FUNCTION_GAMMA22)) {
+			return false;
+		}
+	}
+	return true;
 }
 
 static bool snapshot_input(struct wlr_scene_buffer *buffer, double *x, double *y) {
@@ -87,7 +121,6 @@ static struct wlr_scene_buffer *snapshot_wrap(struct wlr_scene_tree *parent,
 
 static bool snapshot_collect(struct wlr_scene_node *node, double x, double y,
 		struct wl_array *entries, pixman_region32_t *bounds) {
-	if (node->raster_hidden) return true;
 	if (node->type == WLR_SCENE_NODE_TREE) {
 		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
 		struct wlr_scene_node *child;
@@ -151,9 +184,7 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 	}
 	struct render_list_entry *list = entries.data;
 	int len = entries.size / sizeof(*list);
-	/* Use the existing SDR gate, over the WHOLE decorated group, not only AA. */
-	struct scene_rounded group = {.node = &tree->node};
-	if (!rounded_sdr(&group, list, len, &state, output)) {
+	if (!snapshot_sdr(list, len, &state, output)) {
 		goto done;
 	}
 	for (int i = 0; i < len; i++) {
@@ -190,18 +221,6 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 	data.trans_width = width;
 	data.trans_height = height;
 	pixman_region32_init_rect(&data.damage, 0, 0, width, height);
-	/* All AA producers submit first: no nested GL render passes. */
-	rounded_prepare(list, len, &data, &state);
-	for (int i = 0; i < len; i++) {
-		struct scene_rounded *rounded = rounded_owner(list[i].node);
-		if (rounded && rounded_content(rounded, list[i].node)) {
-			struct rounded_cache *cache = rounded_cache_get(rounded, &capture);
-			if (!cache || !cache->ready) {
-				pixman_region32_fini(&data.damage);
-				goto done;
-			}
-		}
-	}
 	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(output->renderer, target,
 		&(struct wlr_buffer_pass_options){
 			.signal_timeline = capture.in_timeline, .signal_point = capture.in_point,
@@ -216,11 +235,7 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 		.blend_mode = WLR_RENDER_BLEND_MODE_NONE,
 	});
 	for (int i = len - 1; i >= 0; i--) {
-		list[i].sampled_corner = false;
-		struct scene_rounded *rounded = rounded_owner(list[i].node);
-		if (rounded && rounded_content(rounded, list[i].node)) {
-			rounded_render(rounded, &data);
-		}
+		list[i].sampled = false;
 		scene_entry_render(&list[i], &data);
 	}
 	pixman_region32_fini(&data.damage);
@@ -229,7 +244,7 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 	}
 	/* Producer release points are published only after successful submission. */
 	for (int i = 0; i < len; i++) {
-		if (list[i].sampled_corner) {
+		if (list[i].sampled) {
 			struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(list[i].node);
 			struct wlr_scene_output_sample_event event = {
 				.output = buffer->primary_output ? buffer->primary_output : &capture,
@@ -239,7 +254,7 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 		}
 	}
 	/* Source-over cannot reduce alpha once opaque coverage fills the capture.
-	 * Keep the logical proof inward, including clips, AA and native margins. */
+	 * Keep the logical proof inward, including clips and native margins. */
 	pixman_region32_t opaque, leaf;
 	pixman_region32_init(&opaque);
 	pixman_region32_init(&leaf);
@@ -260,7 +275,6 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 	capture.in_timeline = NULL;
 	ok = true;
  done:
-	/* Removes temporary AA caches even on allocation/pass failure. */
 	wl_signal_emit_mutable(&capture.events.destroy, NULL);
 	wlr_drm_syncobj_timeline_unref(capture.in_timeline);
 	wlr_output_state_finish(&state);
@@ -268,19 +282,6 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 	pixman_region32_fini(&bounds);
 	wl_array_release(&entries);
 	return ok;
-}
-
-struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
-		struct wlr_scene_tree *parent, struct wlr_output *output, float scale) {
-	struct wlr_fbox box;
-	struct wlr_buffer *target;
-	struct wlr_drm_syncobj_timeline *timeline;
-	bool opaque;
-	if (!snapshot_render(tree, output, scale, &box, &target, &timeline, &opaque)) return NULL;
-	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline, opaque);
-	wlr_drm_syncobj_timeline_unref(timeline);
-	wlr_buffer_drop(target);
-	return result;
 }
 
 bool wlr_scene_tree_snapshot_image(struct wlr_scene_tree *tree, struct wlr_output *output,

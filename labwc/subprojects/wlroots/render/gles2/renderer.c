@@ -25,8 +25,6 @@
 #include "tex_rgba_frag_src.h"
 #include "tex_rgbx_frag_src.h"
 #include "tex_external_frag_src.h"
-#include "tex_rounded_src.h"
-#include "tex_rounded_vert_src.h"
 
 static const struct wlr_renderer_impl renderer_impl;
 static const struct wlr_render_timer_impl render_timer_impl;
@@ -221,9 +219,6 @@ static void gles2_destroy(struct wlr_renderer *wlr_renderer) {
 	glDeleteProgram(renderer->shaders.tex_rgba.program);
 	glDeleteProgram(renderer->shaders.tex_rgbx.program);
 	glDeleteProgram(renderer->shaders.tex_ext.program);
-	for (size_t i = 0; i < 3; i++) {
-		glDeleteProgram(renderer->shaders.rounded[i].program);
-	}
 	pop_gles2_debug(renderer);
 
 	if (renderer->exts.KHR_debug) {
@@ -411,16 +406,11 @@ static void gles2_log(GLenum src, GLenum type, GLuint id, GLenum severity,
 }
 
 static GLuint compile_shader(struct wlr_gles2_renderer *renderer,
-		GLenum type, const GLchar *src, bool rounded) {
+		GLenum type, const GLchar *src) {
 	push_gles2_debug(renderer);
 
 	GLuint shader = glCreateShader(type);
-	if (rounded) {
-		const GLchar *sources[] = {"#define main texture_main\n", src, tex_rounded_src};
-		glShaderSource(shader, 3, sources, NULL);
-	} else {
-		glShaderSource(shader, 1, &src, NULL);
-	}
+	glShaderSource(shader, 1, &src, NULL);
 	glCompileShader(shader);
 
 	GLint ok;
@@ -436,15 +426,15 @@ static GLuint compile_shader(struct wlr_gles2_renderer *renderer,
 }
 
 static GLuint link_program(struct wlr_gles2_renderer *renderer,
-		const GLchar *vert_src, const GLchar *frag_src, bool rounded) {
+		const GLchar *vert_src, const GLchar *frag_src) {
 	push_gles2_debug(renderer);
 
-	GLuint vert = compile_shader(renderer, GL_VERTEX_SHADER, vert_src, false);
+	GLuint vert = compile_shader(renderer, GL_VERTEX_SHADER, vert_src);
 	if (!vert) {
 		goto error;
 	}
 
-	GLuint frag = compile_shader(renderer, GL_FRAGMENT_SHADER, frag_src, rounded);
+	GLuint frag = compile_shader(renderer, GL_FRAGMENT_SHADER, frag_src);
 	if (!frag) {
 		glDeleteShader(vert);
 		goto error;
@@ -644,7 +634,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
 
 	GLuint prog;
 	renderer->shaders.quad.program = prog =
-		link_program(renderer, common_vert_src, quad_frag_src, false);
+		link_program(renderer, common_vert_src, quad_frag_src);
 	if (!renderer->shaders.quad.program) {
 		goto error;
 	}
@@ -653,7 +643,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
 	renderer->shaders.quad.pos_attrib = glGetAttribLocation(prog, "pos");
 
 	renderer->shaders.tex_rgba.program = prog =
-		link_program(renderer, common_vert_src, tex_rgba_frag_src, false);
+		link_program(renderer, common_vert_src, tex_rgba_frag_src);
 	if (!renderer->shaders.tex_rgba.program) {
 		goto error;
 	}
@@ -664,7 +654,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
 	renderer->shaders.tex_rgba.pos_attrib = glGetAttribLocation(prog, "pos");
 
 	renderer->shaders.tex_rgbx.program = prog =
-		link_program(renderer, common_vert_src, tex_rgbx_frag_src, false);
+		link_program(renderer, common_vert_src, tex_rgbx_frag_src);
 	if (!renderer->shaders.tex_rgbx.program) {
 		goto error;
 	}
@@ -676,7 +666,7 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
 
 	if (renderer->exts.OES_egl_image_external) {
 		renderer->shaders.tex_ext.program = prog =
-			link_program(renderer, common_vert_src, tex_external_frag_src, false);
+			link_program(renderer, common_vert_src, tex_external_frag_src);
 		if (!renderer->shaders.tex_ext.program) {
 			goto error;
 		}
@@ -686,28 +676,6 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
 		renderer->shaders.tex_ext.alpha = glGetUniformLocation(prog, "alpha");
 		renderer->shaders.tex_ext.pos_attrib = glGetAttribLocation(prog, "pos");
 	}
-
-	GLint range[2], precision;
-	glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range, &precision);
-	const char *rounded_sources[] = {tex_rgba_frag_src, tex_rgbx_frag_src, tex_external_frag_src};
-	for (size_t i = 0; precision > 0 && i < 3; i++) {
-		if (i == 2 && !renderer->exts.OES_egl_image_external) {
-			continue;
-		}
-		struct wlr_gles2_tex_shader *shader = &renderer->shaders.rounded[i];
-		shader->program = prog = link_program(renderer, tex_rounded_vert_src, rounded_sources[i], true);
-		if (!prog) {
-			goto error;
-		}
-		shader->proj = glGetUniformLocation(prog, "proj");
-		shader->tex_proj = glGetUniformLocation(prog, "tex_proj");
-		shader->tex = glGetUniformLocation(prog, i == 2 ? "texture0" : "tex");
-		shader->alpha = glGetUniformLocation(prog, "alpha");
-		shader->pos_attrib = glGetAttribLocation(prog, "pos");
-		shader->corner_size = glGetUniformLocation(prog, "corner_size");
-		shader->corner_radius = glGetUniformLocation(prog, "corner_radius");
-	}
-	renderer->wlr_renderer.features.rounded_texture = precision > 0;
 
 	pop_gles2_debug(renderer);
 
@@ -729,9 +697,6 @@ error:
 	glDeleteProgram(renderer->shaders.tex_rgba.program);
 	glDeleteProgram(renderer->shaders.tex_rgbx.program);
 	glDeleteProgram(renderer->shaders.tex_ext.program);
-	for (size_t i = 0; i < 3; i++) {
-		glDeleteProgram(renderer->shaders.rounded[i].program);
-	}
 
 	pop_gles2_debug(renderer);
 

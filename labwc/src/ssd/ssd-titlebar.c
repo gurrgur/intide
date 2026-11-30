@@ -333,6 +333,7 @@ ssd_titlebar_update(struct ssd *ssd)
 		struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[active];
 		wlr_scene_buffer_set_dest_size(subtree->bar,
 			MAX(width - bg_offset * 2, 0), ssd_titlebar_height(view));
+		ssd_reference_client(ssd, &subtree->bar->node);
 
 		x = theme->window_titlebar_padding_width;
 		struct ssd_button *button;

@@ -198,14 +198,6 @@ subdir('clients')
 test('wfde-scene-clip', executable('wfde-scene-clip',
   't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
-test('wfde-rounded-texture', executable('wfde-rounded-texture',
-  't/wfde-rounded-texture.c', dependencies: [wlroots, math],
-  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
-
-test('wfde-antialiased-corners', executable('wfde-antialiased-corners',
-  't/wfde-antialiased-corners.c', dependencies: [wlroots, math],
-  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
-
 test('wfde-gles2-waits', executable('wfde-gles2-waits',
   't/wfde-gles2-waits.c', dependencies: [wlroots],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
@@ -226,16 +218,6 @@ test('wfde-overview-proxy', executable('wfde-overview-proxy',
 test('wfde-fractional-scene', executable('wfde-fractional-scene',
   't/wfde-fractional-scene.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
-test('wfde-corner-reuse', executable('wfde-corner-reuse', 't/wfde-corner-reuse.c',
-  dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE='],
-  link_args: ['-Wl,--wrap=wlr_renderer_begin_buffer_pass',
-    '-Wl,--wrap=wlr_render_pass_add_texture',
-    '-Wl,--wrap=wlr_drm_syncobj_timeline_export_sync_file']), timeout: 120)
-
-# Manual benchmark: serialized CPU+GPU overview card rendering, not presentation cadence.
-executable('wfde-overview-render-bench', 't/wfde-overview-render-bench.c',
-  dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE='],
-  build_by_default: false)
 
 # Manual benchmark (not a test): interactive-move frame cost.
 executable('wfde-move-bench', 't/wfde-move-bench.c', dependencies: [wlroots, math],

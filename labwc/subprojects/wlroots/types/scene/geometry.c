@@ -35,13 +35,9 @@ static int geometry_margin(struct wlr_scene_node *node) {
 static struct wlr_fbox scene_node_cover(struct wlr_scene_node *node, double x, double y) {
 	struct wlr_fbox box = scene_node_box(node, x, y);
 	if ((node->type == WLR_SCENE_NODE_BUFFER && wlr_scene_buffer_from_node(node)->native_size) ||
-			(node->frame_shape && node->frame_reference)) {
+			node->frame_reference) {
 		int margin = geometry_margin(node);
 		box.x -= margin; box.y -= margin; box.width += 2 * margin; box.height += 2 * margin;
-	}
-	if (node->frame_shape && node->frame_ring) {
-		box.x -= node->frame_border; box.y -= node->frame_border;
-		box.width += 2 * node->frame_border; box.height += 2 * node->frame_border;
 	}
 	return box;
 }
@@ -89,6 +85,15 @@ static bool scene_native_size(struct wlr_scene_buffer *buffer, double scale,
 static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
 	double output_x, double output_y, double scale, struct wlr_box *result);
 
+/* Map one logical coordinate onto the projected client edges: positions at or
+ * outside the client's box keep exact device-pixel distances to its edge. */
+static int edge_project(double u, double start, double length, int pstart, int plength,
+		double scale) {
+	if (u <= start + 1e-9) return pstart - round((start - u) * scale);
+	if (u >= start + length - 1e-9) return pstart + plength + round((u - start - length) * scale);
+	return pstart + round((u - start) * scale);
+}
+
 /* Output-local projection is the sole logical -> framebuffer rounding point.
  * Native source extents are accepted only within one physical pixel on BOTH
  * axes; mixed-scale outputs independently fall back to ordinary scaling. */
@@ -113,10 +118,6 @@ static struct wlr_box scene_project_box(struct wlr_scene_node *node,
 		box.height = round((dy + logical.height) * scale) - round(dy * scale);
 		break;
 	}
-	if (node->frame_shape) {
-		box.width = round(logical.width * scale);
-		box.height = round(logical.height * scale);
-	}
 	if (node->type == WLR_SCENE_NODE_BUFFER) {
 		double width, height;
 		if (scene_native_size(wlr_scene_buffer_from_node(node), scale, &width, &height)) {
@@ -125,21 +126,26 @@ static struct wlr_box scene_project_box(struct wlr_scene_node *node,
 			box.width = round(logical.width * scale); box.height = round(logical.height * scale);
 		}
 	}
-	if (node->frame_shape && node->frame_reference) {
+	if (node->frame_reference && node->type != WLR_SCENE_NODE_TREE) {
+		/* Decoration edges follow the client's native projection exactly:
+		 * no gap or overlap where a native-size buffer rounds differently. */
 		double nx, ny;
 		wlr_scene_node_coords_f(node, &nx, &ny);
 		struct wlr_fbox client = node->frame_client;
 		client.x += nx; client.y += ny;
 		struct wlr_box projected;
 		if (scene_project_reference(&node->frame_reference->node, client, nx - x, ny - y, scale, &projected)) {
-			box.x = projected.x - round(node->frame_client.x * scale);
-			box.y = projected.y - round(node->frame_client.y * scale);
-			box.width = projected.width + round((logical.width - client.width) * scale);
-			box.height = node->frame_ring ? projected.height + round((logical.height - client.height) * scale) : round(logical.height * scale);
+			double cx = client.x - (nx - x), cy = client.y - (ny - y);
+			int left = edge_project(x, cx, client.width, projected.x, projected.width, scale);
+			int right = edge_project(x + logical.width, cx, client.width, projected.x, projected.width, scale);
+			int top = edge_project(y, cy, client.height, projected.y, projected.height, scale);
+			int bottom = edge_project(y + logical.height, cy, client.height, projected.y, projected.height, scale);
+			box = (struct wlr_box){left, top, right - left, bottom - top};
 		}
 	}
 	return box;
 }
+
 
 /* Project a client boundary through the same native viewport as its pixels,
  * including XDG geometry insets and fractional-content subsurfaces. */

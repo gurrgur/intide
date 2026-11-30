@@ -3,7 +3,6 @@ embed = find_program('./embed.sh', native: true)
 
 shaders = [
 	'common.vert',
-	'tex_rounded.vert',
 	'quad.frag',
 	'tex_rgba.frag',
 	'tex_rgbx.frag',
@@ -31,12 +30,3 @@ foreach name : shaders
 		capture: true,
 	)
 endforeach
-
-# Appended to each existing texture fragment shader for rounded draws only.
-wlr_files += custom_target('tex_rounded_src.h',
-	command: [embed, 'tex_rounded_src'],
-	input: 'tex_rounded.glsl',
-	output: 'tex_rounded_src.h',
-	feed: true,
-	capture: true,
-)

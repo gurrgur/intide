@@ -69,6 +69,27 @@ ssd_border_create(struct ssd *ssd)
 	}
 }
 
+/*
+ * Let a decoration node follow the client's projected edges at fractional
+ * scales: a native-size client buffer may round differently from logical
+ * coordinates, which would leave a one-pixel gap or overlap.
+ */
+void
+ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node)
+{
+	struct view *view = ssd->view;
+	double x = 0, y = 0;
+	for (struct wlr_scene_node *n = node; n && n != &view->scene_tree->node;
+			n = n->parent ? &n->parent->node : NULL) {
+		x += n->x;
+		y += n->y;
+	}
+	view->scene_tree->node.frame_reference_root = true;
+	node->frame_reference = view->scene_tree;
+	node->frame_client = (struct wlr_fbox){ -x, -y, view->current.width,
+		view_effective_height(view, /* use_pending */ false) };
+}
+
 void
 ssd_border_update(struct ssd *ssd)
 {
@@ -157,6 +178,11 @@ ssd_border_update(struct ssd *ssd)
 			top_width, theme->border_width);
 		wlr_scene_node_set_position(&subtree->top->node,
 			top_x, -(ssd->titlebar.height + theme->border_width));
+
+		ssd_reference_client(ssd, &subtree->left->node);
+		ssd_reference_client(ssd, &subtree->right->node);
+		ssd_reference_client(ssd, &subtree->bottom->node);
+		ssd_reference_client(ssd, &subtree->top->node);
 	}
 }
 

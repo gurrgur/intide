@@ -1781,15 +1781,13 @@ struct wlr_vk_pipeline *setup_get_or_create_pipeline(
 	};
 
 	VkPipelineColorBlendAttachmentState blend_attachment = {
-		.blendEnable = key->blend_mode != WLR_RENDER_BLEND_MODE_NONE,
+		.blendEnable = key->blend_mode == WLR_RENDER_BLEND_MODE_PREMULTIPLIED,
 		// we generally work with pre-multiplied alpha
 		.srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
-		.dstColorBlendFactor = key->blend_mode == WLR_RENDER_BLEND_MODE_ADD ?
-			VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+		.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 		.colorBlendOp = VK_BLEND_OP_ADD,
 		.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
-		.dstAlphaBlendFactor = key->blend_mode == WLR_RENDER_BLEND_MODE_ADD ?
-			VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+		.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
 		.alphaBlendOp = VK_BLEND_OP_ADD,
 		.colorWriteMask =
 			VK_COLOR_COMPONENT_R_BIT |

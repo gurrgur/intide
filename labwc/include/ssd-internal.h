@@ -182,6 +182,7 @@ bool ssd_should_be_squared(struct ssd *ssd);
 
 void ssd_border_create(struct ssd *ssd);
 void ssd_border_destroy(struct ssd *ssd);
+void ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node);
 
 void ssd_extents_create(struct ssd *ssd);
 void ssd_extents_update(struct ssd *ssd);

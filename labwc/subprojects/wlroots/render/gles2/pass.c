@@ -1,5 +1,4 @@
 #include <stdlib.h>
-#include <math.h>
 #include <assert.h>
 #include <drm_fourcc.h>
 #include <wlr/types/wlr_buffer.h>
@@ -166,11 +165,6 @@ static void setup_blending(struct wlr_gles2_render_pass *pass,
 	pass->opaque_pending = mode == WLR_RENDER_BLEND_MODE_NONE;
 	switch (mode) {
 	case WLR_RENDER_BLEND_MODE_PREMULTIPLIED:
-		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-		glEnable(GL_BLEND);
-		break;
-	case WLR_RENDER_BLEND_MODE_ADD:
-		glBlendFunc(GL_ONE, GL_ONE);
 		glEnable(GL_BLEND);
 		break;
 	case WLR_RENDER_BLEND_MODE_NONE:
@@ -210,12 +204,6 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 	wlr_render_texture_options_get_src_box(options, &src_fbox);
 	wlr_render_texture_options_get_dst_box(options, &dst_box);
 	float alpha = wlr_render_texture_options_get_alpha(options);
-	float radius = options->corner_radius > 0 ?
-		fminf(options->corner_radius, fminf(dst_box.width, dst_box.height) / 2.0f) : 0;
-	if (radius > 0) {
-		shader = &renderer->shaders.rounded[texture->target == GL_TEXTURE_EXTERNAL_OES ?
-			2 : texture->has_alpha ? 0 : 1];
-	}
 
 	src_fbox.x /= options->texture->width;
 	src_fbox.y /= options->texture->height;
@@ -249,20 +237,7 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		pass->wait_point = options->wait_point;
 	}
 
-	if (options->private_corner_flushes) {
-		struct wlr_dmabuf_attributes dmabuf;
-		if (wlr_buffer_get_dmabuf(pass->buffer->buffer, &dmabuf) &&
-				IS_AMD_FMT_MOD(dmabuf.modifier) && AMD_FMT_MOD_GET(DCC, dmabuf.modifier)) {
-			/* shortcut: AMD DCC backdrop/blend coherency workaround; remove when
-			 * repeated rotated partial/full GPU regressions pass without it. */
-			glFlush();
-			pass->opaque_pending = false;
-			(*options->private_corner_flushes)++;
-		}
-	}
-	setup_blending(pass, radius > 0 ? WLR_RENDER_BLEND_MODE_PREMULTIPLIED :
-		options->blend_mode != WLR_RENDER_BLEND_MODE_ADD &&
-		!texture->has_alpha && alpha == 1.0 ?
+	setup_blending(pass, !texture->has_alpha && alpha == 1.0 ?
 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
 
 	glUseProgram(shader->program);
@@ -283,10 +258,6 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 
 	glUniform1i(shader->tex, 0);
 	glUniform1f(shader->alpha, alpha);
-	if (radius > 0) {
-		glUniform2f(shader->corner_size, dst_box.width, dst_box.height);
-		glUniform1f(shader->corner_radius, radius);
-	}
 	set_proj_matrix(shader->proj, pass->projection_matrix, &dst_box);
 	set_tex_matrix(shader->tex_proj, options->transform, &src_fbox);
 
@@ -309,8 +280,7 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 
 	push_gles2_debug(renderer);
 	enum wlr_render_blend_mode blend_mode =
-		color->a == 1.0 && options->blend_mode != WLR_RENDER_BLEND_MODE_ADD ?
-		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode;
+		color->a == 1.0 ? WLR_RENDER_BLEND_MODE_NONE : options->blend_mode;
 	if (blend_mode == WLR_RENDER_BLEND_MODE_NONE &&
 			options->clip == NULL &&
 			box.x == 0 && box.y == 0 &&

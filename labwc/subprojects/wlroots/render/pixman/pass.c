@@ -30,8 +30,6 @@ static pixman_op_t get_pixman_blending(enum wlr_render_blend_mode mode) {
 	switch (mode) {
 	case WLR_RENDER_BLEND_MODE_PREMULTIPLIED:
 		return PIXMAN_OP_OVER;
-	case WLR_RENDER_BLEND_MODE_ADD:
-		return PIXMAN_OP_ADD;
 	case WLR_RENDER_BLEND_MODE_NONE:
 		return PIXMAN_OP_SRC;
 	}
@@ -208,8 +206,7 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 	struct wlr_box box;
 	wlr_render_rect_options_get_box(options, pass->buffer->buffer, &box);
 
-	pixman_op_t op = get_pixman_blending(options->color.a == 1 &&
-		options->blend_mode != WLR_RENDER_BLEND_MODE_ADD ?
+	pixman_op_t op = get_pixman_blending(options->color.a == 1 ?
 		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
 
 	struct pixman_color color = {

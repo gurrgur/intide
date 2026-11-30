@@ -20,7 +20,6 @@
 #include <wlr/types/wlr_buffer.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_scene.h>
-#include <wlr/util/rounded_shadow.h>
 #include "render/gles2.h"
 #include "render/egl.h"
 #include "render/wlr_renderer.h"
@@ -35,14 +34,10 @@ static struct wlr_renderer *renderer;
 static struct wlr_allocator *allocator;
 static const float background[4] = {.2, .3, .4, 1};
 static const float border[4] = {.5, .5, .5, 1};
-static const struct wlr_rounded_shadow material = {
-	.size = 50, .inset = 15, .color = {0, 0, 0, .37}};
-
-enum style { PLAIN, NATIVE, OUTLINE };
 enum motion { TRANSLATE, RESIZE, SPARSE_OUTSIDE, SPARSE_INTERIOR };
 struct window {
 	struct wlr_scene_tree *tree, *shadow, *frame, *content;
-	struct wlr_scene_rect *stroke, *shade;
+	struct wlr_scene_rect *edges[4], *shade;
 	struct wlr_scene_buffer *client;
 	int width, height;
 };
@@ -82,31 +77,22 @@ static struct wlr_buffer *texture_create(int width, int height) {
 	return buffer;
 }
 
-static void window_size(struct window *w, enum style style, bool shadow, int width) {
+/* WFDE square SSD model: four plain border rects that follow the client's
+ * projected edges, plus labwc's rectangular translucent shadow. */
+static void window_size(struct window *w, int width) {
 	wlr_scene_buffer_set_dest_size(w->client, width, w->height);
-	wlr_scene_rect_set_size(w->stroke, width, w->height);
 	wlr_scene_rect_set_size(w->shade, width + 60, w->height + 60);
-	w->stroke->node.frame_client = (struct wlr_fbox){0, 0, width, w->height};
-	if (style != PLAIN) {
-		bool four = style == OUTLINE;
-		pixman_region32_t clip;
-		pixman_region32_init(&clip);
-		/* Match the existing benchmark's client clip, including resize geometry. */
-		for (int y = 0; y < w->height; y++) {
-			int inset = 0;
-			while (inset < width / 2 && !wlr_rounded_inside(inset + .5, y + .5,
-					width, w->height, 7, four)) inset++;
-			pixman_region32_union_rect(&clip, &clip, inset, y, width - 2 * inset, 1);
-		}
-		wlr_scene_tree_set_clip_region(w->content, &clip);
-		pixman_region32_fini(&clip);
-		wlr_scene_tree_set_rounded(w->content, w->frame, width, w->height, 8, 1, four, border);
-		wlr_scene_tree_set_rounded_shadow(w->content, shadow ? w->shadow : NULL, &material);
+	const struct wlr_box edges[4] = {{-1, -1, width + 2, 1}, {-1, w->height, width + 2, 1},
+		{-1, 0, 1, w->height}, {width, 0, 1, w->height}};
+	for (int i = 0; i < 4; i++) {
+		wlr_scene_rect_set_size(w->edges[i], edges[i].width, edges[i].height);
+		wlr_scene_node_set_position(&w->edges[i]->node, edges[i].x, edges[i].y);
+		w->edges[i]->node.frame_client = (struct wlr_fbox){-edges[i].x, -edges[i].y, width, w->height};
 	}
 }
 
 static struct window window_create(struct wlr_scene *scene, struct wlr_buffer *buffer,
-		enum style style, bool shadow, int width, int height, int x, int y) {
+		bool shadow, int width, int height, int x, int y) {
 	struct window w = {.width = width, .height = height};
 	w.tree = wlr_scene_tree_create(&scene->tree);
 	w.shadow = wlr_scene_tree_create(w.tree);
@@ -114,16 +100,18 @@ static struct window window_create(struct wlr_scene *scene, struct wlr_buffer *b
 	w.content = wlr_scene_tree_create(w.tree);
 	assert(w.tree && w.shadow && w.frame && w.content);
 	w.shade = wlr_scene_rect_create(w.shadow, width + 60, height + 60, (float[4]){0, 0, 0, .2});
+	assert(w.shade);
 	wlr_scene_node_set_position(&w.shade->node, -30, -30);
-	w.stroke = wlr_scene_rect_create(w.frame, width, height, border);
-	assert(w.shade && w.stroke);
-	w.stroke->node.input_disabled = true;
-	w.stroke->node.frame_reference = w.tree;
+	for (int i = 0; i < 4; i++) {
+		w.edges[i] = wlr_scene_rect_create(w.frame, 1, 1, border);
+		assert(w.edges[i]);
+		w.edges[i]->node.frame_reference = w.tree;
+	}
 	w.tree->node.frame_reference_root = true;
-	wlr_scene_node_set_frame(&w.stroke->node, style == PLAIN ? 0 : 8, 1, true, false);
 	w.client = wlr_scene_buffer_create(w.content, buffer);
 	assert(w.client);
-	window_size(&w, style, shadow, width);
+	w.client->native_size = true;
+	window_size(&w, width);
 	wlr_scene_node_set_enabled(&w.shadow->node, shadow);
 	wlr_scene_node_set_position(&w.tree->node, x, y);
 	return w;
@@ -180,7 +168,7 @@ static int compare_ms(const void *a, const void *b) {
 	return (x > y) - (x < y);
 }
 
-static void bench(enum style style, bool shadow, enum motion motion, double scale, int frames) {
+static void bench(bool shadow, enum motion motion, double scale, int frames) {
 	bool sparse = motion >= SPARSE_OUTSIDE;
 	int ow = lround(WIDTH * scale), oh = lround(HEIGHT * scale);
 	struct wlr_output *output = wlr_headless_add_output(backend, ow, oh);
@@ -198,7 +186,7 @@ static void bench(enum style style, bool shadow, enum motion motion, double scal
 	struct wlr_buffer *buffer = texture_create(lround(width * scale), lround(height * scale));
 	struct window windows[WINDOWS];
 	for (int i = 0; i < (sparse ? WINDOWS : 1); i++) {
-		windows[i] = window_create(scene, buffer, style, shadow, width, height,
+		windows[i] = window_create(scene, buffer, shadow, width, height,
 			64 + (i % 4) * 300, 64 + (i / 4) * 180);
 	}
 	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
@@ -212,7 +200,6 @@ static void bench(enum style style, bool shadow, enum motion motion, double scal
 	render(so, true); /* Real GPU readback outside timed samples, once per fixture. */
 	double *ms = calloc(frames, sizeof(*ms));
 	assert(ms);
-	size_t passes = 0;
 	for (int i = -WARMUP; i < frames; i++) {
 		int phase = i + WARMUP + 1;
 		double start = now_ms();
@@ -222,7 +209,7 @@ static void bench(enum style style, bool shadow, enum motion motion, double scal
 			double offset = (p < 80 ? p : 160 - p) * 1.37;
 			wlr_scene_node_set_position(&windows[0].tree->node, 64 + offset, 64 + offset * .61);
 		} else if (motion == RESIZE) {
-			window_size(&windows[0], style, shadow, width - 40 + phase % 40);
+			window_size(&windows[0], width - 40 + phase % 40);
 		} else {
 			/* Synthetic 8x8 cursor damage; no scene/content mutation, never full damage. */
 			int x = motion == SPARSE_OUTSIDE ? 4 + phase % 16 : 64 + width / 2;
@@ -236,18 +223,15 @@ static void bench(enum style style, bool shadow, enum motion motion, double scal
 		assert(isfinite(elapsed) && elapsed >= 0);
 		if (i >= 0) {
 			ms[i] = elapsed;
-			passes += so->rounded_stats.passes;
-			if (sparse) assert(so->rounded_stats.passes == 0);
 		}
 	}
 	qsort(ms, frames, sizeof(*ms), compare_ms);
-	const char *styles[] = {"plain", "native-SSD-style", "outline"};
 	const char *motions[] = {"translation", "resize", "static/synthetic-cursor-outside", "static/interior-damage"};
-	printf("%-16s shadow=%d %-31s windows=%d scale=%.2f rendered=%d/%d "
-		"median=%.3f p95=%.3f max=%.3f ms corner-producer-passes/frame=%.2f\n",
-		styles[style], shadow, motions[motion], sparse ? WINDOWS : 1, scale, frames, frames,
+	printf("square-SSD shadow=%d %-31s windows=%d scale=%.2f rendered=%d/%d "
+		"median=%.3f p95=%.3f max=%.3f ms\n",
+		shadow, motions[motion], sparse ? WINDOWS : 1, scale, frames, frames,
 		(ms[(frames - 1) / 2] + ms[frames / 2]) / 2, ms[(int)ceil(.95 * frames) - 1],
-		ms[frames - 1], (double)passes / frames);
+		ms[frames - 1]);
 	fflush(stdout);
 	free(ms);
 	wlr_scene_output_destroy(so);
@@ -277,22 +261,19 @@ int main(int argc, char **argv) {
 	backend = wlr_headless_backend_create(wl_display_get_event_loop(display));
 	assert(backend);
 	renderer = wlr_renderer_autocreate(backend);
-	assert(renderer && wlr_renderer_is_gles2(renderer) && renderer->features.rounded_texture);
+	assert(renderer && wlr_renderer_is_gles2(renderer));
 	allocator = wlr_allocator_autocreate(backend, renderer);
 	assert(allocator && wlr_backend_start(backend));
 	printf("Serialized CPU+GPU total: scene updates/build/submit/glFinish/headless commit; "
 		"NOT pure GPU time; includes context/sync overhead. GLES2 timeline=%d; "
 		"%d measured + %d warmup frames/case; real-pixel smoke check/case. "
-		"Native-SSD-style means two rounded corners, not labwc SSD bitmap generation; "
-		"plain+shadow uses a rectangular translucent shade.\n",
+		"Square SSD: four border rects and a rectangular translucent shade.\n",
 		renderer->features.timeline, frames, WARMUP);
-	const double scales[] = {1, 1.25, 1.5};
+	const double scales[] = {1, 1.25, 1.5, 2};
 	for (size_t s = 0; s < sizeof(scales) / sizeof(scales[0]); s++) {
-		for (enum style style = PLAIN; style <= OUTLINE; style++) {
-			for (int shadow = 0; shadow <= 1; shadow++) {
-				for (enum motion motion = TRANSLATE; motion <= SPARSE_INTERIOR; motion++) {
-					bench(style, shadow, motion, scales[s], frames);
-				}
+		for (int shadow = 0; shadow <= 1; shadow++) {
+			for (enum motion motion = TRANSLATE; motion <= SPARSE_INTERIOR; motion++) {
+				bench(shadow, motion, scales[s], frames);
 			}
 		}
 	}
