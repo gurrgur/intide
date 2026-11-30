@@ -1,3 +1,10 @@
+wfde (0.1.0+wfde51) resolute; urgency=medium
+
+  * Require the square labwc-wfde release 34 (cornerRadius 0, no managed
+    outline rules), matching the Arch WFDE 0.1.0-47 pairing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 30 Nov 2026 20:58:33 +0100
+
 wfde (0.1.0+wfde50) resolute; urgency=medium
 
   * Require labwc release 31 with steady-drag geometry and GPU wait savings.
