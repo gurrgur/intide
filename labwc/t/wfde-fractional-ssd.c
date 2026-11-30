@@ -326,73 +326,53 @@ int __wrap_main(void) {
 	wlr_output_layout_remove(server.output_layout, extra_wo);
 	wlr_scene_output_destroy(extra.scene_output);
 	view_move_resize(&view, (struct wlr_box){100, 100, 400, 240});
-	for (int outline = 0; outline < 2; outline++) for (int radius = 0; radius <= 12; radius += 12) {
-		for (int border = 0; border <= 2; border++) {
-			ssd_destroy(view.ssd);
-			view.ssd_mode = outline ? LAB_SSD_MODE_BORDER : LAB_SSD_MODE_FULL;
-			view.outline_frame = outline;
-			rc.corner_radius = radius; theme.border_width = border;
-			view.ssd = ssd_create(&view, true);
-			struct ssd *ssd = view.ssd;
-			assert(ssd->titlebar.tree->node.projection_anchor);
-			assert(ssd->titlebar.tree->node.x == 0 && ssd->titlebar.tree->node.y == 0);
-			assert(ssd->tree->node.x == 0 && ssd->tree->node.y == 0);
-			assert(!view.scene_tree->node.projection_anchor);
-			titlebar_anchor(&ssd->titlebar.tree->node, &ssd->titlebar.tree->node);
-			struct border margin = ssd_thickness(&view);
-			assert(margin.left == border && margin.right == border && margin.bottom == border);
-			assert(margin.top == border + (outline ? 0 : ssd_titlebar_height(&view)));
-			for (int active = 0; active < 2; active++) {
-				ssd_set_active(ssd, active);
-				struct ssd_border_subtree *b = &ssd->border.subtrees[active];
-				struct ssd_titlebar_subtree *t = &ssd->titlebar.subtrees[active];
-				assert(t->title && t->tree->node.y == -ssd_titlebar_height(&view));
-				struct ssd_button *button;
-				wl_list_for_each(button, &t->buttons_left, link) {
-					assert(button->window_icon && button->hover_bg);
-				}
-				assert(!wl_list_empty(&t->buttons_right));
-				wl_list_for_each(button, &t->buttons_right, link) {
-					assert(button->img_buffers[LAB_BS_DEFAULT] && button->hover_bg);
-				}
-				assert(b->tree->node.enabled && b->stroke->node.frame_shape && b->stroke->node.frame_ring);
-				assert(b->stroke->node.input_disabled && b->stroke->node.frame_border == border);
-				assert(b->stroke->node.frame_radius == radius);
-				assert(b->top->node.raster_hidden && b->bottom_curve->node.raster_hidden);
-				assert(b->left->width == border && b->right->width == border);
-				assert(t->bar->node.frame_shape && !t->bar->node.frame_ring && t->bar->node.frame_top);
-				assert(t->corner_left->node.raster_hidden && t->corner_right->node.raster_hidden);
-				assert(b->stroke->width == view.current.width);
-				for (int channel = 0; channel < 4; channel++)
-					assert(b->stroke->color[channel] == theme.window[active].border_color[channel]);
-				if (radius && !outline) {
-					assert(t->tree->node.rounded_owner);
-					assert(t->tree->node.rounded_owner == view.content_tree->node.rounded_owner);
-				} else if (!radius) {
-					assert(!view.content_tree->node.rounded_owner);
-				}
+	/* Square WFDE frames: plain rects and buffers, no masks or coverage shapes. */
+	for (int border = 0; border <= 2; border++) {
+		ssd_destroy(view.ssd);
+		view.ssd_mode = LAB_SSD_MODE_FULL;
+		theme.border_width = border;
+		view.ssd = ssd_create(&view, true);
+		struct ssd *ssd = view.ssd;
+		assert(ssd->titlebar.tree->node.projection_anchor);
+		assert(ssd->titlebar.tree->node.x == 0 && ssd->titlebar.tree->node.y == 0);
+		assert(ssd->tree->node.x == 0 && ssd->tree->node.y == 0);
+		assert(!view.scene_tree->node.projection_anchor);
+		titlebar_anchor(&ssd->titlebar.tree->node, &ssd->titlebar.tree->node);
+		struct border margin = ssd_thickness(&view);
+		assert(margin.left == border && margin.right == border && margin.bottom == border);
+		assert(margin.top == border + ssd_titlebar_height(&view));
+		assert(ssd_should_be_squared(ssd));
+		for (int active = 0; active < 2; active++) {
+			ssd_set_active(ssd, active);
+			struct ssd_border_subtree *b = &ssd->border.subtrees[active];
+			struct ssd_titlebar_subtree *t = &ssd->titlebar.subtrees[active];
+			assert(t->title && t->tree->node.y == -ssd_titlebar_height(&view));
+			struct ssd_button *button;
+			wl_list_for_each(button, &t->buttons_left, link) {
+				assert(button->window_icon && button->hover_bg);
 			}
-			ssd_enable_keybind_inhibit_indicator(ssd, true);
-			assert(ssd->border.subtrees[SSD_ACTIVE].stroke->frame_top_override);
-			ssd_enable_keybind_inhibit_indicator(ssd, false);
-			assert(!ssd->border.subtrees[SSD_ACTIVE].stroke->frame_top_override);
-			view.tiled = LAB_EDGE_LEFT;
-			ssd_update_margin(ssd); ssd_update_geometry(ssd);
-			assert(!ssd->border.tree->node.enabled);
-			view.current.width = 500; view.current.height = 260;
-			ssd_update_geometry(ssd);
-			assert(ssd->titlebar.subtrees[SSD_ACTIVE].bar->node.frame_client.width == 500);
-			assert(ssd->titlebar.subtrees[SSD_ACTIVE].bar->node.frame_client.height == 260);
-			view.tiled = LAB_EDGE_NONE;
-			view.maximized = VIEW_AXIS_BOTH;
-			ssd_update_margin(ssd); ssd_update_geometry(ssd);
-			assert(!ssd->border.tree->node.enabled);
-			view.maximized = VIEW_AXIS_NONE;
-			ssd_update_margin(ssd); ssd_update_geometry(ssd);
-			assert(ssd->border.tree->node.enabled);
-			view.current.width = 400; view.current.height = 240;
-			ssd_update_geometry(ssd);
+			assert(!wl_list_empty(&t->buttons_right));
+			wl_list_for_each(button, &t->buttons_right, link) {
+				assert(button->img_buffers[LAB_BS_DEFAULT] && button->hover_bg);
+			}
+			assert(b->tree->node.enabled);
+			/* Squared: full-length sides and top, no titlebar corner pieces. */
+			assert(b->left->width == border && b->right->width == border);
+			assert(b->top->width == view.current.width + 2 * border);
+			assert(b->left->height == view.current.height + ssd_titlebar_height(&view));
+			assert(!t->corner_left->node.enabled && !t->corner_right->node.enabled);
+			assert(t->bar->node.x == 0 && t->bar->dst_width == view.current.width);
 		}
+		view.tiled = LAB_EDGE_LEFT;
+		ssd_update_margin(ssd); ssd_update_geometry(ssd);
+		assert(!ssd->border.tree->node.enabled);
+		view.tiled = LAB_EDGE_NONE;
+		view.maximized = VIEW_AXIS_BOTH;
+		ssd_update_margin(ssd); ssd_update_geometry(ssd);
+		assert(!ssd->border.tree->node.enabled);
+		view.maximized = VIEW_AXIS_NONE;
+		ssd_update_margin(ssd); ssd_update_geometry(ssd);
+		assert(ssd->border.tree->node.enabled);
 	}
 	ssd_destroy(view.ssd);
 	free(view.last_placement.output_name);

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef LABWC_SSD_INTERNAL_H
 #define LABWC_SSD_INTERNAL_H
-#include <wlr/util/rounded_shadow.h>
 
 #include <wlr/util/box.h>
 #include "common/border.h"
@@ -84,7 +83,6 @@ struct ssd {
 		/* Border state can change even when size and squaredness do not. */
 		bool was_tiled;
 		bool was_fullscreen;
-		bool was_outline;
 
 		struct wlr_box geometry;
 		struct ssd_state_title {
@@ -121,9 +119,6 @@ struct ssd {
 		struct ssd_border_subtree {
 			struct wlr_scene_tree *tree;
 			struct wlr_scene_rect *top, *bottom, *left, *right;
-			struct wlr_scene_tree *bottom_curve;
-			struct wlr_scene_rect *bottom_curve_fill;
-			struct wlr_scene_rect *stroke;
 		} subtrees[2]; /* indexed by enum ssd_active_state */
 	} border;
 
@@ -131,10 +126,6 @@ struct ssd {
 		struct wlr_scene_tree *tree;
 		struct ssd_shadow_subtree {
 			struct wlr_scene_tree *tree;
-			struct lab_data_buffer *rounded_bottom, *rounded_top;
-			struct wlr_rounded_shape shape;
-			struct wlr_rounded_shadow material;
-			int inset;
 			struct wlr_scene_buffer *top, *bottom, *left, *right,
 				*top_left, *top_right, *bottom_left, *bottom_right;
 		} subtrees[2]; /* indexed by enum ssd_active_state */
@@ -190,7 +181,6 @@ void ssd_titlebar_destroy(struct ssd *ssd);
 bool ssd_should_be_squared(struct ssd *ssd);
 
 void ssd_border_create(struct ssd *ssd);
-struct wlr_rounded_shape ssd_rounded_shape(struct ssd *ssd);
 void ssd_border_destroy(struct ssd *ssd);
 
 void ssd_extents_create(struct ssd *ssd);

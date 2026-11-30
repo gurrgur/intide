@@ -37,9 +37,9 @@ static void check(struct view *view, bool tiled) {
 	assert(ssd->border.tree->node.enabled == !tiled);
 	assert(ssd->extents.tree->node.enabled == !tiled);
 	assert(ssd->titlebar.tree->node.enabled);
-	assert(ssd_should_be_squared(ssd) == tiled);
-	assert((view->content_tree->node.clip_region == NULL) == tiled);
-	assert((view->content_tree->node.rounded_owner == NULL) == tiled);
+	/* Square frames in every state: no client clipping or masks. */
+	assert(ssd_should_be_squared(ssd));
+	assert(view->content_tree->node.clip_region == NULL);
 	double nx, ny;
 	struct wlr_scene_node *hit = wlr_scene_node_at(&view->scene_tree->node,
 		-1, view->current.height / 2, &nx, &ny);

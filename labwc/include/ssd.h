@@ -47,7 +47,7 @@ void ssd_update_margin(struct ssd *ssd);
 void ssd_set_active(struct ssd *ssd, bool active);
 void ssd_update_title(struct ssd *ssd);
 void ssd_update_geometry(struct ssd *ssd);
-/* Rebind client masks/shadows after mapping a newly created content tree. */
+/* Refresh borders, e.g. after Xwayland recreated the content tree. */
 void ssd_border_update(struct ssd *ssd);
 void ssd_destroy(struct ssd *ssd);
 void ssd_set_titlebar(struct ssd *ssd, bool enabled);

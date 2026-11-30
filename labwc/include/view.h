@@ -189,7 +189,6 @@ struct view {
 	bool been_mapped;
 	uint64_t creation_id;
 	enum lab_ssd_mode ssd_mode;
-	bool outline_frame; /* BORDER added around a selected CSD, not a titlebar. */
 	enum ssd_preference ssd_preference;
 	bool shaded;
 	bool minimized;

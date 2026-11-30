@@ -243,8 +243,7 @@ ssd_update_geometry(struct ssd *ssd)
 		|| ssd->state.was_squared != squared
 		|| ssd->state.was_omnipresent != view->visible_on_all_workspaces
 		|| ssd->state.was_tiled != view_is_tiled(view)
-		|| ssd->state.was_fullscreen != view->fullscreen
-		|| ssd->state.was_outline != view->outline_frame;
+		|| ssd->state.was_fullscreen != view->fullscreen;
 
 	/*
 	 * (Un)maximization updates titlebar visibility with
@@ -258,6 +257,7 @@ ssd_update_geometry(struct ssd *ssd)
 	if (update_area || state_changed) {
 		ssd_titlebar_update(ssd);
 		ssd_border_update(ssd);
+		ssd_shadow_update(ssd);
 	}
 
 	if (update_extents) {
@@ -291,12 +291,6 @@ ssd_destroy(struct ssd *ssd)
 	if (server.hovered_button && node_view_from_node(
 			server.hovered_button->node) == view) {
 		server.hovered_button = NULL;
-	}
-
-	if (view->content_tree) {
-		wlr_scene_tree_set_rounded(view->content_tree, NULL, 0, 0, 0, 0, false,
-			(float[4]){0});
-		wlr_scene_tree_set_clip_region(view->content_tree, NULL);
 	}
 
 	/* Destroy subcomponents */
@@ -346,7 +340,6 @@ ssd_set_active(struct ssd *ssd, bool active)
 				active == active_state);
 		}
 	}
-	ssd_border_update(ssd);
 }
 
 void
@@ -372,8 +365,6 @@ ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable)
 		? rc.theme->window_toggled_keybinds_color
 		: rc.theme->window[SSD_ACTIVE].border_color;
 	wlr_scene_rect_set_color(ssd->border.subtrees[SSD_ACTIVE].top, color);
-	wlr_scene_rect_set_frame_top_color(ssd->border.subtrees[SSD_ACTIVE].stroke,
-		enable ? color : NULL, ssd_get_corner_width());
 }
 
 bool
