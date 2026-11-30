@@ -2,7 +2,7 @@
 <labwc_config>
   <theme>
     <name>WFDE</name>
-    <cornerRadius>8</cornerRadius>
+    <cornerRadius>0</cornerRadius>
     <dropShadows>yes</dropShadows>
     <titlebar><layout>icon:iconify,max,close</layout></titlebar>
     <font place="ActiveWindow"><name>Segoe UI</name><size>9</size></font>

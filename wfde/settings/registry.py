@@ -34,8 +34,13 @@ def search_pages(text, limit=4):
     t = text.strip().lower()
     if len(t) < 2:
         return []
+    from wfde.common.ini import is_labwc
+    # labwc-wfde has no outline-only frames: the page is Wayfire's windeco.
+    hidden = {"outline-apps"} if is_labwc() else set()
     out = []
     for pid, title, icon, kw in PAGES:
+        if pid in hidden:
+            continue
         if t in title.lower() or any(w.startswith(t) for w in kw.split()):
             out.append((pid, title, icon))
     return out[:limit]

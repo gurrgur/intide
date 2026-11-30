@@ -15,7 +15,6 @@ from wfde.common.apps import Apps, icon_for
 from wfde.common.ipc import IPCError, Wayfire
 from wfde.settings import widgets as W
 from wfde.settings.widgets import IniKey
-from wfde.common.ini import is_labwc
 
 OPTION = IniKey("windeco/outline_views", str, "none")
 
@@ -54,8 +53,6 @@ def _open_apps():
 
 def build():
     p = W.page()
-    if is_labwc():
-        return _build_labwc()
     current = W.group(p, "Outline-only apps",
                       "These apps draw their own title bar. They get only the window outline, "
                       "rounded corners and shadow.")
@@ -209,85 +206,5 @@ def build():
     W.switch_row(look, "Shadows", IniKey("windeco/outline_shadows", bool, True),
                  subtitle="Turn off for apps that draw their own shadow")
 
-    refresh()
-    return p
-
-
-def _build_labwc():
-    from wfde.common.labwc_config import LabwcConfig
-    p = W.page()
-    current = W.group(p, "Outline-only apps",
-        "Selected client-decorated/undecorated apps get a thin frame, rounded corners and shadow. "
-        "Native server-decorated apps keep their caption. Requires labwc-wfde outlineFrame support. "
-        "Only WFDE rules are listed; hand-written rc.xml rules remain separate.")
-    add = W.group(p, "Add an app",
-        "Matching is case-insensitive. Patterns support * and ?; backslash escapes literals. "
-        "A * pattern selects every client-decorated app. Window picking is unavailable with labwc.")
-    rows = []
-
-    def read():
-        return LabwcConfig().outline_rules()
-
-    def save(rules):
-        ini = LabwcConfig()
-        ini.set_outline_rules(rules)
-        ini.save()
-
-    class Enabled(W.Binding):
-        def __init__(self, pattern):
-            self.pattern = pattern
-
-        def get(self):
-            return dict(read()).get(self.pattern, False)
-
-        def set(self, enabled):
-            save([(pattern, enabled if pattern == self.pattern else active) for pattern, active in read()])
-
-    def remove(pattern):
-        try:
-            save([(value, active) for value, active in read() if value != pattern])
-        except (OSError, ValueError) as error:
-            W.toast(p, str(error))
-            return
-        refresh()
-
-    def refresh():
-        for row in rows:
-            current.remove(row)
-        rows.clear()
-        for pattern, enabled in read():
-            row = W.switch_row(current, pattern, Enabled(pattern),
-                               subtitle="Native app-ID glob; disabled entries explicitly opt out")
-            button = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
-                                tooltip_text="Remove rule", css_classes=["flat"])
-            button.connect("clicked", lambda *_, value=pattern: remove(value))
-            row.add_suffix(button)
-            rows.append(row)
-        if not rows:
-            row = W.row(Adw.ActionRow, "No WFDE rules", subtitle="Add an exact app ID or pattern below")
-            current.add(row)
-            rows.append(row)
-
-    match = W.row(Adw.ComboRow, "Match")
-    match.set_model(Gtk.StringList.new(["Exact app ID", "App-ID pattern (* and ?)"]))
-    match.set_selected(0)
-    add.add(match)
-    entry = W.row(Adw.EntryRow, "App ID or pattern", show_apply_button=True)
-
-    def apply_entry(_entry):
-        try:
-            value = entry.get_text().strip()
-            pattern = R.labwc_exact(value) if match.get_selected() == 0 else R.validate_labwc_glob(value)
-            rules = read()
-            if any(existing.casefold() == pattern.casefold() for existing, _ in rules):
-                raise ValueError("That app ID or pattern is already in the list")
-            save(rules + [(pattern, True)])
-        except (OSError, ValueError) as error:
-            W.toast(p, str(error))
-            return
-        entry.set_text("")
-        refresh()
-    entry.connect("apply", apply_entry)
-    add.add(entry)
     refresh()
     return p

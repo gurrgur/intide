@@ -28,8 +28,8 @@ View; [overview behavior, configuration and limits](docs/labwc-overview-port.md)
 are documented separately. Stock/older compositors keep Task View disabled. Hovering a running taskbar icon instead opens a scrollable list of
 its windows: click a title to restore/focus it, or its Close button to close it.
 It retains the 300ms opening delay, 200ms app-switch dwell and 400ms leave grace.
-Native labwc decorations now use Win11 metrics and SVG captions;
-selected CSD apps can get outline-only frames. Alt+Tab uses a themed thumbnail
+Native labwc decorations are square with Win11 colors, metrics and SVG captions;
+apps that draw their own title bar are shown as drawn. Alt+Tab uses a themed thumbnail
 switcher. Display management uses native output previews plus private kanshi
 profiles; recovery limits are documented rather than hidden.
 
@@ -68,9 +68,10 @@ default widget style in place and still applies the KDE palette.
 ## Build local Arch packages
 
 The compositor build pins stable labwc 0.20.2 and wlroots 0.20.2, with local
-rounding, decoration and outline patches. **The animation PR has been removed.**
+decoration, fractional-geometry and overview patches; no rounding, outline-only
+frames or window animations.
 Private wlroots is statically linked; system shared wlroots is not replaced.
-See [fractional geometry and pixel-aligned outlines](docs/labwc-fractional-scaling.md)
+See [fractional geometry](docs/labwc-fractional-scaling.md)
 for the rendering contract and isolated regression commands.
 
 ```sh
@@ -79,7 +80,7 @@ makepkg
 ```
 
 See [package notes](packaging/arch-labwc/README.md) for exact pins and local
-patches, including bottom-corner clipping for fully decorated floating windows.
+patches.
 Building does not install anything. **Installing this package replaces
 stock labwc or the earlier `labwc-pr3767` package; keep a working alternative
 session available.** Local patches remain experimental.

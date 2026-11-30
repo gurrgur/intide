@@ -11,79 +11,31 @@ statically linked; system wlroots libraries are not replaced.
 
 Local patches provide:
 
-- Rounded client-content clipping, curved borders and matching input bounds for
-  decorated floating windows. Maximized/tiled/fullscreen windows stay square.
-- Windows 11 caption metrics: 30px normal / 23px maximized titlebars, 46px-wide
-  button targets and independently centered 10px SVG glyphs.
-- Independent hover/pressed caption backgrounds, including the red Close button.
-- `outlineFrame="yes"` window rules for selected client-decorated apps: native
-  outline, shadow and rounded content without another titlebar. Genuine SSD
-  windows retain their full titlebar; rules can be changed live.
+- Square window frames (Windows 10 shape) with Windows 11 colors and caption
+  metrics: 30px normal / 23px maximized titlebars, 46px-wide button targets,
+  independently centered 10px SVG glyphs and hover/pressed caption backgrounds,
+  including the red Close button. Maximized and tiled windows have no border.
+- Fractional scene geometry: `wlr_scene` keeps floating-point logical positions
+  and extents until framebuffer projection, so native fractional-scale buffers are
+  not resampled merely because a window moves. Square border rects follow the
+  client's projected edges, avoiding one-pixel gaps or overlaps at fractional
+  scales. See [the rendering contract](labwc-fractional-scaling.md).
+- The native window overview, opt-in late repaint (`maxRenderTime`), opt-in
+  independent DRM cursor updates and keyboard focus kept during move/resize.
+
+### Basics first (pkgrel 34)
+
+Rounded corners, antialiased corner masks, rounded shadows, outline-only frames
+for client-decorated apps and window animations were removed. Every window renders
+directly into the output pass; the only offscreen rendering is the overview's
+window snapshots while it is open. Client-decorated windows are shown exactly as
+they draw themselves; existing WFDE-managed `outlineFrame` rules are removed from
+`rc.xml` at login, hand-written rules are left alone and ignored. Shadows use labwc's
+stock square implementation. `cornerRadius` is set to 0.
 
 Theme assets live in `data/labwc/themes/{WFDE,WFDE-Dark}/labwc/` and install under
 `/usr/share/themes/`. Light/dark mode follows GSettings; custom themes are kept.
 Segoe UI is requested when available; fontconfig supplies a fallback otherwise.
-Shadows use labwc's native size/color model, not windeco's exact blur/offset.
-Pkgrel 6 antialiases client corners and outlines on GLES2/Pixman SDR outputs,
-compositing only small corner tiles. Native SSD top corners remain unchanged.
-Vulkan, HDR and unsupported formats retain hard clipping; input retains its
-pixel-centre policy. Separate capture trees may not reproduce these masks.
-
-### Fractional geometry and physical outlines
-
-Pkgrel 17 extends bundled `wlr_scene` to preserve floating-point logical positions
-and extents until framebuffer projection. Native fractional-scale buffers no longer
-need resampling merely because a window moves. Client clipping, damage, input and
-animation snapshots follow that geometry; labwc retains fractional placement through
-resize/restore, single-axis maximize, unsnap resistance and output-layout changes.
-
-Compositor outlines use `floor(nominal_width * output_scale)` physical pixels:
-nominal 1px stays 1 physical pixel from 100% to below 200%, then becomes 2 pixels. SSD captions,
-outline-only CSD and rounded corners share physical boundaries. Client-owned CSD
-strokes and genuinely scaled client buffers can still require filtering.
-
-A private AMD-DCC-only asynchronous corner-composition submission boundary addresses
-an observed compressed-output blending issue. It adds no CPU wait or full repaint;
-its performance cost is unmeasured. See [implementation contract, regression commands
-and limits](labwc-fractional-scaling.md). No live profile or new setting is required;
-the separate 0007 shadow repair remains excluded.
-
-### Removed performance inspector
-
-Compositor pkgrel 18 removes the experimental inspector backend, GUI, action and
-built-in shortcut. WFDE pkgrel 19 drops the preset binding and removes only its
-exact obsolete form during normal profile initialization, preserving custom
-bindings. Recorded CSV files are not deleted. The package now applies patches
-0001–0006 and 0009; scheduler default `maxRenderTime=0` is unchanged.
-
-### Window motion and snapped frames
-
-Pkgrel 15 retains 20 logical pixels of entrance travel and 250 ms slide timing
-without scaling. Fade-in uses independent circular ease-out. Unmaximize enters from
-above; normal opening, maximize and minimize-restore still enter from below.
-Close/minimize remain 120 ms. Maximize/unmaximize retain the old decorated
-image until accepted new geometry arrives, then blend old/new premultiplied
-contents with complementary weights over the same 250 ms. Opaque overlap stays
-opaque rather than exposing the desktop. The old image moves upward over
-120 ms and stays at that offset until the blend ends; live content refreshes
-on damage. Normal opening, minimizing and restoring are otherwise unchanged.
-
-Pair blending allocates a bounded intermediate each active tick. Large windows
-can hit the shared snapshot limit and skip the effect; native GPU smoothness
-and deadline margin still need hardware testing. Package 13 and commit `a8e7920`
-retain the separately committed 20-pixel-only behavior for rollback.
-
-Close/minimize tails now occupy a per-workspace band above their matching window
-layer, so raising the next focused window cannot hide the exit animation. Higher
-window layers, popups, panels and lock surfaces retain their ordering; tails remain
-noninteractive and disappear with their workspace.
-
-Snapped windows have square corners, no outline or external resize border;
-native captions/buttons remain. Unsnap restores the floating borders.
-The existing **Animation effects** accessibility preference controls motion;
-`<core><windowAnimations>no</windowAnimations></core>` also disables it.
-Vulkan/HDR/unsupported targets skip motion safely. Input stays at committed
-geometry, so it can briefly differ from the translated visual during opening.
 
 See `packaging/arch-labwc/README.md` for source pins, patch names, package version
 and reproducible checks. Old `labwc-pr3767` package archives are historical build

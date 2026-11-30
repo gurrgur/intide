@@ -1,4 +1,4 @@
-# Fractional geometry and physical-pixel outlines
+# Fractional geometry
 
 WFDE's labwc package uses a private, statically linked wlroots scene graph. The
 fractional-geometry changes belong to that package; they do not replace a system
@@ -22,14 +22,18 @@ buffer stretching. Matching the physical grid can clip or extend an edge slightl
 Nearest filtering alone is not a fix: it can hide blur while losing or duplicating
 pixels.
 
-Compositor outline width follows `floor(nominal_width * output_scale)` in physical
-pixels. A nominal 1px outline is 1 physical pixel from 100% to just below 200%, and
-2 pixels from 200% to just below 300%. Curved corners still need antialiasing; straight
-sections must have uniform thickness. Client-owned CSD strokes are not compositor
-outlines and may legitimately need filtering.
+Since pkgrel 34 frames are square and borders are plain scene rects. A border
+rect may reference its window (`frame_reference`/`frame_client`): its edges are
+projected against the client's projected box, so a border always meets a
+native-size client buffer without a one-pixel gap or overlap. A nominal 1px
+border is projected like any logical length (1px at 100%, 2px at 200%). The
+earlier physical-outline model (`floor(width * scale)` coverage rings with
+antialiased corners and per-output coverage caches) was removed. Referenced
+rects never claim opaque coverage. Client-owned CSD strokes may legitimately need
+filtering.
 
 Render projection, damage, visibility, opaque coverage, clipping, input mapping and
-animation captures need consistent geometry. Mixed-scale outputs require
+overview snapshots need consistent geometry. Mixed-scale outputs require
 output-local projection rather than one global snapped window position.
 
 ## SSD titlebar movement (pkgrel 29)
@@ -54,12 +58,12 @@ boundary did. No GL/API ordering defect was established; this is an observed dri
 coherency workaround, not a claim that client acquire/release synchronization was
 invalid.
 
-The original cached-corner boundary remains, at most once per drawn group/output
-pass. Release 30's sparse-occlusion tests also exposed stale backdrop reads under
+The cached-corner boundary went away with the corner caches in pkgrel 34.
+Release 30's sparse-occlusion tests also exposed stale backdrop reads under
 ordinary shadows outside those tiles, including with the baseline renderer. The
 GLES pass now tracks opaque overwrites and adds an asynchronous `glFlush()` before
-the next destination-blended draw on compressed AMD targets. Existing corner
-boundaries reset that pending-write state. This is not a flush per antialiasing bin.
+the next destination-blended draw on compressed AMD targets. This boundary stays,
+because it applies to normal composition.
 
 Linear, non-DCC, non-AMD and non-GLES targets incur no additional boundary.
 Producer timelines, acquire waits and release points remain intact. No `glFinish`,
@@ -67,6 +71,13 @@ CPU wait, global driver flag or output-wide repaint is introduced. DCC submissio
 cost is real and must be separated from CPU fastpath gains in comparisons; remove
 the workaround only when repeated transformed partial/full GPU regressions pass
 without it.
+
+## Historical validation
+
+The sections below record validation of earlier releases, including the removed
+rounded/outline/animation features. `wfde-fractional-scene` now covers square
+borders, native client pixels, partial/full repaint, mixed-scale outputs,
+fractional crops and overview snapshots on Pixman and GLES2.
 
 ## Real-protocol regression
 

@@ -299,12 +299,9 @@ def themes():
 
     frames = W.group(p, "Window frames", "For windows decorated by the compositor")
     if is_labwc():
-        frames.set_description("Windows 11 native frames. Colors follow Personalization → Colors with the WFDE theme. "
-                               "Selected client-decorated apps can use outline-only frames; window picking is unavailable.")
+        frames.set_description("Square frames with Windows 11 colors, following Personalization → Colors. "
+                               "Apps that draw their own title bar are shown as they draw themselves.")
         W.spin_row(frames, "Border width (px)", IniKey("labwc/border_width", int, 1), 0, 10, 1)
-        W.spin_row(frames, "Corner radius (px)", IniKey("labwc/corner_radius", int, 8), 0, 16, 1)
-        W.nav_row(frames, "Outline-only apps", "Choose client-decorated apps and app-ID patterns",
-                  None, lambda: p.get_root().push("outline-apps"))
     else:
         W.combo_row(frames, "Frame style", IniKey("windeco/style", str, "win10"),
                     [("win10", "Windows 10"), ("win11", "Windows 11")])
