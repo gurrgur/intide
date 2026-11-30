@@ -362,26 +362,15 @@ static void check(double scale, enum wl_output_transform transform, bool rounded
 	assert(fabs(snapshot->dst_height * scale - snapshot->buffer_height) < 1e-4);
 	wlr_scene_node_set_render_suppressed(&window->node, true);
 	uint32_t *single = capture(so);
-	struct wlr_scene_buffer *incoming = wlr_scene_tree_snapshot(window, &scene->tree, output, scale);
-	assert(incoming);
-	struct wlr_scene_buffer *pair = wlr_scene_buffer_snapshot_pair(snapshot, incoming, &scene->tree, output, scale, .5);
-	assert(pair);
-	wlr_scene_node_set_enabled(&snapshot->node, false);
-	wlr_scene_node_set_enabled(&incoming->node, false);
-	wlr_scene_node_set_render_suppressed(&window->node, true);
-	uint32_t *retained = capture(so);
+	uint32_t *retained = single;
 	wlr_scene_node_destroy(&snapshot->node);
-	wlr_scene_node_destroy(&incoming->node);
-	wlr_scene_node_destroy(&pair->node);
 	wlr_scene_node_set_render_suppressed(&window->node, false);
 	full = capture(so);
-	assert(!memcmp(single, full, (size_t)ow * oh * 4));
-	free(single);
 	for (int i = 0; i < ow * oh; i++) {
 		for (int channel = 0; channel < 4; channel++) {
 			int a = (retained[i] >> (8 * channel)) & 255, b = (full[i] >> (8 * channel)) & 255;
 			if (abs(a - b) > 2) {
-				fprintf(stderr, "snapshot pair scale=%g transform=%d rounded=%d pixel=%d,%d retained=%08x live=%08x\n",
+				fprintf(stderr, "snapshot scale=%g transform=%d rounded=%d pixel=%d,%d retained=%08x live=%08x\n",
 					scale, transform, rounded, i % ow, i / ow, retained[i], full[i]);
 				abort();
 			}

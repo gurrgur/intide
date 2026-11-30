@@ -278,12 +278,6 @@ test('wfde-shadow-corners', shadow_test, timeout: 240, env: shadow_test_env)
 test('wfde-shadow-hard-masks', shadow_test, timeout: 240,
   env: shadow_test_env + ['WFDE_TEST_HARD_ONLY=1'])
 
-test('wfde-window-animation', executable('wfde-window-animation',
-  't/wfde-window-animation.c', objects: labwc_executable.extract_all_objects(recursive: true),
-  include_directories: labwc_inc, dependencies: labwc_deps,
-  c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']),
-  env: ['GSETTINGS_BACKEND=memory'])
-
 install_data('data/labwc.desktop', install_dir: get_option('datadir') / 'wayland-sessions')
 
 install_data('data/labwc-portals.conf', install_dir: get_option('datadir') / 'xdg-desktop-portal')

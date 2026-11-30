@@ -234,15 +234,9 @@ add_workspace(const char *name)
 	workspace->tree = lab_wlr_scene_tree_create(server.workspace_tree);
 	workspace->view_trees[VIEW_LAYER_ALWAYS_ON_BOTTOM] =
 		lab_wlr_scene_tree_create(workspace->tree);
-	workspace->exit_trees[VIEW_LAYER_ALWAYS_ON_BOTTOM] =
-		lab_wlr_scene_tree_create(workspace->tree);
 	workspace->view_trees[VIEW_LAYER_NORMAL] =
 		lab_wlr_scene_tree_create(workspace->tree);
-	workspace->exit_trees[VIEW_LAYER_NORMAL] =
-		lab_wlr_scene_tree_create(workspace->tree);
 	workspace->view_trees[VIEW_LAYER_ALWAYS_ON_TOP] =
-		lab_wlr_scene_tree_create(workspace->tree);
-	workspace->exit_trees[VIEW_LAYER_ALWAYS_ON_TOP] =
 		lab_wlr_scene_tree_create(workspace->tree);
 	wl_list_append(&server.workspaces.all, &workspace->link);
 	wlr_scene_node_set_enabled(&workspace->tree->node, false);

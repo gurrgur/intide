@@ -399,7 +399,7 @@ static void map_fixture(struct view *v) {
 	v->mapped=true; v->minimized=true; v->been_mapped=true;
 	wlr_scene_node_set_enabled(&v->scene_tree->node,false);
 	view_impl_map(v);
-	assert(!v->foreign_toplevel && !v->animation);
+	assert(!v->foreign_toplevel);
 	assert(v->ssd && v->ssd->view==v);
 	assert(v->content_tree->node.clip_region && v->content_tree->node.rounded_owner);
 	v->mapped=false; v->minimized=false; v->been_mapped=false;

@@ -80,7 +80,6 @@ struct rcxml {
 	int gap;
 	enum adaptive_sync_mode adaptive_sync;
 	int max_render_time; /* milliseconds before predicted presentation; 0 disables */
-	bool window_animations; /* false: compositor reduced-motion path */
 	/* <core><overview>: behavior only, appearance is theme-derived */
 	bool overview_enabled;
 	bool overview_include_minimized;

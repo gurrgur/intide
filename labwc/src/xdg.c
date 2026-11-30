@@ -25,7 +25,6 @@
 #include "view.h"
 #include "view-impl-common.h"
 #include "window-rules.h"
-#include "window-animation.h"
 #include "workspaces.h"
 
 #define LAB_XDG_SHELL_VERSION 6
@@ -360,9 +359,6 @@ handle_commit(struct wl_listener *listener, void *data)
 			toplevel->scheduled.width = view->current.width;
 			toplevel->scheduled.height = view->current.height;
 		}
-		/* Accepted sizes can differ from the configure request. Handoff only
-		 * after pending geometry has been resynchronized to that commit. */
-		window_animation_geometry(view);
 	}
 }
 

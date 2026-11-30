@@ -447,11 +447,6 @@ struct wlr_scene_buffer *wlr_scene_snapshot_image_present(
 void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image);
 /* Output can produce private SDR snapshots (same gate as the snapshot path). */
 bool wlr_scene_output_snapshot_supported(struct wlr_output *output);
-/* Private SDR premultiplied OLD*(1-t)+NEW*t, then ordinary scene OVER once.
- * Sources keep opacity1; positions may translate, logical dimensions never scale. */
-struct wlr_scene_buffer *wlr_scene_buffer_snapshot_pair(struct wlr_scene_buffer *old,
-	struct wlr_scene_buffer *new, struct wlr_scene_tree *parent,
-	struct wlr_output *output, float scale, float t);
 
 struct wlr_rounded_shadow;
 /* Private real Gaussian material, tied to the same corner group lifetime. */

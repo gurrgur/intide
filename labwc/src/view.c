@@ -33,7 +33,6 @@
 #include "ssd.h"
 #include "theme.h"
 #include "window-rules.h"
-#include "window-animation.h"
 #include "wlr/util/log.h"
 #include "workspaces.h"
 
@@ -567,7 +566,6 @@ view_moved(struct view *view)
 	}
 	view_update_outputs(view);
 	ssd_update_geometry(view->ssd);
-	window_animation_geometry(view);
 	cursor_update_focus();
 	if (rc.resize_indicator && server.grabbed_view == view) {
 		resize_indicator_update(view);
@@ -743,14 +741,13 @@ view_adjust_size(struct view *view, int *w, int *h)
 }
 
 static void
-_minimize(struct view *view, bool minimized, bool *need_refocus, bool animate)
+_minimize(struct view *view, bool minimized, bool *need_refocus)
 {
 	assert(view);
 	if (view->minimized == minimized) {
 		return;
 	}
 
-	if (minimized && animate) window_animation_close(view, false);
 	if (view->impl->minimize) {
 		view->impl->minimize(view, minimized);
 	}
@@ -759,7 +756,6 @@ _minimize(struct view *view, bool minimized, bool *need_refocus, bool animate)
 	wl_signal_emit_mutable(&view->events.minimized, NULL);
 	overview_view_changed(view);
 	view_update_visibility(view);
-	if (!minimized && animate) window_animation_open(view);
 
 	/*
 	 * Need to focus a different view when:
@@ -780,8 +776,7 @@ view_append_children(struct view *view, struct wl_array *children)
 }
 
 static void
-minimize_sub_views(struct view *view, bool minimized, bool *need_refocus,
-		bool animate)
+minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
 {
 	struct view **child;
 	struct wl_array children;
@@ -789,8 +784,8 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus,
 	wl_array_init(&children);
 	view_append_children(view, &children);
 	wl_array_for_each(child, &children) {
-		_minimize(*child, minimized, need_refocus, animate);
-		minimize_sub_views(*child, minimized, need_refocus, animate);
+		_minimize(*child, minimized, need_refocus);
+		minimize_sub_views(*child, minimized, need_refocus);
 	}
 	wl_array_release(&children);
 }
@@ -818,8 +813,8 @@ view_minimize(struct view *view, bool minimized)
 	 * 'open file' dialog), so it saves trying to unmap them twice
 	 */
 	struct view *root = view_get_root(view);
-	_minimize(root, minimized, &need_refocus, true);
-	minimize_sub_views(root, minimized, &need_refocus, true);
+	_minimize(root, minimized, &need_refocus);
+	minimize_sub_views(root, minimized, &need_refocus);
 
 	/*
 	 * Update focus only at the end to avoid repeated focus changes.
@@ -831,22 +826,6 @@ view_minimize(struct view *view, bool minimized)
 		} else {
 			desktop_focus_view(view, /* raise */ true);
 		}
-	}
-}
-
-/* Restore from a compositor-owned surface (overview) without the regular
- * minimize/open animation: the caller owns the visual transition. */
-void
-view_restore_without_animation(struct view *view)
-{
-	assert(view);
-	bool need_refocus = false;
-	window_animation_finish(view);
-	struct view *root = view_get_root(view);
-	_minimize(root, false, &need_refocus, false);
-	minimize_sub_views(root, false, &need_refocus, false);
-	if (need_refocus) {
-		desktop_focus_view(view, /* raise */ true);
 	}
 }
 
@@ -1469,7 +1448,6 @@ view_maximize(struct view *view, enum view_axis axis)
 		return;
 	}
 
-	window_animation_maximize(view, axis == VIEW_AXIS_NONE);
 	bool store_natural_geometry = !in_interactive_move(view);
 	view_set_shade(view, false);
 
@@ -1507,7 +1485,6 @@ view_maximize(struct view *view, enum view_axis axis)
 	} else {
 		view_apply_special_geometry(view);
 	}
-	window_animation_geometry(view);
 }
 
 void
@@ -2570,8 +2547,6 @@ view_destroy(struct view *view)
 {
 	assert(view);
 	overview_view_unmapped(view);
-	if (view->mapped) window_animation_close(view, true);
-	window_animation_finish(view);
 
 	wl_signal_emit_mutable(&view->events.destroy, NULL);
 	snap_constraints_invalidate(view);
