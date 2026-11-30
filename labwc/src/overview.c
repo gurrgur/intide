@@ -7,13 +7,12 @@
  * A stage tree is inserted above the workspace/popup/unmanaged trees and
  * below the top layer (panels stay visible above it, input is grabbed).
  * The stage covers the overview output with an opaque base, so live view
- * trees below it are occluded rather than render-suppressed: the overview
- * never touches render_suppressed/visual_revision ownership of 0005 window
- * animations, never moves/resizes/configures a view, and closing simply
+ * trees below it are occluded, not hidden: the overview never
+ * moves/resizes/configures a view, and closing simply
  * destroys the stage, which restores the exact pre-overview scene.
  *
  * Every shown view is drawn by a private SDR snapshot proxy
- * (wlr_scene_tree_snapshot_image, including SSD, rounded corners and
+ * (wlr_scene_tree_snapshot_image, including SSD and
  * shadows) positioned/scaled with set_position + dest_size. Proxies are
  * re-captured only when the view's scene visual_revision changes or the
  * required resolution changes. Occluded clients still receive frame
@@ -109,8 +108,7 @@ struct item {
 
 struct card {
 	struct workspace *workspace;
-	struct wlr_scene_tree *tree;  /* rounded corner group content */
-	struct wlr_scene_tree *frame; /* empty frame half of the group */
+	struct wlr_scene_tree *tree;
 	struct wlr_scene_rect *fill;
 	struct wlr_scene_buffer *wallpaper[2];
 };
@@ -143,17 +141,13 @@ static struct {
 	struct wlr_scene_tree *cards_tree;
 	struct wlr_scene_tree *windows_tree;
 	struct wlr_scene_tree *highlight;         /* positioned at the frame origin */
-	struct wlr_scene_tree *highlight_content; /* near-clear interior body */
-	struct wlr_scene_rect *highlight_body;
-	struct wlr_scene_tree *highlight_frame;   /* straight accent edges */
-	struct wlr_scene_rect *highlight_edges[4];
+	struct wlr_scene_rect *highlight_edges[4]; /* straight accent edges */
 	struct wlr_scene_tree *top_tree;
 	struct scaled_font_buffer *label;
 	char *label_text;
 	int label_max_width;
 
 	struct wlr_scene_snapshot_image wallpaper[2]; /* workspace cards */
-	bool background_flattened;
 
 	struct card *cards;
 	int nr_cards;
@@ -1020,14 +1014,8 @@ destroy_cards(void)
 {
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
-		/* Disable the corner group before its nodes go away. */
 		if (card->tree) {
-			wlr_scene_tree_set_rounded(card->tree, NULL, 0, 0, 0, 0, true,
-				(float[4]){ 0 });
 			wlr_scene_node_destroy(&card->tree->node);
-		}
-		if (card->frame) {
-			wlr_scene_node_destroy(&card->frame->node);
 		}
 	}
 	free(state.cards);
@@ -1039,7 +1027,6 @@ static void
 drop_backgrounds(void)
 {
 	destroy_cards();
-	state.background_flattened = false;
 	for (int i = 0; i < 2; i++) {
 		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
 	}
@@ -1058,64 +1045,6 @@ theme_colors(float base[4], float card[4])
 	base[3] = card[3] = 1.0f;
 }
 
-/* Compose once at native pixel phase; nearest 1:1 copies do not resample.
- * One opaque texture lets the shader mask the group without double-AA edges. */
-static bool
-flatten_backgrounds(const float color[4])
-{
-	struct wlr_scene_tree *tree = lab_wlr_scene_tree_create(state.cards_tree);
-	wlr_scene_node_set_enabled(&tree->node, false);
-	wlr_scene_node_set_position(&tree->node, state.layout_box.x, state.layout_box.y);
-	lab_wlr_scene_rect_create(tree, state.layout_box.width, state.layout_box.height, color);
-	pixman_region32_t clip;
-	pixman_region32_init_rect(&clip, 0, 0, state.layout_box.width, state.layout_box.height);
-	wlr_scene_tree_set_clip_region(tree, &clip);
-	pixman_region32_fini(&clip);
-	bool ok = true;
-	for (int i = 0; i < 2; i++) {
-		if (!state.wallpaper[i].buffer) {
-			continue;
-		}
-		struct wlr_scene_buffer *copy = wlr_scene_snapshot_image_present(
-			&state.wallpaper[i], tree, state.wlr_output);
-		if (!copy) {
-			ok = false;
-			continue;
-		}
-		/* Drop capture margins outside this output, without resampling pixels. */
-		struct wlr_fbox box = state.wallpaper[i].box;
-		double x = fmax(box.x, state.layout_box.x), y = fmax(box.y, state.layout_box.y);
-		double right = fmin(box.x + box.width, state.layout_box.x + state.layout_box.width);
-		double bottom = fmin(box.y + box.height, state.layout_box.y + state.layout_box.height);
-		if (right <= x || bottom <= y) {
-			wlr_scene_node_destroy(&copy->node);
-			continue;
-		}
-		wlr_scene_buffer_set_source_box(copy, &(struct wlr_fbox){
-			(x - box.x) * state.scale, (y - box.y) * state.scale,
-			(right - x) * state.scale, (bottom - y) * state.scale });
-		wlr_scene_node_set_position(&copy->node, x - state.layout_box.x, y - state.layout_box.y);
-		wlr_scene_buffer_set_dest_size(copy, right - x, bottom - y);
-		/* Already pixel-aligned at this scale: no native-motion safety margin. */
-		copy->native_size = false;
-	}
-	struct wlr_scene_snapshot_image image = {0};
-	ok = ok && wlr_scene_tree_snapshot_image(tree, state.wlr_output, state.scale, &image);
-	wlr_scene_node_destroy(&tree->node);
-	if (!ok || fabs(image.box.x - state.layout_box.x) > 1e-6
-			|| fabs(image.box.y - state.layout_box.y) > 1e-6
-			|| fabs(image.box.width - state.layout_box.width) > 1e-6
-			|| fabs(image.box.height - state.layout_box.height) > 1e-6) {
-		wlr_scene_snapshot_image_finish(&image);
-		return false;
-	}
-	for (int i = 0; i < 2; i++) {
-		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
-	}
-	state.wallpaper[0] = image;
-	return true;
-}
-
 static void
 build_backgrounds(void)
 {
@@ -1128,16 +1057,12 @@ build_backgrounds(void)
 
 	float base[4], card_color[4];
 	theme_colors(base, card_color);
-	if (state.renderer->features.rounded_texture) {
-		state.background_flattened = flatten_backgrounds(card_color);
-	}
 	state.nr_cards = wl_list_length(&server.workspaces.all);
 	state.cards = xzalloc(sizeof(*state.cards) * state.nr_cards);
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
 		card->workspace = workspace_at(i);
 		card->tree = lab_wlr_scene_tree_create(state.cards_tree);
-		card->frame = lab_wlr_scene_tree_create(state.cards_tree);
 		card->fill = lab_wlr_scene_rect_create(card->tree, 1, 1, card_color);
 		for (int k = 0; k < 2; k++) {
 			if (state.wallpaper[k].buffer) {
@@ -1168,13 +1093,6 @@ place_buffer(struct wlr_scene_buffer *buffer, struct rect r, double alpha)
 		state.layout_box.x + r.x, state.layout_box.y + r.y);
 	wlr_scene_buffer_set_dest_size(buffer, r.width, r.height);
 	wlr_scene_buffer_set_opacity(buffer, (float)clampd(alpha, 0, 1));
-}
-
-/* Wayfire uses 20 logical px; derive from the theme's window radius. */
-static double
-card_radius(void)
-{
-	return rc.corner_radius > 0 ? fmin(rc.corner_radius * 2.5, 32.0) : 0.0;
 }
 
 static void
@@ -1278,17 +1196,13 @@ hide_label(void)
 
 /*
  * Accent frame around the selected window's frame rect @r (output-local),
- * drawn below the window proxy so windows stacked above occlude it. Corners
- * use the same antialiased SDR corner group as window frames: outer radius
- * is the theme window radius under the window's display scale @k, plus the
- * frame width. Theme radius 0 gives a square frame.
+ * drawn below the window proxy so windows stacked above occlude it. Four
+ * plain rects: square like the window frames.
  */
 static void
-update_highlight(struct item *item, struct rect r, double k, double alpha)
+update_highlight(struct item *item, struct rect r, double alpha)
 {
 	if (!item || !item->proxy || alpha <= 0.001) {
-		wlr_scene_tree_set_rounded(state.highlight_content, NULL, 0, 0, 0, 0, true,
-			(float[4]){ 0 });
 		wlr_scene_node_set_enabled(&state.highlight->node, false);
 		return;
 	}
@@ -1300,7 +1214,7 @@ update_highlight(struct item *item, struct rect r, double k, double alpha)
 	int b = HIGHLIGHT_WIDTH;
 	int w = (int)lround(r.width), h = (int)lround(r.height);
 	if (w < 1 || h < 1) {
-		update_highlight(NULL, r, k, 0);
+		update_highlight(NULL, r, 0);
 		return;
 	}
 	wlr_scene_node_set_position(&state.highlight->node,
@@ -1319,12 +1233,6 @@ update_highlight(struct item *item, struct rect r, double k, double alpha)
 			edges[i].x, edges[i].y);
 		wlr_scene_rect_set_size(state.highlight_edges[i], edges[i].width, edges[i].height);
 	}
-	wlr_scene_rect_set_size(state.highlight_body, w, h);
-	int inner = rc.corner_radius > 0 ? (int)lround(rc.corner_radius * k) : 0;
-	int radius = inner > 0 ? inner + b : 0;
-	wlr_scene_tree_set_rounded(state.highlight_content,
-		radius > b && w > 2 * radius && h > 2 * radius ? state.highlight_frame : NULL,
-		w, h, radius, b, true, color);
 	wlr_scene_node_set_enabled(&state.highlight->node, true);
 	/* Below the selected window: windows stacked above occlude the frame. */
 	wlr_scene_node_place_below(&state.highlight->node, &item->proxy->node);
@@ -1348,36 +1256,25 @@ apply(void)
 	/* Solid backdrop covering the whole output. */
 	float base[4], card_fill[4];
 	theme_colors(base, card_fill);
+	(void)card_fill;
 	wlr_scene_rect_set_color(state.base, base);
 	place_rect(state.base, full);
 
-	double radius = card_radius() * pc;
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
 		struct rect rect = card_rect(i, p, pos);
 		bool visible = rect.x < full.width && rect.x + rect.width > 0;
 		wlr_scene_node_set_enabled(&card->tree->node, visible);
 		if (!visible) {
-			wlr_scene_tree_set_rounded(card->tree, NULL, 0, 0, 0, 0, true, card_fill);
 			continue;
 		}
 		/* Card tree at the card origin; children are card-relative. */
 		struct rect origin = { rect.x, rect.y, 0, 0 };
 		wlr_scene_node_set_position(&card->tree->node,
 			state.layout_box.x + rect.x, state.layout_box.y + rect.y);
-		wlr_scene_node_set_position(&card->frame->node,
-			state.layout_box.x + rect.x, state.layout_box.y + rect.y);
 		int w = (int)lround(rect.width), h = (int)lround(rect.height);
-		bool direct = state.background_flattened && card->wallpaper[0];
 		wlr_scene_node_set_position(&card->fill->node, 0, 0);
 		wlr_scene_rect_set_size(card->fill, w > 0 ? w : 1, h > 0 ? h : 1);
-		wlr_scene_node_set_enabled(&card->fill->node, !direct);
-		/* Real antialiased corner mask (same SDR corner group as frames).
-		 * Below one logical pixel the group is disabled (square card). */
-		int ir = (int)lround(radius);
-		wlr_scene_tree_set_rounded(card->tree,
-			!direct && ir >= 1 && w > 2 * ir && h > 2 * ir
-				? card->frame : NULL, w, h, ir, 0, true, card_fill);
 		for (int k = 0; k < 2; k++) {
 			if (!card->wallpaper[k]) {
 				continue;
@@ -1391,8 +1288,6 @@ apply(void)
 			r.x -= origin.x + state.layout_box.x;
 			r.y -= origin.y + state.layout_box.y;
 			place_buffer(card->wallpaper[k], r, 1.0);
-			wlr_scene_buffer_set_corner_radius(card->wallpaper[k],
-				direct && ir >= 1 && w > 2 * ir && h > 2 * ir ? ir : 0);
 		}
 	}
 
@@ -1470,10 +1365,7 @@ apply(void)
 	if (selected_item && state.target_open) {
 		struct rect r = { selected_rect.x - state.layout_box.x,
 			selected_rect.y - state.layout_box.y, selected_rect.width, selected_rect.height };
-		struct item *root = selected_item;
-		struct rect root_frame = root->captured || root->placeholder ? root->frame
-			: view_frame(root->view);
-		update_highlight(selected_item, r, r.width / fmax(1, root_frame.width), pc);
+		update_highlight(selected_item, r, pc);
 		bool on_screen = r.x >= 0 && r.x + r.width <= full.width;
 		if (settled() && on_screen) {
 			update_label(r);
@@ -1481,7 +1373,7 @@ apply(void)
 			hide_label();
 		}
 	} else {
-		update_highlight(NULL, (struct rect){ 0 }, 1, 0);
+		update_highlight(NULL, (struct rect){ 0 }, 0);
 		hide_label();
 	}
 }
@@ -1668,12 +1560,6 @@ teardown(void)
 		item_destroy(item);
 	}
 	drop_backgrounds();
-	if (state.highlight_content) {
-		wlr_scene_tree_set_rounded(state.highlight_content, NULL, 0, 0, 0, 0, true,
-			(float[4]){ 0 });
-	}
-	state.highlight_content = state.highlight_frame = NULL;
-	state.highlight_body = NULL;
 	if (state.stage) {
 		/* Font buffer and rects are destroyed with the tree. */
 		wlr_scene_node_destroy(&state.stage->node);
@@ -1823,14 +1709,8 @@ start(struct output *output)
 	state.cards_tree = lab_wlr_scene_tree_create(state.stage);
 	state.windows_tree = lab_wlr_scene_tree_create(state.stage);
 	state.highlight = lab_wlr_scene_tree_create(state.windows_tree);
-	state.highlight_content = lab_wlr_scene_tree_create(state.highlight);
-	/* The corner group composites its content; an empty group never draws
-	 * corners. 1/255 black is visually clear under the window proxy. */
-	state.highlight_body = lab_wlr_scene_rect_create(state.highlight_content, 1, 1,
-		(float[4]){ 0, 0, 0, 1.0f / 255.0f });
-	state.highlight_frame = lab_wlr_scene_tree_create(state.highlight);
 	for (int i = 0; i < 4; i++) {
-		state.highlight_edges[i] = lab_wlr_scene_rect_create(state.highlight_frame,
+		state.highlight_edges[i] = lab_wlr_scene_rect_create(state.highlight,
 			1, 1, clear);
 	}
 	wlr_scene_node_set_enabled(&state.highlight->node, false);
