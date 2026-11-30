@@ -15,7 +15,30 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, current source version **`0.20.2-33`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, current source version **`0.20.2-34`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Basics first (pkgrel 34)
+
+The patch series is now a single `0001-wfde.patch`, exported from the in-tree
+fork (`labwc/` in the WFDE repository, whose git history keeps one commit per
+change): `git diff <vendor commit> HEAD --relative=labwc -- labwc`. Earlier
+numbered patches below describe history; they are no longer build inputs.
+
+Removed: rounded corners and their antialiased corner masks, corner caches and
+rounded-texture shader; rounded shadows; outline-only frames for client-decorated
+windows (`outlineFrame` rule); window open/close/minimize/maximize animations;
+the output-pixel frame coverage rings. Every window renders directly into the
+output pass; the overview's window snapshots, while it is open, are the only
+offscreen rendering.
+
+Kept: Windows 11 caption metrics/colors on square (Windows 10 shape) frames,
+labwc's stock square shadows, fractional scene geometry (border rects follow the
+client's projected edges), the overview, late repaint (`maxRenderTime`),
+opt-in independent DRM cursor updates and keyboard focus during move/resize.
+
+`check()` runs the fork's Meson tests (fractional scene, fractional SSD, snapped
+borders, overview proxy/gestures, repaint scheduler, scene clip), the standalone
+overview layout/gesture/dispatch tests and the cursor-option check.
 
 ## Keyboard focus while dragging (pkgrel 33)
 

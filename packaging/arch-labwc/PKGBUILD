@@ -1,8 +1,10 @@
-# Pinned labwc 0.20.2 + WFDE frames, fractional geometry, motion and overview.
+# Pinned labwc 0.20.2 + WFDE square frames, fractional geometry and native overview.
+# 0001-wfde.patch is exported from the in-tree fork (labwc/ in the WFDE repo):
+#   git diff <vendor commit> HEAD --relative=labwc -- labwc
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=33
-pkgdesc='labwc with WFDE frames, fractional geometry, motion and native overview'
+pkgrel=34
+pkgdesc='labwc with WFDE square frames, fractional geometry and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
 license=('GPL-2.0-only' 'MIT')
@@ -21,93 +23,21 @@ _labwc=97f28877a343e062f3178d201f0248cd9c2610cf
 _wlroots=d783533489e1f75d6886c2ab5c5960090ef268f8
 source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/${_labwc}"
         "wlroots-${_wlroots}.tar.gz::https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${_wlroots}/wlroots-${_wlroots}.tar.gz"
-        '0001-native-frames.patch' 'test-rounded-bottom.c' 'test-scene-clip.c'
-        '0002-late-repaint.patch' 'test-repaint.c'
-        '0003-antialiased-corners.patch' 'test-antialiased-corners.c'
-        '0004-snapped-borders.patch' 'test-snapped-borders.c'
-        '0005-window-animations.patch' 'test-window-animation.c' 'test-window-crossfade.c'
-        '0006-exit-stacking.patch' 'test-window-exit.c'
-        '0009-fractional-geometry.patch' 'test-fractional-scene.c' 'test-fractional-ssd.c'
-        '0007-rounded-shadow-corners.patch' 'test-shadow-corners.c'
-        'test-shadow-WFDE.themerc' 'test-shadow-WFDE-Dark.themerc'
-        '0010-move-performance.patch'
-        '0011-overview.patch' 'test-overview-gesture.c'
-        'test-overview-dispatch.h' 'test-overview-touch-dispatch.h'
-        'test-overview-layout.c'
-        '0012-fractional-ssd-position.patch'
-        '0013-decoration-performance.patch'
-        '0014-steady-drag-performance.patch'
-        '0015-async-cursor.patch'
-        '0016-drag-keyboard-focus.patch')
+        '0001-wfde.patch'
+        'test-overview-gesture.c' 'test-overview-dispatch.h'
+        'test-overview-touch-dispatch.h' 'test-overview-layout.c')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
-            'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
-            '58995ab9e22b6d8c8d895cb9c9bfa382e277eff8c06201add8c4d0ed89aa63c0'
-            '483fa3112782a5ce8daa13531e19aa103b4d53a05a8a3af04456506761f0e882'
-            '1604453cc94185caa6c81e8dba9925e29b405ecb4100932604c2eff2f12d2112'
-            'bb527715232ede6197e70a02dd5de55e30923b9dd16ab019368e1a44ace9b4bc'
-            '28ceac071044693f8eb03ac4292f1c8e5bc917de8a0d928537e4b93eab43b1e0'
-            '826d9712f898f619db883077b56a38559be88d56d90158deb2bc364f0e03d1d4'
-            'a4e3d6083667299e89b150c05f746d7a0058ca8f4c15a901fc648283b4a778af'
-            '2275cca44b6fb3612f7b159546fcde23e59645b3c28bc6f5e7bcf379b94c56c0'
-            '18c1e7654c9a6b44b1b8cf5bee5b2952dbe975888c80c1230d065a5a6ab8f142'
-            '85b22b555d4efec3adf72efe51c3e094acf180021cc25417f36f229ba090d151'
-            'b207e75b209357a7b1c23d8393ec7dc1f1ac86b96c0b3140947b360ddd35004c'
-            '516e8d034674e397b408f98121179041cdd3ea8dcd1b0b38a6e75a5b3affaa7e'
-            '4716b66644f7433b54383917d325e7c91056feecb067da1167a8ce937a8dac3a'
-            '98d90fd10e806d37f33337adbe21442987a3b66cb54b9a4b28ec135578a4c7b4'
-            'baa027d4d10820e45038b4b133f5ce73dedc5ac1d52f1f27e56737237590c0eb'
-            '7321baf26ef36de961a9c448cf43896e9f4d553a2704a9a5d884a90830b0200a'
-            '5175daeea50f12cb57b82428bd11e9719dc4039b244fc0cfcff85c50c994ce8f'
-            'c3f57052397a06a194d6669b735849f5815f86247f6c63932ff6f5b7b8a4a462'
-            'd80451d43f2881e73ca8b2c6d6cb61d1ca3691b8acd5e9fb3a4adfcbd0e7ec56'
-            'c70bab1a0dcd3d51752a40d85ccd927e80ae2f265194b0c60e46cd635a04780c'
-            'fc3b418ccbac860c581b10897f1b51c5dfc59c5c0e2341c90571e66c32ddcd93'
-            'def3a0f5005d1527477c2ee48848a9d2252ad2517aa4f8fc3d6969129ed7690d'
+            '66a409fbaa4317e710bc6e248c98b3385ce44ac3f99ddb36081551439cfc4d9e'
             'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
             'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
             '8b851cf2a3f41ae55007b824339b7efb3090ce8b637a3cf47104d4b4b9a80368'
-            '037776ee25360d877c38ceee12e9652191b96832e736b36ae5465cd63ac60afc'
-            'cda1e1a317da5a6993f2b46714fa2964208fc6bb74edd27b17f1311af9fe6c92'
-            '421c91935c32b671ed37da0507d4b85f6f6e07b2a4d9804ae5a4a000350e5391'
-            'fafa285755fc926dcf4730d6e7bcc06895270a3dc5528ea24abba27c0b6a436e'
-            '61015be2ef7570d39d6f3edd176d2b027d2b7892d9b63b945b2ed1ee1aa4b575'
-            '0aa7f0d10d3676680d7bfc7c9f5f7140f20e941e31fc2d91fda7837d19658759')
+            '037776ee25360d877c38ceee12e9652191b96832e736b36ae5465cd63ac60afc')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
   cp -a "wlroots-${_wlroots}/." "labwc-${_labwc}/subprojects/wlroots/"
-  patch -d "labwc-${_labwc}" -Np1 < 0001-native-frames.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0002-late-repaint.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0003-antialiased-corners.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0004-snapped-borders.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0005-window-animations.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0006-exit-stacking.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0009-fractional-geometry.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0007-rounded-shadow-corners.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0010-move-performance.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0011-overview.patch
-  cp test-shadow-corners.c "labwc-${_labwc}/t/wfde-shadow-corners.c"
-  for theme in WFDE WFDE-Dark; do
-    install -Dm644 "test-shadow-${theme}.themerc" \
-      "labwc-${_labwc}/t/shadow-data/themes/${theme}/labwc/themerc"
-  done
-  mkdir -p "labwc-${_labwc}/t/shadow-config"
-  cp test-fractional-scene.c "labwc-${_labwc}/t/wfde-fractional-scene.c"
-  cp test-fractional-ssd.c "labwc-${_labwc}/t/wfde-fractional-ssd.c"
-  cp test-scene-clip.c "labwc-${_labwc}/t/wfde-scene-clip.c"
-  cp test-repaint.c "labwc-${_labwc}/t/wfde-repaint.c"
-  cp test-antialiased-corners.c "labwc-${_labwc}/t/wfde-antialiased-corners.c"
-  cp test-snapped-borders.c "labwc-${_labwc}/t/wfde-snapped-borders.c"
-  cp test-window-animation.c "labwc-${_labwc}/t/wfde-window-animation.c"
-  cp test-window-crossfade.c "labwc-${_labwc}/t/wfde-window-crossfade.c"
-  cp test-window-exit.c "labwc-${_labwc}/t/wfde-window-exit.c"
-  # Extend the pristine fixtures after copying them, as Debian quilt does.
-  patch -d "labwc-${_labwc}" -Np1 < 0012-fractional-ssd-position.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0013-decoration-performance.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0014-steady-drag-performance.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0015-async-cursor.patch
-  patch -d "labwc-${_labwc}" -Np1 < 0016-drag-keyboard-focus.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0001-wfde.patch
 }
 
 build() {
@@ -120,10 +50,6 @@ build() {
 
 check() {
   meson test -C build --print-errorlogs
-  cc -Wall -Wextra -Werror -I"labwc-${_labwc}/include" \
-    $(pkgconf --cflags pixman-1) test-rounded-bottom.c -o test-rounded-bottom \
-    $(pkgconf --libs pixman-1) -lm
-  ./test-rounded-bottom
   cc -std=c11 -Wall -Wextra -Werror -I"labwc-${_labwc}/include" \
     test-overview-layout.c "labwc-${_labwc}/src/overview-layout.c" -lm -o test-overview-layout
   ./test-overview-layout
