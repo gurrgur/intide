@@ -25,8 +25,10 @@ pixels.
 Since pkgrel 34 frames are square and borders are plain scene rects. A border
 rect may reference its window (`frame_reference`/`frame_client`): its edges are
 projected against the client's projected box, so a border always meets a
-native-size client buffer without a one-pixel gap or overlap. A nominal 1px
-border is projected like any logical length (1px at 100%, 2px at 200%). The
+native-size client buffer without a one-pixel gap or overlap. Outside the client,
+decoration thickness is `floor(logical * scale)` device pixels, at least 1: a
+nominal 1px border is 1px at 100% and 175%, 2px at 200%. The caption band and the
+border above it are floored separately, so all four borders match. The
 earlier physical-outline model (`floor(width * scale)` coverage rings with
 antialiased corners and per-output coverage caches) was removed. Referenced
 rects never claim opaque coverage. Client-owned CSD strokes may legitimately need

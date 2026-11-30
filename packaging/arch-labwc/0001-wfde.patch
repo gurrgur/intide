@@ -5715,7 +5715,7 @@ index 4e5eb8a..d4eec64 100644
  	manager->last_active_view = server.active_view;
  	seat_focus_surface(&server.seat, NULL);
 diff --git a/src/ssd/ssd-border.c b/src/ssd/ssd-border.c
-index c2c99f8..cb61396 100644
+index c2c99f8..f2685ec 100644
 --- a/src/ssd/ssd-border.c
 +++ b/src/ssd/ssd-border.c
 @@ -55,7 +55,8 @@ ssd_border_create(struct ssd *ssd)
@@ -5728,14 +5728,15 @@ index c2c99f8..cb61396 100644
  		wlr_scene_node_set_enabled(&ssd->border.tree->node, false);
  	}
  
-@@ -68,21 +69,46 @@ ssd_border_create(struct ssd *ssd)
+@@ -68,21 +69,49 @@ ssd_border_create(struct ssd *ssd)
  	}
  }
  
 +/*
 + * Let a decoration node follow the client's projected edges at fractional
 + * scales: a native-size client buffer may round differently from logical
-+ * coordinates, which would leave a one-pixel gap or overlap.
++ * coordinates, which would leave a one-pixel gap or overlap. Outside the
++ * client, decoration thickness is floored to whole device pixels.
 + */
 +void
 +ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node)
@@ -5751,6 +5752,8 @@ index c2c99f8..cb61396 100644
 +	node->frame_reference = view->scene_tree;
 +	node->frame_client = (struct wlr_fbox){ -x, -y, view->current.width,
 +		view_effective_height(view, /* use_pending */ false) };
++	/* Caption and border thickness are floored separately to device pixels. */
++	node->frame_caption = ssd->titlebar.height;
 +}
 +
  void
@@ -5778,7 +5781,7 @@ index c2c99f8..cb61396 100644
  		return;
  	} else if (!ssd->border.tree->node.enabled) {
  		/* And re-enabled them when unmaximized */
-@@ -152,6 +178,11 @@ ssd_border_update(struct ssd *ssd)
+@@ -152,6 +181,11 @@ ssd_border_update(struct ssd *ssd)
  			top_width, theme->border_width);
  		wlr_scene_node_set_position(&subtree->top->node,
  			top_x, -(ssd->titlebar.height + theme->border_width));
@@ -5892,7 +5895,7 @@ index 3840b10..1617e66 100644
  		return;
  	}
 diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
-index d1a0881..35c105e 100644
+index d1a0881..b9b800c 100644
 --- a/src/ssd/ssd-titlebar.c
 +++ b/src/ssd/ssd-titlebar.c
 @@ -32,6 +32,7 @@ ssd_titlebar_create(struct ssd *ssd)
@@ -5937,7 +5940,7 @@ index d1a0881..35c105e 100644
  	} else {
  		button->state_set &= ~state;
  	}
-+	if (button->hover_bg) {
++			if (button->hover_bg) {
 +		wlr_scene_node_set_enabled(&button->hover_bg->node,
 +			button->state_set & LAB_BS_HOVERED);
 +		float *color = button->pressed
@@ -5988,7 +5991,7 @@ index d1a0881..35c105e 100644
  
  		wlr_scene_node_set_enabled(&subtree->corner_left->node, !enable);
  
-@@ -305,16 +322,18 @@ ssd_titlebar_update(struct ssd *ssd)
+@@ -305,22 +322,27 @@ ssd_titlebar_update(struct ssd *ssd)
  
  	update_visible_buttons(ssd);
  
@@ -6011,7 +6014,26 @@ index d1a0881..35c105e 100644
  
  		x = theme->window_titlebar_padding_width;
  		struct ssd_button *button;
-@@ -376,7 +395,7 @@ ssd_update_title_positions(struct ssd *ssd, int offset_left, int offset_right)
+ 		wl_list_for_each(button, &subtree->buttons_left, link) {
+ 			wlr_scene_node_set_position(button->node, x, y);
+ 			x += theme->window_button_width + theme->window_button_spacing;
++			if (button->hover_bg) {
++				ssd_reference_client(ssd, &button->hover_bg->node);
++			}
+ 		}
+ 
+ 		x = width - corner_width;
+@@ -331,6 +353,9 @@ ssd_titlebar_update(struct ssd *ssd)
+ 		wl_list_for_each(button, &subtree->buttons_right, link) {
+ 			x -= theme->window_button_width + theme->window_button_spacing;
+ 			wlr_scene_node_set_position(button->node, x, y);
++			if (button->hover_bg) {
++				ssd_reference_client(ssd, &button->hover_bg->node);
++			}
+ 		}
+ 	}
+ 
+@@ -376,7 +401,7 @@ ssd_update_title_positions(struct ssd *ssd, int offset_left, int offset_right)
  		int x, y;
  
  		x = offset_left;
@@ -6020,7 +6042,7 @@ index d1a0881..35c105e 100644
  
  		if (title_bg_width <= 0) {
  			wlr_scene_node_set_enabled(&title->scene_buffer->node, false);
-@@ -486,6 +505,15 @@ ssd_update_title(struct ssd *ssd)
+@@ -486,6 +511,15 @@ ssd_update_title(struct ssd *ssd)
  	ssd_update_title_positions(ssd, offset_left, offset_right);
  }
  
@@ -6036,7 +6058,7 @@ index d1a0881..35c105e 100644
  void
  ssd_update_hovered_button(struct wlr_scene_node *node)
  {
-@@ -501,6 +529,7 @@ ssd_update_hovered_button(struct wlr_scene_node *node)
+@@ -501,6 +535,7 @@ ssd_update_hovered_button(struct wlr_scene_node *node)
  
  	/* Disable old hover */
  	if (server.hovered_button) {
@@ -6044,7 +6066,7 @@ index d1a0881..35c105e 100644
  		update_button_state(server.hovered_button, LAB_BS_HOVERED, false);
  	}
  	server.hovered_button = button;
-@@ -512,10 +541,6 @@ ssd_update_hovered_button(struct wlr_scene_node *node)
+@@ -512,10 +547,6 @@ ssd_update_hovered_button(struct wlr_scene_node *node)
  bool
  ssd_should_be_squared(struct ssd *ssd)
  {
@@ -7209,10 +7231,10 @@ index bd27151..780f6e9 100644
  	struct wlr_pointer_gestures_v1 *gestures,
  	struct wlr_seat *seat,
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_scene.h b/subprojects/wlroots/include/wlr/types/wlr_scene.h
-index 6c627b1..fb61a65 100644
+index 6c627b1..4d45cc6 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
-@@ -66,7 +66,19 @@ struct wlr_scene_node {
+@@ -66,7 +66,20 @@ struct wlr_scene_node {
  	struct wl_list link; // wlr_scene_tree.children
  
  	bool enabled;
@@ -7222,6 +7244,7 @@ index 6c627b1..fb61a65 100644
 +	// Private: decoration edges projected against this tree's client pixels.
 +	struct wlr_scene_tree *frame_reference;
 +	struct wlr_fbox frame_client; // client bounds relative to this node
++	double frame_caption; // logical caption height directly above the client
 +	bool frame_reference_root; // native viewport changes also damage dependent edges
 +
 +	// Private subtree clip in node-local coordinates.
@@ -7233,7 +7256,7 @@ index 6c627b1..fb61a65 100644
  
  	struct {
  		struct wl_signal destroy;
-@@ -141,7 +153,7 @@ struct wlr_scene_surface {
+@@ -141,7 +154,7 @@ struct wlr_scene_surface {
  /** A scene-graph node displaying a solid-colored rectangle */
  struct wlr_scene_rect {
  	struct wlr_scene_node node;
@@ -7242,7 +7265,7 @@ index 6c627b1..fb61a65 100644
  	float color[4];
  };
  
-@@ -190,7 +202,8 @@ struct wlr_scene_buffer {
+@@ -190,7 +203,8 @@ struct wlr_scene_buffer {
  	float opacity;
  	enum wlr_scale_filter_mode filter_mode;
  	struct wlr_fbox src_box;
@@ -7252,7 +7275,7 @@ index 6c627b1..fb61a65 100644
  	enum wl_output_transform transform;
  	pixman_region32_t opaque_region;
  	enum wlr_color_transfer_function transfer_function;
-@@ -303,7 +316,8 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled);
+@@ -303,7 +317,8 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled);
  /**
   * Set the position of the node relative to its parent.
   */
@@ -7262,7 +7285,7 @@ index 6c627b1..fb61a65 100644
  /**
   * Move the node right above the specified sibling.
   * Asserts that node and sibling are distinct and share the same parent.
-@@ -388,6 +402,31 @@ void wlr_scene_set_color_manager_v1(struct wlr_scene *scene, struct wlr_color_ma
+@@ -388,6 +403,31 @@ void wlr_scene_set_color_manager_v1(struct wlr_scene *scene, struct wlr_color_ma
   */
  struct wlr_scene_tree *wlr_scene_tree_create(struct wlr_scene_tree *parent);
  
@@ -7294,7 +7317,7 @@ index 6c627b1..fb61a65 100644
  /**
   * Add a node displaying a single surface to the scene-graph.
   *
-@@ -455,12 +494,12 @@ void wlr_scene_surface_send_frame_done(struct wlr_scene_surface *scene_surface,
+@@ -455,12 +495,12 @@ void wlr_scene_surface_send_frame_done(struct wlr_scene_surface *scene_surface,
   * The color argument must be a premultiplied color value.
   */
  struct wlr_scene_rect *wlr_scene_rect_create(struct wlr_scene_tree *parent,
@@ -7309,7 +7332,7 @@ index 6c627b1..fb61a65 100644
  
  /**
   * Change the color of an existing rectangle node.
-@@ -540,7 +579,7 @@ void wlr_scene_buffer_set_source_box(struct wlr_scene_buffer *scene_buffer,
+@@ -540,7 +580,7 @@ void wlr_scene_buffer_set_source_box(struct wlr_scene_buffer *scene_buffer,
   * destination size is zero.
   */
  void wlr_scene_buffer_set_dest_size(struct wlr_scene_buffer *scene_buffer,
@@ -7520,10 +7543,10 @@ index 5e93b0b..b3eaa6a 100644
  struct wlr_output_cursor *wlr_output_cursor_create(struct wlr_output *output) {
 diff --git a/subprojects/wlroots/types/scene/geometry.c b/subprojects/wlroots/types/scene/geometry.c
 new file mode 100644
-index 0000000..a7a37a7
+index 0000000..7cc1e7d
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/geometry.c
-@@ -0,0 +1,185 @@
+@@ -0,0 +1,204 @@
 +/* SPDX-License-Identifier: MIT
 + * Private scene geometry. Integer regions are coverage, never layout storage. */
 +static struct wlr_fbox scene_node_box(struct wlr_scene_node *node, double x, double y) {
@@ -7611,12 +7634,29 @@ index 0000000..a7a37a7
 +static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
 +	double output_x, double output_y, double scale, struct wlr_box *result);
 +
-+/* Map one logical coordinate onto the projected client edges: positions at or
-+ * outside the client's box keep exact device-pixel distances to its edge. */
++/* Decoration thickness: whole device pixels, rounded down (1px at 1.0 and 1.75,
++ * 2px at 2.0), but never erased while the logical thickness is nonzero. */
++static int decoration_pixels(double logical, double scale) {
++	if (logical <= 1e-9) return 0;
++	int pixels = floor(logical * scale + 1e-6);
++	return pixels > 0 ? pixels : 1;
++}
++
++/* Map one logical coordinate onto the projected client edges. Inside the client
++ * it follows the client's projection; outside, distances to the nearest client
++ * edge are decoration thickness. Above the client the caption band (@caption,
++ * logical) and the band beyond it are measured separately, so a top border
++ * above a titlebar gets the same thickness as the side borders. */
 +static int edge_project(double u, double start, double length, int pstart, int plength,
-+		double scale) {
-+	if (u <= start + 1e-9) return pstart - round((start - u) * scale);
-+	if (u >= start + length - 1e-9) return pstart + plength + round((u - start - length) * scale);
++		double scale, double caption) {
++	if (u <= start + 1e-9) {
++		double d = start - u;
++		return pstart - decoration_pixels(fmin(d, caption), scale)
++			- decoration_pixels(fmax(d - caption, 0), scale);
++	}
++	if (u >= start + length - 1e-9) {
++		return pstart + plength + decoration_pixels(u - start - length, scale);
++	}
 +	return pstart + round((u - start) * scale);
 +}
 +
@@ -7662,10 +7702,12 @@ index 0000000..a7a37a7
 +		struct wlr_box projected;
 +		if (scene_project_reference(&node->frame_reference->node, client, nx - x, ny - y, scale, &projected)) {
 +			double cx = client.x - (nx - x), cy = client.y - (ny - y);
-+			int left = edge_project(x, cx, client.width, projected.x, projected.width, scale);
-+			int right = edge_project(x + logical.width, cx, client.width, projected.x, projected.width, scale);
-+			int top = edge_project(y, cy, client.height, projected.y, projected.height, scale);
-+			int bottom = edge_project(y + logical.height, cy, client.height, projected.y, projected.height, scale);
++			int left = edge_project(x, cx, client.width, projected.x, projected.width, scale, 0);
++			int right = edge_project(x + logical.width, cx, client.width, projected.x, projected.width, scale, 0);
++			int top = edge_project(y, cy, client.height, projected.y, projected.height, scale,
++				node->frame_caption);
++			int bottom = edge_project(y + logical.height, cy, client.height, projected.y, projected.height, scale,
++				node->frame_caption);
 +			box = (struct wlr_box){left, top, right - left, bottom - top};
 +		}
 +	}
@@ -9051,10 +9093,10 @@ index a027faa..6f971e3 100644
  };
 diff --git a/t/wfde-fractional-scene.c b/t/wfde-fractional-scene.c
 new file mode 100644
-index 0000000..de45828
+index 0000000..a0a0303
 --- /dev/null
 +++ b/t/wfde-fractional-scene.c
-@@ -0,0 +1,362 @@
+@@ -0,0 +1,379 @@
 +/* Production scene/render regression; no session, socket or host display. */
 +#include <assert.h>
 +#include <math.h>
@@ -9215,14 +9257,19 @@ index 0000000..de45828
 +	assert(window && frame && content);
 +	content->node.projection_anchor = true;
 +	const float green[4] = {0, 1, 0, 1};
-+	const struct wlr_box edges[4] = {{-1, -1, 33, 1}, {-1, 23, 33, 1}, {-1, 0, 1, 23}, {31, 0, 1, 23}};
-+	for (int i = 0; i < 4; i++) {
-+		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height, green);
++	/* labwc's squared SSD: a 4px caption above the client, the top border above
++	 * the caption, and side borders spanning caption and client. */
++	const struct wlr_box edges[5] = {{-1, -5, 33, 1}, {-1, 23, 33, 1}, {-1, -4, 1, 27}, {31, -4, 1, 27},
++		{0, -4, 31, 4}};
++	for (int i = 0; i < 5; i++) {
++		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height,
++			i == 4 ? (float[4]){1, 0, 0, 1} : green);
 +		assert(edge);
 +		wlr_scene_node_set_position(&edge->node, edges[i].x, edges[i].y);
 +		/* Same contract as labwc's SSD: edges follow the client projection. */
 +		edge->node.frame_reference = window;
 +		edge->node.frame_client = (struct wlr_fbox){-edges[i].x, -edges[i].y, 31, 23};
++		edge->node.frame_caption = 4;
 +	}
 +	window->node.frame_reference_root = true;
 +	int nw = round(31 * scale), nh = round(23 * scale);
@@ -9275,11 +9322,23 @@ index 0000000..de45828
 +				if (cy + 1 < nh) assert(c != pixel(pixels, output, ix + cx, iy + cy + 1));
 +			}
 +		}
-+		/* Plain border rects meet the client without gaps or overlap. */
-+		assert(pixel(pixels, output, ix - 1, iy + nh / 2) == 0x00ff00);
-+		assert(pixel(pixels, output, ix + nw, iy + nh / 2) == 0x00ff00);
-+		assert(pixel(pixels, output, ix + nw / 2, iy - 1) == 0x00ff00);
-+		assert(pixel(pixels, output, ix + nw / 2, iy + nh) == 0x00ff00);
++		/* Decorations meet the client without gaps or overlap, and their
++		 * thickness is floored to whole device pixels (at least one). */
++		int t = floor(scale + 1e-6) > 0 ? floor(scale + 1e-6) : 1;
++		int cap = floor(4 * scale + 1e-6);
++		for (int k = 1; k <= t; k++) {
++			assert(pixel(pixels, output, ix - k, iy + nh / 2) == 0x00ff00);
++			assert(pixel(pixels, output, ix + nw - 1 + k, iy + nh / 2) == 0x00ff00);
++			assert(pixel(pixels, output, ix + nw / 2, iy + nh - 1 + k) == 0x00ff00);
++			assert(pixel(pixels, output, ix + nw / 2, iy - cap - k) == 0x00ff00);
++		}
++		assert(pixel(pixels, output, ix - t - 1, iy + nh / 2) == 0x0000ff);
++		assert(pixel(pixels, output, ix + nw + t, iy + nh / 2) == 0x0000ff);
++		assert(pixel(pixels, output, ix + nw / 2, iy + nh + t) == 0x0000ff);
++		assert(pixel(pixels, output, ix + nw / 2, iy - cap - t - 1) == 0x0000ff);
++		for (int k = 1; k <= cap; k++) {
++			assert(pixel(pixels, output, ix + nw / 2, iy - k) == 0xff0000);
++		}
 +		wlr_damage_ring_add_whole(&so->damage_ring);
 +		full = capture(so);
 +		compare(pixels, full, ow, oh, "move", scale, transform);
