@@ -71,6 +71,7 @@ struct wlr_scene_node {
 	// Private: decoration edges projected against this tree's client pixels.
 	struct wlr_scene_tree *frame_reference;
 	struct wlr_fbox frame_client; // client bounds relative to this node
+	double frame_caption; // logical caption height directly above the client
 	bool frame_reference_root; // native viewport changes also damage dependent edges
 
 	// Private subtree clip in node-local coordinates.

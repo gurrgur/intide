@@ -72,7 +72,8 @@ ssd_border_create(struct ssd *ssd)
 /*
  * Let a decoration node follow the client's projected edges at fractional
  * scales: a native-size client buffer may round differently from logical
- * coordinates, which would leave a one-pixel gap or overlap.
+ * coordinates, which would leave a one-pixel gap or overlap. Outside the
+ * client, decoration thickness is floored to whole device pixels.
  */
 void
 ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node)
@@ -88,6 +89,8 @@ ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node)
 	node->frame_reference = view->scene_tree;
 	node->frame_client = (struct wlr_fbox){ -x, -y, view->current.width,
 		view_effective_height(view, /* use_pending */ false) };
+	/* Caption and border thickness are floored separately to device pixels. */
+	node->frame_caption = ssd->titlebar.height;
 }
 
 void

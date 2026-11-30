@@ -85,12 +85,29 @@ static bool scene_native_size(struct wlr_scene_buffer *buffer, double scale,
 static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
 	double output_x, double output_y, double scale, struct wlr_box *result);
 
-/* Map one logical coordinate onto the projected client edges: positions at or
- * outside the client's box keep exact device-pixel distances to its edge. */
+/* Decoration thickness: whole device pixels, rounded down (1px at 1.0 and 1.75,
+ * 2px at 2.0), but never erased while the logical thickness is nonzero. */
+static int decoration_pixels(double logical, double scale) {
+	if (logical <= 1e-9) return 0;
+	int pixels = floor(logical * scale + 1e-6);
+	return pixels > 0 ? pixels : 1;
+}
+
+/* Map one logical coordinate onto the projected client edges. Inside the client
+ * it follows the client's projection; outside, distances to the nearest client
+ * edge are decoration thickness. Above the client the caption band (@caption,
+ * logical) and the band beyond it are measured separately, so a top border
+ * above a titlebar gets the same thickness as the side borders. */
 static int edge_project(double u, double start, double length, int pstart, int plength,
-		double scale) {
-	if (u <= start + 1e-9) return pstart - round((start - u) * scale);
-	if (u >= start + length - 1e-9) return pstart + plength + round((u - start - length) * scale);
+		double scale, double caption) {
+	if (u <= start + 1e-9) {
+		double d = start - u;
+		return pstart - decoration_pixels(fmin(d, caption), scale)
+			- decoration_pixels(fmax(d - caption, 0), scale);
+	}
+	if (u >= start + length - 1e-9) {
+		return pstart + plength + decoration_pixels(u - start - length, scale);
+	}
 	return pstart + round((u - start) * scale);
 }
 
@@ -136,10 +153,12 @@ static struct wlr_box scene_project_box(struct wlr_scene_node *node,
 		struct wlr_box projected;
 		if (scene_project_reference(&node->frame_reference->node, client, nx - x, ny - y, scale, &projected)) {
 			double cx = client.x - (nx - x), cy = client.y - (ny - y);
-			int left = edge_project(x, cx, client.width, projected.x, projected.width, scale);
-			int right = edge_project(x + logical.width, cx, client.width, projected.x, projected.width, scale);
-			int top = edge_project(y, cy, client.height, projected.y, projected.height, scale);
-			int bottom = edge_project(y + logical.height, cy, client.height, projected.y, projected.height, scale);
+			int left = edge_project(x, cx, client.width, projected.x, projected.width, scale, 0);
+			int right = edge_project(x + logical.width, cx, client.width, projected.x, projected.width, scale, 0);
+			int top = edge_project(y, cy, client.height, projected.y, projected.height, scale,
+				node->frame_caption);
+			int bottom = edge_project(y + logical.height, cy, client.height, projected.y, projected.height, scale,
+				node->frame_caption);
 			box = (struct wlr_box){left, top, right - left, bottom - top};
 		}
 	}

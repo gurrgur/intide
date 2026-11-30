@@ -144,7 +144,7 @@ update_button_state(struct ssd_button *button, enum lab_button_state state,
 	} else {
 		button->state_set &= ~state;
 	}
-	if (button->hover_bg) {
+			if (button->hover_bg) {
 		wlr_scene_node_set_enabled(&button->hover_bg->node,
 			button->state_set & LAB_BS_HOVERED);
 		float *color = button->pressed
@@ -340,6 +340,9 @@ ssd_titlebar_update(struct ssd *ssd)
 		wl_list_for_each(button, &subtree->buttons_left, link) {
 			wlr_scene_node_set_position(button->node, x, y);
 			x += theme->window_button_width + theme->window_button_spacing;
+			if (button->hover_bg) {
+				ssd_reference_client(ssd, &button->hover_bg->node);
+			}
 		}
 
 		x = width - corner_width;
@@ -350,6 +353,9 @@ ssd_titlebar_update(struct ssd *ssd)
 		wl_list_for_each(button, &subtree->buttons_right, link) {
 			x -= theme->window_button_width + theme->window_button_spacing;
 			wlr_scene_node_set_position(button->node, x, y);
+			if (button->hover_bg) {
+				ssd_reference_client(ssd, &button->hover_bg->node);
+			}
 		}
 	}
 

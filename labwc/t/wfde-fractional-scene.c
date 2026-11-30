@@ -158,14 +158,19 @@ static void check(double scale, enum wl_output_transform transform) {
 	assert(window && frame && content);
 	content->node.projection_anchor = true;
 	const float green[4] = {0, 1, 0, 1};
-	const struct wlr_box edges[4] = {{-1, -1, 33, 1}, {-1, 23, 33, 1}, {-1, 0, 1, 23}, {31, 0, 1, 23}};
-	for (int i = 0; i < 4; i++) {
-		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height, green);
+	/* labwc's squared SSD: a 4px caption above the client, the top border above
+	 * the caption, and side borders spanning caption and client. */
+	const struct wlr_box edges[5] = {{-1, -5, 33, 1}, {-1, 23, 33, 1}, {-1, -4, 1, 27}, {31, -4, 1, 27},
+		{0, -4, 31, 4}};
+	for (int i = 0; i < 5; i++) {
+		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height,
+			i == 4 ? (float[4]){1, 0, 0, 1} : green);
 		assert(edge);
 		wlr_scene_node_set_position(&edge->node, edges[i].x, edges[i].y);
 		/* Same contract as labwc's SSD: edges follow the client projection. */
 		edge->node.frame_reference = window;
 		edge->node.frame_client = (struct wlr_fbox){-edges[i].x, -edges[i].y, 31, 23};
+		edge->node.frame_caption = 4;
 	}
 	window->node.frame_reference_root = true;
 	int nw = round(31 * scale), nh = round(23 * scale);
@@ -218,11 +223,23 @@ static void check(double scale, enum wl_output_transform transform) {
 				if (cy + 1 < nh) assert(c != pixel(pixels, output, ix + cx, iy + cy + 1));
 			}
 		}
-		/* Plain border rects meet the client without gaps or overlap. */
-		assert(pixel(pixels, output, ix - 1, iy + nh / 2) == 0x00ff00);
-		assert(pixel(pixels, output, ix + nw, iy + nh / 2) == 0x00ff00);
-		assert(pixel(pixels, output, ix + nw / 2, iy - 1) == 0x00ff00);
-		assert(pixel(pixels, output, ix + nw / 2, iy + nh) == 0x00ff00);
+		/* Decorations meet the client without gaps or overlap, and their
+		 * thickness is floored to whole device pixels (at least one). */
+		int t = floor(scale + 1e-6) > 0 ? floor(scale + 1e-6) : 1;
+		int cap = floor(4 * scale + 1e-6);
+		for (int k = 1; k <= t; k++) {
+			assert(pixel(pixels, output, ix - k, iy + nh / 2) == 0x00ff00);
+			assert(pixel(pixels, output, ix + nw - 1 + k, iy + nh / 2) == 0x00ff00);
+			assert(pixel(pixels, output, ix + nw / 2, iy + nh - 1 + k) == 0x00ff00);
+			assert(pixel(pixels, output, ix + nw / 2, iy - cap - k) == 0x00ff00);
+		}
+		assert(pixel(pixels, output, ix - t - 1, iy + nh / 2) == 0x0000ff);
+		assert(pixel(pixels, output, ix + nw + t, iy + nh / 2) == 0x0000ff);
+		assert(pixel(pixels, output, ix + nw / 2, iy + nh + t) == 0x0000ff);
+		assert(pixel(pixels, output, ix + nw / 2, iy - cap - t - 1) == 0x0000ff);
+		for (int k = 1; k <= cap; k++) {
+			assert(pixel(pixels, output, ix + nw / 2, iy - k) == 0xff0000);
+		}
 		wlr_damage_ring_add_whole(&so->damage_ring);
 		full = capture(so);
 		compare(pixels, full, ow, oh, "move", scale, transform);
