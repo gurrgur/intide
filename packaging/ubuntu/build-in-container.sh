@@ -57,25 +57,32 @@ build_tree() {
     reindex
 }
 
-ver=$(dpkg-parsechangelog -l "$pkgdir/labwc/debian/changelog" -S Version)
-if [ "$rebuild" = 0 ] && compgen -G "$out/labwc-wfde_${ver#*:}_*.deb" >/dev/null; then
-    echo "== labwc-wfde $ver already built"
+# labwc-wfde follows packaging/arch-labwc/PKGBUILD automatically (lib.sh). A
+# built package is reused only if it came from exactly the current inputs.
+source "$pkgdir/lib.sh"
+ver=$(labwc_version /src)
+hash=$(inputs_hash /src $(labwc_inputs /src))
+if [ "$rebuild" = 0 ] && can_reuse "$out" labwc-wfde "${ver#*:}" "$hash"; then
+    echo "== labwc-wfde $ver already built from the current sources"
 else
     echo "== labwc-wfde $ver"
-    rm -rf "$build/labwc-wfde-0.20.2"
+    rm -rf "$build/labwc-wfde-${ver%-*}"
     bash "$pkgdir/prepare-labwc.sh" /src "$build" /cache
-    build_tree "$build/labwc-wfde-0.20.2"
+    build_tree "$build/labwc-wfde-${ver%-*}"
+    echo "$hash" > "$out/labwc-wfde_${ver#*:}.inputs"
 fi
 
 # Ubuntu's swayidle 1.9.0 lacks the logind bus-processing fix required by WFDE.
 ver=$(dpkg-parsechangelog -l "$pkgdir/swayidle/debian/changelog" -S Version)
-if [ "$rebuild" = 0 ] && compgen -G "$out/swayidle_${ver#*:}_*.deb" >/dev/null; then
-    echo "== swayidle $ver already built"
+hash=$(inputs_hash /src $(swayidle_inputs))
+if [ "$rebuild" = 0 ] && can_reuse "$out" swayidle "${ver#*:}" "$hash"; then
+    echo "== swayidle $ver already built from the current sources"
 else
     echo "== swayidle $ver"
     rm -rf "$build/swayidle-1.9.1"
     bash "$pkgdir/prepare-swayidle.sh" /src "$build" /cache
     build_tree "$build/swayidle-1.9.1"
+    echo "$hash" > "$out/swayidle_${ver#*:}.inputs"
 fi
 
 # WFDE uses native source packages: each release has its own complete source tar.

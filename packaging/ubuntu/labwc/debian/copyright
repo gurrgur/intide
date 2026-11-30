@@ -3,9 +3,10 @@ Upstream-Name: labwc
 Source: https://github.com/labwc/labwc
 Comment: The orig tarball assembles labwc commit
  97f28877a343e062f3178d201f0248cd9c2610cf, wlroots commit
- d783533489e1f75d6886c2ab5c5960090ef268f8 and checksum-verified WFDE
- test fixtures. Debian quilt patches match packaging/arch-labwc/PKGBUILD
- release 31. The private wlroots license is also installed as wlroots-LICENSE.
+ d783533489e1f75d6886c2ab5c5960090ef268f8. The Debian quilt patch
+ (0001-wfde.patch, exported from the in-tree labwc fork) and debian/wfde-tests
+ come from packaging/arch-labwc/PKGBUILD, which also sets the Debian revision.
+ The private wlroots license is also installed as wlroots-LICENSE.
 
 Files: *
 Copyright: 2019-2026 Johan Malm and the labwc contributors
