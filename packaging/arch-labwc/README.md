@@ -15,7 +15,20 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, current source version **`0.20.2-32`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, current source version **`0.20.2-33`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Keyboard focus while dragging (pkgrel 33)
+
+`0016-drag-keyboard-focus.patch` keeps keyboard focus on a window during
+interactive move and resize. Stock labwc clears it when the grab starts, which
+sends `wl_keyboard.leave`: Qt then deactivates the window and closes its popups
+mid-drag. WFDE's Wayfire build has the same behavior through
+`../patches/wayfire/0004-preserve-keyboard-focus-during-pointer-grabs.patch`.
+Keys pressed during the drag still reach the window; menus, Alt+Tab and the
+overview still take keyboard focus as before.
+
+`./smoke-drag-focus.sh [labwc]` checks this headlessly with a virtual pointer
+and keyboard (needs the extracted `src/` tree). It exits 1 on stock labwc.
 
 ## Independent DRM cursor updates (pkgrel 32)
 
@@ -261,7 +274,7 @@ it is **not** a proven compositor explicit-sync defect. Extra-submission perform
 has not been benchmarked, and the code marks its removal condition.
 
 Source pins, static-private wlroots packaging and scheduler defaults remain unchanged.
-The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012, then 0013, then 0014, then 0015**. The shadow repair
+The current patch series is **0001–0006, then 0009, then 0007, then 0010, then 0011, then 0012, then 0013, then 0014, then 0015, then 0016**. The shadow repair
 is rebased onto fractional geometry in pkgrel 21. No new user configuration is required.
 
 The series also lives as commits in the in-tree fork at [`labwc/`](../../labwc): a pristine

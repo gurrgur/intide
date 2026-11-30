@@ -1,7 +1,7 @@
 # Pinned labwc 0.20.2 + WFDE frames, fractional geometry, motion and overview.
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=32
+pkgrel=33
 pkgdesc='labwc with WFDE frames, fractional geometry, motion and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -37,7 +37,8 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         '0012-fractional-ssd-position.patch'
         '0013-decoration-performance.patch'
         '0014-steady-drag-performance.patch'
-        '0015-async-cursor.patch')
+        '0015-async-cursor.patch'
+        '0016-drag-keyboard-focus.patch')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'fdbbd9139535f4f9ebe769c76718511b3e87477709715f659a6c30e33a50ec74'
@@ -70,7 +71,8 @@ sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'cda1e1a317da5a6993f2b46714fa2964208fc6bb74edd27b17f1311af9fe6c92'
             '421c91935c32b671ed37da0507d4b85f6f6e07b2a4d9804ae5a4a000350e5391'
             'fafa285755fc926dcf4730d6e7bcc06895270a3dc5528ea24abba27c0b6a436e'
-            '61015be2ef7570d39d6f3edd176d2b027d2b7892d9b63b945b2ed1ee1aa4b575')
+            '61015be2ef7570d39d6f3edd176d2b027d2b7892d9b63b945b2ed1ee1aa4b575'
+            '0aa7f0d10d3676680d7bfc7c9f5f7140f20e941e31fc2d91fda7837d19658759')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -105,6 +107,7 @@ prepare() {
   patch -d "labwc-${_labwc}" -Np1 < 0013-decoration-performance.patch
   patch -d "labwc-${_labwc}" -Np1 < 0014-steady-drag-performance.patch
   patch -d "labwc-${_labwc}" -Np1 < 0015-async-cursor.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0016-drag-keyboard-focus.patch
 }
 
 build() {

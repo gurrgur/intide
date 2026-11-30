@@ -1,0 +1,39 @@
+diff --git a/src/seat.c b/src/seat.c
+index aa94e98..de01a89 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -949,16 +949,25 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
+ 		tablet_pad_cancel_for_overview(seat);
+ 	}
+ 
+-	seat->focus_override.surface = seat->wlr_seat->keyboard_state.focused_surface;
+-	if (seat->focus_override.surface) {
+-		seat->focus_override.surface_destroy.notify =
+-			handle_focus_override_surface_destroy;
+-		wl_signal_add(&seat->focus_override.surface->events.destroy,
+-			&seat->focus_override.surface_destroy);
++	/*
++	 * Interactive move/resize is a pointer grab only: the window keeps
++	 * keyboard focus, as on Windows and GNOME. A wl_keyboard.leave here
++	 * makes Qt deactivate the window (and close its popups) mid-drag.
++	 */
++	bool keep_keyboard = input_mode == LAB_INPUT_STATE_MOVE
++		|| input_mode == LAB_INPUT_STATE_RESIZE;
++	if (!keep_keyboard) {
++		seat->focus_override.surface =
++			seat->wlr_seat->keyboard_state.focused_surface;
++		if (seat->focus_override.surface) {
++			seat->focus_override.surface_destroy.notify =
++				handle_focus_override_surface_destroy;
++			wl_signal_add(&seat->focus_override.surface->events.destroy,
++				&seat->focus_override.surface_destroy);
++		}
++		seat_focus(seat, NULL, /*replace_exclusive_layer*/ false,
++			/*is_lock_surface*/ false);
+ 	}
+-
+-	seat_focus(seat, NULL, /*replace_exclusive_layer*/ false,
+-		/*is_lock_surface*/ false);
+ 	wlr_seat_pointer_clear_focus(seat->wlr_seat);
+ 	cursor_set(seat, cursor_shape);
+ }
