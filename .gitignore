@@ -21,6 +21,7 @@ packaging/wlroots-wfde/*
 !packaging/wlroots-wfde/README.md
 packaging/ubuntu/out/
 packaging/ubuntu/cache/
+packaging/ubuntu/local/
 packaging/ubuntu/*.zip
 packaging/arch-labwc/
 packaging/*/pkg/

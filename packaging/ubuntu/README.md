@@ -43,6 +43,23 @@ updates do not replace the shared orig referenced by historical `.dsc` files.
 Increment `+wfdeN` for each changed WFDE source release; backport orig archives
 are deterministic and conflicting published originals are rejected.
 
+### Without a container
+
+On an Ubuntu 26.04 amd64 host, `build-local.sh` runs the same steps natively and
+writes to `local/{build,cache,out}` instead of `out/`:
+
+```sh
+./build-local.sh               # build; rebuild labwc-wfde/swayidle only if their sources changed
+./build-local.sh --all         # install build deps, rebuild everything, install all three
+./build-local.sh --install     # rebuild WFDE, install all three current versions
+```
+
+`--install-deps` and `--install` use `sudo apt-get`; apt asks before changing
+anything. Log out and back in afterwards to run the new compositor. A built
+labwc-wfde/swayidle is reused only when its inputs (PKGBUILD, exported patch,
+Ubuntu packaging) are byte-identical, so `--all`/`--install` always pick up a
+newly exported labwc release or a re-exported patch.
+
 ## Install
 
 Copy these three files from `out/` to your **Ubuntu 26.04 amd64** machine:
