@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <drm_fourcc.h>
 #include <stdlib.h>
+#include <wlr/config.h>
 #include <wlr/interfaces/wlr_output.h>
 #include <wlr/render/allocator.h>
 #include <wlr/render/swapchain.h>
@@ -13,6 +14,10 @@
 #include "render/color.h"
 #include "types/wlr_buffer.h"
 #include "types/wlr_output.h"
+
+#if WLR_HAS_DRM_BACKEND
+#include "backend/drm/drm.h"
+#endif
 
 static bool output_set_hardware_cursor(struct wlr_output *output,
 		struct wlr_buffer *buffer, int hotspot_x, int hotspot_y) {
@@ -41,13 +46,18 @@ static bool output_move_hardware_cursor(struct wlr_output *output, int x, int y)
 	if (!output->impl->move_cursor(output, x, y)) {
 		return false;
 	}
+#if WLR_HAS_DRM_BACKEND
+	if (drm_output_has_async_cursor(output)) {
+		return true;
+	}
+#endif
 	wlr_output_update_needs_frame(output);
 	return true;
 }
 
 static void output_cursor_damage_whole(struct wlr_output_cursor *cursor);
 
-static void output_disable_hardware_cursor(struct wlr_output *output) {
+void output_disable_hardware_cursor(struct wlr_output *output) {
 	if (output->hardware_cursor == NULL) {
 		return;
 	}
@@ -462,7 +472,16 @@ bool wlr_output_cursor_move(struct wlr_output_cursor *cursor,
 		return true;
 	}
 
-	return output_move_hardware_cursor(cursor->output, (int)x, (int)y);
+	if (output_move_hardware_cursor(cursor->output, (int)x, (int)y)) {
+		return true;
+	}
+#if WLR_HAS_DRM_BACKEND
+	if (drm_output_has_async_cursor(cursor->output)) {
+		output_disable_hardware_cursor(cursor->output);
+		return true;
+	}
+#endif
+	return false;
 }
 
 struct wlr_output_cursor *wlr_output_cursor_create(struct wlr_output *output) {

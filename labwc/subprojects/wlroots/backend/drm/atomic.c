@@ -535,7 +535,7 @@ static void atomic_connector_add(struct atomic *atom,
 		if (state->primary_in_fence_fd >= 0) {
 			set_plane_in_fence_fd(atom, crtc->primary, state->primary_in_fence_fd);
 		}
-		if (crtc->cursor) {
+		if (crtc->cursor && !drm->async_cursor) {
 			if (drm_connector_is_cursor_visible(conn)) {
 				struct wlr_fbox cursor_src = {
 					.width = state->cursor_fb->wlr_buf->width,
@@ -561,7 +561,7 @@ static void atomic_connector_add(struct atomic *atom,
 		}
 	} else {
 		plane_disable(atom, crtc->primary);
-		if (crtc->cursor) {
+		if (crtc->cursor && !drm->async_cursor) {
 			plane_disable(atom, crtc->cursor);
 		}
 	}
@@ -583,6 +583,11 @@ static bool atomic_device_commit(struct wlr_drm_backend *drm,
 
 	for (size_t i = 0; i < state->connectors_len; i++) {
 		atomic_connector_add(&atom, &state->connectors[i], state->modeset);
+		struct wlr_drm_plane *cursor = state->connectors[i].connector->crtc->cursor;
+		// Simulate the legacy hide done before a real modeset without touching KMS.
+		if (drm->async_cursor && test_only && state->modeset && cursor) {
+			plane_disable(&atom, cursor);
+		}
 	}
 
 	if (test_only) {

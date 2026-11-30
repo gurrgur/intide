@@ -84,6 +84,8 @@ struct wlr_drm_crtc {
 
 	struct wlr_drm_plane *primary;
 	struct wlr_drm_plane *cursor;
+	// Held independently of primary-plane page flips.
+	struct wlr_buffer *legacy_cursor_buffer;
 
 	struct wlr_drm_crtc_props props;
 };
@@ -94,6 +96,7 @@ struct wlr_drm_backend {
 	struct wlr_drm_backend *parent;
 	const struct wlr_drm_interface *iface;
 	bool addfb2_modifiers;
+	bool async_cursor;
 
 	int fd;
 	char *name;
@@ -152,6 +155,7 @@ struct wlr_drm_connector_state {
 	struct wlr_drm_fb *primary_fb;
 	struct wlr_drm_viewport primary_viewport;
 	struct wlr_drm_fb *cursor_fb;
+	bool legacy_cursor_suspended;
 
 	struct wlr_drm_syncobj_timeline *wait_timeline;
 	uint64_t wait_point;
@@ -207,6 +211,7 @@ struct wlr_drm_connector {
 	struct wlr_drm_connector_props props;
 
 	bool cursor_enabled;
+	bool legacy_cursor_move_pending;
 	int cursor_x, cursor_y;
 	int cursor_width, cursor_height;
 	int cursor_hotspot_x, cursor_hotspot_y;
@@ -238,6 +243,7 @@ bool commit_drm_device(struct wlr_drm_backend *drm,
 int handle_drm_event(int fd, uint32_t mask, void *data);
 void destroy_drm_connector(struct wlr_drm_connector *conn);
 bool drm_connector_is_cursor_visible(struct wlr_drm_connector *conn);
+bool drm_output_has_async_cursor(struct wlr_output *output);
 size_t drm_crtc_get_gamma_lut_size(struct wlr_drm_backend *drm,
 	struct wlr_drm_crtc *crtc);
 void drm_lease_destroy(struct wlr_drm_lease *lease);

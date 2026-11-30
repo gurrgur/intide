@@ -30,6 +30,9 @@ wlroots reads these environment variables
   this can fix certain modeset failures because of bandwidth restrictions.
 * *WLR_DRM_FORCE_LIBLIFTOFF*: set to 1 to force libliftoff (by default,
   libliftoff is never used)
+* *WLR_DRM_ASYNC_CURSOR*: set to 1 to try independent legacy hardware cursor
+  updates on the primary GPU’s atomic DRM backend. The kernel may synchronize
+  these updates; this does not enable tearing for primary-plane page flips.
 
 ## Headless backend
 

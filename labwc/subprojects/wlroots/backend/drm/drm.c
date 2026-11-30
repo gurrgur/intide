@@ -3,6 +3,7 @@
 #include <drm_mode.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -112,6 +113,11 @@ bool check_drm_features(struct wlr_drm_backend *drm) {
 		wlr_log(WLR_DEBUG, "Using atomic DRM interface");
 		drm->iface = &atomic_iface;
 	}
+	if (env_parse_bool("WLR_DRM_ASYNC_CURSOR")) {
+		drm->async_cursor = drm->iface == &atomic_iface && drm->parent == NULL;
+		wlr_log(WLR_INFO, "Independent DRM cursor updates %s",
+			drm->async_cursor ? "enabled" : "unavailable on this backend");
+	}
 #ifdef DRM_CLIENT_CAP_CURSOR_PLANE_HOTSPOT
 	if (drm->iface == &atomic_iface && drmSetClientCap(drm->fd, DRM_CLIENT_CAP_CURSOR_PLANE_HOTSPOT, 1) == 0) {
 		wlr_log(WLR_INFO, "DRM_CLIENT_CAP_CURSOR_PLANE_HOTSPOT supported");
@@ -206,6 +212,15 @@ static bool init_plane(struct wlr_drm_backend *drm,
 		}
 
 		drmModeFreePropertyBlob(blob);
+	}
+
+	if (drm->async_cursor && type == DRM_PLANE_TYPE_CURSOR) {
+		bool supported = wlr_drm_format_set_has(&p->formats,
+			DRM_FORMAT_ARGB8888, DRM_FORMAT_MOD_LINEAR);
+		wlr_drm_format_set_finish(&p->formats);
+		if (supported) {
+			wlr_drm_format_set_add(&p->formats, DRM_FORMAT_ARGB8888, DRM_FORMAT_MOD_LINEAR);
+		}
 	}
 
 	uint64_t size_hints_blob_id = 0;
@@ -382,6 +397,11 @@ static void drm_plane_finish_surface(struct wlr_drm_plane *plane) {
 	finish_drm_surface(&plane->mgpu_surf);
 }
 
+static void drm_legacy_cursor_release(struct wlr_drm_crtc *crtc) {
+	wlr_buffer_unlock(crtc->legacy_cursor_buffer);
+	crtc->legacy_cursor_buffer = NULL;
+}
+
 void finish_drm_resources(struct wlr_drm_backend *drm) {
 	if (!drm) {
 		return;
@@ -393,6 +413,13 @@ void finish_drm_resources(struct wlr_drm_backend *drm) {
 
 	for (size_t i = 0; i < drm->num_crtcs; ++i) {
 		struct wlr_drm_crtc *crtc = &drm->crtcs[i];
+
+		if (crtc->legacy_cursor_buffer != NULL) {
+			if (drm->session->active && !crtc->lease) {
+				drmModeSetCursor(drm->fd, crtc->id, 0, 0, 0);
+			}
+			drm_legacy_cursor_release(crtc);
+		}
 
 		if (crtc->mode_id && crtc->own_mode_id) {
 			drmModeDestroyPropertyBlob(drm->fd, crtc->mode_id);
@@ -419,6 +446,11 @@ static struct wlr_drm_connector *get_drm_connector_from_output(
 	assert(wlr_output_is_drm(wlr_output));
 	struct wlr_drm_connector *conn = wl_container_of(wlr_output, conn, output);
 	return conn;
+}
+
+bool drm_output_has_async_cursor(struct wlr_output *output) {
+	return wlr_output_is_drm(output) &&
+		get_drm_connector_from_output(output)->backend->async_cursor;
 }
 
 static void layer_handle_addon_destroy(struct wlr_addon *addon) {
@@ -560,6 +592,99 @@ static void drm_connector_set_pending_page_flip(struct wlr_drm_connector *conn,
 	conn->pending_page_flip = page_flip;
 }
 
+static bool drm_legacy_cursor_update(struct wlr_drm_connector *conn,
+		struct wlr_buffer *buffer) {
+	int fd = conn->backend->fd;
+	struct drm_mode_cursor2 req = {
+		.flags = DRM_MODE_CURSOR_BO,
+		.crtc_id = conn->crtc->id,
+	};
+	if (buffer != NULL) {
+		struct wlr_dmabuf_attributes dmabuf;
+		// CURSOR2 supplies no format, modifier, pitch or offset to the kernel.
+		if (!wlr_buffer_get_dmabuf(buffer, &dmabuf) || dmabuf.n_planes != 1 ||
+				dmabuf.format != DRM_FORMAT_ARGB8888 || dmabuf.modifier != DRM_FORMAT_MOD_LINEAR ||
+				dmabuf.offset[0] != 0 || dmabuf.stride[0] != (uint32_t)buffer->width * 4) {
+			wlr_drm_conn_log(conn, WLR_DEBUG, "Cursor buffer is incompatible with CURSOR2");
+			return false;
+		}
+
+		// The driver's async path can program the BO without waiting on its write fence.
+		struct pollfd pfd = { .fd = dmabuf.fd[0], .events = POLLIN };
+		// shortcut: wait up to 50 ms for image writes, use an event source if this stalls image changes.
+		if (poll(&pfd, 1, 50) != 1 || pfd.revents != POLLIN) {
+			wlr_drm_conn_log(conn, WLR_DEBUG, "Cursor buffer not ready for CURSOR2");
+			return false;
+		}
+		if (drmPrimeFDToHandle(fd, dmabuf.fd[0], &req.handle) != 0) {
+			wlr_drm_conn_log_errno(conn, WLR_DEBUG, "Cursor BO import failed");
+			return false;
+		}
+		req.flags |= DRM_MODE_CURSOR_MOVE;
+		req.width = buffer->width;
+		req.height = buffer->height;
+		req.x = conn->cursor_x;
+		req.y = conn->cursor_y;
+		req.hot_x = conn->cursor_hotspot_x;
+		req.hot_y = conn->cursor_hotspot_y;
+	}
+
+	bool ok = drmIoctl(fd, DRM_IOCTL_MODE_CURSOR2, &req) == 0;
+	if (!ok) {
+		wlr_drm_conn_log_errno(conn, WLR_DEBUG, "Independent cursor %s failed (CURSOR2)",
+			buffer != NULL ? "image update" : "hide");
+	}
+	if (req.handle != 0 && drmCloseBufferHandle(fd, req.handle) != 0) {
+		wlr_log_errno(WLR_ERROR, "drmCloseBufferHandle failed");
+	}
+	return ok;
+}
+
+static bool drm_legacy_cursor_prepare(struct wlr_drm_connector_state *state, bool modeset) {
+	struct wlr_drm_connector *conn = state->connector;
+	struct wlr_drm_crtc *crtc = conn->crtc;
+	if (crtc->cursor == NULL || conn->lease != NULL) {
+		return true;
+	}
+
+	if (!modeset) {
+		// A failed hide must not release a buffer still in use or block the scene.
+		if (!conn->cursor_enabled && crtc->legacy_cursor_buffer != NULL &&
+				drm_legacy_cursor_update(conn, NULL)) {
+			drm_legacy_cursor_release(crtc);
+		}
+		return true;
+	}
+
+	// A CRTC cannot be disabled with its cursor still attached, including after VT switch.
+	uint64_t bound_crtc;
+	if (crtc->legacy_cursor_buffer == NULL &&
+			get_drm_prop(conn->backend->fd, crtc->cursor->id, crtc->cursor->props.crtc_id,
+				&bound_crtc) && bound_crtc == 0) {
+		return true;
+	}
+	state->legacy_cursor_suspended = drm_legacy_cursor_update(conn, NULL);
+	return state->legacy_cursor_suspended;
+}
+
+static void drm_legacy_cursor_finish(struct wlr_drm_connector_state *state, bool committed) {
+	if (!state->legacy_cursor_suspended) {
+		return;
+	}
+	struct wlr_drm_connector *conn = state->connector;
+	conn->legacy_cursor_move_pending = false;
+	if (conn->cursor_enabled && (!committed || state->active)) {
+		assert(conn->crtc->legacy_cursor_buffer != NULL);
+		if (drm_legacy_cursor_update(conn, conn->crtc->legacy_cursor_buffer)) {
+			return;
+		}
+		drm_legacy_cursor_release(conn->crtc);
+		output_disable_hardware_cursor(&conn->output);
+	} else {
+		drm_legacy_cursor_release(conn->crtc);
+	}
+}
+
 static void drm_connector_apply_commit(const struct wlr_drm_connector_state *state,
 		struct wlr_drm_page_flip *page_flip) {
 	struct wlr_drm_connector *conn = state->connector;
@@ -579,7 +704,7 @@ static void drm_connector_apply_commit(const struct wlr_drm_connector_state *sta
 	}
 
 	crtc->primary->viewport = state->primary_viewport;
-	if (crtc->cursor != NULL) {
+	if (crtc->cursor != NULL && !conn->backend->async_cursor) {
 		drm_fb_copy(&crtc->cursor->queued_fb, state->cursor_fb);
 	}
 	drm_fb_clear(&conn->cursor_pending_fb);
@@ -646,7 +771,21 @@ static bool drm_commit(struct wlr_drm_backend *drm,
 		page_flip->async = (flags & DRM_MODE_PAGE_FLIP_ASYNC);
 	}
 
-	bool ok = drm->iface->commit(drm, state, page_flip, flags, test_only);
+	bool ok = false;
+	if (drm->async_cursor && !test_only) {
+		for (size_t i = 0; i < state->connectors_len; i++) {
+			if (!drm_legacy_cursor_prepare(&state->connectors[i], state->modeset)) {
+				goto finish;
+			}
+		}
+	}
+	ok = drm->iface->commit(drm, state, page_flip, flags, test_only);
+finish:
+	if (drm->async_cursor && !test_only) {
+		for (size_t i = 0; i < state->connectors_len; i++) {
+			drm_legacy_cursor_finish(&state->connectors[i], ok);
+		}
+	}
 	if (ok && !test_only) {
 		for (size_t i = 0; i < state->connectors_len; i++) {
 			drm_connector_apply_commit(&state->connectors[i], page_flip);
@@ -710,7 +849,7 @@ static void drm_connector_state_init(struct wlr_drm_connector_state *state,
 			state->primary_viewport = primary->viewport;
 		}
 
-		if (conn->cursor_enabled) {
+		if (conn->cursor_enabled && !conn->backend->async_cursor) {
 			struct wlr_drm_plane *cursor = conn->crtc->cursor;
 			assert(cursor != NULL);
 			if (conn->cursor_pending_fb != NULL) {
@@ -1142,6 +1281,27 @@ static bool drm_connector_set_cursor(struct wlr_output *output,
 		conn->cursor_hotspot_y = hotspot_y;
 	}
 
+	if (drm->async_cursor) {
+		assert(conn->cursor_pending_fb == NULL && plane->queued_fb == NULL);
+		conn->legacy_cursor_move_pending = false;
+		if (buffer == NULL) {
+			conn->cursor_enabled = false;
+			if (crtc->legacy_cursor_buffer == NULL) {
+				return true;
+			}
+		}
+		if (!drm->session->active || conn->lease != NULL ||
+				(buffer != NULL && !output->enabled) ||
+				!drm_legacy_cursor_update(conn, buffer)) {
+			return false;
+		}
+		struct wlr_buffer *locked = buffer != NULL ? wlr_buffer_lock(buffer) : NULL;
+		drm_legacy_cursor_release(crtc);
+		crtc->legacy_cursor_buffer = locked;
+		conn->cursor_enabled = buffer != NULL;
+		return true;
+	}
+
 	conn->cursor_enabled = false;
 	drm_fb_clear(&conn->cursor_pending_fb);
 	if (buffer != NULL) {
@@ -1196,6 +1356,24 @@ static bool drm_connector_set_cursor(struct wlr_output *output,
 	return true;
 }
 
+static bool drm_legacy_cursor_move(struct wlr_drm_connector *conn) {
+	struct wlr_drm_backend *drm = conn->backend;
+	if (!drm->session->active || !conn->output.enabled || conn->lease != NULL) {
+		return false;
+	}
+
+	conn->legacy_cursor_move_pending = false;
+	if (drmModeMoveCursor(drm->fd, conn->crtc->id, conn->cursor_x, conn->cursor_y) == 0) {
+		return true;
+	}
+	if (errno == EBUSY && conn->pending_page_flip != NULL) {
+		conn->legacy_cursor_move_pending = true;
+		return true;
+	}
+	wlr_drm_conn_log_errno(conn, WLR_DEBUG, "Independent cursor move failed");
+	return false;
+}
+
 static bool drm_connector_move_cursor(struct wlr_output *output,
 		int x, int y) {
 	struct wlr_drm_connector *conn = get_drm_connector_from_output(output);
@@ -1219,9 +1397,13 @@ static bool drm_connector_move_cursor(struct wlr_output *output,
 	box.x -= conn->cursor_hotspot_x;
 	box.y -= conn->cursor_hotspot_y;
 
+	bool changed = conn->cursor_x != box.x || conn->cursor_y != box.y;
 	conn->cursor_x = box.x;
 	conn->cursor_y = box.y;
 
+	if (conn->backend->async_cursor && conn->cursor_enabled && changed) {
+		return drm_legacy_cursor_move(conn);
+	}
 	return true;
 }
 
@@ -1258,6 +1440,10 @@ static void drm_connector_destroy_output(struct wlr_output *output) {
 	}
 
 	conn->output = (struct wlr_output){0};
+	if (conn->backend->async_cursor) {
+		conn->cursor_enabled = false;
+		conn->legacy_cursor_move_pending = false;
+	}
 }
 
 static const struct wlr_drm_format_set *drm_connector_get_cursor_formats(
@@ -2047,6 +2233,9 @@ static void handle_page_flip(int fd, unsigned seq,
 		plane->current_release_point = plane->queued_release_point;
 		plane->queued_release_timeline = NULL;
 		plane->queued_release_point = 0;
+	}
+	if (conn->legacy_cursor_move_pending && !drm_legacy_cursor_move(conn)) {
+		output_disable_hardware_cursor(&conn->output);
 	}
 	if (conn->crtc->cursor && conn->crtc->cursor->queued_fb) {
 		drm_fb_move(&conn->crtc->cursor->current_fb,
