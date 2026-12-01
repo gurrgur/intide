@@ -20,14 +20,15 @@ index 3414247..3226fd4 100644
  	Minimize all windows in the current workspace so that the desktop
  	becomes visible. On calling the action again the hidden windows are
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
-index cf142cf..7461a49 100644
+index cf142cf..0f128e3 100644
 --- a/docs/labwc-config.5.scd
 +++ b/docs/labwc-config.5.scd
-@@ -173,6 +173,15 @@ this is for compatibility with Openbox.
+@@ -173,6 +173,16 @@ this is for compatibility with Openbox.
    <decoration>server</decoration>
    <gap>0</gap>
    <adaptiveSync>no</adaptiveSync>
-+  <maxRenderTime>0</maxRenderTime>
++  <compositorRenderBudget>0</compositorRenderBudget>
++  <clientRenderBudget>0</clientRenderBudget>
 +  <overview>
 +    <enabled>yes</enabled>
 +    <includeMinimized>yes</includeMinimized>
@@ -39,7 +40,7 @@ index cf142cf..7461a49 100644
    <allowTearing>no</allowTearing>
    <autoEnableOutputs>yes</autoEnableOutputs>
    <hdr>no</hdr>
-@@ -193,6 +202,74 @@ this is for compatibility with Openbox.
+@@ -193,6 +203,87 @@ this is for compatibility with Openbox.
  	The distance in pixels between windows and output edges when using
  	movement actions, for example MoveToEdge. Default is 0.
  
@@ -70,13 +71,14 @@ index cf142cf..7461a49 100644
 +	Desktop switching affects every output. Default yes. Disabling this does
 +	not disable the native GoToDesktop action or keyboard bindings.
 +
-+*<core><maxRenderTime>* [0..1000]
-+	Constant render budget in integer milliseconds before the next predicted
-+	presentation, applied independently to every output. Default 0 disables
-+	late repaint and preserves immediate rendering and callback ordering.
-+	Positive values may delay rendering while sending frame callbacks early,
-+	so the eventual commit can use newer client content. This is a budget,
-+	not a delay: smaller values render later.
++*<core><compositorRenderBudget>* [0..1000]
++	Compositor render budget: integer milliseconds before the next predicted
++	presentation at which compositing starts, applied independently to every
++	output. Default 0 disables late repaint and preserves immediate rendering
++	and callback ordering. Positive values may delay rendering while sending
++	frame callbacks early, so the eventual commit can use newer client
++	content. This is a budget, not a delay: smaller values render later.
++	The deprecated name <maxRenderTime> is still accepted.
 +
 +	Only fresh, fixed-refresh DRM presentation timing is used. Unknown or
 +	stale timing, adaptive sync, tearing and output reconfiguration fall back
@@ -101,6 +103,18 @@ index cf142cf..7461a49 100644
 +	means stale or insufficient remaining time. Future counts successful
 +	deferred arms using a future timestamp; maxahead_ns is the largest lead
 +	among those arms, not all presentation events or rejected phases.
++	Heldcallbacks counts frames whose callbacks waited for the client budget.
++
++*<core><clientRenderBudget>* [0..1000]
++	Client render budget: integer milliseconds before compositing starts at
++	which frame callbacks are sent, so clients receive them
++	compositorRenderBudget + clientRenderBudget milliseconds before the next
++	predicted presentation. Requires a positive compositorRenderBudget.
++	Default 0 sends callbacks as soon as the frame starts, the earliest
++	point. When the budget does not fit before the planned composite,
++	callbacks are sent immediately. Smaller values let clients sample input
++	later but leave less time to render; a client that commits after
++	compositing starts is shown one refresh later.
 +	Commits count successful output commits; buffers count those with a buffer.
 +	Deferredbuffers count buffer commits during the deferred timer. Matched
 +	counts their subsequent presentations by commit sequence; missed counts
@@ -115,14 +129,17 @@ index cf142cf..7461a49 100644
  	Enable adaptive sync. Default is no.
  
 diff --git a/docs/rc.xml.all b/docs/rc.xml.all
-index 8e08432..41cd19d 100644
+index 8e08432..c6750cf 100644
 --- a/docs/rc.xml.all
 +++ b/docs/rc.xml.all
-@@ -11,6 +11,16 @@
+@@ -11,6 +11,19 @@
      <decoration>server</decoration>
      <gap>0</gap>
      <adaptiveSync>no</adaptiveSync>
-+    <maxRenderTime>0</maxRenderTime>
++    <!-- ms before vblank that compositing starts; 0 disables late repaint -->
++    <compositorRenderBudget>0</compositorRenderBudget>
++    <!-- ms before compositing that frame callbacks go out; 0 = at frame start -->
++    <clientRenderBudget>0</clientRenderBudget>
 +    <!-- WFDE fork: modal overview; unsupported renderers refuse entry. -->
 +    <overview>
 +      <enabled>yes</enabled>
@@ -150,7 +167,7 @@ index b09aa35..7e28852 100644
  void action_arg_add_actionlist(struct action *action, const char *key);
 diff --git a/include/common/repaint-diagnostics.h b/include/common/repaint-diagnostics.h
 new file mode 100644
-index 0000000..024ac72
+index 0000000..95c8797
 --- /dev/null
 +++ b/include/common/repaint-diagnostics.h
 @@ -0,0 +1,148 @@
@@ -201,7 +218,7 @@ index 0000000..024ac72
 +}
 +
 +struct repaint_diagnostics {
-+	uint64_t frames, coalesced, deferred, immediate, armfail;
++	uint64_t frames, coalesced, deferred, immediate, armfail, heldcallbacks;
 +	uint64_t future, maxahead_ns;
 +	uint64_t fallback[REPAINT_REASON_COUNT];
 +	uint64_t timerfired, timerblocked, commits, buffers, deferredbuffers;
@@ -304,10 +321,10 @@ index 0000000..024ac72
 +#endif
 diff --git a/include/common/repaint.h b/include/common/repaint.h
 new file mode 100644
-index 0000000..5cbe020
+index 0000000..19d8c6e
 --- /dev/null
 +++ b/include/common/repaint.h
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,155 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_REPAINT_H
 +#define LABWC_REPAINT_H
@@ -323,10 +340,12 @@ index 0000000..5cbe020
 +	int refresh_ns;
 +	bool valid;
 +	bool deferred;
++	bool callback_deferred;
 +};
 +
 +struct repaint_ops {
 +	bool (*arm)(void *data, int delay_ms);
++	bool (*arm_callback)(void *data, int delay_ms);
 +	void (*commit)(void *data);
 +	void (*frame_done)(void *data);
 +};
@@ -386,29 +405,64 @@ index 0000000..5cbe020
 +	return delay > 0 ? delay : 0;
 +}
 +
++/*
++ * Milliseconds from now until frame callbacks are due: client_budget before
++ * the composite planned in delay ms. Zero sends them now (disabled, or the
++ * client budget does not fit before the composite).
++ */
++static inline int
++repaint_callback_delay(int delay, int client_budget)
++{
++	int callback = client_budget > 0 ? delay - client_budget : 0;
++	return callback > 0 ? callback : 0;
++}
++
 +/* The immediate path deliberately keeps commit-before-callback ordering. */
 +static inline void
-+repaint_frame(struct repaint *repaint, int budget, const struct timespec *now,
-+		bool can_defer, const struct repaint_ops *ops, void *data)
++repaint_frame(struct repaint *repaint, int budget, int client_budget,
++		const struct timespec *now, bool can_defer,
++		const struct repaint_ops *ops, void *data)
 +{
 +	if (repaint->deferred) {
 +		return;
 +	}
 +	int delay = can_defer ? repaint_delay(repaint, budget, now) : 0;
-+	if (delay && ops->arm(data, delay)) {
-+		repaint->deferred = true;
-+	} else {
++	if (!delay || !ops->arm(data, delay)) {
 +		ops->commit(data);
++		ops->frame_done(data);
++		return;
++	}
++	repaint->deferred = true;
++	int callback = repaint_callback_delay(delay, client_budget);
++	if (callback && ops->arm_callback(data, callback)) {
++		repaint->callback_deferred = true;
++		return;
 +	}
 +	ops->frame_done(data);
 +}
 +
++/* Callback timer: release frame callbacks held for the client budget. */
++static inline void
++repaint_callback(struct repaint *repaint, const struct repaint_ops *ops, void *data)
++{
++	if (repaint->callback_deferred) {
++		repaint->callback_deferred = false;
++		ops->frame_done(data);
++	}
++}
++
++/*
++ * Drops the planned composite. Held callbacks are released at once so no
++ * client waits for a frame that will not come. Returns whether a composite
++ * was pending; the caller disarms both timers and reschedules.
++ */
 +static inline bool
-+repaint_invalidate(struct repaint *repaint)
++repaint_invalidate(struct repaint *repaint, const struct repaint_ops *ops, void *data)
 +{
 +	bool pending = repaint->deferred;
 +	repaint->deferred = false;
 +	repaint->valid = false;
++	repaint_callback(repaint, ops, data);
 +	return pending;
 +}
 +
@@ -421,18 +475,23 @@ index 0000000..5cbe020
 +	if (pending && allowed) {
 +		ops->commit(data);
 +	}
++	/* Callback timer lost the race: fall back to commit-then-callback. */
++	repaint_callback(repaint, ops, data);
 +}
 +
 +#endif
 diff --git a/include/config/rcxml.h b/include/config/rcxml.h
-index 320fbdd..142c5fe 100644
+index 320fbdd..fa8a00d 100644
 --- a/include/config/rcxml.h
 +++ b/include/config/rcxml.h
-@@ -79,6 +79,14 @@ struct rcxml {
+@@ -79,6 +79,17 @@ struct rcxml {
  	bool hide_maximized_window_titlebar;
  	int gap;
  	enum adaptive_sync_mode adaptive_sync;
-+	int max_render_time; /* milliseconds before predicted presentation; 0 disables */
++	/* Milliseconds before the predicted vblank at which compositing starts; 0 disables */
++	int compositor_render_budget;
++	/* Milliseconds before compositing starts at which frame callbacks go out; 0 disables */
++	int client_render_budget;
 +	/* <core><overview>: behavior only, appearance is theme-derived */
 +	bool overview_enabled;
 +	bool overview_include_minimized;
@@ -734,7 +793,7 @@ index 87a4219..ea59ed3 100644
  void interactive_set_grab_context(const struct cursor_context *ctx);
  void interactive_begin(struct view *view, enum input_mode mode,
 diff --git a/include/output.h b/include/output.h
-index c17defa..428fd28 100644
+index c17defa..a933c1a 100644
 --- a/include/output.h
 +++ b/include/output.h
 @@ -4,6 +4,8 @@
@@ -746,19 +805,20 @@ index c17defa..428fd28 100644
  
  #define LAB_NR_LAYERS (4)
  
-@@ -26,6 +28,11 @@ struct output {
+@@ -26,6 +28,12 @@ struct output {
  	struct wl_listener destroy;
  	struct wl_listener frame;
  	struct wl_listener request_state;
 +	struct wl_listener repaint_present;
 +	struct wl_listener repaint_commit;
 +	struct wl_event_source *repaint_timer;
++	struct wl_event_source *repaint_callback_timer;
 +	struct repaint repaint;
 +	struct repaint_diagnostics repaint_diag;
  
  	/*
  	 * Unique power-of-two ID used in bitsets such as view->outputs.
-@@ -44,9 +51,11 @@ struct output {
+@@ -44,9 +52,11 @@ struct output {
  
  void output_init(void);
  void output_finish(void);
@@ -1251,7 +1311,7 @@ index 31a8fe5..b80b9e3 100644
  		magnifier_set_scale(MAGNIFY_INCREASE);
  		break;
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
-index b341e8e..7e3b5b4 100644
+index b341e8e..04c0046 100644
 --- a/src/config/rcxml.c
 +++ b/src/config/rcxml.c
 @@ -21,6 +21,7 @@
@@ -1270,7 +1330,7 @@ index b341e8e..7e3b5b4 100644
  	};
  
  	static_assert(ARRAY_SIZE(ifaces) <= 32,
-@@ -1153,6 +1155,28 @@ entry(xmlNode *node, char *nodename, char *content)
+@@ -1153,6 +1155,37 @@ entry(xmlNode *node, char *nodename, char *content)
  		rc.gap = atoi(content);
  	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
  		set_adaptive_sync_mode(content, &rc.adaptive_sync);
@@ -1292,18 +1352,28 @@ index b341e8e..7e3b5b4 100644
 +		set_bool(content, &rc.overview_invert);
 +	} else if (!strcasecmp(nodename, "workspaceSwipe.overview.core")) {
 +		set_bool(content, &rc.overview_workspace_swipe);
++	} else if (!strcasecmp(nodename, "compositorRenderBudget.core")) {
++		if (!repaint_parse_budget(content, &rc.compositor_render_budget)) {
++			wlr_log(WLR_ERROR, "Invalid compositorRenderBudget (expected integer 0..1000): %s", content);
++		}
 +	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
-+		if (!repaint_parse_budget(content, &rc.max_render_time)) {
++		wlr_log(WLR_ERROR, "<core><maxRenderTime> is deprecated, use <compositorRenderBudget>");
++		if (!repaint_parse_budget(content, &rc.compositor_render_budget)) {
 +			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
++		}
++	} else if (!strcasecmp(nodename, "clientRenderBudget.core")) {
++		if (!repaint_parse_budget(content, &rc.client_render_budget)) {
++			wlr_log(WLR_ERROR, "Invalid clientRenderBudget (expected integer 0..1000): %s", content);
 +		}
  	} else if (!strcasecmp(nodename, "allowTearing.core")) {
  		set_tearing_mode(content, &rc.allow_tearing);
  	} else if (!strcasecmp(nodename, "Hdr.core")) {
-@@ -1532,6 +1556,13 @@ rcxml_init(void)
+@@ -1532,6 +1565,14 @@ rcxml_init(void)
  
  	rc.gap = 0;
  	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
-+	rc.max_render_time = 0;
++	rc.compositor_render_budget = 0;
++	rc.client_render_budget = 0;
 +	rc.overview_enabled = true;
 +	rc.overview_include_minimized = true;
 +	rc.overview_middle_click_close = true;
@@ -2301,7 +2371,7 @@ index 05163cf..87357b6 100644
    'regions.c',
    'resistance.c',
 diff --git a/src/output.c b/src/output.c
-index 1308f56..67937ac 100644
+index 1308f56..6ee6a34 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -11,6 +11,8 @@
@@ -2322,7 +2392,7 @@ index 1308f56..67937ac 100644
  #include "regions.h"
  #include "session-lock.h"
  #include "view.h"
-@@ -248,6 +252,165 @@ output_get_tearing_allowance(struct output *output)
+@@ -248,6 +252,193 @@ output_get_tearing_allowance(struct output *output)
  	return view->force_tearing == LAB_STATE_ENABLED;
  }
  
@@ -2379,7 +2449,21 @@ index 1308f56..67937ac 100644
 +	struct output *output = data;
 +	bool armed = output->repaint_timer
 +		&& wl_event_source_timer_update(output->repaint_timer, delay_ms) == 0;
-+	if (rc.max_render_time > 0 && !armed) {
++	if (rc.compositor_render_budget > 0 && !armed) {
++		++output->repaint_diag.armfail;
++	}
++	return armed;
++}
++
++static bool
++repaint_arm_callback(void *data, int delay_ms)
++{
++	struct output *output = data;
++	bool armed = output->repaint_callback_timer
++		&& wl_event_source_timer_update(output->repaint_callback_timer, delay_ms) == 0;
++	if (armed) {
++		++output->repaint_diag.heldcallbacks;
++	} else {
 +		++output->repaint_diag.armfail;
 +	}
 +	return armed;
@@ -2387,6 +2471,7 @@ index 1308f56..67937ac 100644
 +
 +static const struct repaint_ops repaint_ops = {
 +	.arm = repaint_arm,
++	.arm_callback = repaint_arm_callback,
 +	.commit = repaint_commit,
 +	.frame_done = repaint_frame_done,
 +};
@@ -2396,9 +2481,9 @@ index 1308f56..67937ac 100644
 +{
 +	struct output *output = data;
 +	bool pending = output->repaint.deferred;
-+	bool allowed = rc.max_render_time > 0 && output->repaint.valid
++	bool allowed = rc.compositor_render_budget > 0 && output->repaint.valid
 +		&& output_defer_guard(output) == REPAINT_READY;
-+	if (rc.max_render_time > 0) {
++	if (rc.compositor_render_budget > 0) {
 +		++output->repaint_diag.timerfired;
 +		if (pending && !allowed) {
 +			++output->repaint_diag.timerblocked;
@@ -2414,13 +2499,22 @@ index 1308f56..67937ac 100644
 +	return 0;
 +}
 +
++static int
++handle_repaint_callback_timer(void *data)
++{
++	struct output *output = data;
++	repaint_callback(&output->repaint, &repaint_ops, output);
++	return 0;
++}
++
 +void
 +output_repaint_report(struct output *output)
 +{
 +	struct repaint_diagnostics *d = &output->repaint_diag;
-+	if (rc.max_render_time > 0
++	if (rc.compositor_render_budget > 0
 +			&& (d->frames || d->commits || d->timerfired || d->matched || d->discarded)) {
-+		fprintf(stderr, "labwc-repaint output=%s budget_ms=%d"
++		fprintf(stderr, "labwc-repaint output=%s compositor_budget_ms=%d"
++			" client_budget_ms=%d heldcallbacks=%"PRIu64
 +			" frames=%"PRIu64" coalesced=%"PRIu64" deferred=%"PRIu64
 +			" future=%"PRIu64" maxahead_ns=%"PRIu64
 +			" immediate=%"PRIu64" skip_unusable=%"PRIu64" skip_session=%"PRIu64
@@ -2430,7 +2524,8 @@ index 1308f56..67937ac 100644
 +			" commits=%"PRIu64" buffers=%"PRIu64" deferredbuffers=%"PRIu64
 +			" matched=%"PRIu64" missed=%"PRIu64" discarded=%"PRIu64
 +			" untracked=%"PRIu64" awaiting=%d\n",
-+			output->wlr_output->name, rc.max_render_time,
++			output->wlr_output->name, rc.compositor_render_budget,
++			rc.client_render_budget, d->heldcallbacks,
 +			d->frames, d->coalesced, d->deferred, d->future, d->maxahead_ns, d->immediate,
 +			d->fallback[REPAINT_UNUSABLE], d->fallback[REPAINT_SESSION],
 +			d->fallback[REPAINT_FLIP], d->fallback[REPAINT_VRR],
@@ -2445,10 +2540,13 @@ index 1308f56..67937ac 100644
 +void
 +output_repaint_invalidate(struct output *output)
 +{
-+	bool pending = repaint_invalidate(&output->repaint);
 +	if (output->repaint_timer) {
 +		wl_event_source_timer_update(output->repaint_timer, 0);
 +	}
++	if (output->repaint_callback_timer) {
++		wl_event_source_timer_update(output->repaint_callback_timer, 0);
++	}
++	bool pending = repaint_invalidate(&output->repaint, &repaint_ops, output);
 +	if (pending) {
 +		wlr_output_schedule_frame(output->wlr_output);
 +	}
@@ -2459,7 +2557,7 @@ index 1308f56..67937ac 100644
 +{
 +	struct output *output = wl_container_of(listener, output, repaint_commit);
 +	const struct wlr_output_event_commit *event = data;
-+	if (rc.max_render_time > 0) {
++	if (rc.compositor_render_budget > 0) {
 +		repaint_diag_commit(&output->repaint_diag, output->wlr_output->commit_seq,
 +			event->state->committed & WLR_OUTPUT_STATE_BUFFER);
 +	}
@@ -2473,7 +2571,7 @@ index 1308f56..67937ac 100644
 +{
 +	struct output *output = wl_container_of(listener, output, repaint_present);
 +	const struct wlr_output_event_present *event = data;
-+	if (rc.max_render_time > 0) {
++	if (rc.compositor_render_budget > 0) {
 +		repaint_diag_present(&output->repaint_diag, event->commit_seq,
 +			event->presented, event->when);
 +	}
@@ -2488,25 +2586,25 @@ index 1308f56..67937ac 100644
  static void
  handle_output_frame(struct wl_listener *listener, void *data)
  {
-@@ -256,7 +419,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -256,7 +447,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * frame - which is typically at 60 Hz.
  	 */
  	struct output *output = wl_container_of(listener, output, frame);
-+	if (rc.max_render_time > 0) {
++	if (rc.compositor_render_budget > 0) {
 +		++output->repaint_diag.frames;
 +	}
  	if (!output_is_usable(output)) {
-+		if (rc.max_render_time > 0) {
++		if (rc.compositor_render_budget > 0) {
 +			++output->repaint_diag.fallback[REPAINT_UNUSABLE];
 +		}
  		return;
  	}
  
-@@ -265,20 +434,46 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -265,20 +462,46 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * skip painting the session when it exists but is not active.
  	 */
  	if (server.session && !server.session->active) {
-+		if (rc.max_render_time > 0) {
++		if (rc.compositor_render_budget > 0) {
 +			++output->repaint_diag.fallback[REPAINT_SESSION];
 +		}
  		return;
@@ -2520,7 +2618,7 @@ index 1308f56..67937ac 100644
 -
 -	lab_wlr_scene_output_commit(scene_output, pending);
 -
-+	if (!rc.max_render_time) {
++	if (!rc.compositor_render_budget) {
 +		repaint_commit(output);
 +		repaint_frame_done(output);
 +		return;
@@ -2538,7 +2636,7 @@ index 1308f56..67937ac 100644
 +		if (reason == REPAINT_READY) {
 +			if (!repaint_diag_phase_valid(&output->repaint, now)) {
 +				reason = REPAINT_PHASE;
-+			} else if (!repaint_delay(&output->repaint, rc.max_render_time, &now)) {
++			} else if (!repaint_delay(&output->repaint, rc.compositor_render_budget, &now)) {
 +				reason = REPAINT_DEADLINE;
 +			}
 +		}
@@ -2546,8 +2644,8 @@ index 1308f56..67937ac 100644
 +			++output->repaint_diag.fallback[reason];
 +		}
 +	}
-+	repaint_frame(&output->repaint, rc.max_render_time, &now,
-+		can_defer, &repaint_ops, output);
++	repaint_frame(&output->repaint, rc.compositor_render_budget,
++		rc.client_render_budget, &now, can_defer, &repaint_ops, output);
 +	if (!coalesced) {
 +		if (output->repaint.deferred) {
 +			repaint_diag_armed(&output->repaint_diag, &output->repaint, now);
@@ -2558,19 +2656,22 @@ index 1308f56..67937ac 100644
  }
  
  static void
-@@ -286,6 +481,11 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -286,6 +509,14 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  {
  	struct output *output = wl_container_of(listener, output, destroy);
  	struct seat *seat = &server.seat;
 +	if (output->repaint_timer) {
 +		wl_event_source_remove(output->repaint_timer);
 +	}
++	if (output->repaint_callback_timer) {
++		wl_event_source_remove(output->repaint_callback_timer);
++	}
 +	wl_list_remove(&output->repaint_present.link);
 +	wl_list_remove(&output->repaint_commit.link);
  	regions_evacuate_output(output);
  	regions_destroy(seat, &output->regions);
  	if (seat->overlay.active.output == output) {
-@@ -305,6 +505,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -305,6 +536,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  		wlr_scene_output_destroy(output->scene_output);
  		output->scene_output = NULL;
  	}
@@ -2580,7 +2681,7 @@ index 1308f56..67937ac 100644
  
  	wl_list_remove(&output->link);
  	wl_list_remove(&output->frame.link);
-@@ -331,6 +534,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -331,6 +565,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  	}
  
  	wlr_output_state_finish(&output->pending);
@@ -2588,12 +2689,14 @@ index 1308f56..67937ac 100644
  
  	/*
  	 * Ensure that we don't accidentally try to dereference
-@@ -705,6 +909,12 @@ handle_new_output(struct wl_listener *listener, void *data)
+@@ -705,6 +940,14 @@ handle_new_output(struct wl_listener *listener, void *data)
  	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
  	output->frame.notify = handle_output_frame;
  	wl_signal_add(&wlr_output->events.frame, &output->frame);
 +	output->repaint_timer = wl_event_loop_add_timer(server.wl_event_loop,
 +		handle_repaint_timer, output);
++	output->repaint_callback_timer = wl_event_loop_add_timer(server.wl_event_loop,
++		handle_repaint_callback_timer, output);
 +	output->repaint_present.notify = handle_repaint_present;
 +	wl_signal_add(&wlr_output->events.present, &output->repaint_present);
 +	output->repaint_commit.notify = handle_repaint_commit;
@@ -2601,7 +2704,7 @@ index 1308f56..67937ac 100644
  
  	output->request_state.notify = handle_output_request_state;
  	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
-@@ -1024,6 +1234,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
+@@ -1024,6 +1267,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
  	/* Re-set cursor image in case scale changed */
  	cursor_update_focus();
  	cursor_update_image(&server.seat);
@@ -2610,7 +2713,7 @@ index 1308f56..67937ac 100644
  }
  
  /*
-@@ -1075,6 +1287,7 @@ do_output_layout_change(void)
+@@ -1075,6 +1320,7 @@ do_output_layout_change(void)
  		}
  		output_update_for_layout_change();
  		seat_output_layout_changed(&server.seat);
@@ -2618,7 +2721,7 @@ index 1308f56..67937ac 100644
  	}
  }
  
-@@ -1143,7 +1356,7 @@ output_from_name(const char *name)
+@@ -1143,7 +1389,7 @@ output_from_name(const char *name)
  }
  
  struct output *
@@ -2627,7 +2730,7 @@ index 1308f56..67937ac 100644
  {
  	double closest_x, closest_y;
  	wlr_output_layout_closest_point(server.output_layout, NULL, lx, ly,
-@@ -1255,6 +1468,7 @@ output_update_usable_area(struct output *output)
+@@ -1255,6 +1501,7 @@ output_update_usable_area(struct output *output)
  		xwayland_update_workarea();
  #endif
  		desktop_arrange_all_views();
@@ -11219,10 +11322,10 @@ index 0000000..3a01658
 +}
 diff --git a/t/wfde-repaint.c b/t/wfde-repaint.c
 new file mode 100644
-index 0000000..8684250
+index 0000000..96c7372
 --- /dev/null
 +++ b/t/wfde-repaint.c
-@@ -0,0 +1,293 @@
+@@ -0,0 +1,368 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#define _POSIX_C_SOURCE 200809L
 +#include <assert.h>
@@ -11232,8 +11335,8 @@ index 0000000..8684250
 +
 +struct fake {
 +	char calls[64];
-+	int count, delay, scene, committed;
-+	bool timer, fail;
++	int count, delay, callback_delay, scene, committed;
++	bool timer, fail, callback_fail;
 +};
 +
 +static void call(struct fake *fake, char c) { fake->calls[fake->count++] = c; }
@@ -11245,6 +11348,13 @@ index 0000000..8684250
 +	fake->timer = !fake->fail;
 +	return fake->timer;
 +}
++static bool arm_callback(void *data, int delay)
++{
++	struct fake *fake = data;
++	call(fake, 'B');
++	fake->callback_delay = delay;
++	return !fake->callback_fail;
++}
 +static void commit(void *data)
 +{
 +	struct fake *fake = data;
@@ -11252,7 +11362,10 @@ index 0000000..8684250
 +	fake->committed = fake->scene;
 +}
 +static void done(void *data) { call(data, 'D'); }
-+static const struct repaint_ops ops = { arm, commit, done };
++static const struct repaint_ops ops = {
++	.arm = arm, .arm_callback = arm_callback,
++	.commit = commit, .frame_done = done,
++};
 +
 +static void test_diagnostics(void)
 +{
@@ -11363,7 +11476,7 @@ index 0000000..8684250
 +		assert(reason == (cases[i].delay ? REPAINT_READY
 +			: cases[i].phase ? REPAINT_DEADLINE : REPAINT_PHASE));
 +		struct fake f = {0};
-+		repaint_frame(&r, 2, &cases[i].now, true, &ops, &f);
++		repaint_frame(&r, 2, 0, &cases[i].now, true, &ops, &f);
 +		assert(!strcmp(f.calls, cases[i].delay ? "AD" : "CD"));
 +	}
 +	struct timespec bad[] = { {-1, 0}, {0, -1}, {0, 1000000000} };
@@ -11381,7 +11494,7 @@ index 0000000..8684250
 +	struct repaint r = { .presented = {10, 900446424}, .refresh_ns = 8333333, .valid = true };
 +	struct fake f = {0};
 +	struct repaint_diagnostics d = {0};
-+	repaint_frame(&r, 2, &now, true, &ops, &f);
++	repaint_frame(&r, 2, 0, &now, true, &ops, &f);
 +	assert(r.deferred && !strcmp(f.calls, "AD"));
 +	repaint_diag_armed(&d, &r, now); /* same post-success seam as output frame */
 +	assert(d.deferred == 1 && d.future == 1 && d.maxahead_ns == 446424);
@@ -11402,7 +11515,7 @@ index 0000000..8684250
 +		bool coalesced = r.deferred;
 +		f = (struct fake){ .fail = path == 2 };
 +		d = (struct repaint_diagnostics){0};
-+		repaint_frame(&r, path == 0 ? 0 : 2, &now, path != 1, &ops, &f);
++		repaint_frame(&r, path == 0 ? 0 : 2, 0, &now, path != 1, &ops, &f);
 +		if (!coalesced && r.deferred) {
 +			repaint_diag_armed(&d, &r, now);
 +		}
@@ -11427,10 +11540,75 @@ index 0000000..8684250
 +	assert(d.untracked == 2 && !d.matched && !d.awaiting);
 +}
 +
++/* Client budget: callbacks go out client_budget ms before the composite. */
++static void test_client_budget(void)
++{
++	assert(repaint_callback_delay(12, 0) == 0);
++	assert(repaint_callback_delay(12, 4) == 8);
++	assert(repaint_callback_delay(12, 11) == 1);
++	assert(repaint_callback_delay(12, 12) == 0); /* does not fit: send now */
++	assert(repaint_callback_delay(12, 1000) == 0);
++
++	struct repaint base = { .presented = { 10, 900000000 },
++		.refresh_ns = 16666666, .valid = true };
++	struct timespec now = { 10, 901000000 };
++
++	/* Held callback: arm composite at 12, callbacks at 12 - 4. */
++	struct repaint r = base;
++	struct fake f = {0};
++	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
++	assert(!strcmp(f.calls, "AB") && f.delay == 12 && f.callback_delay == 8);
++	assert(r.deferred && r.callback_deferred);
++	repaint_frame(&r, 3, 4, &now, true, &ops, &f); /* coalesced */
++	assert(!strcmp(f.calls, "AB"));
++	repaint_callback(&r, &ops, &f);
++	assert(!strcmp(f.calls, "ABD") && !r.callback_deferred);
++	repaint_callback(&r, &ops, &f); /* stale timer: no duplicate */
++	repaint_fire(&r, true, &ops, &f);
++	assert(!strcmp(f.calls, "ABDC") && !r.deferred);
++
++	/* Client budget too large to fit, or disabled compositor budget. */
++	r = base;
++	f = (struct fake){0};
++	repaint_frame(&r, 3, 12, &now, true, &ops, &f);
++	assert(!strcmp(f.calls, "AD") && r.deferred && !r.callback_deferred);
++	r = base;
++	f = (struct fake){0};
++	repaint_frame(&r, 0, 4, &now, true, &ops, &f);
++	assert(!strcmp(f.calls, "CD") && !r.deferred && !r.callback_deferred);
++
++	/* Callback timer failed to arm: send callbacks now. */
++	r = base;
++	f = (struct fake){ .callback_fail = true };
++	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
++	assert(!strcmp(f.calls, "ABD") && r.deferred && !r.callback_deferred);
++
++	/* Composite timer wins the race: commit, then callbacks. */
++	r = base;
++	f = (struct fake){0};
++	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
++	repaint_fire(&r, true, &ops, &f);
++	assert(!strcmp(f.calls, "ABCD") && !r.callback_deferred);
++	/* Same when execution-time guards block the commit. */
++	r = base;
++	f = (struct fake){0};
++	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
++	repaint_fire(&r, false, &ops, &f);
++	assert(!strcmp(f.calls, "ABD") && !r.deferred && !r.callback_deferred);
++
++	/* Invalidation releases held callbacks immediately. */
++	r = base;
++	f = (struct fake){0};
++	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
++	assert(repaint_invalidate(&r, &ops, &f));
++	assert(!strcmp(f.calls, "ABD") && !r.callback_deferred && !r.valid);
++}
++
 +int main(void)
 +{
 +	test_diagnostics();
 +	test_future_phase();
++	test_client_budget();
 +	int budget = 7;
 +	const char *bad[] = { "", "-1", "1001", "1ms", "1.5", "1 ",
 +		"99999999999999999999999999999999" };
@@ -11475,16 +11653,16 @@ index 0000000..8684250
 +	for (int enabled = 0; enabled < 2; ++enabled) {
 +		r = base;
 +		struct fake f = {0};
-+		repaint_frame(&r, enabled ? 3 : 0, &now, !enabled, &ops, &f);
++		repaint_frame(&r, enabled ? 3 : 0, 0, &now, !enabled, &ops, &f);
 +		assert(!strcmp(f.calls, "CD") && !r.deferred);
 +	}
 +	r = base;
 +	struct fake f = { .scene = 1 };
-+	repaint_frame(&r, 3, &now, true, &ops, &f);
++	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 +	assert(!strcmp(f.calls, "AD") && f.delay == 12 && r.deferred);
 +	/* Cursor-only demand and scanout/scene changes must not rearm or callback. */
 +	f.scene = 2;
-+	repaint_frame(&r, 3, &now, true, &ops, &f);
++	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 +	assert(!strcmp(f.calls, "AD"));
 +	repaint_fire(&r, true, &ops, &f);
 +	assert(!strcmp(f.calls, "ADC") && f.committed == 2 && !r.deferred);
@@ -11494,24 +11672,24 @@ index 0000000..8684250
 +	/* Allocation/arm failure is represented by arm returning false. */
 +	r = base;
 +	f = (struct fake){ .fail = true };
-+	repaint_frame(&r, 3, &now, true, &ops, &f);
++	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 +	assert(!strcmp(f.calls, "ACD") && !r.deferred);
 +
 +	/* Mode/disable/reload/destroy cancellation invalidates phase and demand. */
 +	r = base;
 +	f = (struct fake){0};
-+	repaint_frame(&r, 3, &now, true, &ops, &f);
-+	assert(repaint_invalidate(&r)); /* caller disarms timer and reschedules */
-+	assert(!r.valid && !r.deferred && !repaint_invalidate(&r));
++	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
++	assert(repaint_invalidate(&r, &ops, &f)); /* caller disarms timer and reschedules */
++	assert(!r.valid && !r.deferred && !repaint_invalidate(&r, &ops, &f));
 +	repaint_fire(&r, true, &ops, &f);
 +	assert(!strcmp(f.calls, "AD"));
-+	repaint_frame(&r, 3, &now, true, &ops, &f);
++	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 +	assert(!strcmp(f.calls, "ADCD"));
 +
 +	/* Changed execution-time guards suppress commit, leaving caller to reschedule. */
 +	r = base;
 +	f = (struct fake){0};
-+	repaint_frame(&r, 3, &now, true, &ops, &f);
++	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 +	repaint_fire(&r, false, &ops, &f);
 +	assert(!strcmp(f.calls, "AD") && !r.deferred);
 +	return 0;
