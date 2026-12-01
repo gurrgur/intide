@@ -297,18 +297,13 @@ def themes():
     W.combo_row(g, "Pointer size", CursorSize(), [(24, "Default (24)"), (32, "Large (32)"), (48, "Larger (48)"),
                                                   (64, "Largest (64)")])
 
-    frames = W.group(p, "Window frames", "For windows decorated by the compositor")
-    if is_labwc():
-        frames.set_description("Square frames with Windows 11 colors, following Personalization → Colors. "
-                               "Apps that draw their own title bar are shown as they draw themselves.")
-        W.spin_row(frames, "Border width (px)", IniKey("labwc/border_width", int, 1), 0, 10, 1)
-    else:
+    if not is_labwc():
+        frames = W.group(p, "Window frames", "For windows decorated by the compositor")
         W.combo_row(frames, "Frame style", IniKey("windeco/style", str, "win10"),
                     [("win10", "Windows 10"), ("win11", "Windows 11")])
         _title_font_row(frames)
         W.nav_row(frames, "Outline-only apps", "Apps that draw their own title bar, like Chrome or VS Code",
                   None, lambda: p.get_root().push("outline-apps"))
-    W.switch_row(frames, "Window shadows", IniKey("windeco/shadows", bool, True))
 
     f = W.group(p, "Fonts")
 

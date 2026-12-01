@@ -53,7 +53,7 @@ class BundledPluginSettingsTest(unittest.TestCase):
     def test_defaults_choices_and_ranges(self):
         self.build()
         expected = {
-            "windeco/style": "win10", "windeco/shadows": True,
+            "windeco/style": "win10",
             "alttab/style": "thumbnails", "alttab/all_workspaces": False,
             "alttab/include_minimized": True, "alttab/delay": 100,
             "overview/include_minimized": True, "overview/middle_click_close": True,
@@ -62,6 +62,7 @@ class BundledPluginSettingsTest(unittest.TestCase):
         self.assertFalse(any(key.startswith("kinetic/") for key in self.controls),
                          "Animation tuning must not be exposed in Settings")
         self.assertNotIn("windeco/theme", self.controls, "Frames follow the system light/dark mode")
+        self.assertNotIn("windeco/shadows", self.controls, "Shadows are not a setting")
         for key, default in expected.items():
             with self.subTest(key=key):
                 row, binding, args = self.controls[key]
@@ -114,7 +115,7 @@ class BundledPluginSettingsTest(unittest.TestCase):
                            ("alttab/style", "custom-panel")):
             self.assertEqual(self.controls[key][1].get(), value)
         self.assertEqual(self.controls["overview/fingers"][0].get_value(), 4)
-        self.controls["windeco/shadows"][0].set_active(False)
+        self.controls["alttab/include_minimized"][0].set_active(False)
         ini = WayfireIni()
         for section, key, value in (("windeco", "style", "custom-frame"),
                                     ("kinetic", "open_curve", "in-out-sine"),

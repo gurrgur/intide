@@ -52,10 +52,9 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.reload.assert_called_once()
         frames = personalization.themes()
         titles = {w.get_title() for w in descendants(frames) if isinstance(w, Adw.ActionRow)}
-        # Square frames, client-decorated apps shown as drawn: no outline or radius controls.
-        self.assertNotIn('Outline-only apps', titles)
-        self.assertNotIn('Corner radius (px)', titles)
-        self.assertIn('Border width (px)', titles)
+        # Square frames, client-decorated apps shown as drawn: no frame controls at all.
+        for title in ('Outline-only apps', 'Corner radius (px)', 'Border width (px)', 'Window shadows'):
+            self.assertNotIn(title, titles)
 
     def test_existing_switcher_without_style_shows_native_classic_default(self):
         (self.directory / 'rc.xml').write_text('<labwc_config><windowSwitcher/></labwc_config>')
