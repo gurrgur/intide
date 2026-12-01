@@ -232,15 +232,22 @@ static void surface_commit_handle_surface_destroy(struct wl_listener *listener,
 	surface_commit_destroy(commit);
 }
 
-// Block the surface commit until the fence materializes
+/*
+ * Block the surface commit until the fence signals, not merely materializes:
+ * latching a buffer whose rendering is unfinished makes the next composite
+ * wait for the client's GPU work, so a late client delays the whole output.
+ */
 static bool lock_surface_commit(struct wlr_linux_drm_syncobj_surface_v1 *surface,
 		struct wlr_drm_syncobj_timeline *timeline, uint64_t point) {
-	uint32_t flags = DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE;
+	/* Check without blocking; an unsubmitted point reports not ready. */
+	uint32_t check_flags = DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT;
+	/* Eventfd without WAIT_AVAILABLE fires once the point has signaled. */
+	uint32_t flags = 0;
 
-	bool already_materialized = false;
-	if (!wlr_drm_syncobj_timeline_check(timeline, point, flags, &already_materialized)) {
+	bool already_signaled = false;
+	if (!wlr_drm_syncobj_timeline_check(timeline, point, check_flags, &already_signaled)) {
 		return false;
-	} else if (already_materialized) {
+	} else if (already_signaled) {
 		return true;
 	}
 
