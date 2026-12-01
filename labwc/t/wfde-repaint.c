@@ -7,8 +7,8 @@
 
 struct fake {
 	char calls[64];
-	int count, delay, scene, committed;
-	bool timer, fail;
+	int count, delay, callback_delay, scene, committed;
+	bool timer, fail, callback_fail;
 };
 
 static void call(struct fake *fake, char c) { fake->calls[fake->count++] = c; }
@@ -20,6 +20,13 @@ static bool arm(void *data, int delay)
 	fake->timer = !fake->fail;
 	return fake->timer;
 }
+static bool arm_callback(void *data, int delay)
+{
+	struct fake *fake = data;
+	call(fake, 'B');
+	fake->callback_delay = delay;
+	return !fake->callback_fail;
+}
 static void commit(void *data)
 {
 	struct fake *fake = data;
@@ -27,7 +34,10 @@ static void commit(void *data)
 	fake->committed = fake->scene;
 }
 static void done(void *data) { call(data, 'D'); }
-static const struct repaint_ops ops = { arm, commit, done };
+static const struct repaint_ops ops = {
+	.arm = arm, .arm_callback = arm_callback,
+	.commit = commit, .frame_done = done,
+};
 
 static void test_diagnostics(void)
 {
@@ -138,7 +148,7 @@ static void test_future_phase(void)
 		assert(reason == (cases[i].delay ? REPAINT_READY
 			: cases[i].phase ? REPAINT_DEADLINE : REPAINT_PHASE));
 		struct fake f = {0};
-		repaint_frame(&r, 2, &cases[i].now, true, &ops, &f);
+		repaint_frame(&r, 2, 0, &cases[i].now, true, &ops, &f);
 		assert(!strcmp(f.calls, cases[i].delay ? "AD" : "CD"));
 	}
 	struct timespec bad[] = { {-1, 0}, {0, -1}, {0, 1000000000} };
@@ -156,7 +166,7 @@ static void test_future_phase(void)
 	struct repaint r = { .presented = {10, 900446424}, .refresh_ns = 8333333, .valid = true };
 	struct fake f = {0};
 	struct repaint_diagnostics d = {0};
-	repaint_frame(&r, 2, &now, true, &ops, &f);
+	repaint_frame(&r, 2, 0, &now, true, &ops, &f);
 	assert(r.deferred && !strcmp(f.calls, "AD"));
 	repaint_diag_armed(&d, &r, now); /* same post-success seam as output frame */
 	assert(d.deferred == 1 && d.future == 1 && d.maxahead_ns == 446424);
@@ -177,7 +187,7 @@ static void test_future_phase(void)
 		bool coalesced = r.deferred;
 		f = (struct fake){ .fail = path == 2 };
 		d = (struct repaint_diagnostics){0};
-		repaint_frame(&r, path == 0 ? 0 : 2, &now, path != 1, &ops, &f);
+		repaint_frame(&r, path == 0 ? 0 : 2, 0, &now, path != 1, &ops, &f);
 		if (!coalesced && r.deferred) {
 			repaint_diag_armed(&d, &r, now);
 		}
@@ -202,10 +212,75 @@ static void test_future_phase(void)
 	assert(d.untracked == 2 && !d.matched && !d.awaiting);
 }
 
+/* Client budget: callbacks go out client_budget ms before the composite. */
+static void test_client_budget(void)
+{
+	assert(repaint_callback_delay(12, 0) == 0);
+	assert(repaint_callback_delay(12, 4) == 8);
+	assert(repaint_callback_delay(12, 11) == 1);
+	assert(repaint_callback_delay(12, 12) == 0); /* does not fit: send now */
+	assert(repaint_callback_delay(12, 1000) == 0);
+
+	struct repaint base = { .presented = { 10, 900000000 },
+		.refresh_ns = 16666666, .valid = true };
+	struct timespec now = { 10, 901000000 };
+
+	/* Held callback: arm composite at 12, callbacks at 12 - 4. */
+	struct repaint r = base;
+	struct fake f = {0};
+	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
+	assert(!strcmp(f.calls, "AB") && f.delay == 12 && f.callback_delay == 8);
+	assert(r.deferred && r.callback_deferred);
+	repaint_frame(&r, 3, 4, &now, true, &ops, &f); /* coalesced */
+	assert(!strcmp(f.calls, "AB"));
+	repaint_callback(&r, &ops, &f);
+	assert(!strcmp(f.calls, "ABD") && !r.callback_deferred);
+	repaint_callback(&r, &ops, &f); /* stale timer: no duplicate */
+	repaint_fire(&r, true, &ops, &f);
+	assert(!strcmp(f.calls, "ABDC") && !r.deferred);
+
+	/* Client budget too large to fit, or disabled compositor budget. */
+	r = base;
+	f = (struct fake){0};
+	repaint_frame(&r, 3, 12, &now, true, &ops, &f);
+	assert(!strcmp(f.calls, "AD") && r.deferred && !r.callback_deferred);
+	r = base;
+	f = (struct fake){0};
+	repaint_frame(&r, 0, 4, &now, true, &ops, &f);
+	assert(!strcmp(f.calls, "CD") && !r.deferred && !r.callback_deferred);
+
+	/* Callback timer failed to arm: send callbacks now. */
+	r = base;
+	f = (struct fake){ .callback_fail = true };
+	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
+	assert(!strcmp(f.calls, "ABD") && r.deferred && !r.callback_deferred);
+
+	/* Composite timer wins the race: commit, then callbacks. */
+	r = base;
+	f = (struct fake){0};
+	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
+	repaint_fire(&r, true, &ops, &f);
+	assert(!strcmp(f.calls, "ABCD") && !r.callback_deferred);
+	/* Same when execution-time guards block the commit. */
+	r = base;
+	f = (struct fake){0};
+	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
+	repaint_fire(&r, false, &ops, &f);
+	assert(!strcmp(f.calls, "ABD") && !r.deferred && !r.callback_deferred);
+
+	/* Invalidation releases held callbacks immediately. */
+	r = base;
+	f = (struct fake){0};
+	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
+	assert(repaint_invalidate(&r, &ops, &f));
+	assert(!strcmp(f.calls, "ABD") && !r.callback_deferred && !r.valid);
+}
+
 int main(void)
 {
 	test_diagnostics();
 	test_future_phase();
+	test_client_budget();
 	int budget = 7;
 	const char *bad[] = { "", "-1", "1001", "1ms", "1.5", "1 ",
 		"99999999999999999999999999999999" };
@@ -250,16 +325,16 @@ int main(void)
 	for (int enabled = 0; enabled < 2; ++enabled) {
 		r = base;
 		struct fake f = {0};
-		repaint_frame(&r, enabled ? 3 : 0, &now, !enabled, &ops, &f);
+		repaint_frame(&r, enabled ? 3 : 0, 0, &now, !enabled, &ops, &f);
 		assert(!strcmp(f.calls, "CD") && !r.deferred);
 	}
 	r = base;
 	struct fake f = { .scene = 1 };
-	repaint_frame(&r, 3, &now, true, &ops, &f);
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	assert(!strcmp(f.calls, "AD") && f.delay == 12 && r.deferred);
 	/* Cursor-only demand and scanout/scene changes must not rearm or callback. */
 	f.scene = 2;
-	repaint_frame(&r, 3, &now, true, &ops, &f);
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	assert(!strcmp(f.calls, "AD"));
 	repaint_fire(&r, true, &ops, &f);
 	assert(!strcmp(f.calls, "ADC") && f.committed == 2 && !r.deferred);
@@ -269,24 +344,24 @@ int main(void)
 	/* Allocation/arm failure is represented by arm returning false. */
 	r = base;
 	f = (struct fake){ .fail = true };
-	repaint_frame(&r, 3, &now, true, &ops, &f);
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	assert(!strcmp(f.calls, "ACD") && !r.deferred);
 
 	/* Mode/disable/reload/destroy cancellation invalidates phase and demand. */
 	r = base;
 	f = (struct fake){0};
-	repaint_frame(&r, 3, &now, true, &ops, &f);
-	assert(repaint_invalidate(&r)); /* caller disarms timer and reschedules */
-	assert(!r.valid && !r.deferred && !repaint_invalidate(&r));
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
+	assert(repaint_invalidate(&r, &ops, &f)); /* caller disarms timer and reschedules */
+	assert(!r.valid && !r.deferred && !repaint_invalidate(&r, &ops, &f));
 	repaint_fire(&r, true, &ops, &f);
 	assert(!strcmp(f.calls, "AD"));
-	repaint_frame(&r, 3, &now, true, &ops, &f);
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	assert(!strcmp(f.calls, "ADCD"));
 
 	/* Changed execution-time guards suppress commit, leaving caller to reschedule. */
 	r = base;
 	f = (struct fake){0};
-	repaint_frame(&r, 3, &now, true, &ops, &f);
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	repaint_fire(&r, false, &ops, &f);
 	assert(!strcmp(f.calls, "AD") && !r.deferred);
 	return 0;

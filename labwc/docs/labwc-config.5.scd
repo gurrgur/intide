@@ -174,6 +174,7 @@ this is for compatibility with Openbox.
   <gap>0</gap>
   <adaptiveSync>no</adaptiveSync>
   <compositorRenderBudget>0</compositorRenderBudget>
+  <clientRenderBudget>0</clientRenderBudget>
   <overview>
     <enabled>yes</enabled>
     <includeMinimized>yes</includeMinimized>
@@ -261,6 +262,18 @@ this is for compatibility with Openbox.
 	means stale or insufficient remaining time. Future counts successful
 	deferred arms using a future timestamp; maxahead_ns is the largest lead
 	among those arms, not all presentation events or rejected phases.
+	Heldcallbacks counts frames whose callbacks waited for the client budget.
+
+*<core><clientRenderBudget>* [0..1000]
+	Client render budget: integer milliseconds before compositing starts at
+	which frame callbacks are sent, so clients receive them
+	compositorRenderBudget + clientRenderBudget milliseconds before the next
+	predicted presentation. Requires a positive compositorRenderBudget.
+	Default 0 sends callbacks as soon as the frame starts, the earliest
+	point. When the budget does not fit before the planned composite,
+	callbacks are sent immediately. Smaller values let clients sample input
+	later but leave less time to render; a client that commits after
+	compositing starts is shown one refresh later.
 	Commits count successful output commits; buffers count those with a buffer.
 	Deferredbuffers count buffer commits during the deferred timer. Matched
 	counts their subsequent presentations by commit sequence; missed counts

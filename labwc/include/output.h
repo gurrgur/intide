@@ -31,6 +31,7 @@ struct output {
 	struct wl_listener repaint_present;
 	struct wl_listener repaint_commit;
 	struct wl_event_source *repaint_timer;
+	struct wl_event_source *repaint_callback_timer;
 	struct repaint repaint;
 	struct repaint_diagnostics repaint_diag;
 

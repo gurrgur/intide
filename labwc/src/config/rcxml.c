@@ -1182,6 +1182,10 @@ entry(xmlNode *node, char *nodename, char *content)
 		if (!repaint_parse_budget(content, &rc.compositor_render_budget)) {
 			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
 		}
+	} else if (!strcasecmp(nodename, "clientRenderBudget.core")) {
+		if (!repaint_parse_budget(content, &rc.client_render_budget)) {
+			wlr_log(WLR_ERROR, "Invalid clientRenderBudget (expected integer 0..1000): %s", content);
+		}
 	} else if (!strcasecmp(nodename, "allowTearing.core")) {
 		set_tearing_mode(content, &rc.allow_tearing);
 	} else if (!strcasecmp(nodename, "Hdr.core")) {
@@ -1562,6 +1566,7 @@ rcxml_init(void)
 	rc.gap = 0;
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
 	rc.compositor_render_budget = 0;
+	rc.client_render_budget = 0;
 	rc.overview_enabled = true;
 	rc.overview_include_minimized = true;
 	rc.overview_middle_click_close = true;

@@ -45,7 +45,7 @@ repaint_diag_phase_valid(const struct repaint *repaint, struct timespec now)
 }
 
 struct repaint_diagnostics {
-	uint64_t frames, coalesced, deferred, immediate, armfail;
+	uint64_t frames, coalesced, deferred, immediate, armfail, heldcallbacks;
 	uint64_t future, maxahead_ns;
 	uint64_t fallback[REPAINT_REASON_COUNT];
 	uint64_t timerfired, timerblocked, commits, buffers, deferredbuffers;

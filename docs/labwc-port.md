@@ -20,8 +20,9 @@ Local patches provide:
   not resampled merely because a window moves. Square border rects follow the
   client's projected edges, avoiding one-pixel gaps or overlaps at fractional
   scales. See [the rendering contract](labwc-fractional-scaling.md).
-- The native window overview, opt-in late repaint (`compositorRenderBudget`), opt-in
-  independent DRM cursor updates and keyboard focus kept during move/resize.
+- The native window overview, opt-in late repaint (`compositorRenderBudget`,
+  `clientRenderBudget`), opt-in independent DRM cursor updates and keyboard
+  focus kept during move/resize.
 
 ### Basics first (pkgrel 34)
 

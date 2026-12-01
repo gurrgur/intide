@@ -311,8 +311,23 @@ repaint_arm(void *data, int delay_ms)
 	return armed;
 }
 
+static bool
+repaint_arm_callback(void *data, int delay_ms)
+{
+	struct output *output = data;
+	bool armed = output->repaint_callback_timer
+		&& wl_event_source_timer_update(output->repaint_callback_timer, delay_ms) == 0;
+	if (armed) {
+		++output->repaint_diag.heldcallbacks;
+	} else {
+		++output->repaint_diag.armfail;
+	}
+	return armed;
+}
+
 static const struct repaint_ops repaint_ops = {
 	.arm = repaint_arm,
+	.arm_callback = repaint_arm_callback,
 	.commit = repaint_commit,
 	.frame_done = repaint_frame_done,
 };
@@ -340,6 +355,14 @@ handle_repaint_timer(void *data)
 	return 0;
 }
 
+static int
+handle_repaint_callback_timer(void *data)
+{
+	struct output *output = data;
+	repaint_callback(&output->repaint, &repaint_ops, output);
+	return 0;
+}
+
 void
 output_repaint_report(struct output *output)
 {
@@ -347,6 +370,7 @@ output_repaint_report(struct output *output)
 	if (rc.compositor_render_budget > 0
 			&& (d->frames || d->commits || d->timerfired || d->matched || d->discarded)) {
 		fprintf(stderr, "labwc-repaint output=%s compositor_budget_ms=%d"
+			" client_budget_ms=%d heldcallbacks=%"PRIu64
 			" frames=%"PRIu64" coalesced=%"PRIu64" deferred=%"PRIu64
 			" future=%"PRIu64" maxahead_ns=%"PRIu64
 			" immediate=%"PRIu64" skip_unusable=%"PRIu64" skip_session=%"PRIu64
@@ -357,6 +381,7 @@ output_repaint_report(struct output *output)
 			" matched=%"PRIu64" missed=%"PRIu64" discarded=%"PRIu64
 			" untracked=%"PRIu64" awaiting=%d\n",
 			output->wlr_output->name, rc.compositor_render_budget,
+			rc.client_render_budget, d->heldcallbacks,
 			d->frames, d->coalesced, d->deferred, d->future, d->maxahead_ns, d->immediate,
 			d->fallback[REPAINT_UNUSABLE], d->fallback[REPAINT_SESSION],
 			d->fallback[REPAINT_FLIP], d->fallback[REPAINT_VRR],
@@ -371,10 +396,13 @@ output_repaint_report(struct output *output)
 void
 output_repaint_invalidate(struct output *output)
 {
-	bool pending = repaint_invalidate(&output->repaint);
 	if (output->repaint_timer) {
 		wl_event_source_timer_update(output->repaint_timer, 0);
 	}
+	if (output->repaint_callback_timer) {
+		wl_event_source_timer_update(output->repaint_callback_timer, 0);
+	}
+	bool pending = repaint_invalidate(&output->repaint, &repaint_ops, output);
 	if (pending) {
 		wlr_output_schedule_frame(output->wlr_output);
 	}
@@ -465,8 +493,8 @@ handle_output_frame(struct wl_listener *listener, void *data)
 			++output->repaint_diag.fallback[reason];
 		}
 	}
-	repaint_frame(&output->repaint, rc.compositor_render_budget, &now,
-		can_defer, &repaint_ops, output);
+	repaint_frame(&output->repaint, rc.compositor_render_budget,
+		rc.client_render_budget, &now, can_defer, &repaint_ops, output);
 	if (!coalesced) {
 		if (output->repaint.deferred) {
 			repaint_diag_armed(&output->repaint_diag, &output->repaint, now);
@@ -483,6 +511,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 	struct seat *seat = &server.seat;
 	if (output->repaint_timer) {
 		wl_event_source_remove(output->repaint_timer);
+	}
+	if (output->repaint_callback_timer) {
+		wl_event_source_remove(output->repaint_callback_timer);
 	}
 	wl_list_remove(&output->repaint_present.link);
 	wl_list_remove(&output->repaint_commit.link);
@@ -911,6 +942,8 @@ handle_new_output(struct wl_listener *listener, void *data)
 	wl_signal_add(&wlr_output->events.frame, &output->frame);
 	output->repaint_timer = wl_event_loop_add_timer(server.wl_event_loop,
 		handle_repaint_timer, output);
+	output->repaint_callback_timer = wl_event_loop_add_timer(server.wl_event_loop,
+		handle_repaint_callback_timer, output);
 	output->repaint_present.notify = handle_repaint_present;
 	wl_signal_add(&wlr_output->events.present, &output->repaint_present);
 	output->repaint_commit.notify = handle_repaint_commit;

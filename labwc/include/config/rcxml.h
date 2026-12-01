@@ -81,6 +81,8 @@ struct rcxml {
 	enum adaptive_sync_mode adaptive_sync;
 	/* Milliseconds before the predicted vblank at which compositing starts; 0 disables */
 	int compositor_render_budget;
+	/* Milliseconds before compositing starts at which frame callbacks go out; 0 disables */
+	int client_render_budget;
 	/* <core><overview>: behavior only, appearance is theme-derived */
 	bool overview_enabled;
 	bool overview_include_minimized;
