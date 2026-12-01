@@ -79,7 +79,8 @@ struct rcxml {
 	bool hide_maximized_window_titlebar;
 	int gap;
 	enum adaptive_sync_mode adaptive_sync;
-	int max_render_time; /* milliseconds before predicted presentation; 0 disables */
+	/* Milliseconds before the predicted vblank at which compositing starts; 0 disables */
+	int compositor_render_budget;
 	/* <core><overview>: behavior only, appearance is theme-derived */
 	bool overview_enabled;
 	bool overview_include_minimized;

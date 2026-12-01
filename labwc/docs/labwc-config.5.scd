@@ -173,7 +173,7 @@ this is for compatibility with Openbox.
   <decoration>server</decoration>
   <gap>0</gap>
   <adaptiveSync>no</adaptiveSync>
-  <maxRenderTime>0</maxRenderTime>
+  <compositorRenderBudget>0</compositorRenderBudget>
   <overview>
     <enabled>yes</enabled>
     <includeMinimized>yes</includeMinimized>
@@ -229,13 +229,14 @@ this is for compatibility with Openbox.
 	Desktop switching affects every output. Default yes. Disabling this does
 	not disable the native GoToDesktop action or keyboard bindings.
 
-*<core><maxRenderTime>* [0..1000]
-	Constant render budget in integer milliseconds before the next predicted
-	presentation, applied independently to every output. Default 0 disables
-	late repaint and preserves immediate rendering and callback ordering.
-	Positive values may delay rendering while sending frame callbacks early,
-	so the eventual commit can use newer client content. This is a budget,
-	not a delay: smaller values render later.
+*<core><compositorRenderBudget>* [0..1000]
+	Compositor render budget: integer milliseconds before the next predicted
+	presentation at which compositing starts, applied independently to every
+	output. Default 0 disables late repaint and preserves immediate rendering
+	and callback ordering. Positive values may delay rendering while sending
+	frame callbacks early, so the eventual commit can use newer client
+	content. This is a budget, not a delay: smaller values render later.
+	The deprecated name <maxRenderTime> is still accepted.
 
 	Only fresh, fixed-refresh DRM presentation timing is used. Unknown or
 	stale timing, adaptive sync, tearing and output reconfiguration fall back

@@ -1173,8 +1173,13 @@ entry(xmlNode *node, char *nodename, char *content)
 		set_bool(content, &rc.overview_invert);
 	} else if (!strcasecmp(nodename, "workspaceSwipe.overview.core")) {
 		set_bool(content, &rc.overview_workspace_swipe);
+	} else if (!strcasecmp(nodename, "compositorRenderBudget.core")) {
+		if (!repaint_parse_budget(content, &rc.compositor_render_budget)) {
+			wlr_log(WLR_ERROR, "Invalid compositorRenderBudget (expected integer 0..1000): %s", content);
+		}
 	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
-		if (!repaint_parse_budget(content, &rc.max_render_time)) {
+		wlr_log(WLR_ERROR, "<core><maxRenderTime> is deprecated, use <compositorRenderBudget>");
+		if (!repaint_parse_budget(content, &rc.compositor_render_budget)) {
 			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
 		}
 	} else if (!strcasecmp(nodename, "allowTearing.core")) {
@@ -1556,7 +1561,7 @@ rcxml_init(void)
 
 	rc.gap = 0;
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
-	rc.max_render_time = 0;
+	rc.compositor_render_budget = 0;
 	rc.overview_enabled = true;
 	rc.overview_include_minimized = true;
 	rc.overview_middle_click_close = true;

@@ -11,7 +11,8 @@
     <decoration>server</decoration>
     <gap>0</gap>
     <adaptiveSync>no</adaptiveSync>
-    <maxRenderTime>0</maxRenderTime>
+    <!-- ms before vblank that compositing starts; 0 disables late repaint -->
+    <compositorRenderBudget>0</compositorRenderBudget>
     <!-- WFDE fork: modal overview; unsupported renderers refuse entry. -->
     <overview>
       <enabled>yes</enabled>

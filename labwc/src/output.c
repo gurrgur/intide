@@ -305,7 +305,7 @@ repaint_arm(void *data, int delay_ms)
 	struct output *output = data;
 	bool armed = output->repaint_timer
 		&& wl_event_source_timer_update(output->repaint_timer, delay_ms) == 0;
-	if (rc.max_render_time > 0 && !armed) {
+	if (rc.compositor_render_budget > 0 && !armed) {
 		++output->repaint_diag.armfail;
 	}
 	return armed;
@@ -322,9 +322,9 @@ handle_repaint_timer(void *data)
 {
 	struct output *output = data;
 	bool pending = output->repaint.deferred;
-	bool allowed = rc.max_render_time > 0 && output->repaint.valid
+	bool allowed = rc.compositor_render_budget > 0 && output->repaint.valid
 		&& output_defer_guard(output) == REPAINT_READY;
-	if (rc.max_render_time > 0) {
+	if (rc.compositor_render_budget > 0) {
 		++output->repaint_diag.timerfired;
 		if (pending && !allowed) {
 			++output->repaint_diag.timerblocked;
@@ -344,9 +344,9 @@ void
 output_repaint_report(struct output *output)
 {
 	struct repaint_diagnostics *d = &output->repaint_diag;
-	if (rc.max_render_time > 0
+	if (rc.compositor_render_budget > 0
 			&& (d->frames || d->commits || d->timerfired || d->matched || d->discarded)) {
-		fprintf(stderr, "labwc-repaint output=%s budget_ms=%d"
+		fprintf(stderr, "labwc-repaint output=%s compositor_budget_ms=%d"
 			" frames=%"PRIu64" coalesced=%"PRIu64" deferred=%"PRIu64
 			" future=%"PRIu64" maxahead_ns=%"PRIu64
 			" immediate=%"PRIu64" skip_unusable=%"PRIu64" skip_session=%"PRIu64
@@ -356,7 +356,7 @@ output_repaint_report(struct output *output)
 			" commits=%"PRIu64" buffers=%"PRIu64" deferredbuffers=%"PRIu64
 			" matched=%"PRIu64" missed=%"PRIu64" discarded=%"PRIu64
 			" untracked=%"PRIu64" awaiting=%d\n",
-			output->wlr_output->name, rc.max_render_time,
+			output->wlr_output->name, rc.compositor_render_budget,
 			d->frames, d->coalesced, d->deferred, d->future, d->maxahead_ns, d->immediate,
 			d->fallback[REPAINT_UNUSABLE], d->fallback[REPAINT_SESSION],
 			d->fallback[REPAINT_FLIP], d->fallback[REPAINT_VRR],
@@ -385,7 +385,7 @@ handle_repaint_commit(struct wl_listener *listener, void *data)
 {
 	struct output *output = wl_container_of(listener, output, repaint_commit);
 	const struct wlr_output_event_commit *event = data;
-	if (rc.max_render_time > 0) {
+	if (rc.compositor_render_budget > 0) {
 		repaint_diag_commit(&output->repaint_diag, output->wlr_output->commit_seq,
 			event->state->committed & WLR_OUTPUT_STATE_BUFFER);
 	}
@@ -399,7 +399,7 @@ handle_repaint_present(struct wl_listener *listener, void *data)
 {
 	struct output *output = wl_container_of(listener, output, repaint_present);
 	const struct wlr_output_event_present *event = data;
-	if (rc.max_render_time > 0) {
+	if (rc.compositor_render_budget > 0) {
 		repaint_diag_present(&output->repaint_diag, event->commit_seq,
 			event->presented, event->when);
 	}
@@ -419,11 +419,11 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	 * frame - which is typically at 60 Hz.
 	 */
 	struct output *output = wl_container_of(listener, output, frame);
-	if (rc.max_render_time > 0) {
+	if (rc.compositor_render_budget > 0) {
 		++output->repaint_diag.frames;
 	}
 	if (!output_is_usable(output)) {
-		if (rc.max_render_time > 0) {
+		if (rc.compositor_render_budget > 0) {
 			++output->repaint_diag.fallback[REPAINT_UNUSABLE];
 		}
 		return;
@@ -434,14 +434,14 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	 * skip painting the session when it exists but is not active.
 	 */
 	if (server.session && !server.session->active) {
-		if (rc.max_render_time > 0) {
+		if (rc.compositor_render_budget > 0) {
 			++output->repaint_diag.fallback[REPAINT_SESSION];
 		}
 		return;
 	}
 #endif
 
-	if (!rc.max_render_time) {
+	if (!rc.compositor_render_budget) {
 		repaint_commit(output);
 		repaint_frame_done(output);
 		return;
@@ -457,7 +457,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
 		if (reason == REPAINT_READY) {
 			if (!repaint_diag_phase_valid(&output->repaint, now)) {
 				reason = REPAINT_PHASE;
-			} else if (!repaint_delay(&output->repaint, rc.max_render_time, &now)) {
+			} else if (!repaint_delay(&output->repaint, rc.compositor_render_budget, &now)) {
 				reason = REPAINT_DEADLINE;
 			}
 		}
@@ -465,7 +465,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
 			++output->repaint_diag.fallback[reason];
 		}
 	}
-	repaint_frame(&output->repaint, rc.max_render_time, &now,
+	repaint_frame(&output->repaint, rc.compositor_render_budget, &now,
 		can_defer, &repaint_ops, output);
 	if (!coalesced) {
 		if (output->repaint.deferred) {
