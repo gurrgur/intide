@@ -1,6 +1,7 @@
 labwc_sources = files(
   'action.c',
   'buffer.c',
+  'buffer-ready.c',
   'debug.c',
   'desktop.c',
   'dnd.c',

@@ -52,6 +52,7 @@
 #endif
 
 #include "action.h"
+#include "buffer-ready.h"
 #include "common/macros.h"
 #include "common/mem.h"
 #include "common/nag.h"
@@ -99,6 +100,9 @@ reload_config_and_theme(bool report_repaint)
 	 */
 	desktop_cancel_pending_auto_raise();
 
+	if (report_repaint) {
+		buffer_ready_report();
+	}
 	struct output *output;
 	wl_list_for_each(output, &server.outputs, link) {
 		if (report_repaint) {
@@ -721,6 +725,7 @@ server_init(void)
 		wlr_log(WLR_ERROR, "unable to create the wlroots compositor");
 		exit(EXIT_FAILURE);
 	}
+	buffer_ready_init(server.compositor);
 	wlr_subcompositor_create(server.wl_display);
 
 	struct wlr_data_device_manager *device_manager = NULL;
@@ -896,6 +901,7 @@ server_finish(void)
 #if HAVE_LIBSFDO
 	desktop_entry_finish();
 #endif
+	buffer_ready_finish();
 	wl_event_source_remove(server.sighup_source);
 	wl_event_source_remove(server.sigint_source);
 	wl_event_source_remove(server.sigterm_source);
