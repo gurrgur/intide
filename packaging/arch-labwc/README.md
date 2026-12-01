@@ -15,7 +15,16 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, current source version **`0.20.2-36`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-wfde`**, current source version **`0.20.2-37`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+
+## Late clients no longer delay the output (pkgrel 37)
+
+Surface commits are applied only once their buffer has finished rendering.
+Explicit-sync commits wait for the acquire point to signal (previously only to
+materialize); implicit-sync dmabuf commits wait for their exported write fences.
+A client whose GPU work runs late keeps its previous buffer on screen for that
+frame instead of making the composite miss vblank. SIGHUP prints
+`labwc-buffer-ready held=… avg_us=… max_us=…`.
 
 ## Render budgets (pkgrel 36)
 

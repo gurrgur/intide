@@ -165,6 +165,25 @@ index b09aa35..7e28852 100644
  
  void action_arg_add_str(struct action *action, const char *key, const char *value);
  void action_arg_add_actionlist(struct action *action, const char *key);
+diff --git a/include/buffer-ready.h b/include/buffer-ready.h
+new file mode 100644
+index 0000000..9ae6f0e
+--- /dev/null
++++ b/include/buffer-ready.h
+@@ -0,0 +1,13 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_BUFFER_READY_H
++#define LABWC_BUFFER_READY_H
++
++struct wlr_compositor;
++
++/* Hold surface commits until their dmabuf write fences signal. */
++void buffer_ready_init(struct wlr_compositor *compositor);
++void buffer_ready_finish(void);
++/* Print and reset hold statistics (on SIGHUP). */
++void buffer_ready_report(void);
++
++#endif
 diff --git a/include/common/repaint-diagnostics.h b/include/common/repaint-diagnostics.h
 new file mode 100644
 index 0000000..95c8797
@@ -1310,6 +1329,202 @@ index 31a8fe5..b80b9e3 100644
  	case ACTION_TYPE_ZOOM_IN:
  		magnifier_set_scale(MAGNIFY_INCREASE);
  		break;
+diff --git a/src/buffer-ready.c b/src/buffer-ready.c
+new file mode 100644
+index 0000000..5b7cee4
+--- /dev/null
++++ b/src/buffer-ready.c
+@@ -0,0 +1,190 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Apply a surface commit only once its dmabuf has finished rendering.
++ *
++ * Without this, a commit is latched as soon as the client submits it and the
++ * next composite queues behind the client's GPU work. A client that renders
++ * late then delays the whole output past vblank. Holding the commit instead
++ * keeps showing the previous buffer, so only that client misses a frame.
++ *
++ * Explicit-sync commits are held by wlr_linux_drm_syncobj_v1 until their
++ * acquire point signals (patched in the vendored wlroots). This file covers
++ * implicit sync: the buffer's write fences are exported as a sync_file and
++ * polled on the event loop. Buffers without pending write fences, including
++ * most explicit-sync buffers, are not held.
++ */
++#define _POSIX_C_SOURCE 200809L
++#include <linux/dma-buf.h>
++#include <inttypes.h>
++#include <poll.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <sys/ioctl.h>
++#include <time.h>
++#include <unistd.h>
++#include <wlr/interfaces/wlr_buffer.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/util/log.h>
++#include "buffer-ready.h"
++#include "labwc.h"
++
++struct ready_surface {
++	struct wlr_surface *surface;
++	struct wl_list waits; /* struct ready_wait.link */
++	struct wl_listener client_commit;
++	struct wl_listener destroy;
++};
++
++struct ready_wait {
++	struct ready_surface *owner;
++	struct wl_list link;
++	struct wl_event_source *source;
++	int fd;
++	uint32_t seq;
++	struct timespec since;
++};
++
++static struct wl_listener new_surface;
++static uint64_t held_commits, held_ns_total, held_ns_max;
++
++static void
++wait_destroy(struct ready_wait *wait)
++{
++	wl_list_remove(&wait->link);
++	wl_event_source_remove(wait->source);
++	close(wait->fd);
++	free(wait);
++}
++
++static int
++handle_fence(int fd, uint32_t mask, void *data)
++{
++	struct ready_wait *wait = data;
++	struct wlr_surface *surface = wait->owner->surface;
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	int64_t ns = (now.tv_sec - wait->since.tv_sec) * INT64_C(1000000000)
++		+ now.tv_nsec - wait->since.tv_nsec;
++	if (ns > 0) {
++		held_ns_total += ns;
++		held_ns_max = (uint64_t)ns > held_ns_max ? (uint64_t)ns : held_ns_max;
++	}
++	uint32_t seq = wait->seq;
++	wait_destroy(wait);
++	wlr_surface_unlock_cached(surface, seq);
++	return 0;
++}
++
++/* Returns an fd for the plane's unsignaled write fences, or -1 if none. */
++static int
++pending_write_fence(int dmabuf_fd)
++{
++	struct dma_buf_export_sync_file data = { .flags = DMA_BUF_SYNC_READ, .fd = -1 };
++	if (ioctl(dmabuf_fd, DMA_BUF_IOCTL_EXPORT_SYNC_FILE, &data) != 0) {
++		return -1; /* old kernel or exporter: keep latching immediately */
++	}
++	struct pollfd pfd = { .fd = data.fd, .events = POLLIN };
++	if (poll(&pfd, 1, 0) != 0) {
++		close(data.fd); /* already signaled (or error): nothing to wait for */
++		return -1;
++	}
++	return data.fd;
++}
++
++static void
++handle_client_commit(struct wl_listener *listener, void *data)
++{
++	struct ready_surface *ready = wl_container_of(listener, ready, client_commit);
++	struct wlr_surface *surface = ready->surface;
++	if (!(surface->pending.committed & WLR_SURFACE_STATE_BUFFER)
++			|| !surface->pending.buffer) {
++		return;
++	}
++	struct wlr_dmabuf_attributes dmabuf;
++	if (!wlr_buffer_get_dmabuf(surface->pending.buffer, &dmabuf)) {
++		return; /* shm and other CPU buffers are complete when committed */
++	}
++	struct wl_event_loop *loop = wl_display_get_event_loop(server.wl_display);
++	for (int i = 0; i < dmabuf.n_planes; i++) {
++		if (i > 0 && dmabuf.fd[i] == dmabuf.fd[i - 1]) {
++			continue;
++		}
++		int fd = pending_write_fence(dmabuf.fd[i]);
++		if (fd < 0) {
++			continue;
++		}
++		struct ready_wait *wait = calloc(1, sizeof(*wait));
++		if (!wait) {
++			close(fd);
++			continue;
++		}
++		wait->source = wl_event_loop_add_fd(loop, fd, WL_EVENT_READABLE,
++			handle_fence, wait);
++		if (!wait->source) {
++			close(fd);
++			free(wait);
++			continue;
++		}
++		wait->owner = ready;
++		wait->fd = fd;
++		wait->seq = wlr_surface_lock_pending(surface);
++		clock_gettime(CLOCK_MONOTONIC, &wait->since);
++		++held_commits;
++		wl_list_insert(&ready->waits, &wait->link);
++	}
++}
++
++static void
++handle_surface_destroy(struct wl_listener *listener, void *data)
++{
++	struct ready_surface *ready = wl_container_of(listener, ready, destroy);
++	struct ready_wait *wait, *tmp;
++	wl_list_for_each_safe(wait, tmp, &ready->waits, link) {
++		wait_destroy(wait); /* cached state dies with the surface */
++	}
++	wl_list_remove(&ready->client_commit.link);
++	wl_list_remove(&ready->destroy.link);
++	free(ready);
++}
++
++static void
++handle_new_surface(struct wl_listener *listener, void *data)
++{
++	struct wlr_surface *surface = data;
++	struct ready_surface *ready = calloc(1, sizeof(*ready));
++	if (!ready) {
++		return;
++	}
++	ready->surface = surface;
++	wl_list_init(&ready->waits);
++	ready->client_commit.notify = handle_client_commit;
++	wl_signal_add(&surface->events.client_commit, &ready->client_commit);
++	ready->destroy.notify = handle_surface_destroy;
++	wl_signal_add(&surface->events.destroy, &ready->destroy);
++}
++
++void
++buffer_ready_init(struct wlr_compositor *compositor)
++{
++	new_surface.notify = handle_new_surface;
++	wl_signal_add(&compositor->events.new_surface, &new_surface);
++}
++
++void
++buffer_ready_finish(void)
++{
++	if (new_surface.link.next) {
++		wl_list_remove(&new_surface.link);
++	}
++}
++
++void
++buffer_ready_report(void)
++{
++	if (held_commits) {
++		fprintf(stderr, "labwc-buffer-ready held=%"PRIu64" avg_us=%"PRIu64
++			" max_us=%"PRIu64"\n", held_commits,
++			held_ns_total / held_commits / 1000, held_ns_max / 1000);
++	}
++	held_commits = held_ns_total = held_ns_max = 0;
++}
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
 index b341e8e..04c0046 100644
 --- a/src/config/rcxml.c
@@ -2357,10 +2572,18 @@ index dcea0c0..a234bfd 100644
  
  	if (rc.resize_indicator) {
 diff --git a/src/meson.build b/src/meson.build
-index 05163cf..87357b6 100644
+index 05163cf..ff8b763 100644
 --- a/src/meson.build
 +++ b/src/meson.build
-@@ -15,6 +15,9 @@ labwc_sources = files(
+@@ -1,6 +1,7 @@
+ labwc_sources = files(
+   'action.c',
+   'buffer.c',
++  'buffer-ready.c',
+   'debug.c',
+   'desktop.c',
+   'dnd.c',
+@@ -15,6 +16,9 @@ labwc_sources = files(
    'output-state.c',
    'output-virtual.c',
    'overlay.c',
@@ -5710,10 +5933,18 @@ index fe85dc2..de01a89 100644
  
  	if (seat->focus_override.surface) {
 diff --git a/src/server.c b/src/server.c
-index e1a91ec..6dc4750 100644
+index e1a91ec..1e2174e 100644
 --- a/src/server.c
 +++ b/src/server.c
-@@ -67,6 +67,8 @@
+@@ -52,6 +52,7 @@
+ #endif
+ 
+ #include "action.h"
++#include "buffer-ready.h"
+ #include "common/macros.h"
+ #include "common/mem.h"
+ #include "common/nag.h"
+@@ -67,6 +68,8 @@
  #include "magnifier.h"
  #include "menu/menu.h"
  #include "output.h"
@@ -5722,7 +5953,7 @@ index e1a91ec..6dc4750 100644
  #include "output-virtual.h"
  #include "regions.h"
  #include "resize-indicator.h"
-@@ -86,7 +88,7 @@
+@@ -86,7 +89,7 @@
  #define LAB_WLR_PRESENTATION_TIME_VERSION 2
  
  static void
@@ -5731,10 +5962,13 @@ index e1a91ec..6dc4750 100644
  {
  	/* Avoid UAF when dialog client is used during reconfigure */
  	action_prompts_destroy();
-@@ -97,6 +99,16 @@ reload_config_and_theme(void)
+@@ -97,6 +100,19 @@ reload_config_and_theme(void)
  	 */
  	desktop_cancel_pending_auto_raise();
  
++	if (report_repaint) {
++		buffer_ready_report();
++	}
 +	struct output *output;
 +	wl_list_for_each(output, &server.outputs, link) {
 +		if (report_repaint) {
@@ -5748,7 +5982,7 @@ index e1a91ec..6dc4750 100644
  	scaled_buffer_invalidate_sharing();
  	rcxml_finish();
  	nag_reset();
-@@ -121,6 +133,7 @@ reload_config_and_theme(void)
+@@ -121,6 +137,7 @@ reload_config_and_theme(void)
  	resize_indicator_reconfigure();
  	kde_server_decoration_update_default();
  	workspaces_reconfigure();
@@ -5756,7 +5990,7 @@ index e1a91ec..6dc4750 100644
  
  	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
  }
-@@ -130,7 +143,7 @@ handle_sighup(int signal, void *data)
+@@ -130,7 +147,7 @@ handle_sighup(int signal, void *data)
  {
  	keyboard_cancel_all_keybind_repeats(&server.seat);
  	session_environment_init();
@@ -5765,7 +5999,7 @@ index e1a91ec..6dc4750 100644
  	output_virtual_update_fallback();
  	return 0;
  }
-@@ -435,7 +448,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
+@@ -435,7 +452,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
  			server.allocator, server.renderer);
  	}
  
@@ -5774,7 +6008,15 @@ index e1a91ec..6dc4750 100644
  
  	magnifier_reset();
  
-@@ -799,6 +812,7 @@ server_init(void)
+@@ -708,6 +725,7 @@ server_init(void)
+ 		wlr_log(WLR_ERROR, "unable to create the wlroots compositor");
+ 		exit(EXIT_FAILURE);
+ 	}
++	buffer_ready_init(server.compositor);
+ 	wlr_subcompositor_create(server.wl_display);
+ 
+ 	struct wlr_data_device_manager *device_manager = NULL;
+@@ -799,6 +817,7 @@ server_init(void)
  	wlr_alpha_modifier_v1_create(server.wl_display);
  
  	session_lock_init();
@@ -5782,7 +6024,13 @@ index e1a91ec..6dc4750 100644
  
  #if WLR_HAS_DRM_BACKEND
  	server.drm_lease_manager = wlr_drm_lease_v1_manager_create(
-@@ -887,6 +901,8 @@ server_finish(void)
+@@ -882,11 +901,14 @@ server_finish(void)
+ #if HAVE_LIBSFDO
+ 	desktop_entry_finish();
+ #endif
++	buffer_ready_finish();
+ 	wl_event_source_remove(server.sighup_source);
+ 	wl_event_source_remove(server.sigint_source);
  	wl_event_source_remove(server.sigterm_source);
  	wl_event_source_remove(server.sigchld_source);
  
@@ -9101,6 +9349,38 @@ index 73d0acb..9c14c0f 100644
  	scene_xdg_surface->surface_tree = wlr_scene_subsurface_tree_create(
  		scene_xdg_surface->tree, xdg_surface->surface);
  	if (scene_xdg_surface->surface_tree == NULL) {
+diff --git a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
+index 2e09b9e..35bdec8 100644
+--- a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
++++ b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
+@@ -232,15 +232,22 @@ static void surface_commit_handle_surface_destroy(struct wl_listener *listener,
+ 	surface_commit_destroy(commit);
+ }
+ 
+-// Block the surface commit until the fence materializes
++/*
++ * Block the surface commit until the fence signals, not merely materializes:
++ * latching a buffer whose rendering is unfinished makes the next composite
++ * wait for the client's GPU work, so a late client delays the whole output.
++ */
+ static bool lock_surface_commit(struct wlr_linux_drm_syncobj_surface_v1 *surface,
+ 		struct wlr_drm_syncobj_timeline *timeline, uint64_t point) {
+-	uint32_t flags = DRM_SYNCOBJ_WAIT_FLAGS_WAIT_AVAILABLE;
++	/* Check without blocking; an unsubmitted point reports not ready. */
++	uint32_t check_flags = DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT;
++	/* Eventfd without WAIT_AVAILABLE fires once the point has signaled. */
++	uint32_t flags = 0;
+ 
+-	bool already_materialized = false;
+-	if (!wlr_drm_syncobj_timeline_check(timeline, point, flags, &already_materialized)) {
++	bool already_signaled = false;
++	if (!wlr_drm_syncobj_timeline_check(timeline, point, check_flags, &already_signaled)) {
+ 		return false;
+-	} else if (already_materialized) {
++	} else if (already_signaled) {
+ 		return true;
+ 	}
+ 
 diff --git a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c b/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
 index a027faa..6f971e3 100644
 --- a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
