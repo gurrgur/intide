@@ -440,7 +440,14 @@ init_cycle(struct cycle_filter filter)
 			osd_output->output = output;
 			wl_list_init(&osd_output->items);
 
+			/*
+			 * Build the OSD hidden: every node created or moved in
+			 * a visible tree updates the scene below it, which
+			 * adds up to milliseconds over all the items.
+			 */
+			wlr_scene_node_set_enabled(&output->cycle_osd_tree->node, false);
 			get_osd_impl()->init(osd_output);
+			wlr_scene_node_set_enabled(&output->cycle_osd_tree->node, true);
 
 			osd_output->tree_destroy.notify = handle_osd_tree_destroy;
 			wl_signal_add(&osd_output->tree->node.events.destroy,
