@@ -339,11 +339,11 @@ def choose_window(parent, on_chosen):
 def _build_labwc():
     from wfde.common.labwc_config import LabwcConfig, _is_glob
     p = W.page()
+    add = W.group(p, "Add an app",
+        "Matching is case-insensitive. Patterns support * and ?; backslash escapes literals.")
     current = W.group(p, "App rules",
         "Window settings for single apps or app-ID patterns. An app's own rule overrides a pattern. "
         "Only WFDE rules are listed; hand-written rc.xml rules remain separate.")
-    add = W.group(p, "Add an app",
-        "Matching is case-insensitive. Patterns support * and ?; backslash escapes literals.")
     rows = []
     expanded = set()
 
