@@ -449,6 +449,8 @@ class DisplayPage(Adw.PreferencesPage):
                                  subtitle="Adaptive sync (FreeSync / G-Sync compatible) for games and video")
         self.vrr.connect("notify::active", lambda *_: self._set("vrr", self.vrr.get_active()))
         ag.add(self.vrr)
+        if is_labwc():
+            ag.add(vrr_mode_row(self))
         self.hdr = W.row(Adw.SwitchRow, "High dynamic range",
                          subtitle="10-bit output for HDR video; other apps are tone-mapped to it")
         self.hdr.connect("notify::active", lambda *_: self._set("hdr", self.hdr.get_active()))
@@ -484,7 +486,8 @@ class DisplayPage(Adw.PreferencesPage):
         self.vrr.set_active(o.vrr)
         self.vrr.set_sensitive(o.vrr_available)
         if is_labwc():
-            self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
+            self.vrr.set_subtitle("Allow adaptive sync (FreeSync / G-Sync compatible); "
+                                  "hardware support is checked when applying" if o.vrr_available else
                                   "Compositor does not expose adaptive-sync control")
         else:
             self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
@@ -683,6 +686,34 @@ def snap_all(outputs):
         snap(o, placed)
         placed.append(o)
     normalize(outputs)
+
+
+VRR_MODES = (("fullscreen", "Only in fullscreen"), ("always", "Always"))
+
+
+def vrr_mode_row(page):
+    """When displays that allow VRR use it; one labwc setting for all displays."""
+    from wfde.common.labwc_config import LabwcConfig
+    row = W.row(Adw.ComboRow, "Use variable refresh rate",
+                subtitle="For every display that allows it. Always can make the desktop "
+                         "stutter or flicker and turns off WFDE's frame pacing.")
+    row.set_model(Gtk.StringList.new([label for _, label in VRR_MODES]))
+    try:
+        mode = LabwcConfig().get("display", "vrr_mode") or "fullscreen"
+    except (OSError, ValueError):
+        row.set_sensitive(False)
+        return row
+    row.set_selected(next((i for i, (m, _) in enumerate(VRR_MODES) if m == mode), 0))
+
+    def changed(*_):
+        try:
+            config = LabwcConfig()
+            config.set("display", "vrr_mode", VRR_MODES[row.get_selected()][0])
+            config.save()
+        except (OSError, ValueError) as error:
+            W.toast(page, str(error))
+    row.connect("notify::selected", changed)
+    return row
 
 
 def build():

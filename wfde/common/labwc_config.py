@@ -35,6 +35,7 @@ _XML = {
     ("labwc", "corner_radius"): "theme/cornerRadius",
     ("labwc", "theme_name"): "theme/name",
     ("labwc", "switcher_style"): "windowSwitcher/osd/@style",
+    ("display", "vrr_mode"): "core/adaptiveSync",
 }
 OVERVIEW_FIELDS = {
     "enabled": "enabled", "include_minimized": "includeMinimized",
@@ -71,6 +72,8 @@ _ENUM = {
     "scroll_method": {"default": None, "two-finger": "twofinger", "edge": "edge", "none": "none"},
     "3fg_drag": {"default": None, "3fg-drag-enabled-3fg": "3", "3fg-drag-enabled-4fg": "4",
                  "3fg-drag-disabled": "no"},
+    # labwc-wfde defaults to fullscreen; "always" keeps VRR on where a display allows it.
+    "vrr_mode": {"fullscreen": None, "always": "yes"},
 }
 _BOOL = {"left_handed_mode", "middle_emulation", "mouse_natural_scroll", "natural_scroll",
          "disable_touchpad_while_typing", "disable_touchpad_while_mouse", "tap_to_click",
@@ -347,6 +350,9 @@ class LabwcConfig:
         raw = node.text.strip()
         if key == "3fg_drag" and raw.lower() == "yes":
             return "3fg-drag-enabled-3fg"
+        if key == "vrr_mode":
+            # "no" leaves VRR on wherever a display allows it, like "yes"
+            return "fullscreen" if raw.lower() == "fullscreen" else "always"
         if key in _ENUM:
             return next((k for k, v in _ENUM[key].items() if v == raw), default)
         if key == "disable_touchpad_while_mouse":
