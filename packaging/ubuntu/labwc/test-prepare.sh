@@ -24,7 +24,9 @@ source "$checkout/packaging/arch-labwc/PKGBUILD"
 for entry in "${source[@]}"; do
     if [[ $entry == *.patch ]]; then
         printf '%s\n' "$entry"
-        cmp "$checkout/packaging/arch-labwc/$entry" "$tree/debian/patches/$entry"
+        # The fork patch is exported from labwc/ (checked below), not copied.
+        [ "$entry" = "$FORK_PATCH" ] ||
+            cmp "$checkout/packaging/arch-labwc/$entry" "$tree/debian/patches/$entry"
     fi
 done > "$work/expected-series"
 cmp "$work/expected-series" "$tree/debian/patches/series"
@@ -36,11 +38,11 @@ done
 while read -r patch; do
     patch --batch --fuzz=0 -d "$tree" -p1 < "$tree/debian/patches/$patch" > /dev/null
 done < "$tree/debian/patches/series"
-# The patch is exported from the in-tree fork: every file it touches must match it.
+# The patch is exported from the in-tree fork as it is now: once applied, every
+# fork file (local edits included) must match the checkout.
 while IFS= read -r path; do
-    cmp "$checkout/labwc/$path" "$tree/$path"
-done < <(awk '$1 == "+++" && $2 ~ /^b\// {print substr($2, 3)}' \
-    "$checkout/packaging/arch-labwc/0001-wfde.patch")
+    cmp "$checkout/$path" "$tree/${path#labwc/}"
+done < <(fork_files "$checkout")
 # Existing build trees fail closed; a corrupt check source must fail checksum validation.
 if "$prepare" "$checkout" "$work/one" "$work/cache" > "$work/reuse.log" 2>&1; then
     echo 'unexpected success reusing build tree' >&2; exit 1

@@ -2,7 +2,8 @@
 # Usage: prepare-labwc.sh CHECKOUT BUILD_DIR CACHE_DIR
 # Produces labwc-wfde-<pkgver>+wfde/ and labwc-wfde_<pkgver>+wfde.orig.tar.xz.
 # The orig contains only the pristine pinned labwc/wlroots sources; the fork
-# patch (0001-wfde.patch) and standalone check sources go into debian/.
+# patch (0001-wfde.patch, exported from CHECKOUT/labwc as it is now, local
+# edits included) and standalone check sources go into debian/.
 # dpkg-buildpackage applies the quilt series, not this script.
 set -euo pipefail
 umask 022
@@ -35,7 +36,9 @@ for i in "${!source[@]}"; do
     entry=${source[$i]}
     name=${entry%%::*}
     sum=${sha256sums[$i]}
-    if [ -f "$archdir/$name" ]; then
+    if [ "$name" = "$FORK_PATCH" ]; then
+        continue # exported from the checkout below, not the committed copy
+    elif [ -f "$archdir/$name" ]; then
         input=$archdir/$name
     elif [[ $entry == *::* ]]; then
         input=$cache/$name
@@ -56,6 +59,8 @@ staged=$work/$pkgname-$upstream
 tar --same-permissions -xzf "$work/inputs/labwc-${_labwc}.tar.gz" -C "$staged" --strip-components=1
 mkdir -p "$staged/subprojects/wlroots"
 tar --same-permissions -xzf "$work/inputs/wlroots-${_wlroots}.tar.gz" -C "$staged/subprojects/wlroots" --strip-components=1
+# The fork patch is the difference between the pristine tree and labwc/ now.
+export_fork_patch "$checkout" "$staged" "$work/inputs/$FORK_PATCH"
 # Fixed metadata makes the assembled orig independent of checkout/cache mtimes.
 tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
     -C "$work" -cJf "$work/orig.tar.xz" "$pkgname-$upstream"

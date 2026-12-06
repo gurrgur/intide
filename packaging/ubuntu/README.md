@@ -4,13 +4,16 @@ The default build produces the current **labwc-based WFDE session**:
 
 | Package | Version | Source |
 | --- | --- | --- |
-| `labwc-wfde` | `0.20.2+wfde-<pkgrel>~wfde26.04.1` | pinned labwc/wlroots 0.20.2 archives + the Arch `0001-wfde.patch` exported from the in-tree fork |
+| `labwc-wfde` | `0.20.2+wfde-<pkgrel>~wfde26.04.1` | pinned labwc/wlroots 0.20.2 archives + `0001-wfde.patch` exported from `labwc/` at build time, including local edits |
 | `wfde` | `0.1.0+wfde51` | tracked files from this checkout, including local edits |
 | `swayidle` | `1.9.1-0wfde1~26.04.1` | pinned upstream release; logind bus-processing fix missing from Ubuntu's 1.9.0 |
 
 `labwc-wfde` is the in-tree `labwc/` fork as one patch over the pinned
-archives: square frames, fractional geometry, the native overview, keyboard focus
-kept while dragging and opt-in independent DRM cursor updates
+archives. Every build exports that patch from `labwc/` as it is (tracked files
+with local edits plus untracked, non-ignored ones), so a build always has the
+latest fork changes; the committed `packaging/arch-labwc/0001-wfde.patch` is only
+used by the Arch package. The fork has square frames, fractional geometry, the
+native overview, keyboard focus kept while dragging and opt-in independent DRM cursor updates
 (`WLR_DRM_ASYNC_CURSOR=1`). It needs no Ubuntu-side maintenance: its version
 `<pkgver>+wfde-<pkgrel>~wfde26.04.1` comes from `packaging/arch-labwc/PKGBUILD`,
 and the build adds the changelog entry for a new `pkgrel` itself. The orig holds
