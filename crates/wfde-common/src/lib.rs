@@ -6,6 +6,10 @@ pub mod ipc;
 pub mod labwc_config;
 pub mod overview;
 pub mod paths;
+pub mod qt_theme;
+pub mod session_env;
+pub mod session_styles;
+pub mod theme;
 pub mod view_rules;
 pub mod xml;
 
