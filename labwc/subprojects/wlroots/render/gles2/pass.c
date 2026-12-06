@@ -452,6 +452,12 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 		glClearColor(color->r, color->g, color->b, color->a);
 		glClear(GL_COLOR_BUFFER_BIT);
 	} else {
+		if (blend_mode == WLR_RENDER_BLEND_MODE_NONE && pass->dcc_target &&
+				!pass->opaque_pending && (int64_t)box.width * box.height <= 65536) {
+			/* An opaque color blends to itself: stay blended rather than
+			 * pay a flush when blending resumes, e.g. for border edges. */
+			blend_mode = WLR_RENDER_BLEND_MODE_PREMULTIPLIED;
+		}
 		setup_blending(pass, blend_mode);
 		glUseProgram(renderer->shaders.quad.program);
 		set_proj_matrix(renderer->shaders.quad.proj, pass->projection_matrix, &box);
