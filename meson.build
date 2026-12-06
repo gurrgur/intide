@@ -102,8 +102,17 @@ install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directorie
     '__pycache__', 'common/__pycache__', 'services/__pycache__',
     'shell/__pycache__', 'settings/__pycache__', 'settings/pages/__pycache__'])
 
+# Rust programs: the shell, the lock screen and the session helper
+cargo = find_program('cargo')
+rust_programs = custom_target('rust-programs',
+    output: ['wfde-shell', 'wfde-lock', 'wfde-helper'],
+    command: [files('tools/cargo-build.sh'), meson.project_source_root(), meson.current_build_dir(),
+              pkgdatadir, libexecdir, 'wfde-shell', 'wfde-lock', 'wfde-helper'],
+    console: true, build_by_default: true, build_always_stale: true,
+    install: true, install_dir: [bindir, bindir, libexecdir])
+
 # Programs
-foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock', 'wfde-mousepad']
+foreach prog : ['wfde-settings', 'wfde-session', 'wfde-mousepad']
     configure_file(input: 'bin' / prog, output: prog, configuration: conf,
                    install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 endforeach
