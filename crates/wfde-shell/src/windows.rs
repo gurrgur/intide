@@ -245,10 +245,6 @@ impl WindowTracker {
         self.act("wfde/activate", w);
     }
 
-    pub fn minimize(&self, w: &Window) {
-        self.act("wfde/minimize", w);
-    }
-
     pub fn close(&self, w: &Window) {
         self.act("window-rules/close-view", w);
     }

@@ -186,8 +186,9 @@ impl Labwc {
             if self.start().is_err() {
                 return false;
             }
+            let ready = self.ready();
             let s = self.state.borrow();
-            return self.ready() && s.overview && (name == "overview" || s.overview_enabled);
+            return ready && s.overview && (name == "overview" || s.overview_enabled);
         }
         CAPABILITIES.contains(&name)
     }
@@ -207,7 +208,8 @@ impl Labwc {
     }
 
     pub fn ready(&self) -> bool {
-        self.state.borrow().ready && self.available()
+        let ready = self.state.borrow().ready;
+        ready && self.available()
     }
 
     // ---- lifecycle -----------------------------------------------------

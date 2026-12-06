@@ -128,8 +128,6 @@ pub enum Side {
     Left,
     Right,
     Center,
-    /// Left edge at a given x.
-    X,
 }
 
 /// A popup panel above the taskbar. The surface covers the whole output
@@ -258,15 +256,11 @@ impl Flyout {
         let side = side.unwrap_or(self.side.get());
         self.window.set_monitor(Some(monitor));
         self.content.set_halign(match side {
-            Side::Left | Side::X => gtk::Align::Start,
+            Side::Left => gtk::Align::Start,
             Side::Right => gtk::Align::End,
             Side::Center => gtk::Align::Center,
         });
-        let margin = match (side, x) {
-            (Side::X, Some(x)) => x.max(0.0) as i32,
-            _ => 0,
-        };
-        self.content.set_margin_start(margin);
+        self.content.set_margin_start(x.map(|x| x.max(0.0) as i32).unwrap_or(0));
     }
 
     fn animations(&self) -> bool {
@@ -399,18 +393,5 @@ pub fn clear(container: &impl IsA<gtk::Widget>) {
     }
 }
 
-pub fn icon_button(icon: &str, tooltip: Option<&str>, css: &str, callback: Option<Box<dyn Fn()>>) -> gtk::Button {
-    let b = gtk::Button::from_icon_name(icon);
-    if let Some(t) = tooltip {
-        b.set_tooltip_text(Some(t));
-    }
-    for c in css.split_whitespace() {
-        b.add_css_class(c);
-    }
-    if let Some(cb) = callback {
-        b.connect_clicked(move |_| cb());
-    }
-    b
-}
 
 use gtk::gio;
