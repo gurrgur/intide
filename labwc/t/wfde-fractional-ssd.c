@@ -13,6 +13,8 @@
 #include <wlr/backend/headless.h>
 #include <wlr/render/pixman.h>
 #include <wlr/render/allocator.h>
+#include <wlr/render/drm_format_set.h>
+#include "render/wlr_renderer.h"
 #include <wlr/render/wlr_texture.h>
 #include <wlr/types/wlr_damage_ring.h>
 #include <wlr/types/wlr_output_layout.h>
@@ -105,6 +107,83 @@ static void rendered_titlebar(struct view *view, struct wlr_scene_output *so) {
 	assert(wlr_output_commit_state(output, &state));
 	wlr_output_state_finish(&state);
 	puts("real SSD rendered title/text/button/hover: scale=1.5 negative/fractional moves, partial==full OK");
+}
+
+/*
+ * Borders and rounded corners around a real client buffer: at 1.5 every edge
+ * is floor(1.5) = 1 px and the whole frame looks the same at every phase.
+ * Corner pieces move the edges after they are created; stale client
+ * references let edges fall back to plain rounding (1 or 2 px).
+ */
+static void rendered_frame(struct view *view, struct wlr_scene_output *so,
+		struct wlr_allocator *allocator) {
+	struct wlr_output *output = so->output;
+	struct wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_scale(&state, 1.5);
+	assert(wlr_output_commit_state(output, &state));
+	wlr_output_state_finish(&state);
+	wlr_scene_output_set_position(so, -30, -20);
+	const struct wlr_drm_format *format = wlr_drm_format_set_get(
+		wlr_renderer_get_render_formats(server.renderer), DRM_FORMAT_ARGB8888);
+	int cw = round(view->current.width * 1.5), ch = round(view->current.height * 1.5);
+	struct wlr_buffer *pixels = format ? wlr_allocator_create_buffer(allocator, cw, ch, format) : NULL;
+	void *data; uint32_t fmt; size_t stride;
+	assert(pixels && wlr_buffer_begin_data_ptr_access(pixels,
+		WLR_BUFFER_DATA_PTR_ACCESS_WRITE, &data, &fmt, &stride));
+	for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++)
+		((uint32_t *)((char *)data + y * stride))[x] = 0xff000000;
+	wlr_buffer_end_data_ptr_access(pixels);
+	struct wlr_scene_buffer *client = wlr_scene_buffer_create(view->content_tree, pixels);
+	assert(client);
+	wlr_scene_buffer_set_dest_size(client, view->current.width, view->current.height);
+	ssd_border_update(view->ssd);
+	int border = rc.theme->border_width, title = ssd_titlebar_height(view);
+	assert(border == 1);
+	int pad = 3, top = round(title * 1.5) + pad;
+	int width = cw + 2 * pad, height = top + ch + pad;
+	uint32_t *frame = calloc((size_t)width * height, 4);
+	assert(frame);
+	const double positions[][2] = {{-10, 40}, {-9, 40}, {-10, 41}, {-9, 41}, {-8.625, 42.375}, {-7.125, 43.875}};
+	for (size_t phase = 0; phase < sizeof(positions) / sizeof(positions[0]); phase++) {
+		wlr_scene_node_set_position(&view->scene_tree->node, positions[phase][0], positions[phase][1]);
+		wlr_damage_ring_add_whole(&so->damage_ring);
+		uint32_t *full = capture_titlebar(so);
+		int x0 = round((positions[phase][0] - so->x) * 1.5) - pad;
+		int y0 = round((positions[phase][1] - so->y) * 1.5) - top;
+		/* One device pixel of border beside the client, on every side;
+		 * client and background are both opaque black. */
+		uint32_t bg = full[0];
+		int mid_y = y0 + top + ch / 2, mid_x = x0 + pad + cw / 2;
+		assert(full[mid_y * output->width + x0 + pad] == bg);
+		assert(full[mid_y * output->width + x0 + pad - 1] != bg);
+		assert(full[mid_y * output->width + x0 + pad - 2] == bg);
+		assert(full[mid_y * output->width + x0 + pad + cw - 1] == bg);
+		assert(full[mid_y * output->width + x0 + pad + cw] != bg);
+		assert(full[mid_y * output->width + x0 + pad + cw + 1] == bg);
+		assert(full[(y0 + top + ch - 1) * output->width + mid_x] == bg);
+		assert(full[(y0 + top + ch) * output->width + mid_x] != bg);
+		assert(full[(y0 + top + ch + 1) * output->width + mid_x] == bg);
+		for (int dy = 0; dy < height; dy++) for (int dx = 0; dx < width; dx++) {
+			uint32_t color = full[(y0 + dy) * output->width + x0 + dx];
+			if (!phase) frame[dy * width + dx] = color;
+			else if (frame[dy * width + dx] != color) {
+				fprintf(stderr, "real SSD frame scale=1.5 phase=%zu pixel=%d,%d expected=%08x actual=%08x\n",
+					phase, dx, dy, frame[dy * width + dx], color);
+				abort();
+			}
+		}
+		free(full);
+	}
+	free(frame);
+	wlr_scene_node_destroy(&client->node);
+	wlr_buffer_drop(pixels);
+	wlr_scene_output_set_position(so, 0, 0);
+	wlr_output_state_init(&state);
+	wlr_output_state_set_scale(&state, 1);
+	assert(wlr_output_commit_state(output, &state));
+	wlr_output_state_finish(&state);
+	puts("real SSD rendered frame: 1px borders and rounded corners at every scale=1.5 phase OK");
 }
 
 static void configure(struct view *view, struct wlr_box geometry) {
@@ -204,6 +283,7 @@ int __wrap_main(void) {
 	view.content_tree = wlr_scene_tree_create(view.scene_tree);
 	view.ssd = ssd_create(&view, true);
 	rendered_titlebar(&view, output.scene_output);
+	rendered_frame(&view, output.scene_output, allocator);
 	/* Max state isolates placement from output discovery, not from view_moved. */
 	view.maximized = VIEW_AXIS_BOTH;
 	view_move(&view, -10.375, 40.625);

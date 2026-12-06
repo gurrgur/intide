@@ -1757,6 +1757,46 @@ static struct wlr_render_rounded_rect project_rounded_rect(
 	};
 }
 
+/*
+ * A decoration rect's own shapes, projected like its edges: rounded border
+ * corners meet the floored straight edges, and a hole concentric with the
+ * clip keeps a ring exactly as thick as those edges.
+ */
+static void project_frame_shapes(struct wlr_scene_rect *rect, double lx, double ly,
+		const struct render_data *data, struct wlr_render_rounded_rect *clip,
+		struct wlr_render_rounded_rect *hole) {
+	struct frame_projection frame;
+	if (!scene_frame_projection(&rect->node, lx - data->logical.x, ly - data->logical.y,
+			data->scale, &frame)) {
+		return;
+	}
+	const struct wlr_scene_rounded_rect *shapes[2] = {&rect->rounded_clip, &rect->rounded_hole};
+	struct wlr_render_rounded_rect *out[2] = {clip, hole};
+	for (int i = 0; i < 2; i++) {
+		if (!shapes[i]->enabled) continue;
+		struct wlr_box box = frame_project_box(&frame, (struct wlr_fbox){
+			lx - data->logical.x + shapes[i]->box.x, ly - data->logical.y + shapes[i]->box.y,
+			shapes[i]->box.width, shapes[i]->box.height});
+		struct wlr_fbox fbox = {box.x, box.y, box.width, box.height};
+		wlr_fbox_transform(&fbox, &fbox, wlr_output_transform_invert(data->transform),
+			data->trans_width, data->trans_height);
+		fbox.x -= data->tile_x;
+		fbox.y -= data->tile_y;
+		out[i]->box = fbox;
+	}
+	const struct wlr_scene_rounded_rect *c = &rect->rounded_clip, *h = &rect->rounded_hole;
+	double inset = h->box.x - c->box.x;
+	if (c->enabled && h->enabled && fabs(h->radius - fmax(c->radius - inset, 0)) < 1e-6) {
+		/* Ring thickness in output pixels, as projected at the left edge;
+		 * any transform keeps the same inset on the matching side. */
+		struct wlr_box outer = frame_project_box(&frame, (struct wlr_fbox){
+			lx - data->logical.x + c->box.x, 0, 0, 0});
+		struct wlr_box inner = frame_project_box(&frame, (struct wlr_fbox){
+			lx - data->logical.x + h->box.x, 0, 0, 0});
+		hole->radius = fmax(clip->radius - (inner.x - outer.x), 0);
+	}
+}
+
 static void scene_entry_render_clipped(struct render_list_entry *entry,
 		const struct render_data *data, pixman_region32_t *render_region) {
 	struct wlr_scene_node *node = entry->node;
@@ -1797,6 +1837,12 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 			rounded_clip = project_rounded_rect(&scene_rect->rounded_clip,
 				entry->x, entry->y, data);
 		}
+		struct wlr_render_rounded_rect rounded_hole = project_rounded_rect(
+			&scene_rect->rounded_hole, entry->x, entry->y, data);
+		if (scene_rect->rounded_clip.enabled || scene_rect->rounded_hole.enabled) {
+			project_frame_shapes(scene_rect, entry->x, entry->y, data,
+				&rounded_clip, &rounded_hole);
+		}
 
 		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
 			.box = dst_box,
@@ -1808,8 +1854,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 			},
 			.clip = render_region,
 			.rounded_clip = rounded_clip,
-			.rounded_hole = project_rounded_rect(&scene_rect->rounded_hole,
-				entry->x, entry->y, data),
+			.rounded_hole = rounded_hole,
 			.shadow = project_rounded_rect(&scene_rect->shadow, entry->x, entry->y, data),
 			.shadow_sigma = scene_rect->shadow_sigma * data->scale,
 		});

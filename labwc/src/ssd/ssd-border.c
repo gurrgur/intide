@@ -181,11 +181,27 @@ border_update(struct ssd *ssd)
 			top_width, theme->border_width);
 		wlr_scene_node_set_position(&subtree->top->node,
 			top_x, -(ssd->titlebar.height + theme->border_width));
+	}
+}
 
+/*
+ * Edges reference the client from their final positions: update_corners()
+ * moves them, and a stale offset misses the client buffer, so the edges fell
+ * back to plain rounding (1 or 2 px at 1.5x, changing as the window moves).
+ */
+static void
+reference_edges(struct ssd *ssd)
+{
+	enum ssd_active_state active;
+	FOR_EACH_ACTIVE_STATE(active) {
+		struct ssd_border_subtree *subtree = &ssd->border.subtrees[active];
 		ssd_reference_client(ssd, &subtree->left->node);
 		ssd_reference_client(ssd, &subtree->right->node);
 		ssd_reference_client(ssd, &subtree->bottom->node);
 		ssd_reference_client(ssd, &subtree->top->node);
+		for (int i = 0; i < 4; i++) {
+			ssd_reference_client(ssd, &subtree->corners[i]->node);
+		}
 	}
 }
 
@@ -265,6 +281,7 @@ ssd_border_update(struct ssd *ssd)
 	assert(ssd->border.tree);
 	border_update(ssd);
 	update_corners(ssd);
+	reference_edges(ssd);
 	ssd_update_rounding(ssd);
 }
 
