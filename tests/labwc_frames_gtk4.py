@@ -52,18 +52,21 @@ class NativeFrameSettingsTest(unittest.TestCase):
 
     def rule_row(self, page, subtitle_start):
         return next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow)
-                    and (w.get_subtitle() or '').startswith(subtitle_start))
+                    and ((w.get_subtitle() or '').startswith(subtitle_start) or w.get_title() == subtitle_start))
+
+    def add_controls(self, page):
+        entry = next(w for w in descendants(page) if isinstance(w, Adw.EntryRow)
+                     and w.get_title() == 'App ID or pattern')
+        group = entry.get_ancestor(Adw.PreferencesGroup)
+        return entry, self.combo(group, 'Match')
 
     def rule(self, pattern):
         return next(r for r in LabwcConfig().app_rules() if r['identifier'] == pattern)
 
-    def test_app_rule_add_edit_remove_and_no_picker(self):
-        with patch.object(outline.Wayfire, 'get', side_effect=AssertionError('no fake picker or window identity')):
+    def test_app_rule_add_edit_remove(self):
+        with patch.object(outline.Wayfire, 'get', side_effect=AssertionError('windows are listed only on demand')):
             page = outline.build()
-        controls = list(descendants(page))
-        self.assertFalse(any(isinstance(w, Gtk.Button) and w.get_label() == 'Pick' for w in controls))
-        entry = next(w for w in controls if isinstance(w, Adw.EntryRow))
-        match = self.combo(page, 'Match')
+        entry, match = self.add_controls(page)
         identifier = 'my.app[1]?*'
         entry.set_text(identifier)
         entry.emit('apply')
@@ -90,6 +93,80 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.assertNotIn(pattern, [r['identifier'] for r in LabwcConfig().app_rules()])
         self.assertEqual(self.labwc.hups(), 6)
 
+    def choose(self, page, views, trigger):
+        """Open the window chooser with fake windows and pick the first app."""
+        with patch.object(outline.Wayfire, 'get') as get, patch.object(outline.Adw.Dialog, 'present'):
+            get.return_value.list_views.return_value = views
+            trigger()
+        dialogs = [d for d in self.dialogs]
+        self.assertEqual(len(dialogs), 1)
+        # Unpresented, the dialog's content is not in its widget tree yet.
+        rows = [w for w in descendants(dialogs[0].get_child()) if isinstance(w, Adw.ActionRow) and w.get_activatable()]
+        self.dialogs.clear()
+        return rows
+
+    def test_window_chooser_adds_exact_rule_and_skips_settings(self):
+        page = outline.build()
+        self.dialogs = []
+        original = outline.choose_window
+        def capture(parent, cb):
+            d = original(parent, cb)
+            self.dialogs.append(d)
+            return d
+        views = [{'role': 'toplevel', 'app-id': 'org.wfde.Settings', 'title': 'Settings', 'parent': -1},
+                 {'role': 'toplevel', 'app-id': 'my.term[1]', 'title': 'Preferences', 'parent': 'x'},
+                 {'role': 'toplevel', 'app-id': 'my.term[1]', 'title': '~ shell', 'parent': -1},
+                 {'role': 'toplevel', 'app-id': '', 'title': 'no id', 'parent': -1}]
+        pick_row = next(w for w in descendants(page) if isinstance(w, Adw.ActionRow)
+                        and w.get_title() == 'Choose a window')
+        with patch.object(outline, 'choose_window', capture):
+            rows = self.choose(page, views, lambda: pick_row.emit('activated'))
+        self.assertEqual([r.get_subtitle() for r in rows], ['my.term[1] · ~ shell'])
+        rows[0].emit('activated')
+        pattern = labwc_exact('my.term[1]')
+        self.assertEqual(self.rule(pattern)['frame'], 'default')
+        self.assertTrue(self.rule_row(page, pattern).get_expanded())
+        # Picking it again opens the existing rule instead of failing.
+        with patch.object(outline, 'choose_window', capture), patch.object(W, 'toast') as toast:
+            rows = self.choose(page, views, lambda: pick_row.emit('activated'))
+            rows[0].emit('activated')
+        toast.assert_not_called()
+        self.assertEqual(sum(r['identifier'] == pattern for r in LabwcConfig().app_rules()), 1)
+
+    def test_rename_rule_keeps_settings(self):
+        page = outline.build()
+        entry, match = self.add_controls(page)
+        entry.set_text('old.app')
+        entry.emit('apply')
+        row = self.rule_row(page, 'old.app')
+        self.combo(row, 'Title bar color').set_selected(2)
+        row = self.rule_row(page, 'old.app')
+        edit = next(w for w in descendants(row) if isinstance(w, Adw.EntryRow))
+        self.assertEqual(edit.get_text(), 'old.app')
+        edit.set_text('new.app?x')
+        edit.emit('apply')
+        exact = labwc_exact('new.app?x')
+        self.assertEqual(self.rule(exact), {'identifier': exact, 'frame': 'default',
+                                            'titlebar': 'dark', 'vrr': 'default'})
+        self.assertNotIn('old.app', [r['identifier'] for r in LabwcConfig().app_rules()])
+        # Switching to a pattern reinterprets the same text.
+        row = self.rule_row(page, exact)
+        self.assertTrue(row.get_expanded())
+        self.combo(row, 'Match').set_selected(1)
+        self.assertEqual(self.rule('new.app?x')['titlebar'], 'dark')
+        # Duplicates and invalid patterns keep the rule as it was.
+        entry.set_text('other.app')
+        entry.emit('apply')
+        row = self.rule_row(page, 'new.app?x')
+        edit = next(w for w in descendants(row) if isinstance(w, Adw.EntryRow))
+        with patch.object(W, 'toast') as toast:
+            edit.set_text('OTHER.APP')
+            edit.emit('apply')
+            edit.set_text('bad[glob')
+            edit.emit('apply')
+        self.assertEqual(toast.call_count, 2)
+        self.assertIn('new.app?x', [r['identifier'] for r in LabwcConfig().app_rules()])
+
     def test_app_rule_failure_is_explicit_and_restores_choice(self):
         page = outline.build()
         row = next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow))
@@ -111,8 +188,8 @@ class NativeFrameSettingsTest(unittest.TestCase):
 
     def test_invalid_glob_and_duplicate_do_not_save(self):
         page = outline.build()
-        entry = next(w for w in descendants(page) if isinstance(w, Adw.EntryRow))
-        self.combo(page, 'Match').set_selected(1)
+        entry, match = self.add_controls(page)
+        match.set_selected(1)
         with patch.object(W, 'toast') as toast:
             entry.set_text('bad[glob')
             entry.emit('apply')

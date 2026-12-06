@@ -1,8 +1,12 @@
-"""Personalization → Themes & fonts → Outline-only apps.
+"""Personalization → Themes & fonts → App rules (labwc) / Outline-only apps (Wayfire).
 
-Apps that draw their own title bar (client-side decorations: Chrome, VS Code,
-Obsidian, ...) get only windeco's outline, rounded corners and shadow. This page
-edits windeco/outline_views; apps can be picked by clicking one of their windows.
+labwc: per-app window rules (frame, title bar color, fullscreen VRR) in rc.xml.
+A rule is added for an app ID, a pattern, or an app chosen from the open
+windows; what a rule matches is editable like its settings.
+
+Wayfire: apps that draw their own title bar get only windeco's outline, rounded
+corners and shadow (windeco/outline_views); apps can be picked by clicking one
+of their windows.
 """
 
 import os
@@ -240,11 +244,8 @@ def _rule_subtitle(rule):
     return f"{identifier} · {_rule_summary(rule)}" if title != identifier else _rule_summary(rule)
 
 
-def _rule_title(identifier):
-    """App name for an exact app ID, else the pattern itself."""
-    from wfde.common.labwc_config import _is_glob
-    if _is_glob(identifier):
-        return identifier, None
+def _unescape(identifier):
+    """The literal app ID an exact (non-glob) labwc identifier matches."""
     app_id, escaped = "", False
     for char in identifier:
         if char == "\\" and not escaped:
@@ -252,18 +253,94 @@ def _rule_title(identifier):
             continue
         app_id += char
         escaped = False
-    return _app_label(app_id)
+    return app_id
+
+
+def _rule_title(identifier):
+    """App name for an exact app ID, else the pattern itself."""
+    from wfde.common.labwc_config import _is_glob
+    if _is_glob(identifier):
+        return identifier, None
+    return _app_label(_unescape(identifier))
+
+
+def _identifier(text, pattern):
+    """The labwc identifier for what the user typed: an exact app ID or a pattern."""
+    text = text.strip()
+    return R.validate_labwc_glob(text) if pattern else R.labwc_exact(text)
+
+
+SETTINGS_APP_ID = "org.wfde.Settings"
+
+
+def _open_windows():
+    """(app ID, title) of open windows, one per app, Settings itself excluded."""
+    seen = {}
+    for view in Wayfire.get().list_views():
+        app_id = view.get("app-id") or ""
+        if view.get("role") != "toplevel" or not app_id or app_id == SETTINGS_APP_ID:
+            continue
+        # A main window describes the app better than its dialogs.
+        if app_id not in seen or view.get("parent", -1) in (-1, None):
+            seen.setdefault(app_id, view.get("title") or "")
+            if view.get("parent", -1) in (-1, None):
+                seen[app_id] = view.get("title") or seen[app_id]
+    return sorted(seen.items(), key=lambda item: _app_label(item[0])[0].casefold())
+
+
+def choose_window(parent, on_chosen):
+    """Dialog listing the apps with an open window; on_chosen(app_id) on a pick."""
+    dialog = Adw.Dialog(title="Choose a window", content_width=460, content_height=520)
+    view = Adw.ToolbarView()
+    header = Adw.HeaderBar()
+    reload = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Refresh")
+    header.pack_start(reload)
+    view.add_top_bar(header)
+    page = Adw.PreferencesPage()
+    group = Adw.PreferencesGroup(description="Apps with a window open right now")
+    page.add(group)
+    view.set_content(page)
+    dialog.set_child(view)
+    rows = []
+
+    def pick(app_id):
+        dialog.close()
+        on_chosen(app_id)
+
+    def fill(*_):
+        for row in rows:
+            group.remove(row)
+        rows.clear()
+        windows = _open_windows()
+        for app_id, title in windows:
+            name, icon = _app_label(app_id)
+            row = W.row(Adw.ActionRow, name, subtitle=f"{app_id} · {title}" if title else app_id,
+                        activatable=True)
+            row.set_subtitle_lines(1)
+            row.add_prefix(Gtk.Image(gicon=icon, pixel_size=32))
+            row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+            row.connect("activated", lambda _r, a=app_id: pick(a))
+            group.add(row)
+            rows.append(row)
+        if not windows:
+            row = W.row(Adw.ActionRow, "No open windows", subtitle="Open the app, then refresh")
+            group.add(row)
+            rows.append(row)
+
+    reload.connect("clicked", fill)
+    fill()
+    dialog.present(parent)
+    return dialog
 
 
 def _build_labwc():
-    from wfde.common.labwc_config import LabwcConfig
+    from wfde.common.labwc_config import LabwcConfig, _is_glob
     p = W.page()
     current = W.group(p, "App rules",
         "Window settings for single apps or app-ID patterns. An app's own rule overrides a pattern. "
         "Only WFDE rules are listed; hand-written rc.xml rules remain separate.")
     add = W.group(p, "Add an app",
-        "Matching is case-insensitive. Patterns support * and ?; backslash escapes literals. "
-        "Window picking is unavailable with labwc.")
+        "Matching is case-insensitive. Patterns support * and ?; backslash escapes literals.")
     rows = []
     expanded = set()
 
@@ -274,6 +351,11 @@ def _build_labwc():
         ini = LabwcConfig()
         ini.set_app_rules(rules)
         ini.save()
+
+    def check_unique(rules, identifier, ignore=None):
+        if any(rule["identifier"].casefold() == identifier.casefold() and rule["identifier"] != ignore
+               for rule in rules):
+            raise ValueError("That app ID or pattern is already in the list")
 
     def update(row, rule, field, value):
         identifier = rule["identifier"]
@@ -288,6 +370,24 @@ def _build_labwc():
         rule[field] = value
         row.set_subtitle(_rule_subtitle(rule))
 
+    def rename(rule, identifier):
+        """Change what a rule matches, keeping its settings."""
+        old = rule["identifier"]
+        if identifier == old:
+            return True
+        try:
+            rules = read()
+            check_unique(rules, identifier, ignore=old)
+            save([dict(other, identifier=identifier) if other["identifier"] == old else other
+                  for other in rules])
+        except (OSError, ValueError) as error:
+            W.toast(p, str(error))
+            return False
+        expanded.discard(old)
+        expanded.add(identifier)
+        refresh()
+        return True
+
     def remove(identifier):
         try:
             save([rule for rule in read() if rule["identifier"] != identifier])
@@ -296,6 +396,42 @@ def _build_labwc():
             return
         expanded.discard(identifier)
         refresh()
+
+    def match_rows(row, rule):
+        """Match kind and app ID/pattern of an existing rule, editable like its settings."""
+        identifier = rule["identifier"]
+        glob = _is_glob(identifier)
+        match = W.row(Adw.ComboRow, "Match")
+        match.set_model(Gtk.StringList.new(["Exact app ID", "App-ID pattern (* and ?)"]))
+        match.set_selected(1 if glob else 0)
+        entry = W.row(Adw.EntryRow, "App-ID pattern" if glob else "App ID", show_apply_button=True)
+        entry.set_text(identifier if glob else _unescape(identifier))
+
+        def apply(*_):
+            pattern = match.get_selected() == 1
+            try:
+                new = _identifier(entry.get_text(), pattern)
+            except ValueError as error:
+                W.toast(p, str(error))
+                return
+            rename(rule, new)
+
+        def on_match(*_):
+            entry.set_title("App-ID pattern" if match.get_selected() == 1 else "App ID")
+            # A pattern without * or ? matches exactly, so only a change of text renames.
+            if entry.get_text().strip():
+                apply()
+
+        entry.connect("apply", apply)
+        match.connect("notify::selected", on_match)
+        pick = Gtk.Button(icon_name="find-location-symbolic", valign=Gtk.Align.CENTER,
+                          tooltip_text="Choose a window", css_classes=["flat"])
+        pick.connect("clicked", lambda *_: choose_window(p, lambda app_id: (
+            match.set_selected(0) if match.get_selected() else None,
+            entry.set_text(app_id), apply())))
+        entry.add_suffix(pick)
+        row.add_row(match)
+        row.add_row(entry)
 
     def rule_row(rule):
         identifier = rule["identifier"]
@@ -307,6 +443,7 @@ def _build_labwc():
                             tooltip_text="Remove rule", css_classes=["flat"])
         button.connect("clicked", lambda *_: remove(identifier))
         row.add_suffix(button)
+        match_rows(row, rule)
         for field, label, subtitle, options in APP_RULE_ROWS:
             combo = W.row(Adw.ComboRow, label, subtitle=subtitle)
             combo.set_model(Gtk.StringList.new([text for _, text in options]))
@@ -333,10 +470,33 @@ def _build_labwc():
             current.add(row)
             rows.append(row)
         if not rows:
-            row = W.row(Adw.ActionRow, "No WFDE rules", subtitle="Add an exact app ID or pattern below")
+            row = W.row(Adw.ActionRow, "No WFDE rules", subtitle="Choose a window or add an app ID below")
             current.add(row)
             rows.append(row)
 
+    def add_rule(pattern):
+        try:
+            rules = read()
+            if any(rule["identifier"] == pattern for rule in rules):
+                # Already there: open it rather than complain.
+                expanded.add(pattern)
+                refresh()
+                return True
+            check_unique(rules, pattern)
+            save(rules + [{"identifier": pattern}])
+        except (OSError, ValueError) as error:
+            W.toast(p, str(error))
+            return False
+        expanded.add(pattern)
+        refresh()
+        return True
+
+    pick_row = W.row(Adw.ActionRow, "Choose a window", subtitle="Add a rule for an app that is open now",
+                     activatable=True)
+    pick_row.add_prefix(Gtk.Image(icon_name="find-location-symbolic"))
+    pick_row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+    pick_row.connect("activated", lambda *_: choose_window(p, lambda app_id: add_rule(R.labwc_exact(app_id))))
+    add.add(pick_row)
     match = W.row(Adw.ComboRow, "Match")
     match.set_model(Gtk.StringList.new(["Exact app ID", "App-ID pattern (* and ?)"]))
     match.set_selected(0)
@@ -345,18 +505,13 @@ def _build_labwc():
 
     def apply_entry(_entry):
         try:
-            value = entry.get_text().strip()
-            pattern = R.labwc_exact(value) if match.get_selected() == 0 else R.validate_labwc_glob(value)
-            rules = read()
-            if any(rule["identifier"].casefold() == pattern.casefold() for rule in rules):
-                raise ValueError("That app ID or pattern is already in the list")
-            save(rules + [{"identifier": pattern}])
+            pattern = _identifier(entry.get_text(), match.get_selected() == 1)
+            check_unique(read(), pattern)
         except (OSError, ValueError) as error:
             W.toast(p, str(error))
             return
-        entry.set_text("")
-        expanded.add(pattern)
-        refresh()
+        if add_rule(pattern):
+            entry.set_text("")
     entry.connect("apply", apply_entry)
     add.add(entry)
     refresh()
