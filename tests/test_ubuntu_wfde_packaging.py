@@ -41,9 +41,9 @@ class UbuntuWfdePackagingTest(unittest.TestCase):
                          "${misc:Depends}"} <= runtime)
         self.assertFalse(any(entry.startswith("wayfire") for entry in runtime))
         self.assertIn("labwc compositor", field(control, "Description"))
-        self.assertTrue({"gammastep", "gir1.2-playerctl-2.0", "playerctl",
-                         "gnome-keyring", "qtwayland5"}
-                        <= dependencies(control, "Recommends"))
+        self.assertTrue({"gammastep", "gnome-keyring", "qtwayland5"} <= dependencies(control, "Recommends"))
+        # The shell talks MPRIS itself.
+        self.assertFalse({"playerctl", "gir1.2-playerctl-2.0"} & dependencies(control, "Recommends"))
 
     def test_build_runs_registered_headless_checks(self):
         rules = (DEBIAN / "rules").read_text()

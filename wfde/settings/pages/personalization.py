@@ -413,7 +413,7 @@ def start():
     W.combo_row(lg, "Logo", ConfigKey("appearance.start_logo"),
                 [("wfde", "wfde"), ("distro", "Distribution logo")])
     g = W.group(p, "Folders", "Choose which folders appear on Start next to the power button")
-    from wfde.shell.startmenu import FOLDERS
+    from wfde.settings.shell_info import FOLDERS
 
     for key, (title, icon, _) in FOLDERS.items():
         r = W.row(Adw.SwitchRow, title, active=key in cfg["start.folders"])

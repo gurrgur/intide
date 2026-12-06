@@ -66,7 +66,7 @@ def accounts():
     p = W.page()
     user = _user_proxy()
     g = W.group(p, "Your info")
-    from wfde.shell.startmenu import user_avatar
+    from wfde.settings.shell_info import user_avatar
     av = Adw.Avatar(size=96, text=GLib.get_real_name(), show_initials=True, halign=Gtk.Align.CENTER)
     tex = user_avatar()
     if tex:

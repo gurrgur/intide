@@ -102,48 +102,13 @@ def title_font():
     return _settings().get_string("font-name") or "Segoe UI 9"
 
 
-def _sync_labwc(dark=None, *, reload_compositor=True):
+def _sync_labwc(dark=None):
     """labwc theme name, palette and title font follow GSettings and the
     title font choice. The Rust editor in wfde-helper writes the profile."""
     from wfde.common.ini import is_labwc
-    if not is_labwc():
-        return
-    from wfde.common.labwc_config import helper_path, sync_theme
-    if reload_compositor:
+    if is_labwc():
+        from wfde.common.labwc_config import sync_theme
         sync_theme()
-        return
-    import subprocess
-    result = subprocess.run([helper_path(), "theme-init-labwc"], capture_output=True, text=True, timeout=10)
-    if result.returncode != 0:
-        raise OSError(result.stderr.strip() or "labwc palette initialization failed")
-
-
-class TitleFontSync:
-    """Runs in the shell on labwc: title bars follow the interface font, or
-    the custom one, whichever process changes them."""
-
-    def __init__(self, cfg):
-        self._settings = _settings()
-        self._pending = 0
-        self._settings.connect("changed::font-name", lambda *_: self.queue())
-        cfg.connect("changed", lambda c, k: k.startswith("appearance.title_font") and self.queue())
-
-    def queue(self):
-        if not self._pending:
-            self._pending = GLib.timeout_add(150, self._run)
-
-    def _run(self):
-        self._pending = 0
-        try:
-            _sync_labwc()
-        except (OSError, ValueError) as e:
-            print(f"wfde: cannot update title bar font: {e}", file=sys.stderr)
-        return False
-
-
-def initialize_labwc_palette():
-    """Read existing GSettings before compositor startup; no GTK or reload signal."""
-    _sync_labwc(is_dark(), reload_compositor=False)
 
 
 def set_accent(name):
@@ -153,18 +118,3 @@ def set_accent(name):
     if "accent-color" in s.props.settings_schema.list_keys():
         s.set_string("accent-color", name)
     _sync_labwc(is_dark())
-
-
-def main():
-    import argparse
-    parser = argparse.ArgumentParser(description="Synchronize the labwc startup palette from GSettings")
-    parser.add_argument("action", choices=("init-labwc",))
-    parser.parse_args()
-    try:
-        initialize_labwc_palette()
-    except (OSError, ValueError) as error:
-        parser.exit(1, f"WFDE labwc palette initialization failed: {error}\n")
-
-
-if __name__ == "__main__":
-    main()

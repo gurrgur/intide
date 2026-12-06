@@ -15,7 +15,18 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gtk
 
-from wfde.lock import layout
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def layout(name, has_avatar):
+    """The layout wfde-lock generates (built from the source tree)."""
+    assert not has_avatar
+    subprocess.run(["cargo", "build", "-q", "-p", "wfde-lock"], cwd=ROOT, check=True)
+    return subprocess.run([str(ROOT / "target/debug/wfde-lock"), "--print-layout", name],
+                          capture_output=True, text=True, check=True).stdout
 
 
 @unittest.skipUnless(os.environ.get("GDK_BACKEND") == "broadway",

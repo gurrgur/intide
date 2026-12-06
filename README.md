@@ -107,8 +107,10 @@ meson compile -C build-labwc
 DESTDIR="$PWD/stage" meson install -C build-labwc
 ```
 
-Runtime dependencies are listed in `packaging/arch/PKGBUILD`. Python/PyGObject,
-GTK 4, gtk4-layer-shell and libadwaita are required. `wlopm` supplies output
+The shell, lock screen and session helper are Rust (`crates/`, built by meson
+through cargo); Settings is Python. Building needs cargo. Runtime dependencies
+are listed in `packaging/arch/PKGBUILD`: GTK 4, gtk4-layer-shell, libadwaita,
+WirePlumber and Python/PyGObject (Settings) are required. `wlopm` supplies output
 power control for swayidle; `kanshi` manages confirmed display profiles;
 `gtklock` performs session locking/PAM authentication.
 Old Ubuntu/Wayfire packaging is historical and has not been ported on this branch.

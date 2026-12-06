@@ -220,62 +220,6 @@ class BackendTests(unittest.TestCase):
             self.backend.call('wfde/overview-toggle', {'id': 'dead'})
         self.assertEqual(self.backend._seq, 1)
 
-    def test_window_tracker_recovers_snapshot_and_outputs_after_restart(self):
-        from wfde.shell.windows import WindowTracker
-        views = [{'id': 'old-1', 'type': 'toplevel', 'role': 'toplevel'},
-                 {'id': 'old-2', 'type': 'toplevel', 'role': 'toplevel'}]
-        helper = Path(os.environ['WFDE_LABWC_HELPER'])
-        helper.write_text(HELPER.replace("[{'id':'epoch-1','output-names':['A','B']}]", repr(views)))
-        context = GLib.MainContext.default()
-        with patch('wfde.shell.windows.Wayfire.get', return_value=self.backend), \
-                patch.object(self.backend, '_outputs', return_value=[{'name': 'A'}]):
-            tracker = WindowTracker()
-            while context.pending():
-                context.iteration(False)
-            self.assertEqual(set(tracker.windows), {'old-1', 'old-2'})
-            self.backend._process.kill()
-            self.backend._process.wait()
-            self.assertFalse(self.backend.available)
-            self.assertFalse(tracker.windows)
-            helper.write_text(helper.read_text().replace('old-', 'new-'))
-            self.backend.reconnect()
-            while context.pending():
-                context.iteration(False)
-            self.assertEqual(set(tracker.windows), {'new-1', 'new-2'})
-            self.assertEqual(set(tracker.outputs), {'A'})
-
-    def test_failed_resubscribe_keeps_watch_intent_until_healthy_restart(self):
-        from wfde.shell.windows import WindowTracker
-        views = [{'id': 'before', 'type': 'toplevel', 'role': 'toplevel'}]
-        helper = Path(os.environ['WFDE_LABWC_HELPER'])
-        healthy = HELPER.replace("[{'id':'epoch-1','output-names':['A','B']}]", repr(views))
-        helper.write_text(healthy)
-        context = GLib.MainContext.default()
-        with patch('wfde.shell.windows.Wayfire.get', return_value=self.backend), \
-                patch.object(self.backend, '_outputs', return_value=[{'name': 'A'}]):
-            tracker = WindowTracker()
-            while context.pending():
-                context.iteration(False)
-            self.assertEqual(set(tracker.windows), {'before'})
-            self.backend._process.kill()
-            self.backend._process.wait()
-            self.assertFalse(self.backend.available)
-            # Handshake succeeds, but the first resubscription snapshot loses its
-            # connection. The next healthy helper must still receive a watch.
-            helper.write_text(healthy.replace("    r=json.loads(line)",
-                "    r=json.loads(line)\n    if r['method']=='window-rules/list-views': sys.exit(1)"))
-            with self.assertRaises(IPCError):
-                self.backend.reconnect()
-            self.assertTrue(self.backend._resume_watch)
-            self.assertFalse(tracker.windows)
-            helper.write_text(healthy.replace('before', 'after'))
-            self.backend.reconnect()
-            while context.pending():
-                context.iteration(False)
-            self.assertTrue(self.backend._watching)
-            self.assertEqual(set(tracker.windows), {'after'})
-            self.assertEqual(set(tracker.outputs), {'A'})
-
     def test_failed_reconnect_does_not_emit_repeated_disconnects(self):
         with patch.dict(os.environ, WFDE_LABWC_HELPER='/nonexistent-wfde-helper'):
             disconnected = []

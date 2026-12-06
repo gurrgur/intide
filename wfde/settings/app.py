@@ -256,7 +256,7 @@ class SettingsWindow(Adw.ApplicationWindow):
         return row
 
     def _user_card(self):
-        from wfde.shell.startmenu import user_avatar
+        from wfde.settings.shell_info import user_avatar
         box = Gtk.Box(spacing=12, margin_start=4, margin_end=12, margin_bottom=4, margin_top=4)
         av = Adw.Avatar(size=56, text=GLib.get_real_name(), show_initials=True)
         tex = user_avatar()
