@@ -2,6 +2,7 @@
 #define _DEFAULT_SOURCE // for MAP_ANONYMOUS
 #include <assert.h>
 #include <drm_fourcc.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -98,6 +99,94 @@ static struct wlr_shm *shm_from_resource(struct wl_resource *resource) {
 	return wl_resource_get_user_data(resource);
 }
 
+/*
+ * Releasing a client's pool is mostly freeing its memory: the last close of
+ * the fd (usually ours) frees every page, munmap tears down the mapping. For
+ * a window-sized pool that is several ms on the main loop, at every resize
+ * and close. Nothing references the memory any more, so a worker thread
+ * unmaps and closes instead.
+ */
+struct shm_release {
+	struct shm_release *next;
+	void *data;
+	size_t size;
+	int fd;
+};
+
+static pthread_mutex_t release_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t release_cond = PTHREAD_COND_INITIALIZER;
+static struct shm_release *release_queue;
+static bool release_started, release_failed;
+
+static void *release_worker(void *arg) {
+	for (;;) {
+		pthread_mutex_lock(&release_lock);
+		while (release_queue == NULL) {
+			pthread_cond_wait(&release_cond, &release_lock);
+		}
+		struct shm_release *batch = release_queue;
+		release_queue = NULL;
+		pthread_mutex_unlock(&release_lock);
+		while (batch != NULL) {
+			struct shm_release *next = batch->next;
+			if (batch->data != NULL) {
+				munmap(batch->data, batch->size);
+			}
+			if (batch->fd >= 0) {
+				close(batch->fd);
+			}
+			free(batch);
+			batch = next;
+		}
+	}
+	return NULL;
+}
+
+/* Called with release_lock held. */
+static bool release_start(void) {
+	if (release_started || release_failed) {
+		return release_started;
+	}
+	/* Signals stay with the main loop (signalfd, SIGBUS handling). */
+	sigset_t all, previous;
+	sigfillset(&all);
+	pthread_sigmask(SIG_SETMASK, &all, &previous);
+	pthread_t thread;
+	release_started = pthread_create(&thread, NULL, release_worker, NULL) == 0;
+	pthread_sigmask(SIG_SETMASK, &previous, NULL);
+	if (release_started) {
+		pthread_detach(thread);
+	} else {
+		release_failed = true;
+		wlr_log(WLR_ERROR, "Failed to start shm release thread, releasing inline");
+	}
+	return release_started;
+}
+
+/* munmap(@data, @size) if @data, close(@fd) if >= 0, off the main loop. */
+static void shm_release(void *data, size_t size, int fd) {
+	struct shm_release *release = malloc(sizeof(*release));
+	if (release != NULL) {
+		*release = (struct shm_release){ .data = data, .size = size, .fd = fd };
+		pthread_mutex_lock(&release_lock);
+		if (release_start()) {
+			release->next = release_queue;
+			release_queue = release;
+			pthread_cond_signal(&release_cond);
+			pthread_mutex_unlock(&release_lock);
+			return;
+		}
+		pthread_mutex_unlock(&release_lock);
+		free(release);
+	}
+	if (data != NULL) {
+		munmap(data, size);
+	}
+	if (fd >= 0) {
+		close(fd);
+	}
+}
+
 static struct wlr_shm_mapping *mapping_create(int fd, size_t size) {
 	void *data = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	if (data == MAP_FAILED) {
@@ -127,7 +216,7 @@ static void mapping_consider_destroy(struct wlr_shm_mapping *mapping) {
 		}
 	}
 
-	munmap(mapping->data, mapping->size);
+	shm_release(mapping->data, mapping->size, -1);
 	free(mapping);
 }
 
@@ -406,7 +495,7 @@ static void pool_consider_destroy(struct wlr_shm_pool *pool) {
 	}
 
 	mapping_drop(pool->mapping);
-	close(pool->fd);
+	shm_release(NULL, 0, pool->fd);
 	free(pool);
 }
 
