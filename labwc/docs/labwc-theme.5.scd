@@ -260,6 +260,21 @@ all are supported.
 *menu.border.color*
 	Border color of menus. Inherits *window.active.border.color* if not set.
 
+*menu.padding*
+	Space in pixels between the menu border and its items. Default is 0.
+
+	Menus round their corners like windows (<theme><cornerRadius> in
+	labwc-config(5)) when the renderer supports it.
+
+*menu.shadow.size*
+	Size in pixels of the menu drop-shadow, shown when <theme><dropShadows>
+	is enabled. 0 disables it. Inherits *window.inactive.shadow.size* if
+	not set.
+
+*menu.shadow.color*
+	Color of the menu drop-shadow. Inherits *window.inactive.shadow.color*
+	if not set.
+
 *menu.items.padding.x*
 	Horizontal padding of menu text entries in pixels.
 	Default is 7.
@@ -282,6 +297,10 @@ all are supported.
 
 *menu.items.active.text.color*
 	Text color of active menu item. Default is menu.items.text.color.
+
+*menu.items.active.corner.radius*
+	Corner radius in pixels of the active menu item's highlight. Default is
+	0.
 
 *menu.separator.width*
 	Line thickness of menu separators. Default is 1.

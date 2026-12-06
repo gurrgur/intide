@@ -75,6 +75,10 @@ menu.border.color: #aaaaaa
 #menu.items.text.color: #000000
 #menu.items.active.bg.color: #e1dedb
 #menu.items.active.text.color: #000000
+menu.items.active.corner.radius: 0
+menu.padding: 0
+#menu.shadow.size: 28
+#menu.shadow.color: #00000040
 menu.items.padding.x: 7
 menu.items.padding.y: 4
 menu.separator.width: 1

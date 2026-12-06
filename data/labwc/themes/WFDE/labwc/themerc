@@ -27,6 +27,16 @@ window.active.shadow.size: 50
 window.inactive.shadow.size: 28
 window.active.shadow.color: #0000005e
 window.inactive.shadow.color: #00000040
+# Win11-style menus; colors follow the titlebar.
+menu.width.min: 160
+menu.width.max: 360
+menu.padding: 4
+menu.items.padding.x: 12
+menu.items.padding.y: 6
+menu.items.active.corner.radius: 4
+menu.separator.padding.width: 8
+menu.separator.padding.height: 4
+menu.shadow.size: 20
 osd.bg.color: #f3f3f3
 osd.border.color: #d0d0d0
 osd.border.width: 1

@@ -588,6 +588,9 @@ theme_builtin(struct theme *theme)
 	theme->menu_max_width = 200;
 	theme->menu_border_width = INT_MIN;
 	theme->menu_border_color[0] = FLT_MIN;
+	theme->menu_padding = 0;
+	theme->menu_shadow_size = INT_MIN;
+	theme->menu_shadow_color[0] = FLT_MIN;
 
 	theme->menu_items_padding_x = 7;
 	theme->menu_items_padding_y = 4;
@@ -596,6 +599,7 @@ theme_builtin(struct theme *theme)
 	theme->menu_items_text_color[0] = FLT_MIN;
 	theme->menu_items_active_bg_color[0] = FLT_MIN;
 	theme->menu_items_active_text_color[0] = FLT_MIN;
+	theme->menu_items_active_corner_radius = 0;
 
 	theme->menu_separator_line_thickness = 1;
 	theme->menu_separator_padding_width = 6;
@@ -931,6 +935,19 @@ entry(struct theme *theme, const char *key, const char *value)
 		parse_color(value, theme->menu_border_color);
 	}
 
+	if (match_glob(key, "menu.padding")) {
+		theme->menu_padding = get_int_if_positive(value, "menu.padding");
+	}
+	if (match_glob(key, "menu.shadow.size")) {
+		theme->menu_shadow_size = get_int_if_positive(value, "menu.shadow.size");
+	}
+	if (match_glob(key, "menu.shadow.color")) {
+		parse_color(value, theme->menu_shadow_color);
+	}
+	if (match_glob(key, "menu.items.active.corner.radius")) {
+		theme->menu_items_active_corner_radius = get_int_if_positive(
+			value, "menu.items.active.corner.radius");
+	}
 	if (match_glob(key, "menu.items.padding.x")) {
 		theme->menu_items_padding_x = get_int_if_positive(
 			value, "menu.items.padding.x");
@@ -1648,6 +1665,11 @@ post_processing(struct theme *theme)
 	}
 
 	menu_colors_from_titlebar(theme);
+	/* Menus cast the shadow of an inactive window */
+	if (theme->menu_shadow_size == INT_MIN) {
+		theme->menu_shadow_size = theme->window[SSD_INACTIVE].shadow_size;
+	}
+	inherit_color(theme->menu_shadow_color, theme->window[SSD_INACTIVE].shadow_color);
 
 	/* Inherit OSD settings if not set */
 	if (theme->osd_bg_color[0] == FLT_MIN) {

@@ -145,6 +145,10 @@ struct theme {
 	int menu_max_width;
 	int menu_border_width;
 	float menu_border_color[4];
+	/* Space between the border and the items */
+	int menu_padding;
+	int menu_shadow_size;
+	float menu_shadow_color[4];
 
 	int menu_items_padding_x;
 	int menu_items_padding_y;
@@ -152,6 +156,7 @@ struct theme {
 	float menu_items_text_color[4];
 	float menu_items_active_bg_color[4];
 	float menu_items_active_text_color[4];
+	int menu_items_active_corner_radius;
 
 	int menu_separator_line_thickness;
 	int menu_separator_padding_width;
