@@ -1,5 +1,6 @@
 //! Shared code for the WFDE shell, Settings, lock screen and session tools.
 
+pub mod apps;
 pub mod config;
 pub mod display;
 pub mod fsutil;
