@@ -1,5 +1,18 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Faster window switcher (pkgrel 44)
+
+Alt+Tab no longer stalls the main loop (and with it the cursor). With eight
+windows, opening the thumbnail switcher took about 27 ms and now takes about
+1.4 ms: rendered icons are kept for reuse (until reconfigure), the OSD is built
+while hidden, and thumbnails show the client buffers scaled instead of copying
+each window into a new GPU buffer. The very first opening still pays for the
+cold icon lookups.
+
+This release drops the composite timing, frame statistics overlay and
+per-client callback pacing of pkgrel 38-43; pkgrel 44 follows 43 so it
+upgrades over it.
+
 ## Sources and package identity
 
 This build uses **vanilla labwc 0.20.2**, not the animation proof of concept:
