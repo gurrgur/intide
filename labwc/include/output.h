@@ -52,6 +52,13 @@ struct output {
 	bool vrr_fullscreen;
 
 	/*
+	 * Panels (the top layer) were brought up over a fullscreen window,
+	 * e.g. by opening the start menu. They stay up until a fullscreen
+	 * window here is activated again, like on Windows.
+	 */
+	bool top_layer_revealed;
+
+	/*
 	 * Unique power-of-two ID used in bitsets such as view->outputs.
 	 * (This assumes there are never more than 64 outputs connected
 	 * at once; wlr_scene_output has a similar limitation.)

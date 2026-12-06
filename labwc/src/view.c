@@ -1766,6 +1766,10 @@ set_fullscreen(struct view *view, bool fullscreen)
 	}
 
 	view->fullscreen = fullscreen;
+	if (fullscreen && output_is_usable(view->output)) {
+		/* Going fullscreen covers the panels again */
+		view->output->top_layer_revealed = false;
+	}
 	wl_signal_emit_mutable(&view->events.fullscreened, NULL);
 
 	/* Re-show decorations when no longer fullscreen */

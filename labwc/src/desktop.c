@@ -172,9 +172,23 @@ desktop_focus_view_internal(struct view *view, bool raise, bool allow_delay)
 	show_desktop_reset();
 }
 
+/* Activating a fullscreen window hides the panels brought up over it */
+static void
+conceal_top_layer(struct view *view)
+{
+	if (!view->fullscreen || !output_is_usable(view->output)
+			|| !view->output->top_layer_revealed) {
+		return;
+	}
+	view->output->top_layer_revealed = false;
+	desktop_update_top_layer_visibility();
+}
+
 void
 desktop_focus_view(struct view *view, bool raise)
 {
+	/* Explicit: a click, the taskbar, window switching, activation */
+	conceal_top_layer(view);
 	desktop_focus_view_internal(view, raise, /*allow_delay*/ false);
 }
 
@@ -215,7 +229,9 @@ desktop_focus_topmost_view(void)
 {
 	struct view *view = desktop_topmost_focusable_view();
 	if (view) {
-		desktop_focus_view(view, /*raise*/ true);
+		/* Not an activation: e.g. closing the start menu keeps the
+		 * panels up over a fullscreen window */
+		desktop_focus_view_internal(view, /*raise*/ true, /*allow_delay*/ false);
 	} else {
 		/*
 		 * Defocus previous focused surface/view if no longer
@@ -262,6 +278,16 @@ top_layer_focused(struct output *output)
 		&& layer->output == output->wlr_output;
 }
 
+/* Panels show over fullscreen windows here, see top_layer_revealed */
+static bool
+top_layer_shown(struct output *output)
+{
+	if (top_layer_focused(output)) {
+		output->top_layer_revealed = true;
+	}
+	return output->top_layer_revealed;
+}
+
 void
 desktop_update_top_layer_visibility(void)
 {
@@ -280,9 +306,10 @@ desktop_update_top_layer_visibility(void)
 
 	/*
 	 * And disable them again when there is a fullscreen view without
-	 * any views above it. They show over it anyway while one of their
-	 * surfaces has keyboard focus (pressing Super opens the start menu
-	 * and taskbar like on Windows), and fade in with an overview.
+	 * any views above it. They show over it anyway once one of their
+	 * surfaces had keyboard focus (pressing Super opens the start menu
+	 * and taskbar like on Windows) until the fullscreen view is activated
+	 * again, and fade in with an overview.
 	 */
 	uint64_t outputs_covered = 0;
 	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) {
@@ -294,7 +321,7 @@ desktop_update_top_layer_visibility(void)
 		}
 		if (view->fullscreen && !(view->outputs & outputs_covered)) {
 			struct wlr_scene_tree *tree = view->output->layer_tree[top];
-			float reveal = top_layer_focused(view->output)
+			float reveal = top_layer_shown(view->output)
 				? 1 : overview_top_layer_reveal(view->output);
 			if (reveal > 0) {
 				wlr_scene_tree_set_opacity(tree, reveal);
