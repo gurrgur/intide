@@ -142,7 +142,8 @@ static struct {
 	struct wlr_scene_tree *cards_tree;
 	struct wlr_scene_tree *windows_tree;
 	struct wlr_scene_tree *highlight;         /* positioned at the frame origin */
-	struct wlr_scene_rect *highlight_edges[4]; /* straight accent edges */
+	struct wlr_scene_rect *highlight_edges[4]; /* square accent edges */
+	struct wlr_scene_rect *highlight_ring; /* rounded accent ring */
 	struct wlr_scene_tree *top_tree;
 	struct scaled_font_buffer *label;
 	char *label_text;
@@ -1178,8 +1179,10 @@ hide_label(void)
 
 /*
  * Accent frame around the selected window's frame rect @r (output-local),
- * drawn below the window proxy so windows stacked above occlude it. Four
- * plain rects: square like the window frames.
+ * drawn below the window proxy so windows stacked above occlude it. It follows
+ * the window's corner radius (cornerRadius, scaled like the proxy): one ring
+ * with a rounded hole where the renderer draws rounded shapes, else four
+ * square edges.
  */
 static void
 update_highlight(struct item *item, struct rect r, double alpha)
@@ -1201,19 +1204,40 @@ update_highlight(struct item *item, struct rect r, double alpha)
 	}
 	wlr_scene_node_set_position(&state.highlight->node,
 		state.layout_box.x + r.x, state.layout_box.y + r.y);
-	/* Edges reach one pixel under the proxy: both edges are fractional and
-	 * filtered, and two partial coverages would leave a light seam. */
-	struct wlr_box edges[4] = {
-		{ -b, -b, w + 2 * b, b + 1 },
-		{ -b, h - 1, w + 2 * b, b + 1 },
-		{ -b, 0, b + 1, h },
-		{ w - 1, 0, b + 1, h },
-	};
+
+	double scale = item->frame.width > 0 ? r.width / item->frame.width : 1.0;
+	double radius = MIN(view_frame_corner_radius(item->view) * scale, MIN(w, h) / 2.0);
+	bool ring = radius > 0 && state.renderer && state.renderer->features.rounded;
+	wlr_scene_node_set_enabled(&state.highlight_ring->node, ring);
 	for (int i = 0; i < 4; i++) {
-		wlr_scene_rect_set_color(state.highlight_edges[i], color);
-		wlr_scene_node_set_position(&state.highlight_edges[i]->node,
-			edges[i].x, edges[i].y);
-		wlr_scene_rect_set_size(state.highlight_edges[i], edges[i].width, edges[i].height);
+		wlr_scene_node_set_enabled(&state.highlight_edges[i]->node, !ring);
+	}
+	if (ring) {
+		/* The hole reaches one pixel under the proxy: both edges are
+		 * fractional and filtered, and two partial coverages would leave
+		 * a light seam. */
+		wlr_scene_rect_set_color(state.highlight_ring, color);
+		wlr_scene_node_set_position(&state.highlight_ring->node, -b, -b);
+		wlr_scene_rect_set_size(state.highlight_ring, w + 2 * b, h + 2 * b);
+		struct wlr_fbox clip = { 0, 0, w + 2 * b, h + 2 * b };
+		struct wlr_fbox hole = { b + 1, b + 1, w - 2, h - 2 };
+		wlr_scene_rect_set_rounded(state.highlight_ring, &clip, (float)(radius + b),
+			&hole, (float)MAX(radius - 1, 0));
+	} else {
+		/* Edges reach one pixel under the proxy, as the ring's hole does. */
+		struct wlr_box edges[4] = {
+			{ -b, -b, w + 2 * b, b + 1 },
+			{ -b, h - 1, w + 2 * b, b + 1 },
+			{ -b, 0, b + 1, h },
+			{ w - 1, 0, b + 1, h },
+		};
+		for (int i = 0; i < 4; i++) {
+			wlr_scene_rect_set_color(state.highlight_edges[i], color);
+			wlr_scene_node_set_position(&state.highlight_edges[i]->node,
+				edges[i].x, edges[i].y);
+			wlr_scene_rect_set_size(state.highlight_edges[i],
+				edges[i].width, edges[i].height);
+		}
 	}
 	wlr_scene_node_set_enabled(&state.highlight->node, true);
 	/* Below the selected window: windows stacked above occlude the frame. */
@@ -1561,6 +1585,7 @@ teardown(void)
 	state.base = NULL;
 	state.cards_tree = state.windows_tree = state.top_tree = NULL;
 	state.highlight = NULL;
+	state.highlight_ring = NULL;
 	state.label = NULL;
 	free(state.label_text);
 	state.label_text = NULL;
@@ -1708,6 +1733,7 @@ start(struct output *output)
 		state.highlight_edges[i] = lab_wlr_scene_rect_create(state.highlight,
 			1, 1, clear);
 	}
+	state.highlight_ring = lab_wlr_scene_rect_create(state.highlight, 1, 1, clear);
 	wlr_scene_node_set_enabled(&state.highlight->node, false);
 	state.top_tree = lab_wlr_scene_tree_create(state.stage);
 	read_output_geometry(); /* applies the stage clip */
