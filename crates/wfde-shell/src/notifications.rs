@@ -153,7 +153,16 @@ pub fn body_markup(text: &str) -> String {
         rest = &rest[start + end + 1..];
     }
     out.push_str(rest);
-    if pango::parse_markup(&out, '\0').is_ok() { out } else { glib::markup_escape_text(text).to_string() }
+    // GtkLabel handles <a> itself; Pango's parser alone rejects it.
+    let mut check = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(start) = rest.find("<a ").or_else(|| rest.find("</a>")) {
+        check.push_str(&rest[..start]);
+        let end = rest[start..].find('>').map(|e| start + e + 1).unwrap_or(rest.len());
+        rest = &rest[end..];
+    }
+    check.push_str(rest);
+    if pango::parse_markup(&check, '\0').is_ok() { out } else { glib::markup_escape_text(text).to_string() }
 }
 
 pub struct NotificationServer {
