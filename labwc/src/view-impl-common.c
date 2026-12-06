@@ -7,6 +7,7 @@
 #include "ssd.h"
 #include "view.h"
 #include "window-rules.h"
+#include "window-animation.h"
 
 void
 view_impl_map(struct view *view)
@@ -42,6 +43,7 @@ view_impl_map(struct view *view)
 		}
 	}
 
+	window_animation_open(view);
 	overview_view_mapped(view);
 	wlr_log(WLR_DEBUG, "[map] identifier=%s, title=%s",
 		view->app_id, view->title);

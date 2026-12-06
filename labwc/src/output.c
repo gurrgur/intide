@@ -41,6 +41,7 @@
 #include "regions.h"
 #include "session-lock.h"
 #include "view.h"
+#include "window-animation.h"
 #include "xwayland.h"
 
 #if WLR_HAS_X11_BACKEND
@@ -287,7 +288,11 @@ repaint_commit(void *data)
 {
 	struct output *output = data;
 	output->pending.tearing_page_flip = output_get_tearing_allowance(output);
+	window_animations_before_composite(output->wlr_output);
+	uint32_t seq = output->wlr_output->commit_seq;
 	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
+	window_animations_after_composite(output->wlr_output,
+		output->wlr_output->commit_seq != seq);
 }
 
 static void

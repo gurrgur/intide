@@ -76,6 +76,7 @@ struct wlr_scene_node {
 
 	// Private subtree clip in node-local coordinates.
 	pixman_region32_t *clip_region;
+	bool render_suppressed; // private: rendering only, never hit testing or frame events
 	bool animation_snapshot; // private: never direct-scanout retained visuals
 	float snapshot_scale; // private immutable snapshot provenance
 	uint64_t visual_revision; // descendant damage/state changes
@@ -427,6 +428,15 @@ struct wlr_scene_buffer *wlr_scene_snapshot_image_present(
 void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image);
 /* Output can produce private SDR snapshots (same gate as the snapshot path). */
 bool wlr_scene_output_snapshot_supported(struct wlr_output *output);
+/* Private: snapshot @tree into a new input-transparent buffer node in @parent. */
+struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
+	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
+/* Private: another node showing the pixels of snapshot @source, at its position. */
+struct wlr_scene_buffer *wlr_scene_buffer_snapshot_clone(struct wlr_scene_buffer *source,
+	struct wlr_scene_tree *parent, struct wlr_output *output);
+/* Private: skip @node and its descendants when compositing, without hiding
+ * them from hit testing, output tracking or frame events. */
+void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed);
 
 /**
  * Add a node displaying a single surface to the scene-graph.

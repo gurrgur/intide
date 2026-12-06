@@ -137,6 +137,9 @@ struct view_impl {
 };
 
 struct view {
+	struct window_animation *animation;
+	struct wl_listener animation_unmap;
+	bool animation_unmap_connected;
 	enum view_type type;
 	const struct view_impl *impl;
 	struct wl_list link;
@@ -504,6 +507,11 @@ void view_move_resize_fractional(struct view *view, struct wlr_box geometry,
 	double offset_x, double offset_y);
 void view_moved(struct view *view);
 void view_minimize(struct view *view, bool minimized);
+/* Corner radius of the view's frame in its current state; 0 when square. */
+int view_frame_corner_radius(struct view *view);
+
+/* Restore a minimized view without window_animation_open(). */
+void view_restore_without_animation(struct view *view);
 bool view_compute_centered_position(struct view *view,
 	const struct wlr_box *ref, int w, int h, int *x, int *y);
 struct wlr_box view_get_fallback_natural_geometry(struct view *view);

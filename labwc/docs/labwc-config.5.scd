@@ -175,6 +175,7 @@ this is for compatibility with Openbox.
   <adaptiveSync>no</adaptiveSync>
   <compositorRenderBudget>0</compositorRenderBudget>
   <clientRenderBudget>0</clientRenderBudget>
+  <windowAnimations>yes</windowAnimations>
   <overview>
     <enabled>yes</enabled>
     <includeMinimized>yes</includeMinimized>
@@ -203,13 +204,19 @@ this is for compatibility with Openbox.
 	The distance in pixels between windows and output edges when using
 	movement actions, for example MoveToEdge. Default is 0.
 
+*<core><windowAnimations>* [yes|no]
+	Enable focused translate/fade window animations, without resizing/scaling.
+	The desktop org.gnome.desktop.interface enable-animations preference also
+	disables these effects when its schema is installed. Disabling either setting
+	restores normal rendering and removes active visual tails. Default yes.
+
 *<core><overview><enabled>* [yes|no]
 	Enable the private WFDE window overview and its ToggleOverview action.
 	Default yes. Requires an SDR output and a snapshot-capable renderer;
 	unsupported outputs refuse entry without changing windows. Overview is
 	modal on one output at a time. Desktops remain global across all outputs.
-	The desktop enable-animations preference controls settling animations,
-	not direct finger tracking.
+	The windowAnimations and desktop enable-animations preferences control
+	settling animations, not direct finger tracking.
 
 *<core><overview><includeMinimized>* [yes|no]
 	Include minimized windows. Selecting one restores it. Default yes.

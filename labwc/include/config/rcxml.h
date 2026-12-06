@@ -83,6 +83,7 @@ struct rcxml {
 	int compositor_render_budget;
 	/* Milliseconds before compositing starts at which frame callbacks go out; 0 disables */
 	int client_render_budget;
+	bool window_animations; /* false: compositor reduced-motion path */
 	/* <core><overview>: behavior only, appearance is theme-derived */
 	bool overview_enabled;
 	bool overview_include_minimized;

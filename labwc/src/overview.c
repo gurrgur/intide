@@ -29,7 +29,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <gio/gio.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_output_layout.h>
@@ -46,6 +45,7 @@
 #include "ssd.h"
 #include "theme.h"
 #include "view.h"
+#include "window-animation.h"
 #include "workspaces.h"
 
 /* Wayfire overview defaults; visual constants are not user settings. */
@@ -293,29 +293,10 @@ motion_active(void)
 	return animating() || state.gesture.active || state.drag.dragging;
 }
 
-/* The desktop reduced-motion preference; no GNOME schema dependency. */
 static bool
 animations_allowed(void)
 {
-	GSettingsSchemaSource *source = g_settings_schema_source_get_default();
-	GSettingsSchema *schema = source ? g_settings_schema_source_lookup(source,
-		"org.gnome.desktop.interface", true) : NULL;
-	if (!schema) {
-		return true;
-	}
-	if (!g_settings_schema_has_key(schema, "enable-animations")) {
-		g_settings_schema_unref(schema);
-		return true;
-	}
-	/* Labwc has no GLib main loop; drain only pending preference notifications. */
-	for (int i = 0; i < 16 && g_main_context_pending(NULL); i++) {
-		g_main_context_iteration(NULL, false);
-	}
-	GSettings *settings = g_settings_new_full(schema, NULL, NULL);
-	bool value = g_settings_get_boolean(settings, "enable-animations");
-	g_object_unref(settings);
-	g_settings_schema_unref(schema);
-	return value;
+	return window_animation_enabled();
 }
 
 static void
@@ -1751,7 +1732,7 @@ activate_now(struct view *view)
 	}
 	state.activated = true;
 	if (view->minimized) {
-		view_minimize(view, false);
+		view_restore_without_animation(view);
 	}
 	desktop_focus_view(view, /* raise */ true);
 	struct view *focus = view_get_modal_dialog(view);

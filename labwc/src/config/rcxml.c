@@ -1155,6 +1155,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		rc.gap = atoi(content);
 	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
 		set_adaptive_sync_mode(content, &rc.adaptive_sync);
+	} else if (!strcasecmp(nodename, "windowAnimations.core")) {
+		set_bool(content, &rc.window_animations);
 	} else if (!strcasecmp(nodename, "enabled.overview.core")) {
 		set_bool(content, &rc.overview_enabled);
 	} else if (!strcasecmp(nodename, "includeMinimized.overview.core")) {
@@ -1567,6 +1569,7 @@ rcxml_init(void)
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
 	rc.compositor_render_budget = 0;
 	rc.client_render_budget = 0;
+	rc.window_animations = true;
 	rc.overview_enabled = true;
 	rc.overview_include_minimized = true;
 	rc.overview_middle_click_close = true;

@@ -320,9 +320,28 @@ static void scene_node_clip_region(struct wlr_scene_node *node,
 	}
 }
 
+static void scene_node_update(struct wlr_scene_node *node, pixman_region32_t *damage);
+
+static bool scene_render_suppressed(struct wlr_scene_node *node) {
+	for (; node; node = node->parent ? &node->parent->node : NULL) {
+		if (node->render_suppressed) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void wlr_scene_node_set_render_suppressed(struct wlr_scene_node *node, bool suppressed) {
+	if (node->render_suppressed == suppressed) {
+		return;
+	}
+	node->render_suppressed = suppressed;
+	scene_node_update(node, NULL);
+}
+
 static void scene_node_opaque_region(struct wlr_scene_node *node, double x, double y,
 		pixman_region32_t *opaque) {
-	if (node->frame_reference) {
+	if (node->frame_reference || scene_render_suppressed(node)) {
 		/* Edges move with the client projection: never claim occlusion. */
 		pixman_region32_clear(opaque);
 		return;
@@ -2086,7 +2105,7 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 		double lx, double ly, void *_data) {
 	struct render_list_constructor_data *data = _data;
 
-	if (scene_node_invisible(node)) {
+	if (scene_node_invisible(node) || scene_render_suppressed(node)) {
 		return false;
 	}
 

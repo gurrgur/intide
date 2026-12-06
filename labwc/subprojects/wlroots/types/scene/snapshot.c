@@ -313,6 +313,31 @@ void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image) {
 	*image = (struct wlr_scene_snapshot_image){0};
 }
 
+struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
+		struct wlr_scene_tree *parent, struct wlr_output *output, float scale) {
+	struct wlr_fbox box;
+	struct wlr_buffer *target;
+	struct wlr_drm_syncobj_timeline *timeline;
+	bool opaque;
+	if (!snapshot_render(tree, output, scale, &box, &target, &timeline, &opaque)) return NULL;
+	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline, opaque);
+	wlr_drm_syncobj_timeline_unref(timeline);
+	wlr_buffer_drop(target);
+	return result;
+}
+
+struct wlr_scene_buffer *wlr_scene_buffer_snapshot_clone(struct wlr_scene_buffer *source,
+		struct wlr_scene_tree *parent, struct wlr_output *output) {
+	if (!source || !source->node.animation_snapshot || !source->buffer || !parent || !output) {
+		return NULL;
+	}
+	double x, y;
+	wlr_scene_node_coords_f(&source->node, &x, &y);
+	struct wlr_fbox box = {x, y, source->dst_width, source->dst_height};
+	return snapshot_wrap(parent, output, source->node.snapshot_scale, box, source->buffer,
+		source->wait_timeline, source->buffer_is_opaque);
+}
+
 bool wlr_scene_output_snapshot_supported(struct wlr_output *output) {
 	return output && output->renderer && output->allocator &&
 		scene_output_sdr(&(struct wlr_output_state){0}, output);

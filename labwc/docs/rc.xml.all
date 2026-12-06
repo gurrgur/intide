@@ -15,6 +15,7 @@
     <compositorRenderBudget>0</compositorRenderBudget>
     <!-- ms before compositing that frame callbacks go out; 0 = at frame start -->
     <clientRenderBudget>0</clientRenderBudget>
+    <windowAnimations>yes</windowAnimations>
     <!-- WFDE fork: modal overview; unsupported renderers refuse entry. -->
     <overview>
       <enabled>yes</enabled>
