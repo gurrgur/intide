@@ -2192,7 +2192,7 @@ index 57ef9e3..f6bc030 100644
  		outputs_covered |= view->outputs;
  	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index e8ac7d9..d96a5c2 100644
+index e8ac7d9..f98dc3c 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -2,6 +2,8 @@
@@ -2212,7 +2212,36 @@ index e8ac7d9..d96a5c2 100644
  #include "layers.h"
  #include "menu/menu.h"
  #include "output.h"
-@@ -273,11 +276,12 @@ process_cursor_move(uint32_t time)
+@@ -147,12 +150,17 @@ get_toplevel(struct wlr_surface *surface)
+ 	return NULL;
+ }
+ 
++/* Overview: buttons pressed on a panel, and whether a panel has the pointer */
++static struct lab_set panel_buttons;
++static bool panel_pointer;
++
+ static void
+ handle_request_set_cursor(struct wl_listener *listener, void *data)
+ {
+ 	struct seat *seat = wl_container_of(listener, seat, request_set_cursor);
+ 
+-	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
++	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH
++			&& !(server.input_mode == LAB_INPUT_STATE_OVERVIEW && panel_pointer)) {
+ 		/* Prevent setting a cursor image when moving or resizing */
+ 		return;
+ 	}
+@@ -212,7 +220,8 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
+ 	struct wlr_seat_client *focused_client = seat->wlr_seat->pointer_state.focused_client;
+ 
+ 	/* Prevent setting a cursor image when moving or resizing */
+-	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
++	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH
++			&& !(server.input_mode == LAB_INPUT_STATE_OVERVIEW && panel_pointer)) {
+ 		return;
+ 	}
+ 
+@@ -273,11 +282,12 @@ process_cursor_move(uint32_t time)
  {
  	struct view *view = server.grabbed_view;
  
@@ -2229,7 +2258,7 @@ index e8ac7d9..d96a5c2 100644
  	if (needs_untile) {
  		/*
  		 * When the view needs to be un-tiled, resize it to natural
-@@ -290,20 +294,23 @@ process_cursor_move(uint32_t time)
+@@ -290,20 +300,23 @@ process_cursor_move(uint32_t time)
  			.width = view->natural_geometry.width,
  			.height = view->natural_geometry.height,
  		};
@@ -2256,7 +2285,7 @@ index e8ac7d9..d96a5c2 100644
  	overlay_update(&server.seat);
  }
  
-@@ -371,7 +378,7 @@ process_cursor_resize(uint32_t time)
+@@ -371,7 +384,7 @@ process_cursor_resize(uint32_t time)
  	}
  
  	if (rc.resize_draw_contents) {
@@ -2265,7 +2294,7 @@ index e8ac7d9..d96a5c2 100644
  	} else {
  		resize_outlines_update(view, new_view_geo);
  	}
-@@ -566,8 +573,8 @@ cursor_update_common(const struct cursor_context *ctx,
+@@ -566,8 +579,8 @@ cursor_update_common(const struct cursor_context *ctx,
  			 * we can keep scrolling or selecting text even
  			 * if the cursor moves outside of the surface.
  			 */
@@ -2276,30 +2305,83 @@ index e8ac7d9..d96a5c2 100644
  			*notified_ctx = seat->pressed.ctx;
  			notified_ctx->sx = server.seat.cursor->x - lx;
  			notified_ctx->sy = server.seat.cursor->y - ly;
-@@ -626,6 +633,10 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
+@@ -623,9 +636,60 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
+ 	return resize_edges;
+ }
+ 
++/*
++ * Overview: panels above its stage (the taskbar, its popups) keep working.
++ * While the pointer is over one, or a press that began on one is held, the
++ * normal pointer path runs with the input mode briefly set to passthrough.
++ */
++static bool
++overview_pointer_on_panel(void)
++{
++	if (panel_buttons.size > 0) {
++		return true;
++	}
++	struct cursor_context ctx = get_cursor_context();
++	return ctx.type == LAB_NODE_LAYER_SURFACE || ctx.type == LAB_NODE_LAYER_POPUP;
++}
++
++static void
++panel_input_begin(void)
++{
++	panel_pointer = true;
++	server.input_mode = LAB_INPUT_STATE_PASSTHROUGH;
++}
++
++static void
++panel_input_end(void)
++{
++	/* The event may have closed the overview, e.g. activating a window */
++	if (server.input_mode == LAB_INPUT_STATE_PASSTHROUGH && overview_active()) {
++		server.input_mode = LAB_INPUT_STATE_OVERVIEW;
++	}
++}
++
++static void
++panel_pointer_leave(void)
++{
++	if (panel_pointer) {
++		panel_pointer = false;
++		wlr_seat_pointer_notify_clear_focus(server.seat.wlr_seat);
++	}
++}
++
  bool
  cursor_process_motion(uint32_t time, double *sx, double *sy)
  {
 +	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
++		if (overview_pointer_on_panel()) {
++			panel_input_begin();
++			bool notify = cursor_process_motion(time, sx, sy);
++			panel_input_end();
++			return notify;
++		}
++		panel_pointer_leave();
 +		overview_pointer_motion(server.seat.cursor->x, server.seat.cursor->y);
 +		return false;
 +	}
  	/* If the mode is non-passthrough, delegate to those functions. */
  	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
  		process_cursor_move(time);
-@@ -879,6 +890,11 @@ static void
+@@ -879,6 +943,14 @@ static void
  preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
  		uint32_t time_msec, double dx, double dy)
  {
 +	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 +		wlr_cursor_move(seat->cursor, &pointer->base, dx, dy);
-+		overview_pointer_motion(seat->cursor->x, seat->cursor->y);
++		double sx, sy;
++		if (cursor_process_motion(time_msec, &sx, &sy)) {
++			wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);
++		}
 +		return;
 +	}
  	if (cursor_locked(seat, pointer)) {
  		return;
  	}
-@@ -926,6 +942,11 @@ handle_motion(struct wl_listener *listener, void *data)
+@@ -926,6 +998,11 @@ handle_motion(struct wl_listener *listener, void *data)
  	idle_manager_notify_activity(seat->wlr_seat);
  	cursor_set_visible(seat, /* visible */ true);
  
@@ -2311,7 +2393,7 @@ index e8ac7d9..d96a5c2 100644
  	if (seat->cursor_scroll_wheel_emulation) {
  		enum wl_pointer_axis orientation;
  		double delta;
-@@ -1135,12 +1156,24 @@ get_root_layer(struct wlr_surface *wlr_surface)
+@@ -1135,12 +1212,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
  }
  
  static uint32_t press_msec;
@@ -2321,6 +2403,13 @@ index e8ac7d9..d96a5c2 100644
  bool
  cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_msec)
  {
++	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW && overview_pointer_on_panel()) {
++		lab_set_add(&panel_buttons, button);
++		panel_input_begin();
++		bool notify = cursor_process_button_press(seat, button, time_msec);
++		panel_input_end();
++		return notify;
++	}
 +	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 +		lab_set_add(&overview_buttons, button);
 +		lab_set_add(&seat->bound_buttons, button);
@@ -2336,10 +2425,22 @@ index e8ac7d9..d96a5c2 100644
  	/* Used on next button release to check if it can close menu or select menu item */
  	press_msec = time_msec;
  
-@@ -1210,8 +1243,18 @@ bool
+@@ -1210,8 +1306,30 @@ bool
  cursor_process_button_release(struct seat *seat, uint32_t button,
  		uint32_t time_msec)
  {
++	if (lab_set_contains(&panel_buttons, button)) {
++		lab_set_remove(&panel_buttons, button);
++		bool overview = server.input_mode == LAB_INPUT_STATE_OVERVIEW;
++		if (overview) {
++			panel_input_begin();
++		}
++		bool notify = cursor_process_button_release(seat, button, time_msec);
++		if (overview) {
++			panel_input_end();
++		}
++		return notify;
++	}
 +	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW
 +			|| lab_set_contains(&overview_buttons, button)) {
 +		lab_set_remove(&overview_buttons, button);
@@ -2355,10 +2456,16 @@ index e8ac7d9..d96a5c2 100644
  
  	/* Always notify button release event when it's not bound */
  	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
-@@ -1370,6 +1413,11 @@ static bool
+@@ -1370,6 +1488,17 @@ static bool
  process_cursor_axis(enum wl_pointer_axis orientation,
  		double delta, double delta_discrete)
  {
++	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW && overview_pointer_on_panel()) {
++		panel_input_begin();
++		bool notify = process_cursor_axis(orientation, delta, delta_discrete);
++		panel_input_end();
++		return notify;
++	}
 +	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 +		overview_pointer_axis(orientation == WL_POINTER_AXIS_HORIZONTAL_SCROLL,
 +			delta_discrete ? delta_discrete : delta);
@@ -2367,17 +2474,17 @@ index e8ac7d9..d96a5c2 100644
  	struct cursor_context ctx = get_cursor_context();
  	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
  
-@@ -1470,6 +1518,9 @@ handle_frame(struct wl_listener *listener, void *data)
+@@ -1470,6 +1599,9 @@ handle_frame(struct wl_listener *listener, void *data)
  	 * between.
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.frame);
-+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
++	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW && !panel_pointer) {
 +		return;
 +	}
  	/* Notify the client with pointer focus of the frame event. */
  	wlr_seat_pointer_notify_frame(seat->wlr_seat);
  }
-@@ -1508,10 +1559,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
+@@ -1508,10 +1640,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
  		return;
  	}
  
@@ -2654,7 +2761,7 @@ index 6b488ed..2c670a2 100644
  	wl_list_remove(&seat->pinch_update.link);
  	wl_list_remove(&seat->pinch_end.link);
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 3688414..3061e18 100644
+index 3688414..5365afe 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
 @@ -16,6 +16,7 @@
@@ -2677,11 +2784,16 @@ index 3688414..3061e18 100644
  	bool cycling = server.input_mode == LAB_INPUT_STATE_CYCLE;
  
  	if ((cycling || seat->workspace_osd_shown_by_modifier)
-@@ -508,6 +514,44 @@ handle_compositor_keybindings(struct keyboard *keyboard,
+@@ -508,6 +514,49 @@ handle_compositor_keybindings(struct keyboard *keyboard,
  	key_state_set_pressed(event->keycode,
  		event->state == WL_KEYBOARD_KEY_STATE_PRESSED);
  
-+	if (!locked && server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
++	/*
++	 * A panel surface opened over the overview (e.g. the start menu from
++	 * the taskbar) has the keyboard: keys follow the normal path to it.
++	 */
++	if (!locked && server.input_mode == LAB_INPUT_STATE_OVERVIEW
++			&& !server.seat.focused_layer) {
 +		/* Never run an old onRelease binding during a modal grab. */
 +		cur_keybind = NULL;
 +		if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
@@ -2722,7 +2834,7 @@ index 3688414..3061e18 100644
  	if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED) {
  		if (cur_keybind && cur_keybind->on_release) {
  			key_state_bound_key_remove(event->keycode);
-@@ -579,7 +623,12 @@ handle_keybind_repeat(void *data)
+@@ -579,7 +628,12 @@ handle_keybind_repeat(void *data)
  		.state = WL_KEYBOARD_KEY_STATE_PRESSED
  	};
  
@@ -2735,7 +2847,7 @@ index 3688414..3061e18 100644
  	int next_repeat_ms = 1000 / keyboard->keybind_repeat_rate;
  	wl_event_source_timer_update(keyboard->keybind_repeat,
  		next_repeat_ms);
-@@ -617,6 +666,9 @@ keyboard_cancel_keybind_repeat(struct keyboard *keyboard)
+@@ -617,6 +671,9 @@ keyboard_cancel_keybind_repeat(struct keyboard *keyboard)
  void
  keyboard_cancel_all_keybind_repeats(struct seat *seat)
  {
@@ -2745,7 +2857,7 @@ index 3688414..3061e18 100644
  	struct input *input;
  	struct keyboard *kb;
  	wl_list_for_each(input, &seat->inputs, link) {
-@@ -643,6 +695,7 @@ handle_key(struct wl_listener *listener, void *data)
+@@ -643,6 +700,7 @@ handle_key(struct wl_listener *listener, void *data)
  	/* any new press/release cancels current keybind repeat */
  	keyboard_cancel_keybind_repeat(keyboard);
  
@@ -2753,7 +2865,7 @@ index 3688414..3061e18 100644
  	enum lab_key_handled handled =
  		handle_compositor_keybindings(keyboard, event);
  
-@@ -651,13 +704,31 @@ handle_key(struct wl_listener *listener, void *data)
+@@ -651,13 +709,31 @@ handle_key(struct wl_listener *listener, void *data)
  	}
  
  	if (handled) {

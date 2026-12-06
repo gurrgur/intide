@@ -1,5 +1,10 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Usable taskbar in the overview (pkgrel 50)
+
+The taskbar and other panels above the overview take pointer input, and a start
+menu opened from it gets the keyboard.
+
 ## Rounded window switcher (pkgrel 49)
 
 The Alt+Tab switcher's panel, highlight and thumbnails follow `cornerRadius`.
