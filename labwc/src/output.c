@@ -43,6 +43,7 @@
 #include "regions.h"
 #include "session-lock.h"
 #include "view.h"
+#include "menu/menu-animation.h"
 #include "window-animation.h"
 #include "xwayland.h"
 
@@ -334,6 +335,7 @@ repaint_commit(void *data)
 	struct output *output = data;
 	output->pending.tearing_page_flip = output_get_tearing_allowance(output);
 	window_animations_before_composite(output->wlr_output);
+	menu_animations_before_composite(output->wlr_output);
 	uint32_t seq = output->wlr_output->commit_seq;
 	/* Late repaint needs DRM timing: only there does auto need latencies. */
 	bool timed = perf_active() || (rc.compositor_render_budget == REPAINT_BUDGET_AUTO
@@ -365,6 +367,7 @@ repaint_commit(void *data)
 		}
 	}
 	window_animations_after_composite(output->wlr_output, committed);
+	menu_animations_after_composite(output->wlr_output, committed);
 }
 
 
