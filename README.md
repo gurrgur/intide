@@ -48,10 +48,11 @@ into `~/.config/kdeglobals` (as Plasma does) and broadcasts Plasma's palette
 change signal. Qt apps read the same file through WFDE's own Qt platform theme
 (`QT_QPA_PLATFORMTHEME=wfde`, built and installed with WFDE), so no Plasma
 desktop is needed: the session selects it unless the login manager or
-`~/.config/wfde/environment` chooses another platform theme. KDE apps also need
-`[UiSettings] ColorScheme` in kdeglobals, pointing at a `.colors` file with the
-same accent and title bar colors; the shell generates that file, so
-KColorSchemeManager does not fall back to Breeze. kdeglobals is shared with
+`~/.config/wfde/environment` chooses another platform theme. The plugin also
+keeps KDE apps' KColorSchemeManager from swapping in Breeze and makes KDE code
+re-read kdeglobals after a change, so running KDE apps such as Dolphin follow
+light/dark, accent and font changes completely; a color scheme picked inside an
+app stays. kdeglobals is shared with
 Plasma, so a Plasma session sees the last colors wfde applied.
 Qt apps get their file dialogs from Qt itself (or from
 `xdg-desktop-portal` with `QT_QPA_PLATFORMTHEME=xdgdesktopportal`), not from

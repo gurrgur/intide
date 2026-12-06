@@ -49,17 +49,31 @@ if qtwidgets.found()
     endforeach
     if fs.is_dir(qt6_includedir / 'QtGui' / qtwidgets.version())
         qt6_qpa_inc = include_directories(qt6_private_incs)
+        # KConfigCore lets the plugin make KDE code in the app re-read
+        # kdeglobals after a change; without it KDE apps keep parts of the old
+        # colors until they are restarted.
+        kconfig = dependency('KF6Config', method: 'cmake', modules: ['KF6::ConfigCore'], required: false)
+        platform_theme_deps = [qtwidgets]
+        platform_theme_args = []
+        if kconfig.found()
+            platform_theme_deps += kconfig
+            platform_theme_args += '-DWFDE_HAVE_KCONFIG'
+        else
+            warning('KF6Config not found: running KDE apps will not fully follow color scheme changes')
+        endif
         wfde_platform_theme = shared_module('wfde-platformtheme', 'theme/platformtheme.cpp',
                                             qt.compile_moc(sources: 'theme/platformtheme.cpp',
                                                            dependencies: qtwidgets),
-                                            dependencies: qtwidgets, include_directories: qt6_qpa_inc,
+                                            dependencies: platform_theme_deps, cpp_args: platform_theme_args,
+                                            include_directories: qt6_qpa_inc,
                                             install: true, install_dir: qt6_plugindir / 'platformthemes')
         # QtDBus only for the test: it stands up a stub StatusNotifierWatcher host.
         qt6_dbus_test = dependency('qt6', modules: ['Widgets', 'DBus'])
         platform_theme_test = executable('platform-theme-test', 'tests/platform-theme.cpp',
                                          qt.compile_moc(sources: 'tests/platform-theme.cpp',
                                                         dependencies: qt6_dbus_test),
-                                         dependencies: qt6_dbus_test, include_directories: qt6_qpa_inc)
+                                         dependencies: [qt6_dbus_test, platform_theme_deps],
+                                         cpp_args: platform_theme_args, include_directories: qt6_qpa_inc)
         test('platform-theme', platform_theme_test, args: [wfde_platform_theme],
              env: ['QT_QPA_PLATFORM=offscreen'])
     else

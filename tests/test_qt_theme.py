@@ -98,11 +98,9 @@ class QtThemeTest(unittest.TestCase):
         self.assertTrue(Q.apply(False, icon_theme="Papirus-Dark", path=str(self.kdeglobals), bus=bus))
         self.assertEqual([name for _, _, name, _ in bus.signals], ["ConfigChanged", "notifyChange"])
         self.assertIn("ColorScheme=WFDELight", self.kdeglobals.read_text())
-        # KDE apps' KColorSchemeManager needs the id of a real .colors file.
-        self.assertEqual(dict(Q._entries(Q.parse(self.kdeglobals.read_text()), "UiSettings"))
-                         ["ColorScheme"], "WFDELight")
-        generated = self.root / "data" / "color-schemes" / "WFDELight.colors"
-        self.assertIn(Q._GENERATED_MARK, generated.read_text())
+        # No scheme choice for KColorSchemeManager: it would pin KDE apps to it.
+        self.assertNotIn("[UiSettings]", self.kdeglobals.read_text())
+        self.assertFalse((self.root / "data" / "color-schemes").exists())
         # KConfigWatcher subscribers listen per group: every recolored group
         # must be listed, not just [General].
         config = next(s for s in bus.signals if s[2] == "ConfigChanged")
@@ -136,20 +134,34 @@ class QtThemeTest(unittest.TestCase):
         kinds = [s[3][0] for s in bus.signals if s[2] == "notifyChange"]
         self.assertEqual(kinds, [Q.PALETTE_CHANGED])
 
-    def test_generated_scheme_carries_accent_for_kde_apps(self):
-        self.kdeglobals.write_text("[General]\nColorScheme=Old\n")
-        self.assertTrue(Q.apply(True, accent_hex="#e62d42", path=str(self.kdeglobals), bus=FakeBus()))
-        self.assertEqual(dict(Q._entries(Q.parse(self.kdeglobals.read_text()), "UiSettings"))
-                         ["ColorScheme"], "WFDEDark")
-        path = self.root / "data" / "color-schemes" / "WFDEDark.colors"
-        text = path.read_text()
-        self.assertIn(Q._GENERATED_MARK, text)
-        self.assertEqual(dict(Q._entries(Q.parse(text), "Colors:Selection"))["BackgroundNormal"], "230,45,66")
+    def test_apply_removes_kde_scheme_choice_of_earlier_versions(self):
+        # Earlier versions pinned KDE apps to a generated scheme, which
+        # KColorSchemeManager never switches away from.
+        self.kdeglobals.write_text("[General]\nColorScheme=WFDELight\n\n"
+                                   "[UiSettings]\nColorScheme=WFDELight\n")
+        schemes = self.root / "data" / "color-schemes"
+        schemes.mkdir(parents=True)
+        generated = schemes / "WFDELight.colors"
+        generated.write_text(f"[General]\nName=WFDE Light\n{Q._GENERATED_MARK}=true\n"
+                             "[Colors:View]\nBackgroundNormal=1,2,3\n")
+        mine = schemes / "Mine.colors"
+        mine.write_text("[General]\nName=Mine\n")
+        with patch.object(Q, "scheme_dirs", return_value=[str(schemes), str(SCHEMES)]):
+            self.assertTrue(Q.apply(False, path=str(self.kdeglobals), bus=FakeBus()))
+        text = self.kdeglobals.read_text()
+        self.assertNotIn("[UiSettings]", text)
+        self.assertFalse(generated.exists())
+        self.assertEqual(mine.read_text(), "[General]\nName=Mine\n")
+        # The bundled scheme is used, not the stale generated copy.
+        self.assertNotEqual(dict(Q._entries(Q.parse(text), "Colors:View"))["BackgroundNormal"], "1,2,3")
 
-        # A user's own .colors file with that id is never replaced.
-        path.write_text("[General]\nName=Mine\n")
-        self.assertTrue(Q.apply(False, path=str(self.kdeglobals), bus=FakeBus()))
-        self.assertEqual(path.read_text(), "[General]\nName=Mine\n")
+    def test_merge_keeps_other_ui_settings(self):
+        text = Q.merge("[General]\nColorScheme=WFDEDark\n\n[UiSettings]\nColorScheme=Mine\n",
+                       "WFDELight", "[Colors:View]\nBackgroundNormal=1,1,1\n")
+        self.assertEqual(dict(Q._entries(Q.parse(text), "UiSettings")), {"ColorScheme": "Mine"})
+        text = Q.merge("[General]\nColorScheme=WFDEDark\n\n[UiSettings]\nColorScheme=WFDEDark\nOther=1\n",
+                       "WFDELight", "[Colors:View]\nBackgroundNormal=1,1,1\n")
+        self.assertEqual(dict(Q._entries(Q.parse(text), "UiSettings")), {"Other": "1"})
 
     def test_missing_scheme_falls_back_to_bundled(self):
         self.assertEqual(Q.desired(True, "BreezeLight", "Gone")[0], "WFDEDark")

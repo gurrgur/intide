@@ -345,18 +345,16 @@ def compose_scheme(scheme_text, accent_hex=None, decoration=None):
 
 
 def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=None, decoration=None,
-          fonts=None, ui_scheme_id=None):
+          fonts=None):
     """kdeglobals contents with the scheme's colors copied in. decoration:
     (active, inactive) title bar RGB to match the header area to. fonts:
-    {[General] key: QFont string}, see kde_fonts(). ui_scheme_id points KDE
-    apps' KColorSchemeManager at a generated .colors file with the same
-    accent/decorations."""
-    groups = [(g, list(lines)) for g, lines in parse(kdeglobals_text) if not _owned(g)]
+    {[General] key: QFont string}, see kde_fonts()."""
+    parsed = parse(kdeglobals_text)
+    groups = [(g, list(lines)) for g, lines in parsed if not _owned(g)]
+    _drop_ui_scheme(groups, dict(_entries(parsed, "General")).get("ColorScheme"))
     scheme = compose_scheme(scheme_text, accent_hex, decoration)
     # Plain keys first, so the color groups always end up last (stable output).
     _set_key(groups, "General", "ColorScheme", scheme_id)
-    if ui_scheme_id:
-        _set_key(groups, "UiSettings", "ColorScheme", ui_scheme_id)
     for key, value in (fonts or {}).items():
         _set_key(groups, "General", key, value)
     contrast = dict(_entries(scheme, "KDE")).get("contrast")
@@ -369,6 +367,26 @@ def merge(kdeglobals_text, scheme_id, scheme_text, accent_hex=None, icon_theme=N
             entries = [l for l in lines if l.strip() and not l.strip().startswith("#")]
             groups.append((name, entries))
     return serialize(groups)
+
+
+def _drop_ui_scheme(groups, written_id):
+    """Removes the [UiSettings] ColorScheme earlier wfde versions wrote (always
+    equal to [General] ColorScheme). KColorSchemeManager treats that key as
+    the user's own choice and never follows a light/dark switch; the wfde
+    platform theme keeps KDE apps on kdeglobals instead."""
+    if not written_id:
+        return
+    for i, (group, lines) in enumerate(groups):
+        if group != "UiSettings":
+            continue
+        kept = [l for l in lines
+                if not ("=" in l and l.split("=", 1)[0].strip() == "ColorScheme"
+                        and l.split("=", 1)[1].strip() == written_id)]
+        if any(l.strip() and not l.strip().startswith("#") for l in kept):
+            groups[i] = (group, kept)
+        else:
+            del groups[i]
+        return
 
 
 def kdeglobals_path():
@@ -416,51 +434,20 @@ def changed_groups(old, new):
     return changed
 
 
+# Earlier wfde versions generated .colors files for KColorSchemeManager; they
+# carry this mark and are removed (files without it belong to the user).
 _GENERATED_MARK = "X-WFDE-Generated"
 
 
-def generated_scheme_path(scheme_id):
-    return os.path.join(GLib.get_user_data_dir(), "color-schemes", scheme_id + ".colors")
-
-
-def _generated_scheme_text(scheme, scheme_id, name):
-    groups = [("General", [f"Name={name}", f"ColorScheme={scheme_id}", f"{_GENERATED_MARK}=true"])]
-    groups += [(g, list(lines)) for g, lines in scheme if _owned(g)]
-    contrast = dict(_entries(scheme, "KDE")).get("contrast")
-    if contrast:
-        groups.append(("KDE", [f"contrast={contrast}"]))
-    return serialize(groups)
-
-
-def write_generated_scheme(scheme, scheme_id, name):
-    """A .colors file KColorSchemeManager can activate, carrying the merged
-    colors (including accent and title bar match). A user file with that id
-    is left alone and used instead."""
-    path = generated_scheme_path(scheme_id)
-    text = _generated_scheme_text(scheme, scheme_id, name)
-    try:
-        if os.path.exists(path) and _GENERATED_MARK not in _read(path):
-            return  # the user's own scheme with this id wins
-        old = _read(path) if os.path.exists(path) else ""
-        if old != text:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            tmp = path + ".wfde-tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.replace(tmp, path)
-    except (OSError, UnicodeDecodeError):
-        pass
-
-
-def _remove_old_generated_schemes(keep_id):
-    directory = os.path.dirname(generated_scheme_path(keep_id))
+def _remove_generated_schemes():
+    directory = os.path.join(GLib.get_user_data_dir(), "color-schemes")
     try:
         names = os.listdir(directory)
     except OSError:
         return
     for fn in names:
         path = os.path.join(directory, fn)
-        if not fn.endswith(".colors") or fn[:-len(".colors")] == keep_id:
+        if not fn.endswith(".colors"):
             continue
         try:
             if _GENERATED_MARK in _read(path):
@@ -472,6 +459,8 @@ def _remove_old_generated_schemes(keep_id):
 def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, icon_theme=None,
           path=None, bus=None, decoration=None, fonts=None):
     """Write kdeglobals and tell running apps. Returns True if anything changed."""
+    # Before choosing: an old generated file would shadow the bundled scheme.
+    _remove_generated_schemes()
     sid, scheme_path = desired(dark, light_id, dark_id)
     if not sid:
         return False
@@ -483,12 +472,8 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
     except (OSError, UnicodeDecodeError):
         return False
     scheme_text = _read(scheme_path)
-    scheme = compose_scheme(scheme_text, accent_hex, decoration)
-    name = dict(_entries(parse(scheme_text), "General")).get("Name") or sid
-    write_generated_scheme(scheme, sid, name)
-    new = merge(old, sid, scheme_text, accent_hex, icon_theme, decoration, fonts, sid)
+    new = merge(old, sid, scheme_text, accent_hex, icon_theme, decoration, fonts)
     if new == old:
-        _remove_old_generated_schemes(sid)
         return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".wfde-tmp"
@@ -499,7 +484,6 @@ def apply(dark, light_id=DEFAULT_LIGHT, dark_id=DEFAULT_DARK, accent_hex=None, i
     except OSError:
         pass
     os.replace(tmp, path)
-    _remove_old_generated_schemes(sid)
     notify(changed_groups(old, new), bus=bus)
     return True
 

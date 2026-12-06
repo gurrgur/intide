@@ -7,7 +7,8 @@
 // KColorScheme. Sharing that one file is what keeps Qt apps, Qt Quick apps and
 // KDE apps on the same colors, so no Plasma desktop (plasma-integration,
 // xdg-desktop-portal-kde, plasma-workspace, kwin) has to be installed: this
-// plugin only uses QtGui, the file and QtDBus-free file watching.
+// plugin only uses QtGui, the file, QtDBus-free file watching and, when built
+// with it, KConfigCore to make KDE code in the app re-read the file.
 //
 // Qt apps in a KDE session get the same values from plasma-integration; the
 // two plugins are interchangeable for wfde's purposes.
@@ -38,6 +39,9 @@
 #include <private/qgenericunixtheme_p.h> // QGenericUnixTheme: Qt's tray/DBusMenu and icon paths
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
+#ifdef WFDE_HAVE_KCONFIG
+#include <KSharedConfig>
+#endif
 
 namespace {
 
@@ -261,6 +265,7 @@ public:
 
 private:
     void reload(bool initial);
+    bool claimColorScheme();
     void setFonts(const Entries &entries);
     void watch();
 
@@ -377,6 +382,8 @@ void WfdeTheme::reload(bool initial)
     const QFont *systemFont = font(SystemFont);
     auto *widgetApp = qobject_cast<QApplication *>(QCoreApplication::instance());
 
+    const bool follows = claimColorScheme();
+
     if (initial) {
         // Qt caches its default font before the platform theme's virtual
         // font() is consulted, so the selected font has to be pushed
@@ -385,6 +392,17 @@ void WfdeTheme::reload(bool initial)
             QGuiApplication::setFont(*systemFont);
         return;
     }
+
+#ifdef WFDE_HAVE_KCONFIG
+    // KColorScheme, Breeze, Union and KIconLoader read kdeglobals through
+    // KSharedConfig, which caches the file. Re-read it before Qt announces the
+    // change: Dolphin asks KColorScheme for its view background on
+    // PaletteChange and would get the old scheme. plasma-integration does the
+    // same. The second object is the one KColorScheme opens by path (see
+    // claimColorScheme()).
+    KSharedConfig::openConfig()->reparseConfiguration();
+    KSharedConfig::openConfig(m_path)->reparseConfiguration();
+#endif
 
     // QApplication's setters also deliver FontChange and PaletteChange to the
     // existing widgets; QGuiApplication's only update the application
@@ -395,7 +413,9 @@ void WfdeTheme::reload(bool initial)
         else
             QGuiApplication::setFont(*systemFont);
     }
-    if (paletteChanged) {
+    // An app that runs a color scheme its user picked keeps it, as under
+    // plasma-integration.
+    if (paletteChanged && follows) {
         if (widgetApp)
             QApplication::setPalette(m_palette);
         else
@@ -404,6 +424,29 @@ void WfdeTheme::reload(bool initial)
     // Then let Qt re-read colorScheme(), icons and the other fonts through
     // its theme-change path.
     QWindowSystemInterface::handleThemeChange();
+}
+
+// KDE apps let KColorSchemeManager set their palette. Unless the platform
+// theme is Plasma's ("kde") or the application property KDE_COLOR_SCHEME_PATH
+// already names a scheme, it applies Breeze or Breeze Dark by colorScheme()
+// and points KColorScheme at that file instead of the wfde colors. Naming
+// kdeglobals itself keeps the manager out and KColorScheme on the file
+// (QGnomePlatform sets the property for the same reason).
+//
+// The manager clears the property again when colorScheme() changes, so this
+// runs on every reload. A different path means the user chose a scheme in
+// the app (Settings > Color Scheme): returns false and leaves it alone.
+bool WfdeTheme::claimColorScheme()
+{
+    static const char property[] = "KDE_COLOR_SCHEME_PATH";
+    QCoreApplication *app = QCoreApplication::instance();
+    if (!app)
+        return true;
+    const QString current = app->property(property).toString();
+    if (!current.isEmpty() && current != m_path)
+        return false;
+    app->setProperty(property, m_path);
+    return true;
 }
 
 // kdeglobals stores QFont::toString() strings, the same keys Plasma's font

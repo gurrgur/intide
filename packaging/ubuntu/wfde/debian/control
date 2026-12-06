@@ -4,9 +4,11 @@ Priority: optional
 Maintainer: gurrgur <marcus.gursch@gmail.com>
 Build-Depends:
  debhelper-compat (= 13),
+ cmake,
  dh-python,
  gsettings-desktop-schemas,
  libjson-c-dev,
+ libkf6config-dev,
  libwayland-bin,
  libwayland-dev,
  meson,

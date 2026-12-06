@@ -24,6 +24,10 @@
 #include <qpa/qplatformsystemtrayicon.h>
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
+#ifdef WFDE_HAVE_KCONFIG
+#include <KConfigGroup>
+#include <KSharedConfig>
+#endif
 
 namespace {
 
@@ -179,6 +183,22 @@ int main(int argc, char **argv)
     // The file watcher starts once the application event dispatcher exists.
     QCoreApplication::processEvents();
 
+    // KDE apps' KColorSchemeManager must not swap in Breeze: the property
+    // names kdeglobals as the scheme, so KColorScheme reads the same colors.
+    const char *schemePath = "KDE_COLOR_SCHEME_PATH";
+    CHECK(app.property(schemePath).toString() == path);
+#ifdef WFDE_HAVE_KCONFIG
+    const auto kdeColor = [&](const QString &file) {
+        return KSharedConfig::openConfig(file)->group(QStringLiteral("Colors:Window"))
+            .readEntry("BackgroundNormal", QString());
+    };
+    CHECK(kdeColor(QString()) == QStringLiteral("250,250,251"));
+    CHECK(kdeColor(path) == QStringLiteral("250,250,251"));
+    // Held like KColorScheme holds them, so the caches stay alive.
+    const KSharedConfig::Ptr defaultConfig = KSharedConfig::openConfig();
+    const KSharedConfig::Ptr pathConfig = KSharedConfig::openConfig(path);
+#endif
+
     const QPalette *palette = theme->palette();
     CHECK(palette);
     CHECK(palette->color(QPalette::Window) == QColor(250, 250, 251));
@@ -253,6 +273,11 @@ int main(int argc, char **argv)
     CHECK(waitFor([&] { return scene.font().pointSizeF() == 13; }));
     CHECK(app.palette().color(QPalette::WindowText) == QColor(255, 255, 255));
     CHECK(app.palette().color(QPalette::Highlight) == QColor(53, 132, 228));
+#ifdef WFDE_HAVE_KCONFIG
+    // KDE code reads the new colors as soon as Qt announces the change.
+    CHECK(kdeColor(QString()) == QStringLiteral("32,32,36"));
+    CHECK(kdeColor(path) == QStringLiteral("32,32,36"));
+#endif
     CHECK(theme->themeHint(QPlatformTheme::SystemIconThemeName).toString()
           == QStringLiteral("Papirus-Dark"));
     // The dark scheme has no menuFont: the role falls back instead of going stale.
@@ -260,6 +285,21 @@ int main(int argc, char **argv)
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     CHECK(theme->colorScheme() == Qt::ColorScheme::Dark);
 #endif
+
+    // A scheme the user picked in the app (KColorSchemeManager sets its path)
+    // keeps its palette; fonts and icons still follow.
+    const QString picked = config.path() + QStringLiteral("/Mine.colors");
+    app.setProperty(schemePath, picked);
+    CHECK(writeKdeglobals(path, light));
+    CHECK(waitFor([&] {
+        return theme->themeHint(QPlatformTheme::SystemIconThemeName).toString() == QStringLiteral("breeze");
+    }));
+    QCoreApplication::processEvents();
+    CHECK(app.palette().color(QPalette::Window) == QColor(32, 32, 36));
+    CHECK(QApplication::font().pointSizeF() == 10);
+    CHECK(app.property(schemePath).toString() == picked);
+    // Back to the default scheme (the manager clears the property).
+    app.setProperty(schemePath, QString());
 
     // A missing kdeglobals must not crash, and wfde's light default returns.
     QFile::remove(path);
