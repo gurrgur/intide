@@ -1,5 +1,10 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Rounded workspace switcher, switcher hover (pkgrel 51)
+
+The workspace switcher popup follows `cornerRadius`; the Alt+Tab switcher
+highlights the item under the pointer.
+
 ## Usable taskbar in the overview (pkgrel 50)
 
 The taskbar and other panels above the overview take pointer input, and a start

@@ -192,6 +192,24 @@ index 0000000..9ae6f0e
 +void buffer_ready_report(void);
 +
 +#endif
+diff --git a/include/common/graphic-helpers.h b/include/common/graphic-helpers.h
+index 886a4c9..5cbf7a9 100644
+--- a/include/common/graphic-helpers.h
++++ b/include/common/graphic-helpers.h
+@@ -30,6 +30,13 @@ bool is_pattern_opaque(cairo_pattern_t *pattern);
+ /* Draws a border with a specified line width */
+ void draw_cairo_border(cairo_t *cairo, struct wlr_fbox fbox, double line_width);
+ 
++/* Adds a rectangle path with corners rounded by @radius (clamped) */
++void cairo_rounded_rectangle(cairo_t *cairo, struct wlr_fbox fbox, double radius);
++
++/* Draws a border with rounded corners; @radius is that of its outer edge */
++void draw_cairo_rounded_border(cairo_t *cairo, struct wlr_fbox fbox,
++	double line_width, double radius);
++
+ /* Converts X11 color name to ARGB32 (with alpha = 255) */
+ bool lookup_named_color(const char *name, uint32_t *argb);
+ 
 diff --git a/include/common/lab-scene-rect.h b/include/common/lab-scene-rect.h
 index 5005fbb..c572009 100644
 --- a/include/common/lab-scene-rect.h
@@ -594,6 +612,31 @@ index 320fbdd..03b7fdd 100644
  	enum tearing_mode allow_tearing;
  	enum render_bit_depth target_render_depth;
  	bool auto_enable_outputs;
+diff --git a/include/cycle.h b/include/cycle.h
+index 440b938..ecbdf74 100644
+--- a/include/cycle.h
++++ b/include/cycle.h
+@@ -53,6 +53,7 @@ struct cycle_filter {
+ 
+ struct cycle_state {
+ 	struct view *selected_view;
++	struct view *hovered_view; /* item under the pointer, if any */
+ 	struct wl_list views;
+ 	struct wl_list osd_outputs; /* struct cycle_osd_output.link */
+ 	bool preview_was_shaded;
+@@ -110,6 +111,12 @@ void cycle_immediate(enum lab_cycle_dir direction,
+ /* Focus the clicked window and close OSD */
+ void cycle_on_cursor_release(struct wlr_scene_node *node);
+ 
++/* Highlight the item of @node (an OSD item node) under the pointer, or none */
++void cycle_on_cursor_motion(struct wlr_scene_node *node);
++
++/* Hover highlight color: the selection's tint at half strength */
++void cycle_osd_hover_color(float out[4]);
++
+ /* Used by osd.c internally to render window switcher fields */
+ void cycle_osd_field_get_content(struct cycle_osd_field *field,
+ 	struct buf *buf, struct view *view);
 diff --git a/include/input/gestures.h b/include/input/gestures.h
 index 2c161b7..6ea21ad 100644
 --- a/include/input/gestures.h
@@ -1736,6 +1779,60 @@ index 0000000..5b7cee4
 +	}
 +	held_commits = held_ns_total = held_ns_max = 0;
 +}
+diff --git a/src/common/graphic-helpers.c b/src/common/graphic-helpers.c
+index 4371c9e..f94459f 100644
+--- a/src/common/graphic-helpers.c
++++ b/src/common/graphic-helpers.c
+@@ -2,7 +2,8 @@
+ 
+ #include "common/graphic-helpers.h"
+ #include <cairo.h>
+-#include <glib.h> /* g_ascii_strcasecmp */
++#include <glib.h> /* g_ascii_strcasecmp, G_PI */
++#include <math.h>
+ #include <wlr/util/box.h>
+ #include "common/macros.h"
+ #include "xcolor-table.h"
+@@ -25,6 +26,39 @@ draw_cairo_border(cairo_t *cairo, struct wlr_fbox fbox, double line_width)
+ 	cairo_restore(cairo);
+ }
+ 
++void
++cairo_rounded_rectangle(cairo_t *cairo, struct wlr_fbox fbox, double radius)
++{
++	radius = fmax(0, fmin(radius, fmin(fbox.width, fbox.height) / 2));
++	if (radius <= 0) {
++		cairo_rectangle(cairo, fbox.x, fbox.y, fbox.width, fbox.height);
++		return;
++	}
++	double x = fbox.x, y = fbox.y, w = fbox.width, h = fbox.height;
++	cairo_new_sub_path(cairo);
++	cairo_arc(cairo, x + w - radius, y + radius, radius, -G_PI / 2, 0);
++	cairo_arc(cairo, x + w - radius, y + h - radius, radius, 0, G_PI / 2);
++	cairo_arc(cairo, x + radius, y + h - radius, radius, G_PI / 2, G_PI);
++	cairo_arc(cairo, x + radius, y + radius, radius, G_PI, 3 * G_PI / 2);
++	cairo_close_path(cairo);
++}
++
++void
++draw_cairo_rounded_border(cairo_t *cairo, struct wlr_fbox fbox,
++		double line_width, double radius)
++{
++	cairo_save(cairo);
++	/* The stroke is centered on the path: inset it by half the width */
++	fbox.x += line_width / 2.0;
++	fbox.y += line_width / 2.0;
++	fbox.width -= line_width;
++	fbox.height -= line_width;
++	cairo_set_line_width(cairo, line_width);
++	cairo_rounded_rectangle(cairo, fbox, radius - line_width / 2.0);
++	cairo_stroke(cairo);
++	cairo_restore(cairo);
++}
++
+ /* Sets the cairo color. Splits the single color channels */
+ void
+ set_cairo_color(cairo_t *cairo, const float *color)
 diff --git a/src/common/lab-scene-rect.c b/src/common/lab-scene-rect.c
 index 6689d48..0aac9ec 100644
 --- a/src/common/lab-scene-rect.c
@@ -1919,10 +2016,47 @@ index b341e8e..ce4b4c9 100644
  	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
  	rc.auto_enable_outputs = true;
 diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
-index c687ff4..c7ade0a 100644
+index c687ff4..e1d5d46 100644
 --- a/src/cycle/cycle.c
 +++ b/src/cycle/cycle.c
-@@ -440,7 +440,14 @@ init_cycle(struct cycle_filter filter)
+@@ -82,6 +82,36 @@ get_first_view(struct wl_list *views)
+ 	return view;
+ }
+ 
++static struct cycle_osd_impl *get_osd_impl(void);
++
++void
++cycle_osd_hover_color(float out[4])
++{
++	/* Premultiplied: scaling every channel halves the tint */
++	const float *active = rc.theme->osd_window_switcher_thumbnail.item_active_bg_color;
++	if (rc.window_switcher.osd.style == CYCLE_OSD_STYLE_CLASSIC) {
++		active = rc.theme->osd_window_switcher_classic.item_active_bg_color;
++	}
++	for (int i = 0; i < 4; i++) {
++		out[i] = active[i] / 2;
++	}
++}
++
++void
++cycle_on_cursor_motion(struct wlr_scene_node *node)
++{
++	assert(server.input_mode == LAB_INPUT_STATE_CYCLE);
++	struct view *view = node ? node_cycle_osd_item_from_node(node)->view : NULL;
++	if (view == server.cycle.hovered_view) {
++		return;
++	}
++	server.cycle.hovered_view = view;
++	struct cycle_osd_output *osd_output;
++	wl_list_for_each(osd_output, &server.cycle.osd_outputs, link) {
++		get_osd_impl()->update(osd_output);
++	}
++}
++
+ void
+ cycle_reinitialize(void)
+ {
+@@ -440,7 +470,14 @@ init_cycle(struct cycle_filter filter)
  			osd_output->output = output;
  			wl_list_init(&osd_output->items);
  
@@ -1938,9 +2072,18 @@ index c687ff4..c7ade0a 100644
  			osd_output->tree_destroy.notify = handle_osd_tree_destroy;
  			wl_signal_add(&osd_output->tree->node.events.destroy,
 diff --git a/src/cycle/osd-classic.c b/src/cycle/osd-classic.c
-index 7e5abfb..c477cc7 100644
+index 7e5abfb..d7869e8 100644
 --- a/src/cycle/osd-classic.c
 +++ b/src/cycle/osd-classic.c
+@@ -24,7 +24,7 @@
+ 
+ struct cycle_osd_classic_item {
+ 	struct cycle_osd_item base;
+-	struct wlr_scene_tree *normal_tree, *active_tree;
++	struct wlr_scene_tree *normal_tree, *active_tree, *hover_tree;
+ };
+ 
+ static void
 @@ -120,6 +120,7 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
  		.bg_color = bg_color,
  		.width = w,
@@ -1949,7 +2092,29 @@ index 7e5abfb..c477cc7 100644
  	};
  	lab_scene_rect_create(osd_output->tree, &bg_opts);
  
-@@ -202,6 +203,8 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
+@@ -192,7 +193,21 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
+ 			+ switcher_theme->item_padding_x;
+ 		item->normal_tree = lab_wlr_scene_tree_create(item->base.tree);
+ 		item->active_tree = lab_wlr_scene_tree_create(item->base.tree);
++		item->hover_tree = lab_wlr_scene_tree_create(item->base.tree);
+ 		wlr_scene_node_set_enabled(&item->active_tree->node, false);
++		wlr_scene_node_set_enabled(&item->hover_tree->node, false);
++
++		/* Softer highlight under the pointer */
++		float hover_color[4];
++		cycle_osd_hover_color(hover_color);
++		struct lab_scene_rect *hover_rect = lab_scene_rect_create(item->hover_tree,
++			&(struct lab_scene_rect_options){
++				.bg_color = hover_color,
++				.width = w - 2 * padding,
++				.height = switcher_theme->item_height,
++				.corner_radius = rc.corner_radius / 2,
++			});
++		wlr_scene_node_set_position(&hover_rect->tree->node, padding, y);
+ 
+ 		/* Highlight around selected window's item */
+ 		struct lab_scene_rect_options highlight_opts = {
+@@ -202,6 +217,8 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
  			.bg_color = active_bg_color,
  			.width = w - 2 * padding,
  			.height = switcher_theme->item_height,
@@ -1958,8 +2123,29 @@ index 7e5abfb..c477cc7 100644
  		};
  		struct lab_scene_rect *highlight_rect = lab_scene_rect_create(
  			item->active_tree, &highlight_opts);
+@@ -216,6 +233,8 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
+ 			text_color, bg_color, field_widths_sum, x, y);
+ 		create_fields_scene(view, item->active_tree,
+ 			text_color, active_bg_color, field_widths_sum, x, y);
++		create_fields_scene(view, item->hover_tree,
++			text_color, hover_color, field_widths_sum, x, y);
+ 
+ 		y += switcher_theme->item_height;
+ 	}
+@@ -246,8 +265,10 @@ cycle_osd_classic_update(struct cycle_osd_output *osd_output)
+ 	struct cycle_osd_classic_item *item;
+ 	wl_list_for_each(item, &osd_output->items, base.link) {
+ 		bool active = item->base.view == server.cycle.selected_view;
+-		wlr_scene_node_set_enabled(&item->normal_tree->node, !active);
++		bool hover = !active && item->base.view == server.cycle.hovered_view;
++		wlr_scene_node_set_enabled(&item->normal_tree->node, !active && !hover);
+ 		wlr_scene_node_set_enabled(&item->active_tree->node, active);
++		wlr_scene_node_set_enabled(&item->hover_tree->node, hover);
+ 	}
+ }
+ 
 diff --git a/src/cycle/osd-thumbnail.c b/src/cycle/osd-thumbnail.c
-index defedf0..faf9a95 100644
+index defedf0..7c52c5a 100644
 --- a/src/cycle/osd-thumbnail.c
 +++ b/src/cycle/osd-thumbnail.c
 @@ -1,8 +1,6 @@
@@ -1972,8 +2158,13 @@ index defedf0..faf9a95 100644
  #include <wlr/types/wlr_output_layout.h>
  #include <wlr/types/wlr_scene.h>
  #include "config/rcxml.h"
-@@ -28,82 +26,48 @@ struct cycle_osd_thumbnail_item {
+@@ -25,85 +23,53 @@ struct cycle_osd_thumbnail_item {
+ 	struct cycle_osd_item base;
+ 	struct scaled_font_buffer *normal_label;
+ 	struct scaled_font_buffer *active_label;
++	struct scaled_font_buffer *hover_label;
  	struct lab_scene_rect *active_bg;
++	struct lab_scene_rect *hover_bg;
  };
  
 +/*
@@ -2077,7 +2268,25 @@ index defedf0..faf9a95 100644
  static struct scaled_font_buffer *
  create_label(struct wlr_scene_tree *parent, struct view *view,
  		struct window_switcher_thumbnail_theme *switcher_theme,
-@@ -158,6 +122,7 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+@@ -150,6 +116,17 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+ 	item->base.tree = tree;
+ 	item->base.view = view;
+ 
++	/* background for the item under the pointer */
++	float hover_color[4];
++	cycle_osd_hover_color(hover_color);
++	item->hover_bg = lab_scene_rect_create(tree, &(struct lab_scene_rect_options){
++		.bg_color = hover_color,
++		.width = switcher_theme->item_width,
++		.height = switcher_theme->item_height,
++		.corner_radius = rc.corner_radius,
++	});
++	wlr_scene_node_set_enabled(&item->hover_bg->tree->node, false);
++
+ 	/* background for selected item */
+ 	struct lab_scene_rect_options opts = {
+ 		.border_colors = (float *[1]) { switcher_theme->item_active_border_color },
+@@ -158,6 +135,7 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
  		.bg_color = switcher_theme->item_active_bg_color,
  		.width = switcher_theme->item_width,
  		.height = switcher_theme->item_height,
@@ -2085,7 +2294,7 @@ index defedf0..faf9a95 100644
  	};
  	item->active_bg = lab_scene_rect_create(tree, &opts);
  
-@@ -166,18 +131,24 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+@@ -166,18 +144,24 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
  		switcher_theme->item_height, (float[4]) {0});
  
  	/* thumbnail */
@@ -2122,7 +2331,16 @@ index defedf0..faf9a95 100644
  	}
  
  	/* title */
-@@ -290,6 +261,7 @@ cycle_osd_thumbnail_init(struct cycle_osd_output *osd_output)
+@@ -187,6 +171,8 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+ 	item->active_label = create_label(tree, view,
+ 		switcher_theme, theme->osd_label_text_color,
+ 		switcher_theme->item_active_bg_color, title_y);
++	item->hover_label = create_label(tree, view,
++		switcher_theme, theme->osd_label_text_color, hover_color, title_y);
+ 
+ 	/* icon */
+ 	int icon_size = switcher_theme->item_icon_size;
+@@ -290,6 +276,7 @@ cycle_osd_thumbnail_init(struct cycle_osd_output *osd_output)
  		.bg_color = theme->osd_bg_color,
  		.width = items_width + 2 * padding,
  		.height = items_height + 2 * padding,
@@ -2130,6 +2348,23 @@ index defedf0..faf9a95 100644
  	};
  	struct lab_scene_rect *bg =
  		lab_scene_rect_create(osd_output->tree, &bg_opts);
+@@ -312,11 +299,15 @@ cycle_osd_thumbnail_update(struct cycle_osd_output *osd_output)
+ 	struct cycle_osd_thumbnail_item *item;
+ 	wl_list_for_each(item, &osd_output->items, base.link) {
+ 		bool active = (item->base.view == server.cycle.selected_view);
++		bool hover = !active && item->base.view == server.cycle.hovered_view;
+ 		wlr_scene_node_set_enabled(&item->active_bg->tree->node, active);
++		wlr_scene_node_set_enabled(&item->hover_bg->tree->node, hover);
+ 		wlr_scene_node_set_enabled(
+ 			&item->active_label->scene_buffer->node, active);
+ 		wlr_scene_node_set_enabled(
+-			&item->normal_label->scene_buffer->node, !active);
++			&item->hover_label->scene_buffer->node, hover);
++		wlr_scene_node_set_enabled(
++			&item->normal_label->scene_buffer->node, !active && !hover);
+ 	}
+ }
+ 
 diff --git a/src/desktop.c b/src/desktop.c
 index 57ef9e3..f6bc030 100644
 --- a/src/desktop.c
@@ -2192,7 +2427,7 @@ index 57ef9e3..f6bc030 100644
  		outputs_covered |= view->outputs;
  	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index e8ac7d9..f98dc3c 100644
+index e8ac7d9..593366a 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -2,6 +2,8 @@
@@ -2366,7 +2601,18 @@ index e8ac7d9..f98dc3c 100644
  	/* If the mode is non-passthrough, delegate to those functions. */
  	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
  		process_cursor_move(time);
-@@ -879,6 +943,14 @@ static void
+@@ -639,6 +703,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
+ 	struct cursor_context ctx = get_cursor_context();
+ 	struct seat *seat = &server.seat;
+ 
++	if (server.input_mode == LAB_INPUT_STATE_CYCLE) {
++		cycle_on_cursor_motion(ctx.type == LAB_NODE_CYCLE_OSD_ITEM ? ctx.node : NULL);
++	}
++
+ 	if (ctx.type == LAB_NODE_MENUITEM) {
+ 		menu_process_cursor_motion(ctx.node);
+ 		cursor_set(&server.seat, LAB_CURSOR_DEFAULT);
+@@ -879,6 +947,14 @@ static void
  preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
  		uint32_t time_msec, double dx, double dy)
  {
@@ -2381,7 +2627,7 @@ index e8ac7d9..f98dc3c 100644
  	if (cursor_locked(seat, pointer)) {
  		return;
  	}
-@@ -926,6 +998,11 @@ handle_motion(struct wl_listener *listener, void *data)
+@@ -926,6 +1002,11 @@ handle_motion(struct wl_listener *listener, void *data)
  	idle_manager_notify_activity(seat->wlr_seat);
  	cursor_set_visible(seat, /* visible */ true);
  
@@ -2393,7 +2639,7 @@ index e8ac7d9..f98dc3c 100644
  	if (seat->cursor_scroll_wheel_emulation) {
  		enum wl_pointer_axis orientation;
  		double delta;
-@@ -1135,12 +1212,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
+@@ -1135,12 +1216,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
  }
  
  static uint32_t press_msec;
@@ -2425,7 +2671,7 @@ index e8ac7d9..f98dc3c 100644
  	/* Used on next button release to check if it can close menu or select menu item */
  	press_msec = time_msec;
  
-@@ -1210,8 +1306,30 @@ bool
+@@ -1210,8 +1310,30 @@ bool
  cursor_process_button_release(struct seat *seat, uint32_t button,
  		uint32_t time_msec)
  {
@@ -2456,7 +2702,7 @@ index e8ac7d9..f98dc3c 100644
  
  	/* Always notify button release event when it's not bound */
  	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
-@@ -1370,6 +1488,17 @@ static bool
+@@ -1370,6 +1492,17 @@ static bool
  process_cursor_axis(enum wl_pointer_axis orientation,
  		double delta, double delta_discrete)
  {
@@ -2474,7 +2720,7 @@ index e8ac7d9..f98dc3c 100644
  	struct cursor_context ctx = get_cursor_context();
  	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
  
-@@ -1470,6 +1599,9 @@ handle_frame(struct wl_listener *listener, void *data)
+@@ -1470,6 +1603,9 @@ handle_frame(struct wl_listener *listener, void *data)
  	 * between.
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.frame);
@@ -2484,7 +2730,7 @@ index e8ac7d9..f98dc3c 100644
  	/* Notify the client with pointer focus of the frame event. */
  	wlr_seat_pointer_notify_frame(seat->wlr_seat);
  }
-@@ -1508,10 +1640,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
+@@ -1508,10 +1644,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
  		return;
  	}
  
@@ -9179,7 +9425,7 @@ index 4118ae3..cd8bdb8 100644
  					&& !strcasecmp(property, "serverDecoration")) {
  				return rule->server_decoration;
 diff --git a/src/workspaces.c b/src/workspaces.c
-index f58709f..f1257d3 100644
+index f58709f..877c74d 100644
 --- a/src/workspaces.c
 +++ b/src/workspaces.c
 @@ -21,6 +21,7 @@
@@ -9190,7 +9436,52 @@ index f58709f..f1257d3 100644
  #include "show-desktop.h"
  #include "theme.h"
  #include "view.h"
-@@ -233,10 +234,16 @@ add_workspace(const char *name)
+@@ -97,18 +98,19 @@ _osd_update(void)
+ 
+ 		cairo = cairo_create(buffer->surface);
+ 
+-		/* Background */
++		/* Background, rounded like window frames (corners stay clear) */
++		struct wlr_fbox border_fbox = {
++			.width = width,
++			.height = height,
++		};
+ 		set_cairo_color(cairo, theme->osd_bg_color);
+-		cairo_rectangle(cairo, 0, 0, width, height);
++		cairo_rounded_rectangle(cairo, border_fbox, rc.corner_radius);
+ 		cairo_fill(cairo);
+ 
+ 		/* Border */
+ 		set_cairo_color(cairo, theme->osd_border_color);
+-		struct wlr_fbox border_fbox = {
+-			.width = width,
+-			.height = height,
+-		};
+-		draw_cairo_border(cairo, border_fbox, theme->osd_border_width);
++		draw_cairo_rounded_border(cairo, border_fbox, theme->osd_border_width,
++			rc.corner_radius);
+ 
+ 		/* Boxes */
+ 		uint16_t x;
+@@ -123,11 +125,13 @@ _osd_update(void)
+ 					.width = rect_width,
+ 					.height = rect_height,
+ 				};
+-				draw_cairo_border(cairo, fbox,
+-					theme->osd_workspace_switcher_boxes_border_width);
++				/* Desktop boxes: half the radius, nested in the panel */
++				double box_radius = rc.corner_radius / 2.0;
++				draw_cairo_rounded_border(cairo, fbox,
++					theme->osd_workspace_switcher_boxes_border_width,
++					box_radius);
+ 				if (active) {
+-					cairo_rectangle(cairo, x, margin,
+-						rect_width, rect_height);
++					cairo_rounded_rectangle(cairo, fbox, box_radius);
+ 					cairo_fill(cairo);
+ 				}
+ 				x += rect_width + padding;
+@@ -233,10 +237,16 @@ add_workspace(const char *name)
  	workspace->tree = lab_wlr_scene_tree_create(server.workspace_tree);
  	workspace->view_trees[VIEW_LAYER_ALWAYS_ON_BOTTOM] =
  		lab_wlr_scene_tree_create(workspace->tree);
@@ -9207,7 +9498,7 @@ index f58709f..f1257d3 100644
  	wl_list_append(&server.workspaces.all, &workspace->link);
  	wlr_scene_node_set_enabled(&workspace->tree->node, false);
  
-@@ -498,6 +505,7 @@ workspaces_switch_to(struct workspace *target, bool update_focus)
+@@ -498,6 +508,7 @@ workspaces_switch_to(struct workspace *target, bool update_focus)
  	wlr_ext_workspace_handle_v1_set_active(target->ext_workspace, true);
  
  	show_desktop_reset();
