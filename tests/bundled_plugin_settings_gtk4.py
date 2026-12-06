@@ -47,6 +47,10 @@ class BundledPluginSettingsTest(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def build(self):
+        # Spin rows save after a pause; save at once here.
+        p = patch.object(W.GLib, "timeout_add", side_effect=lambda ms, fn: fn() and 0)
+        p.start()
+        self.addCleanup(p.stop)
         # Keep pages alive while changing their rows.
         self.pages = [system.multitasking(), personalization.themes()]
 

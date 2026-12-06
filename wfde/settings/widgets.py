@@ -292,7 +292,7 @@ def scale_row(g, title, binding, lo, hi, step, subtitle=None, marks=None, fmt=No
     return r
 
 
-def spin_row(g, title, binding, lo, hi, step, subtitle=None):
+def spin_row(g, title, binding, lo, hi, step, subtitle=None, debounce=400):
     r = Adw.SpinRow.new_with_range(lo, hi, step)
     r.set_use_markup(False)
     r.set_title(title)
@@ -301,15 +301,32 @@ def spin_row(g, title, binding, lo, hi, step, subtitle=None):
     v = binding.get()
     r.set_value(v if v is not None else lo)
     _availability(r, binding)
+    pending = [0]
 
-    def changed(*_):
-        v = binding.get()
-        if r.get_value() == min(hi, max(lo, v if v is not None else lo)):
-            return
+    def commit():
+        pending[0] = 0
         if not _save(binding, int(r.get_value()), r):
             v = binding.get()
             r.set_value(v if v is not None else lo)
+        return False
+
+    def changed(*_):
+        # Saved once clicking or typing pauses: a save reconfigures the
+        # compositor, which must not stall it while a +/- button is held.
+        if pending[0]:
+            GLib.source_remove(pending[0])
+            pending[0] = 0
+        v = binding.get()
+        if r.get_value() == min(hi, max(lo, v if v is not None else lo)):
+            return
+        pending[0] = GLib.timeout_add(debounce, commit)
+
+    def flush(*_):
+        if pending[0]:
+            GLib.source_remove(pending[0])
+            commit()
     r.connect("notify::value", changed)
+    r.connect("unrealize", flush)
     g.add(r)
     return r
 

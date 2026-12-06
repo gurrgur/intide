@@ -89,7 +89,11 @@ class LabwcSettingsTest(unittest.TestCase):
             # Restoring the value must not schedule another write.
             timer.assert_called_once()
             spin.set_value(6)
+            self.assertEqual(timer.call_count, 2)
+            self.assertFalse(timer.call_args.args[1]())
             self.assertEqual(spin.get_value(), 3)
+            # Restoring the value must not schedule another write.
+            self.assertEqual(timer.call_count, 2)
             self.assertEqual(save.call_count, 2)
             self.assertEqual(toast.call_count, 2)
         self.assertEqual(self.rc.read_bytes(), original)
