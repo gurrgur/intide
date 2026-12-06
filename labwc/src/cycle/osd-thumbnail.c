@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <assert.h>
-#include <wlr/render/allocator.h>
-#include <wlr/render/swapchain.h>
-#include <wlr/types/wlr_buffer.h>
+#include <math.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_scene.h>
 #include "config/rcxml.h"
@@ -28,80 +26,46 @@ struct cycle_osd_thumbnail_item {
 	struct lab_scene_rect *active_bg;
 };
 
+/*
+ * Show the view's current buffers, scaled by @scale, in @parent. The
+ * nodes reference the client buffers themselves: no copy is rendered.
+ */
 static void
-render_node(struct wlr_render_pass *pass,
-		struct wlr_scene_node *node, int x, int y)
+add_thumb_node(struct wlr_scene_tree *parent, struct wlr_scene_node *node,
+		double x, double y, double scale)
 {
+	x += node->x;
+	y += node->y;
 	switch (node->type) {
 	case WLR_SCENE_NODE_TREE: {
 		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(node);
 		struct wlr_scene_node *child;
 		wl_list_for_each(child, &tree->children, link) {
-			render_node(pass, child, x + node->x, y + node->y);
+			if (child->enabled) {
+				add_thumb_node(parent, child, x, y, scale);
+			}
 		}
 		break;
 	}
 	case WLR_SCENE_NODE_BUFFER: {
-		struct wlr_scene_buffer *scene_buffer =
-			wlr_scene_buffer_from_node(node);
-		if (!scene_buffer->buffer) {
+		struct wlr_scene_buffer *src = wlr_scene_buffer_from_node(node);
+		if (!src->buffer) {
 			break;
 		}
-		struct wlr_texture *texture = NULL;
-		struct wlr_client_buffer *client_buffer =
-			wlr_client_buffer_get(scene_buffer->buffer);
-		if (client_buffer) {
-			texture = client_buffer->texture;
-		}
-		if (!texture) {
-			break;
-		}
-		wlr_render_pass_add_texture(pass, &(struct wlr_render_texture_options){
-			.texture = texture,
-			.src_box = scene_buffer->src_box,
-			.dst_box = {
-				.x = x,
-				.y = y,
-				.width = scene_buffer->dst_width,
-				.height = scene_buffer->dst_height,
-			},
-			.transform = scene_buffer->transform,
-		});
+		struct wlr_scene_buffer *thumb =
+			lab_wlr_scene_buffer_create(parent, src->buffer);
+		wlr_scene_buffer_set_source_box(thumb, &src->src_box);
+		wlr_scene_buffer_set_transform(thumb, src->transform);
+		wlr_scene_buffer_set_dest_size(thumb,
+			MAX(1, lround(src->dst_width * scale)),
+			MAX(1, lround(src->dst_height * scale)));
+		wlr_scene_node_set_position(&thumb->node,
+			lround(x * scale), lround(y * scale));
 		break;
 	}
 	case WLR_SCENE_NODE_RECT:
-		/* should be unreached */
-		wlr_log(WLR_ERROR, "ignoring rect");
 		break;
 	}
-}
-
-static struct wlr_buffer *
-render_thumb(struct output *output, struct view *view)
-{
-	if (!view->content_tree) {
-		/*
-		 * Defensive. Could possibly occur if view was unmapped
-		 * with OSD already displayed.
-		 */
-		return NULL;
-	}
-	struct wlr_buffer *buffer = wlr_allocator_create_buffer(server.allocator,
-		view->current.width, view->current.height,
-		&output->wlr_output->swapchain->format);
-	if (!buffer) {
-		wlr_log(WLR_ERROR, "failed to allocate buffer for thumbnail");
-		return NULL;
-	}
-	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(
-		server.renderer, buffer, NULL);
-	render_node(pass, &view->content_tree->node, 0, 0);
-	if (!wlr_render_pass_submit(pass)) {
-		wlr_log(WLR_ERROR, "failed to submit render pass");
-		wlr_buffer_drop(buffer);
-		return NULL;
-	}
-	return buffer;
 }
 
 static struct scaled_font_buffer *
@@ -166,18 +130,19 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
 		switcher_theme->item_height, (float[4]) {0});
 
 	/* thumbnail */
-	struct wlr_buffer *thumb_buffer = render_thumb(osd_output->output, view);
-	if (thumb_buffer) {
-		struct wlr_scene_buffer *thumb_scene_buffer =
-			lab_wlr_scene_buffer_create(tree, thumb_buffer);
-		wlr_buffer_drop(thumb_buffer);
-		struct wlr_box thumb_box = box_fit_within(
-			thumb_buffer->width, thumb_buffer->height,
-			&thumb_bounds);
-		wlr_scene_buffer_set_dest_size(thumb_scene_buffer,
-			thumb_box.width, thumb_box.height);
-		wlr_scene_node_set_position(&thumb_scene_buffer->node,
-			thumb_box.x, thumb_box.y);
+	if (view->content_tree && view->current.width > 0
+			&& view->current.height > 0) {
+		struct wlr_box thumb_box = box_fit_within(view->current.width,
+			view->current.height, &thumb_bounds);
+		struct wlr_scene_tree *thumb = lab_wlr_scene_tree_create(tree);
+		wlr_scene_node_set_position(&thumb->node, thumb_box.x, thumb_box.y);
+		/* Cut off what lies outside the view geometry, e.g. CSD shadows */
+		pixman_region32_t clip;
+		pixman_region32_init_rect(&clip, 0, 0, thumb_box.width, thumb_box.height);
+		wlr_scene_tree_set_clip_region(thumb, &clip);
+		pixman_region32_fini(&clip);
+		add_thumb_node(thumb, &view->content_tree->node, 0, 0,
+			(double)thumb_box.width / view->current.width);
 	}
 
 	/* title */
