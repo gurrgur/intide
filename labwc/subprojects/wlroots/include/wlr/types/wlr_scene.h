@@ -77,6 +77,7 @@ struct wlr_scene_node {
 	// Private subtree clip in node-local coordinates.
 	pixman_region32_t *clip_region;
 	bool render_suppressed; // private: rendering only, never hit testing or frame events
+	bool input_disabled; // private: never returned by wlr_scene_node_at()
 	bool animation_snapshot; // private: never direct-scanout retained visuals
 	float snapshot_scale; // private immutable snapshot provenance
 	uint64_t visual_revision; // descendant damage/state changes
@@ -102,10 +103,20 @@ enum wlr_scene_debug_damage_option {
 };
 
 /** A sub-tree in the scene-graph. */
+/* Private (labwc-wfde): a rounded rectangle, node-local logical coordinates */
+struct wlr_scene_rounded_rect {
+	bool enabled;
+	struct wlr_fbox box;
+	float radius;
+};
+
 struct wlr_scene_tree {
 	struct wlr_scene_node node;
 
 	struct wl_list children; // wlr_scene_node.link
+
+	// private: descendants are drawn only inside; the nearest such tree wins
+	struct wlr_scene_rounded_rect rounded_clip;
 };
 
 /** The root scene-graph node. */
@@ -157,6 +168,10 @@ struct wlr_scene_rect {
 	struct wlr_scene_node node;
 	double width, height;
 	float color[4];
+
+	// private, see wlr_scene_rect_set_rounded() and wlr_scene_rect_set_shadow()
+	struct wlr_scene_rounded_rect rounded_clip, rounded_hole, shadow;
+	float shadow_sigma;
 };
 
 struct wlr_scene_outputs_update_event {
@@ -431,6 +446,25 @@ bool wlr_scene_output_snapshot_supported(struct wlr_output *output);
 /* Private: snapshot @tree into a new input-transparent buffer node in @parent. */
 struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
+/*
+ * Private (labwc-wfde) rounded shapes, drawn by renderers advertising
+ * features.rounded. Boxes are in the node's local logical coordinates;
+ * NULL disables a shape.
+ *
+ * A tree's rounded clip applies to every buffer and rect below it that has no
+ * rounded clip of its own, and is subtracted from their opaque regions.
+ */
+void wlr_scene_tree_set_rounded_clip(struct wlr_scene_tree *tree,
+	const struct wlr_fbox *box, float radius);
+/* Draw @rect only inside @clip and outside @hole. Hidden without renderer support. */
+void wlr_scene_rect_set_rounded(struct wlr_scene_rect *rect,
+	const struct wlr_fbox *clip, float clip_radius,
+	const struct wlr_fbox *hole, float hole_radius);
+/* Fade @rect's color out like @shape blurred by a Gaussian of standard
+ * deviation @sigma (logical px). Hidden without renderer support. */
+void wlr_scene_rect_set_shadow(struct wlr_scene_rect *rect,
+	const struct wlr_fbox *shape, float radius, float sigma);
+
 /* Private: another node showing the pixels of snapshot @source, at its position. */
 struct wlr_scene_buffer *wlr_scene_buffer_snapshot_clone(struct wlr_scene_buffer *source,
 	struct wlr_scene_tree *parent, struct wlr_output *output);

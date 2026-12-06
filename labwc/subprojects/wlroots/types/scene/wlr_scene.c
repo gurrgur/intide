@@ -322,6 +322,59 @@ static void scene_node_clip_region(struct wlr_scene_node *node,
 
 static void scene_node_update(struct wlr_scene_node *node, pixman_region32_t *damage);
 
+static bool scene_rect_shaped(const struct wlr_scene_rect *rect) {
+	return rect->rounded_clip.enabled || rect->rounded_hole.enabled || rect->shadow.enabled;
+}
+
+/* The nearest ancestor tree's rounded clip, and that tree's layout position */
+static const struct wlr_scene_rounded_rect *scene_node_inherited_rounded_clip(
+		struct wlr_scene_node *node, double *tree_x, double *tree_y) {
+	for (struct wlr_scene_tree *tree = node->parent; tree;
+			tree = tree->node.parent) {
+		if (tree->rounded_clip.enabled) {
+			wlr_scene_node_coords_f(&tree->node, tree_x, tree_y);
+			return &tree->rounded_clip;
+		}
+	}
+	return NULL;
+}
+
+/* Logical pixels fully inside @shape at @x/@y: without the corner squares */
+static void rounded_rect_core(const struct wlr_scene_rounded_rect *shape,
+		double x, double y, pixman_region32_t *core) {
+	double x1 = x + shape->box.x, y1 = y + shape->box.y;
+	double x2 = x1 + shape->box.width, y2 = y1 + shape->box.height;
+	double r = fmin(shape->radius, fmin(shape->box.width, shape->box.height) / 2);
+	pixman_box32_t bands[2] = {
+		{ ceil(x1), ceil(y1 + r), floor(x2), floor(y2 - r) },
+		{ ceil(x1 + r), ceil(y1), floor(x2 - r), floor(y2) },
+	};
+	pixman_region32_init(core);
+	for (int i = 0; i < 2; i++) {
+		if (bands[i].x2 > bands[i].x1 && bands[i].y2 > bands[i].y1) {
+			pixman_region32_union_rect(core, core, bands[i].x1, bands[i].y1,
+				bands[i].x2 - bands[i].x1, bands[i].y2 - bands[i].y1);
+		}
+	}
+}
+
+/* Nothing outside an inherited rounded clip's core can be opaque. */
+static void scene_node_rounded_opaque(struct wlr_scene_node *node, double x, double y,
+		pixman_region32_t *opaque) {
+	double tree_x, tree_y, node_x, node_y;
+	const struct wlr_scene_rounded_rect *clip =
+		scene_node_inherited_rounded_clip(node, &tree_x, &tree_y);
+	if (!clip || !pixman_region32_not_empty(opaque)) {
+		return;
+	}
+	/* @x/@y may be relative to an output: keep the same frame */
+	wlr_scene_node_coords_f(node, &node_x, &node_y);
+	pixman_region32_t core;
+	rounded_rect_core(clip, tree_x + x - node_x, tree_y + y - node_y, &core);
+	pixman_region32_intersect(opaque, opaque, &core);
+	pixman_region32_fini(&core);
+}
+
 static bool scene_render_suppressed(struct wlr_scene_node *node) {
 	for (; node; node = node->parent ? &node->parent->node : NULL) {
 		if (node->render_suppressed) {
@@ -346,8 +399,13 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 		pixman_region32_clear(opaque);
 		return;
 	}
+	if (node->type == WLR_SCENE_NODE_RECT && scene_rect_shaped(wlr_scene_rect_from_node(node))) {
+		pixman_region32_clear(opaque);
+		return;
+	}
 	scene_node_opaque_region_unclipped(node, x, y, opaque);
 	scene_node_clip_region(node, opaque, false, true);
+	scene_node_rounded_opaque(node, x, y, opaque);
 	/* Native extent and phase corrections must never overstate opaque coverage. */
 	if (node->type == WLR_SCENE_NODE_BUFFER &&
 			wlr_scene_buffer_from_node(node)->native_size) {
@@ -900,6 +958,50 @@ void wlr_scene_rect_set_size(struct wlr_scene_rect *rect, double width, double h
 	rect->width = width;
 	rect->height = height;
 	scene_node_update(&rect->node, NULL);
+}
+
+static bool rounded_rect_set(struct wlr_scene_rounded_rect *shape,
+		const struct wlr_fbox *box, float radius) {
+	struct wlr_scene_rounded_rect value = {0};
+	if (box && box->width > 0 && box->height > 0 && isfinite(radius)) {
+		value = (struct wlr_scene_rounded_rect){
+			.enabled = true, .box = *box, .radius = fmaxf(radius, 0),
+		};
+	}
+	if (!memcmp(shape, &value, sizeof(value))) {
+		return false;
+	}
+	*shape = value;
+	return true;
+}
+
+void wlr_scene_tree_set_rounded_clip(struct wlr_scene_tree *tree,
+		const struct wlr_fbox *box, float radius) {
+	if (rounded_rect_set(&tree->rounded_clip, box, radius)) {
+		scene_node_update(&tree->node, NULL);
+	}
+}
+
+void wlr_scene_rect_set_rounded(struct wlr_scene_rect *rect,
+		const struct wlr_fbox *clip, float clip_radius,
+		const struct wlr_fbox *hole, float hole_radius) {
+	bool changed = rounded_rect_set(&rect->rounded_clip, clip, clip_radius);
+	changed |= rounded_rect_set(&rect->rounded_hole, hole, hole_radius);
+	if (changed) {
+		scene_node_update(&rect->node, NULL);
+	}
+}
+
+void wlr_scene_rect_set_shadow(struct wlr_scene_rect *rect,
+		const struct wlr_fbox *shape, float radius, float sigma) {
+	bool changed = rounded_rect_set(&rect->shadow,
+		sigma > 0 ? shape : NULL, radius);
+	float value = rect->shadow.enabled ? sigma : 0;
+	changed |= rect->shadow_sigma != value;
+	rect->shadow_sigma = value;
+	if (changed) {
+		scene_node_update(&rect->node, NULL);
+	}
 }
 
 void wlr_scene_rect_set_color(struct wlr_scene_rect *rect, const float color[static 4]) {
@@ -1499,6 +1601,7 @@ struct node_at_data {
 static bool scene_node_at_iterator(struct wlr_scene_node *node,
 		double lx, double ly, void *data) {
 	struct node_at_data *at_data = data;
+	if (node->input_disabled) return false;
 	for (struct wlr_scene_node *ancestor = node; ancestor;
 			ancestor = ancestor->parent ? &ancestor->parent->node : NULL) {
 		if (!ancestor->clip_region) continue;
@@ -1614,6 +1717,28 @@ static void scene_entry_clip(struct render_list_entry *entry,
 	scene_render_clip(node, entry->x, entry->y, data, region);
 }
 
+/* @shape at layout position @lx/@ly, in the render target's pixels */
+static struct wlr_render_rounded_rect project_rounded_rect(
+		const struct wlr_scene_rounded_rect *shape, double lx, double ly,
+		const struct render_data *data) {
+	if (!shape || !shape->enabled) {
+		return (struct wlr_render_rounded_rect){0};
+	}
+	struct wlr_fbox box = {
+		.x = (lx + shape->box.x - data->logical.x) * data->scale,
+		.y = (ly + shape->box.y - data->logical.y) * data->scale,
+		.width = shape->box.width * data->scale,
+		.height = shape->box.height * data->scale,
+	};
+	wlr_fbox_transform(&box, &box, wlr_output_transform_invert(data->transform),
+		data->trans_width, data->trans_height);
+	box.x -= data->tile_x;
+	box.y -= data->tile_y;
+	return (struct wlr_render_rounded_rect){
+		.enabled = true, .box = box, .radius = shape->radius * data->scale,
+	};
+}
+
 static void scene_entry_render_clipped(struct render_list_entry *entry,
 		const struct render_data *data, pixman_region32_t *render_region) {
 	struct wlr_scene_node *node = entry->node;
@@ -1632,12 +1757,27 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 	logical_to_buffer_coords(&opaque, data, false);
 	pixman_region32_subtract(&opaque, render_region, &opaque);
 
+	double tree_x, tree_y;
+	const struct wlr_scene_rounded_rect *inherited =
+		scene_node_inherited_rounded_clip(node, &tree_x, &tree_y);
+	struct wlr_render_rounded_rect rounded_clip = inherited ?
+		project_rounded_rect(inherited, tree_x, tree_y, data) :
+		(struct wlr_render_rounded_rect){0};
+
 	switch (node->type) {
 	case WLR_SCENE_NODE_TREE:
 		assert(false);
 		break;
 	case WLR_SCENE_NODE_RECT:;
 		struct wlr_scene_rect *scene_rect = wlr_scene_rect_from_node(node);
+		if ((scene_rect->rounded_hole.enabled || scene_rect->shadow.enabled)
+				&& !data->output->output->renderer->features.rounded) {
+			break; /* would cover what the hole or falloff leaves visible */
+		}
+		if (scene_rect->rounded_clip.enabled) {
+			rounded_clip = project_rounded_rect(&scene_rect->rounded_clip,
+				entry->x, entry->y, data);
+		}
 
 		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
 			.box = dst_box,
@@ -1648,6 +1788,11 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 				.a = scene_rect->color[3],
 			},
 			.clip = render_region,
+			.rounded_clip = rounded_clip,
+			.rounded_hole = project_rounded_rect(&scene_rect->rounded_hole,
+				entry->x, entry->y, data),
+			.shadow = project_rounded_rect(&scene_rect->shadow, entry->x, entry->y, data),
+			.shadow_sigma = scene_rect->shadow_sigma * data->scale,
 		});
 		break;
 	case WLR_SCENE_NODE_BUFFER:;
@@ -1665,6 +1810,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 						(float)UINT32_MAX * scene_buffer->opacity,
 				},
 				.clip = render_region,
+				.rounded_clip = rounded_clip,
 			});
 			break;
 		}
@@ -1714,6 +1860,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 			.luminance_multiplier = &luminance_multiplier,
 			.wait_timeline = scene_buffer->wait_timeline,
 			.wait_point = scene_buffer->wait_point,
+			.rounded_clip = rounded_clip,
 		});
 
 		struct wlr_scene_output_sample_event sample_event = {
@@ -2114,6 +2261,7 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 	// unless fractional scale is used even the rect itself (to avoid running
 	// into issues regarding damage region expansion).
 	if (node->type == WLR_SCENE_NODE_RECT && data->calculate_visibility &&
+			!scene_rect_shaped(wlr_scene_rect_from_node(node)) &&
 			(!data->fractional_scale || data->render_list->size == 0)) {
 		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
 		float *black = (float[4]){ 0.f, 0.f, 0.f, 1.f };
@@ -2239,7 +2387,9 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
 	struct wlr_scene_output *scene_output = data->output;
 	struct wlr_scene_node *node = entry->node;
 
-	if (!scene_output->scene->direct_scanout || node->animation_snapshot) {
+	double tree_x, tree_y;
+	if (!scene_output->scene->direct_scanout || node->animation_snapshot ||
+			scene_node_inherited_rounded_clip(node, &tree_x, &tree_y)) {
 		return SCANOUT_INELIGIBLE;
 	}
 	for (struct wlr_scene_node *ancestor = node; ancestor;
