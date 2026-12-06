@@ -1033,6 +1033,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wfde-lock"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+ "wfde-common",
+]
+
+[[package]]
 name = "wfde-services"
 version = "0.1.0"
 dependencies = [

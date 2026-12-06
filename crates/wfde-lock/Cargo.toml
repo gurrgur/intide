@@ -1,0 +1,11 @@
+[package]
+name = "wfde-lock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WFDE lock screen: a Windows 11 style gtklock configuration"
+
+[dependencies]
+wfde-common.workspace = true
+glib.workspace = true
+gio.workspace = true
