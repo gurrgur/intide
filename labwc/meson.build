@@ -204,7 +204,8 @@ test('wfde-gles2-waits', executable('wfde-gles2-waits',
 
 # Synthetic input for wfde-perf scenarios, installed with the compositor
 input_protocols = []
-foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable-v1.xml']
+foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable-v1.xml',
+    'wlr-screencopy-unstable-v1.xml']
   path = 'protocols' / xml
   input_protocols += custom_target(xml + '-client-header', input: path,
     output: '@BASENAME@-client-protocol.h',

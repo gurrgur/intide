@@ -11,17 +11,21 @@
  *                                               press, move in 4 ms steps, release;
  *                                               alt: hold Alt (move a window anywhere),
  *                                               alt-right: Alt + right button (resize)
+ *   labwc-wfde-input capture SECONDS            capture the output repeatedly into one
+ *                                               reused shm buffer (wlr-screencopy), like
+ *                                               a screencast; prints frames to stdout
  *
  * Coordinates are output-layout pixels of a single output whose size is
  * given by WFDE_INPUT_SIZE=WxH (default 1920x1080). Keys are evdev names
  * without the KEY_ prefix in lower case, e.g. "tab", "up", "leftmeta".
  */
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <sys/mman.h>
+#include <fcntl.h>
 #include <time.h>
 #include <unistd.h>
 #include <linux/input-event-codes.h>
@@ -29,11 +33,15 @@
 #include <xkbcommon/xkbcommon.h>
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 #include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
+#include "wlr-screencopy-unstable-v1-client-protocol.h"
 
 static struct wl_display *display;
 static struct wl_seat *seat;
 static struct zwp_virtual_keyboard_manager_v1 *keyboard_manager;
 static struct zwlr_virtual_pointer_manager_v1 *pointer_manager;
+static struct zwlr_screencopy_manager_v1 *screencopy_manager;
+static struct wl_shm *shm;
+static struct wl_output *output;
 static struct zwp_virtual_keyboard_v1 *keyboard;
 static struct zwlr_virtual_pointer_v1 *pointer;
 static struct xkb_keymap *keymap;
@@ -51,6 +59,13 @@ handle_global(void *data, struct wl_registry *registry, uint32_t name,
 	} else if (!strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name)) {
 		pointer_manager = wl_registry_bind(registry, name,
 			&zwlr_virtual_pointer_manager_v1_interface, 1);
+	} else if (!strcmp(interface, zwlr_screencopy_manager_v1_interface.name)) {
+		screencopy_manager = wl_registry_bind(registry, name,
+			&zwlr_screencopy_manager_v1_interface, 1);
+	} else if (!strcmp(interface, wl_shm_interface.name)) {
+		shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
+	} else if (!strcmp(interface, wl_output_interface.name) && !output) {
+		output = wl_registry_bind(registry, name, &wl_output_interface, 1);
 	}
 }
 
@@ -163,11 +178,99 @@ pointer_button(bool pressed)
 	wl_display_flush(display);
 }
 
+/* One shm buffer, created on the first frame and reused like a screencast */
+static struct {
+	struct wl_buffer *buffer;
+	uint32_t format, width, height, stride;
+	int state; /* 0 pending, 1 ready, -1 failed */
+} capture;
+
+static void
+handle_capture_buffer(void *data, struct zwlr_screencopy_frame_v1 *frame,
+		uint32_t format, uint32_t w, uint32_t h, uint32_t stride)
+{
+	if (capture.buffer && (format != capture.format || w != capture.width
+			|| h != capture.height || stride != capture.stride)) {
+		wl_buffer_destroy(capture.buffer);
+		capture.buffer = NULL;
+	}
+	if (!capture.buffer) {
+		size_t size = (size_t)stride * h;
+		int fd = memfd_create("labwc-wfde-capture", MFD_CLOEXEC);
+		if (fd < 0 || ftruncate(fd, size) < 0) {
+			perror("shm");
+			exit(1);
+		}
+		struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
+		capture.buffer = wl_shm_pool_create_buffer(pool, 0, w, h, stride, format);
+		wl_shm_pool_destroy(pool);
+		close(fd);
+		capture.format = format;
+		capture.width = w;
+		capture.height = h;
+		capture.stride = stride;
+	}
+	zwlr_screencopy_frame_v1_copy(frame, capture.buffer);
+}
+
+static void
+handle_capture_flags(void *data, struct zwlr_screencopy_frame_v1 *frame, uint32_t flags)
+{
+}
+
+static void
+handle_capture_ready(void *data, struct zwlr_screencopy_frame_v1 *frame,
+		uint32_t sec_hi, uint32_t sec_lo, uint32_t nsec)
+{
+	capture.state = 1;
+}
+
+static void
+handle_capture_failed(void *data, struct zwlr_screencopy_frame_v1 *frame)
+{
+	capture.state = -1;
+}
+
+static const struct zwlr_screencopy_frame_v1_listener capture_listener = {
+	.buffer = handle_capture_buffer,
+	.flags = handle_capture_flags,
+	.ready = handle_capture_ready,
+	.failed = handle_capture_failed,
+};
+
+static int
+capture_output(int seconds)
+{
+	if (!screencopy_manager || !shm || !output) {
+		fprintf(stderr, "compositor lacks wlr-screencopy\n");
+		return 1;
+	}
+	uint32_t end = now_ms() + seconds * 1000;
+	int frames = 0;
+	while (now_ms() < end) {
+		struct zwlr_screencopy_frame_v1 *frame =
+			zwlr_screencopy_manager_v1_capture_output(screencopy_manager, 0, output);
+		zwlr_screencopy_frame_v1_add_listener(frame, &capture_listener, NULL);
+		capture.state = 0;
+		while (capture.state == 0 && wl_display_dispatch(display) >= 0) {
+		}
+		zwlr_screencopy_frame_v1_destroy(frame);
+		if (capture.state < 0) {
+			fprintf(stderr, "capture failed\n");
+			return 1;
+		}
+		frames++;
+	}
+	printf("%d\n", frames);
+	return 0;
+}
+
 static int
 usage(void)
 {
 	fprintf(stderr, "usage: labwc-wfde-input key [MOD...] KEY | switcher ROUNDS HOLD_MS"
-		" | move X Y | click X Y | drag X1 Y1 X2 Y2 MS [alt|alt-right]\n");
+		" | move X Y | click X Y | drag X1 Y1 X2 Y2 MS [alt|alt-right]"
+		" | capture SECONDS\n");
 	return 2;
 }
 
@@ -189,6 +292,9 @@ main(int argc, char **argv)
 	struct wl_registry *registry = wl_display_get_registry(display);
 	wl_registry_add_listener(registry, &registry_listener, NULL);
 	wl_display_roundtrip(display);
+	if (!strcmp(argv[1], "capture") && argc == 3) {
+		return capture_output(atoi(argv[2]));
+	}
 	if (!seat || !keyboard_manager || !pointer_manager) {
 		fprintf(stderr, "compositor lacks virtual keyboard/pointer support\n");
 		return 1;
