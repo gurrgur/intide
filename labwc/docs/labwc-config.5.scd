@@ -314,10 +314,17 @@ this is for compatibility with Openbox.
 	client-specific timings or measurements of GPU execution time.
 
 *<core><adaptiveSync>* [yes|no|fullscreen]
-	Enable adaptive sync. Default is no.
+	Enable adaptive sync. Default is fullscreen.
 
-	*fullscreen* enables adaptive sync whenever a window is in fullscreen
-	mode.
+	*yes* enables adaptive sync on every output that supports it.
+
+	*no* leaves it off unless an output configuration tool (like kanshi or
+	wlr-randr) enables it for an output, which then uses it all the time.
+
+	*fullscreen* allows adaptive sync on every output that supports it and
+	enables it only while the focused window on that output is fullscreen.
+	An output configuration tool then allows or forbids it per output, and
+	sees the output's setting rather than whether it is in use right now.
 
 *<core><allowTearing>* [yes|no|fullscreen|fullscreenForced]
 	Allow tearing to reduce input lag. Default is no.

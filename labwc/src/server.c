@@ -141,6 +141,7 @@ reload_config_and_theme(bool report_repaint)
 	kde_server_decoration_update_default();
 	workspaces_reconfigure();
 	overview_control_update();
+	output_reconfigure_adaptive_sync();
 
 	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
 }

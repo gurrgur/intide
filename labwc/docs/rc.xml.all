@@ -10,7 +10,7 @@
   <core>
     <decoration>server</decoration>
     <gap>0</gap>
-    <adaptiveSync>no</adaptiveSync>
+    <adaptiveSync>fullscreen</adaptiveSync>
     <!-- ms before vblank that compositing starts; auto measures it, 0 disables late repaint -->
     <compositorRenderBudget>auto</compositorRenderBudget>
     <!-- ms before compositing that frame callbacks go out, up to a refresh; 0 = right after the previous composite -->

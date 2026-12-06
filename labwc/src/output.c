@@ -863,9 +863,7 @@ configure_new_output(struct output *output)
 		return;
 	}
 
-	if (rc.adaptive_sync == LAB_ADAPTIVE_SYNC_ENABLED) {
-		output_enable_adaptive_sync(output, true);
-	}
+	output_allow_adaptive_sync(output, rc.adaptive_sync != LAB_ADAPTIVE_SYNC_DISABLED);
 
 	output_state_setup_hdr(output, false);
 
@@ -1190,7 +1188,7 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 				/* is_client_request */ true);
 			wlr_output_state_set_scale(os, head->state.scale);
 			wlr_output_state_set_transform(os, head->state.transform);
-			output_enable_adaptive_sync(output,
+			output_allow_adaptive_sync(output,
 				head->state.adaptive_sync_enabled);
 			output_state_setup_hdr(output, false);
 		}
@@ -1392,6 +1390,8 @@ wlr_output_configuration_v1 *create_output_config(void)
 		if (output_is_usable(output)) {
 			head->state.x = output->scene_output->x;
 			head->state.y = output->scene_output->y;
+			/* Report the setting, not whether a fullscreen window uses it now */
+			head->state.adaptive_sync_enabled = output->vrr_allowed;
 		}
 	}
 	return config;
@@ -1679,16 +1679,56 @@ output_enable_adaptive_sync(struct output *output, bool enabled)
 	}
 }
 
+/* Whether @output should use adaptive sync right now */
+static bool
+adaptive_sync_wanted(struct output *output)
+{
+	return output->vrr_allowed && (rc.adaptive_sync != LAB_ADAPTIVE_SYNC_FULLSCREEN
+		|| output->vrr_fullscreen);
+}
+
+/* Commit adaptive sync if it differs from what @output should use */
+static void
+update_adaptive_sync(struct output *output)
+{
+	bool enabled = output->wlr_output->adaptive_sync_status
+		== WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
+	if (!output_is_usable(output) || adaptive_sync_wanted(output) == enabled) {
+		return;
+	}
+	output_enable_adaptive_sync(output, !enabled);
+	output_state_commit(output);
+}
+
+void
+output_allow_adaptive_sync(struct output *output, bool allowed)
+{
+	if (allowed) {
+		/* Only allowed where the hardware can do it */
+		wlr_output_state_set_adaptive_sync_enabled(&output->pending, true);
+		allowed = wlr_output_test_state(output->wlr_output, &output->pending);
+	}
+	output->vrr_allowed = allowed;
+	output_enable_adaptive_sync(output, adaptive_sync_wanted(output));
+}
+
 void
 output_set_has_fullscreen_view(struct output *output, bool has_fullscreen_view)
 {
-	if (rc.adaptive_sync != LAB_ADAPTIVE_SYNC_FULLSCREEN
-			|| !output_is_usable(output)) {
+	if (!output_is_usable(output)) {
 		return;
 	}
-	/* Enable adaptive sync if view is fullscreen */
-	output_enable_adaptive_sync(output, has_fullscreen_view);
-	output_state_commit(output);
+	output->vrr_fullscreen = has_fullscreen_view;
+	update_adaptive_sync(output);
+}
+
+void
+output_reconfigure_adaptive_sync(void)
+{
+	struct output *output;
+	wl_list_for_each(output, &server.outputs, link) {
+		update_adaptive_sync(output);
+	}
 }
 
 void

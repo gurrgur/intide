@@ -1569,7 +1569,7 @@ rcxml_init(void)
 	rc.shadows_on_tiled = false;
 
 	rc.gap = 0;
-	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
+	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_FULLSCREEN;
 	rc.compositor_render_budget = REPAINT_BUDGET_AUTO;
 	rc.client_render_budget = 0;
 	rc.window_animations = true;

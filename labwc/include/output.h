@@ -44,6 +44,14 @@ struct output {
 	int64_t composite_wall_ns; /* CPU path of that composite */
 
 	/*
+	 * Adaptive sync allowed here, by <core><adaptiveSync> or output
+	 * management; with "fullscreen" it is enabled only while the focused
+	 * window on the output is fullscreen (vrr_fullscreen).
+	 */
+	bool vrr_allowed;
+	bool vrr_fullscreen;
+
+	/*
 	 * Unique power-of-two ID used in bitsets such as view->outputs.
 	 * (This assumes there are never more than 64 outputs connected
 	 * at once; wlr_scene_output has a similar limitation.)
@@ -89,6 +97,8 @@ struct wlr_box output_usable_area_in_layout_coords(struct output *output);
 void handle_output_power_manager_set_mode(struct wl_listener *listener,
 	void *data);
 void output_enable_adaptive_sync(struct output *output, bool enabled);
+/* Allow adaptive sync on @output (if supported) and stage what it should use */
+void output_allow_adaptive_sync(struct output *output, bool allowed);
 void output_enable_hdr(struct output *output, struct wlr_output_state *os,
 	bool enabled, bool silent);
 void output_state_setup_hdr(struct output *output, bool silent);
@@ -101,6 +111,8 @@ void output_state_setup_hdr(struct output *output, bool silent);
  */
 void output_set_has_fullscreen_view(struct output *output,
 	bool has_fullscreen_view);
+/* Apply a changed <core><adaptiveSync> mode to every output. */
+void output_reconfigure_adaptive_sync(void);
 
 /* Effective compositor render budget of @output in ns (0: immediate) */
 int64_t output_repaint_budget_ns(struct output *output);
