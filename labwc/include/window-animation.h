@@ -7,6 +7,8 @@ struct window_animation;
 void window_animation_open(struct view *view);
 void window_animation_close(struct view *view, bool unmap);
 void window_animation_maximize(struct view *view, bool unmaximize);
+/* Crossfade from the snapped look; call before un-snapping a dragged view. */
+void window_animation_unsnap(struct view *view);
 void window_animation_geometry(struct view *view);
 void window_animation_finish(struct view *view);
 struct wlr_output;

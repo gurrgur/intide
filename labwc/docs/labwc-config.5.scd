@@ -210,6 +210,9 @@ this is for compatibility with Openbox.
 	disables these effects when its schema is installed. Disabling either setting
 	restores normal rendering and removes active visual tails. Default yes.
 
+	Dragging a maximized or snapped window off crossfades from its snapped
+	look to its restored size in 200 ms, once the client has drawn it.
+
 	Menus and client popups (context and menubar menus, combo boxes,
 	tooltips; Wayland, layer-shell and X11 override-redirect windows) fade
 	like Windows 10 popups: in from 20% and out from 80% opacity, 200 ms each

@@ -10,6 +10,7 @@
 #include "regions.h"
 #include "resize-indicator.h"
 #include "view.h"
+#include "window-animation.h"
 #include "window-rules.h"
 
 /*
@@ -185,6 +186,7 @@ interactive_begin(struct view *view, enum input_mode mode, enum lab_edge edges)
 		struct wlr_box natural_geo = view->natural_geometry;
 		double offset_x, offset_y;
 		interactive_anchor_to_cursor(&natural_geo, &offset_x, &offset_y);
+		window_animation_unsnap(view);
 		/* Shaded clients will not process resize events until unshaded */
 		view_set_shade(view, false);
 		view_set_maximized(view, VIEW_AXIS_NONE);

@@ -39,6 +39,7 @@
 #include "resize-outlines.h"
 #include "ssd.h"
 #include "view.h"
+#include "window-animation.h"
 #include "xwayland.h"
 
 #if WLR_HAS_LIBINPUT_BACKEND
@@ -302,6 +303,7 @@ process_cursor_move(uint32_t time)
 		};
 		double offset_x, offset_y;
 		interactive_anchor_to_cursor(&new_geo, &offset_x, &offset_y);
+		window_animation_unsnap(view);
 		/* Shaded clients will not process resize events until unshaded */
 		view_set_shade(view, false);
 		view_set_maximized(view, VIEW_AXIS_NONE);

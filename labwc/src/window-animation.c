@@ -13,6 +13,11 @@
  * strength where the new window covers it and fading elsewhere, under the new
  * snapshot fading in. That is OLD*(1-t) + NEW*t where they overlap, without
  * rendering anything offscreen per frame.
+ *
+ * Un-snapping (dragging a maximized or tiled window off) leaves a snapshot
+ * of the snapped window above the live one and fades it out once the client
+ * has drawn its restored size: over the opaque live window that is the same
+ * crossfade, while the window keeps following the cursor.
  */
 #include <stdlib.h>
 #include <gio/gio.h>
@@ -29,6 +34,8 @@
 #include "view.h"
 #include "window-animation.h"
 #include "workspaces.h"
+
+#define UNSNAP_FADE_MS 200.0
 
 /* No view/surface pointers: detached tails survive unmap and destruction. */
 static unsigned active_count;
@@ -52,7 +59,7 @@ struct window_animation {
 	int frame_radius;
 	float scale;
 	double x, y;
-	bool opening, upward, unmaximize, waiting, active, started;
+	bool opening, upward, unmaximize, unsnap, waiting, active, started;
 	bool paired; /* old half of a crossfade, driven by the new half */
 	/* Opening: where labwc put the live tree, and where we moved it */
 	bool moved_live;
@@ -303,6 +310,17 @@ static bool step(struct window_animation *animation, const struct timespec *now)
 		start(animation, now);
 	}
 	double elapsed = motion_elapsed_ms(&animation->start, now);
+	if (animation->unsnap) {
+		double progress = elapsed / UNSNAP_FADE_MS;
+		if (progress >= 1) {
+			end(animation);
+			return false;
+		}
+		/* Ease-out cubic */
+		double rest = 1 - progress;
+		wlr_scene_buffer_set_opacity(animation->buffer, rest * rest * rest);
+		return true;
+	}
 	if (elapsed >= (animation->opening ? 250 : 120)) {
 		end(animation);
 		return false;
@@ -367,6 +385,21 @@ void window_animations_after_composite(struct wlr_output *output, bool committed
 static int waiting_timeout(void *data) {
 	/* The client never committed the maximized geometry */
 	end(data);
+	return 0;
+}
+
+/* Un-snap: fade out now, the client drew its restored size (or never will) */
+static void unsnap_start(struct window_animation *animation) {
+	if (animation->timer) {
+		wl_event_source_remove(animation->timer);
+		animation->timer = NULL;
+	}
+	animation->waiting = false;
+	clock_gettime(CLOCK_MONOTONIC, &animation->start);
+	wlr_output_schedule_frame(animation->output);
+}
+static int unsnap_timeout(void *data) {
+	unsnap_start(data);
 	return 0;
 }
 
@@ -488,9 +521,43 @@ void window_animation_maximize(struct view *view, bool unmaximize) {
 		clear(view, false);
 	}
 }
+void window_animation_unsnap(struct view *view) {
+	struct window_animation *animation = create(view, false, false);
+	if (!animation) return;
+	animation->unsnap = true;
+	if (!refresh(animation)) {
+		clear(view, false);
+		return;
+	}
+	/* Above the view layer, like closing windows: the live window renders
+	 * normally under the snapshot and gets the input. */
+	struct wlr_scene_tree *exits = view->workspace ? view->workspace->exit_trees[view->layer] : NULL;
+	if (exits) {
+		double x, y, px, py;
+		wlr_scene_node_coords_f(&animation->buffer->node, &x, &y);
+		wlr_scene_node_coords_f(&exits->node, &px, &py);
+		wlr_scene_node_reparent(&animation->buffer->node, exits);
+		wlr_scene_node_set_position(&animation->buffer->node, x - px, y - py);
+	}
+	detach_live(animation);
+	animation->started = animation->waiting = true;
+	animation->timer = wl_event_loop_add_timer(server.wl_event_loop,
+		unsnap_timeout, animation);
+	if (!animation->timer || wl_event_source_timer_update(animation->timer, 500) < 0) {
+		clear(view, false);
+	}
+}
 void window_animation_geometry(struct view *view) {
 	struct window_animation *animation = view->animation;
 	if (!animation || !animation->active) return;
+	if (animation->unsnap) {
+		if (animation->waiting && !view->pending_configure_serial
+				&& view->current.width == view->pending.width
+				&& view->current.height == view->pending.height) {
+			unsnap_start(animation);
+		}
+		return;
+	}
 	if (animation->waiting) {
 		if (view->pending_configure_serial || !wlr_box_equal(&view->current, &view->pending)) return;
 		/* Retain the old tail through handoff, but cancel it too if producing
