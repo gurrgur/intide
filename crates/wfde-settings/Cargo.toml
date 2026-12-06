@@ -1,0 +1,17 @@
+[package]
+name = "wfde-settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WFDE Settings: Windows 11 style settings app"
+
+[dependencies]
+wfde-common.workspace = true
+wfde-services.workspace = true
+gtk.workspace = true
+adw.workspace = true
+glib.workspace = true
+gio.workspace = true
+gio-unix.workspace = true
+serde_json.workspace = true
+libc.workspace = true
