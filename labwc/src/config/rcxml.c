@@ -347,6 +347,15 @@ fill_window_rule(xmlNode *node)
 			set_property(content, &window_rule->allow_always_on_top);
 		} else if (!strcasecmp(key, "adaptiveSync")) {
 			set_property(content, &window_rule->adaptive_sync);
+		} else if (!strcasecmp(key, "touchpadScrollFactor")) {
+			double factor = 0;
+			set_double(content, &factor);
+			if (factor > 0 && factor <= 10) {
+				window_rule->touchpad_scroll_factor = factor;
+			} else {
+				wlr_log(WLR_ERROR, "Invalid value for window rule property "
+					"'touchpadScrollFactor' (expected 0 < factor <= 10): %s", content);
+			}
 		} else if (!strcasecmp(key, "titlebarTheme")) {
 			if (!strcasecmp(content, "light")) {
 				window_rule->titlebar_theme = THEME_VARIANT_LIGHT;

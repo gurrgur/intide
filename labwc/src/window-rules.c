@@ -70,6 +70,18 @@ window_rules_get_titlebar_theme(struct view *view)
 	return THEME_VARIANT_DEFAULT;
 }
 
+double
+window_rules_get_touchpad_scroll_factor(struct view *view)
+{
+	struct window_rule *rule;
+	wl_list_for_each_reverse(rule, &rc.window_rules, link) {
+		if (rule->touchpad_scroll_factor > 0 && view_matches_rule(rule, view)) {
+			return rule->touchpad_scroll_factor;
+		}
+	}
+	return 1.0;
+}
+
 enum property
 window_rules_get_property(struct view *view, const char *property)
 {

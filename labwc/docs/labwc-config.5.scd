@@ -1571,6 +1571,13 @@ situation.
 	is not installed, or differs from the theme in frame metrics such as
 	titlebar height, is not used.
 
+*<windowRules><windowRule touchpadScrollFactor="">* [factor]
+	*touchpadScrollFactor* scales touchpad scrolling over the window, on
+	top of the device's *<libinput><scrollFactor>*: 0.5 halves the
+	scrolling speed, 2 doubles it. Mouse wheels are not affected. The
+	value must be greater than 0 and at most 10; without it the factor
+	is 1.
+
 *<windowRules><windowRule fixedPosition="">* [yes|no|default]
 	*fixedPosition* disallows interactive move/resize and prevents
 	re-positioning in response to changes in reserved output space, which

@@ -40,6 +40,7 @@
 #include "ssd.h"
 #include "perf.h"
 #include "view.h"
+#include "window-rules.h"
 #include "window-animation.h"
 #include "xwayland.h"
 
@@ -1603,6 +1604,15 @@ handle_axis(struct wl_listener *listener, void *data)
 
 	bool notify = process_cursor_axis(event->orientation,
 		event->delta, event->delta_discrete);
+
+	/* Per-app touchpad scrolling speed (window rule touchpadScrollFactor) */
+	struct wlr_surface *focus = seat->wlr_seat->pointer_state.focused_surface;
+	if (notify && focus && event->source == WL_POINTER_AXIS_SOURCE_FINGER) {
+		struct view *view = view_from_wlr_surface(wlr_surface_get_root_surface(focus));
+		if (view) {
+			scroll_factor *= window_rules_get_touchpad_scroll_factor(view);
+		}
+	}
 
 	if (notify) {
 		/* Notify the client with pointer focus of the axis event. */
