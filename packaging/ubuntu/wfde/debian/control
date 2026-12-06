@@ -71,6 +71,7 @@ Depends:
  ${shlibs:Depends},
 Recommends:
  gammastep,
+ rtkit,
  gnome-keyring,
  network-manager-gnome,
  power-profiles-daemon,

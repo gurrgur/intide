@@ -1026,6 +1026,7 @@ dependencies = [
 name = "wfde-helper"
 version = "0.1.0"
 dependencies = [
+ "gio",
  "libc",
  "serde_json",
  "tempfile",

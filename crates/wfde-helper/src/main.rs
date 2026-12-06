@@ -14,10 +14,12 @@
 //! wfde-helper display-profile               kanshi profile for outputs JSON on stdin
 //! wfde-helper session-lifetime COMMAND...   run the compositor, own fallback services
 //! wfde-helper session-register              (autostart) register with the launcher
+//! wfde-helper compositor-priority           (autostart) raise labwc's priority via rtkit
 //! ```
 
 mod labwc;
 mod lifetime;
+mod priority;
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -31,7 +33,7 @@ fn usage() -> ExitCode {
          \x20      labwc query|apply [--dir DIR] [--overview yes|no] [--no-reload] |\n\
          \x20      session-styles enable DATADIR | session-styles disable |\n\
          \x20      display-init | run-kanshi | display-worker | display-profile |\n\
-         \x20      session-lifetime COMMAND... | session-register"
+         \x20      session-lifetime COMMAND... | session-register | compositor-priority"
     );
     ExitCode::from(2)
 }
@@ -140,6 +142,14 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("wfde-session: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["compositor-priority"] => match priority::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                // Best effort: without rtkit labwc runs at normal priority.
+                eprintln!("wfde: compositor priority: {e}");
                 ExitCode::FAILURE
             }
         },

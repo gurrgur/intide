@@ -71,8 +71,34 @@ Both commands print plain-language findings, e.g. "main loop blocked >16 ms
 | composite CPU p95 | < 2 ms | > 4 ms |
 | composite GPU p95 | < 3 ms | > 6 ms (half a 120 Hz frame and up) |
 | missed refreshes (live) | < 1 % | > 2 % |
+| wait max (under `--load`) | < 4 ms | > 6 ms (a 144 Hz frame) |
+| input lag p95 (live) | < 4 ms | > 8 ms |
 
 Headless runs have no refresh rate, so frame intervals and misses are only
 meaningful in `live`. GPU time needs timer queries (most GLES2 drivers); on
 others it is `null`. Run `bench` with `--keep` to keep raw traces, and
 `--devices /dev/dri/renderD129` or `--renderers pixman` to narrow the matrix.
+
+## Responsiveness under load
+
+The summary's `wait` is the main thread's run-queue wait (`schedstat`
+run_delay): time labwc was ready to handle input or draw a frame but had no
+CPU. Its own work doesn't count, so it isolates what other processes cost it.
+`input_lag` is the age of input events when labwc handles them (libinput
+timestamps; live sessions only, the virtual input of `bench` has no comparable
+clock).
+
+`wfde-perf bench --load N` runs N busy processes in their own systemd scope,
+like an app compiling, during the scenarios; `--priority` gives the nested
+labwc the same boost as the session. The WFDE session asks rtkit to raise
+labwc's main thread to nice -15 (`wfde-helper compositor-priority`, from
+`wfde-session-start`); without rtkit installed it stays at normal priority.
+rtkit sets `SCHED_RESET_ON_FORK`, so apps started from labwc are not boosted.
+
+On a 16-thread Ryzen (gles2, `--load 32`, drag/switcher/overview), the longest
+wait for a CPU was 4–21 ms with 1–16 passes over 4 ms per scenario at normal
+priority, and 1.1–3.7 ms with none over 4 ms with the boost. A short EEVDF
+slice (`sched_attr.sched_runtime`) for labwc did not help on its own and
+caused occasional long waits with the boost: passes often outlast a short
+slice, so labwc is preempted mid-frame.
+

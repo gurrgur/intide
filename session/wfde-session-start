@@ -13,6 +13,9 @@ for var in $vars; do
 done
 vars=${unique# }
 
+# Keep labwc responsive when apps load every CPU (best effort, needs rtkit).
+"$(dirname "$0")/wfde-helper" compositor-priority || true
+
 if [ "${1:-}" != --fallback ]; then
     if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
         # shellcheck disable=SC2086
