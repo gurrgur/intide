@@ -1557,6 +1557,12 @@ situation.
 	Note: X11 window always-on-top requests are disallowed by default.
 	This window rule offers a means of allowing it.
 
+*<windowRules><windowRule adaptiveSync="">* [yes|no|default]
+	*adaptiveSync="no"* keeps adaptive sync off while the window is
+	fullscreen, with <core><adaptiveSync>fullscreen</adaptiveSync>. Useful
+	for apps that redraw irregularly, like web browsers and editors, where
+	a varying refresh rate shows as flicker.
+
 *<windowRules><windowRule fixedPosition="">* [yes|no|default]
 	*fixedPosition* disallows interactive move/resize and prevents
 	re-positioning in response to changes in reserved output space, which

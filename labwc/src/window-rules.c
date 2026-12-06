@@ -117,6 +117,10 @@ window_rules_get_property(struct view *view, const char *property)
 					&& !strcasecmp(property, "allowAlwaysOnTop")) {
 				return rule->allow_always_on_top;
 			}
+			if (rule->adaptive_sync
+					&& !strcasecmp(property, "adaptiveSync")) {
+				return rule->adaptive_sync;
+			}
 		}
 	}
 	return LAB_PROP_UNSPECIFIED;

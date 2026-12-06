@@ -462,6 +462,14 @@ view_discover_output(struct view *view, struct wlr_box *geometry)
 	return false;
 }
 
+/* Fullscreen, and adaptive sync not refused by a window rule */
+static bool
+view_wants_adaptive_sync(struct view *view)
+{
+	return view->fullscreen
+		&& window_rules_get_property(view, "adaptiveSync") != LAB_PROP_FALSE;
+}
+
 void
 view_set_activated(struct view *view, bool activated)
 {
@@ -483,7 +491,7 @@ view_set_activated(struct view *view, bool activated)
 			keyboard_update_layout(&server.seat, view->keyboard_layout);
 		}
 	}
-	output_set_has_fullscreen_view(view->output, view->fullscreen);
+	output_set_has_fullscreen_view(view->output, view_wants_adaptive_sync(view));
 }
 
 void
@@ -1791,7 +1799,7 @@ view_set_fullscreen(struct view *view, bool fullscreen)
 	} else {
 		view_apply_special_geometry(view);
 	}
-	output_set_has_fullscreen_view(view->output, view->fullscreen);
+	output_set_has_fullscreen_view(view->output, view_wants_adaptive_sync(view));
 	/*
 	 * Entering/leaving fullscreen might result in a different
 	 * scene node ending up under the cursor even if view_moved()

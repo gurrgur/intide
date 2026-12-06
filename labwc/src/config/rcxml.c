@@ -345,6 +345,8 @@ fill_window_rule(xmlNode *node)
 			set_property(content, &window_rule->fixed_position);
 		} else if (!strcasecmp(key, "allowAlwaysOnTop")) {
 			set_property(content, &window_rule->allow_always_on_top);
+		} else if (!strcasecmp(key, "adaptiveSync")) {
+			set_property(content, &window_rule->adaptive_sync);
 		}
 	}
 
