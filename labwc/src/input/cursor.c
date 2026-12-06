@@ -38,6 +38,7 @@
 #include "resistance.h"
 #include "resize-outlines.h"
 #include "ssd.h"
+#include "perf.h"
 #include "view.h"
 #include "window-animation.h"
 #include "xwayland.h"
@@ -1017,6 +1018,7 @@ handle_motion(struct wl_listener *listener, void *data)
 	 */
 	struct seat *seat = wl_container_of(listener, seat, on_cursor.motion);
 	struct wlr_pointer_motion_event *event = data;
+	perf_input(event->time_msec);
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
 
@@ -1432,6 +1434,7 @@ handle_button(struct wl_listener *listener, void *data)
 	 */
 	struct seat *seat = wl_container_of(listener, seat, on_cursor.button);
 	struct wlr_pointer_button_event *event = data;
+	perf_input(event->time_msec);
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
 

@@ -18,6 +18,7 @@
 #include "labwc.h"
 #include "overview.h"
 #include "menu/menu.h"
+#include "perf.h"
 #include "session-lock.h"
 #include "view.h"
 #include "workspaces.h"
@@ -692,6 +693,7 @@ handle_key(struct wl_listener *listener, void *data)
 	struct seat *seat = keyboard->base.seat;
 	struct wlr_keyboard_key_event *event = data;
 	struct wlr_seat *wlr_seat = seat->wlr_seat;
+	perf_input(event->time_msec);
 
 	key_state_indicator_update(seat);
 

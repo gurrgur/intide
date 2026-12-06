@@ -9,7 +9,8 @@
  * SIGUSR2 (then written to $XDG_RUNTIME_DIR/labwc-perf-<pid>.jsonl). Writes
  * JSON lines: a header (renderer, driver, outputs, relevant settings), a
  * summary per second (main-loop CPU per pass, composite CPU/GPU time,
- * presentation intervals and missed refreshes per output) and an event per
+ * presentation intervals and missed refreshes per output, the main thread's
+ * run-queue wait and input event lag) and an event per
  * main-loop pass that used more than 8 ms of CPU. See docs/performance.md.
  */
 #include <stdbool.h>
@@ -37,6 +38,8 @@ bool perf_active(void);
 void perf_composite_gpu(struct output *output, int64_t ns);
 /* A composite took @cpu_ns on the main thread; @committed: a frame went out */
 void perf_composite(struct output *output, int64_t cpu_ns, bool committed);
+/* An input event stamped @time_msec (CLOCK_MONOTONIC) is being handled */
+void perf_input(uint32_t time_msec);
 void perf_present(struct output *output, const struct wlr_output_event_present *event);
 void perf_output_destroyed(struct output *output);
 

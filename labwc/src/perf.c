@@ -27,6 +27,8 @@
 #include <wlr/render/vulkan.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_output.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/util/log.h>
 #include "common/mem.h"
@@ -60,7 +62,11 @@ static struct {
 	/* Current second */
 	int64_t passes, pass_cpu_total, pass_cpu_max, over4, over8, over16;
 	int64_t pass_composite_ns; /* composites within the running pass */
-} state;
+	/* Run-queue wait of the main thread (runnable, no CPU), per second */
+	int schedstat_fd;
+	int64_t wait_total, wait_max, wait_over4;
+	struct samples input_lag; /* input event time to handling, ns */
+} state = { .schedstat_fd = -1 };
 
 static int64_t
 clock_ns(clockid_t clock)
@@ -227,15 +233,42 @@ perf_output_free(struct perf_output *po)
 	free(po);
 }
 
+/* Main thread's accumulated run-queue wait (schedstat run_delay), or -1 */
+static int64_t
+run_delay_ns(void)
+{
+	if (state.schedstat_fd < 0) {
+		return -1;
+	}
+	char buf[96];
+	ssize_t n = pread(state.schedstat_fd, buf, sizeof(buf) - 1, 0);
+	if (n <= 0) {
+		return -1;
+	}
+	buf[n] = '\0';
+	long long runtime, delay;
+	return sscanf(buf, "%lld %lld", &runtime, &delay) == 2 ? delay : -1;
+}
+
 static void
 write_summary(void)
 {
 	fprintf(state.file, "{\"type\":\"summary\",\"t\":%.3f,\"loop\":{\"passes\":%ld,"
-		"\"cpu_ms\":%.3f,\"max_ms\":%.3f,\"over4ms\":%ld,\"over8ms\":%ld,\"over16ms\":%ld},"
-		"\"outputs\":[", elapsed_s(), (long)state.passes, state.pass_cpu_total / 1e6,
+		"\"cpu_ms\":%.3f,\"max_ms\":%.3f,\"over4ms\":%ld,\"over8ms\":%ld,\"over16ms\":%ld}",
+		elapsed_s(), (long)state.passes, state.pass_cpu_total / 1e6,
 		state.pass_cpu_max / 1e6, (long)state.over4, (long)state.over8, (long)state.over16);
+	if (state.schedstat_fd >= 0) {
+		/* Time labwc was ready to run but had no CPU: what load costs it */
+		fprintf(state.file, ",\"wait\":{\"total_ms\":%.3f,\"max_ms\":%.3f,\"over4ms\":%ld}",
+			state.wait_total / 1e6, state.wait_max / 1e6, (long)state.wait_over4);
+	}
+	if (state.input_lag.count) {
+		samples_write("input_lag", &state.input_lag);
+	}
+	fprintf(state.file, ",\"outputs\":[");
 	state.passes = state.pass_cpu_total = state.pass_cpu_max = 0;
 	state.over4 = state.over8 = state.over16 = 0;
+	state.wait_total = state.wait_max = state.wait_over4 = 0;
 	struct perf_output *po;
 	bool first = true;
 	wl_list_for_each(po, &state.outputs, link) {
@@ -277,6 +310,10 @@ perf_start(const char *path)
 	state.start_ns = clock_ns(CLOCK_MONOTONIC);
 	state.passes = state.pass_cpu_total = state.pass_cpu_max = 0;
 	state.over4 = state.over8 = state.over16 = 0;
+	state.wait_total = state.wait_max = state.wait_over4 = 0;
+	state.input_lag.count = 0;
+	/* Main thread: perf_start runs from the event loop */
+	state.schedstat_fd = open("/proc/thread-self/schedstat", O_RDONLY | O_CLOEXEC);
 	wlr_log(WLR_INFO, "perf: tracing to %s", path);
 	write_header();
 	wl_event_source_timer_update(state.summary_timer, 1000);
@@ -291,6 +328,10 @@ perf_stop(void)
 	write_summary();
 	fclose(state.file);
 	state.file = NULL;
+	if (state.schedstat_fd >= 0) {
+		close(state.schedstat_fd);
+		state.schedstat_fd = -1;
+	}
 	wlr_log(WLR_INFO, "perf: trace written to %s", state.path);
 	zfree(state.path);
 	wl_event_source_timer_update(state.summary_timer, 0);
@@ -357,9 +398,20 @@ perf_run_loop(void)
 			continue;
 		}
 		state.pass_composite_ns = 0;
+		int64_t delay_start = run_delay_ns();
 		int64_t start = clock_ns(CLOCK_THREAD_CPUTIME_ID);
 		wl_event_loop_dispatch(server.wl_event_loop, -1);
 		int64_t cpu = clock_ns(CLOCK_THREAD_CPUTIME_ID) - start;
+		int64_t delay_end = run_delay_ns();
+		if (delay_start >= 0 && delay_end >= delay_start) {
+			/* Waits for a CPU on wakeup and when preempted within the pass */
+			int64_t wait = delay_end - delay_start;
+			state.wait_total += wait;
+			if (wait > state.wait_max) {
+				state.wait_max = wait;
+			}
+			state.wait_over4 += wait > 4000000;
+		}
 		if (!state.file) {
 			continue; /* stopped during this pass */
 		}
@@ -376,6 +428,20 @@ perf_run_loop(void)
 				"\"composite_ms\":%.3f}\n", elapsed_s(), cpu / 1e6,
 				state.pass_composite_ns / 1e6);
 		}
+	}
+}
+
+void
+perf_input(uint32_t time_msec)
+{
+	if (!state.file || state.input_lag.count >= MAX_SAMPLES) {
+		return;
+	}
+	/* libinput stamps events with CLOCK_MONOTONIC milliseconds */
+	uint32_t now = (uint32_t)(clock_ns(CLOCK_MONOTONIC) / 1000000);
+	uint32_t lag = now - time_msec;
+	if (lag < 10000) { /* virtual devices may send other clocks */
+		samples_add(&state.input_lag, (int64_t)lag * 1000000);
 	}
 }
 
