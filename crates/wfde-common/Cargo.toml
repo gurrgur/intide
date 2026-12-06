@@ -1,0 +1,17 @@
+[package]
+name = "wfde-common"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+glib.workspace = true
+glib-unix.workspace = true
+gio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+quick-xml.workspace = true
+sha2.workspace = true
+libc.workspace = true
+tempfile.workspace = true
+regex.workspace = true

@@ -1,0 +1,12 @@
+//! Shared code for the WFDE shell, Settings, lock screen and session tools.
+
+pub mod config;
+pub mod fsutil;
+pub mod ipc;
+pub mod labwc_config;
+pub mod overview;
+pub mod paths;
+pub mod view_rules;
+pub mod xml;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,0 +1,1044 @@
+//! Editor for the WFDE labwc profile (rc.xml, environment, themerc-override).
+//!
+//! Writes preferences, not device acknowledgements. Unmapped options fail
+//! explicitly. Existing XML bindings, rules and unrelated theme/environment
+//! keys stay untouched.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::env;
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use regex::Regex;
+
+use crate::fsutil::{atomic_write, read_no_symlink};
+use crate::paths;
+use crate::view_rules::validate_labwc_glob;
+use crate::xml::{Element, Node};
+
+const PALETTE_ENTRY: &str = "# wfde:palette ";
+const OUTLINE_START: &str = "wfde:outline:start";
+const OUTLINE_END: &str = "wfde:outline:end";
+const OVERVIEW_MARKER: &str = "wfde:overview-defaults-v1";
+
+pub const DEFAULT_OUTLINE_PATTERNS: &[&str] = &[
+    "chromium", "google-chrome", "google-chrome-beta", "google-chrome-unstable",
+    "code", "com.microsoft.VSCode", "obsidian", "md.obsidian.Obsidian", "Zotero",
+    "*chrome-*", "*msedge-*", "*brave-*",
+];
+
+const ENV: &[(&str, &str)] = &[
+    ("xkb_layout", "XKB_DEFAULT_LAYOUT"),
+    ("xkb_variant", "XKB_DEFAULT_VARIANT"),
+    ("xkb_options", "XKB_DEFAULT_OPTIONS"),
+    ("cursor_theme", "XCURSOR_THEME"),
+    ("cursor_size", "XCURSOR_SIZE"),
+];
+
+pub const OVERVIEW_FIELDS: &[(&str, &str)] = &[
+    ("enabled", "enabled"),
+    ("include_minimized", "includeMinimized"),
+    ("middle_click_close", "middleClickClose"),
+    ("fingers", "fingers"),
+    ("invert", "invert"),
+    ("workspace_swipe", "workspaceSwipe"),
+];
+
+pub const OVERVIEW_DEFAULTS: &[(&str, &str)] = &[
+    ("enabled", "true"),
+    ("include_minimized", "true"),
+    ("middle_click_close", "true"),
+    ("fingers", "3"),
+    ("invert", "false"),
+    ("workspace_swipe", "true"),
+];
+
+const XML: &[((&str, &str), &str)] = &[
+    (("input", "kb_repeat_rate"), "keyboard/repeatRate"),
+    (("input", "kb_repeat_delay"), "keyboard/repeatDelay"),
+    (("input", "kb_numlock_default_state"), "keyboard/numlock"),
+    (("windeco", "shadows"), "theme/dropShadows"),
+    (("labwc", "corner_radius"), "theme/cornerRadius"),
+    (("labwc", "theme_name"), "theme/name"),
+    (("labwc", "switcher_style"), "windowSwitcher/osd/@style"),
+];
+
+const DEVICE: &[(&str, (&str, &str))] = &[
+    ("left_handed_mode", ("non-touch", "leftHanded")),
+    ("middle_emulation", ("non-touch", "middleEmulation")),
+    ("mouse_cursor_speed", ("non-touch", "pointerSpeed")),
+    ("mouse_accel_profile", ("non-touch", "accelProfile")),
+    ("mouse_scroll_speed", ("non-touch", "scrollFactor")),
+    ("mouse_natural_scroll", ("non-touch", "naturalScroll")),
+    ("touchpad_cursor_speed", ("touchpad", "pointerSpeed")),
+    ("touchpad_accel_profile", ("touchpad", "accelProfile")),
+    ("touchpad_scroll_speed", ("touchpad", "scrollFactor")),
+    ("natural_scroll", ("touchpad", "naturalScroll")),
+    ("disable_touchpad_while_typing", ("touchpad", "disableWhileTyping")),
+    ("disable_touchpad_while_mouse", ("touchpad", "sendEventsMode")),
+    ("tap_to_click", ("touchpad", "tap")),
+    ("tap_and_drag", ("touchpad", "tapAndDrag")),
+    ("drag_lock", ("touchpad", "dragLock")),
+    ("click_method", ("touchpad", "clickMethod")),
+    ("scroll_method", ("touchpad", "scrollMethod")),
+    ("3fg_drag", ("touchpad", "threeFingerDrag")),
+];
+
+/// Setting value → native value; `None` removes the element (compositor default).
+const ENUM: &[(&str, &[(&str, Option<&str>)])] = &[
+    ("mouse_accel_profile", &[("default", None), ("adaptive", Some("adaptive")), ("flat", Some("flat"))]),
+    ("touchpad_accel_profile", &[("default", None), ("adaptive", Some("adaptive")), ("flat", Some("flat"))]),
+    ("click_method", &[("default", None), ("button-areas", Some("buttonAreas")), ("clickfinger", Some("clickfinger"))]),
+    ("scroll_method", &[("default", None), ("two-finger", Some("twofinger")), ("edge", Some("edge")), ("none", Some("none"))]),
+    ("3fg_drag", &[
+        ("default", None),
+        ("3fg-drag-enabled-3fg", Some("3")),
+        ("3fg-drag-enabled-4fg", Some("4")),
+        ("3fg-drag-disabled", Some("no")),
+    ]),
+];
+
+const BOOL: &[&str] = &[
+    "left_handed_mode", "middle_emulation", "mouse_natural_scroll", "natural_scroll",
+    "disable_touchpad_while_typing", "disable_touchpad_while_mouse", "tap_to_click",
+    "tap_and_drag", "drag_lock", "kb_numlock_default_state", "shadows",
+    "enabled", "include_minimized", "middle_click_close", "invert", "workspace_swipe",
+];
+
+pub const THEME: &[(&str, &str)] = &[
+    ("border_width", "border.width"),
+    ("active_border_color", "window.active.border.color"),
+    ("inactive_border_color", "window.inactive.border.color"),
+    ("active_title_color", "window.active.title.bg.color"),
+    ("inactive_title_color", "window.inactive.title.bg.color"),
+    ("active_text_color", "window.active.label.text.color"),
+    ("inactive_text_color", "window.inactive.label.text.color"),
+    ("active_button_color", "window.active.button.unpressed.image.color"),
+    ("inactive_button_color", "window.inactive.button.unpressed.image.color"),
+    ("osd_background_color", "osd.bg.color"),
+    ("osd_text_color", "osd.label.text.color"),
+    ("osd_border_color", "osd.border.color"),
+    ("switcher_selection_color", "osd.window-switcher.style-thumbnail.item.active.border.color"),
+    ("switcher_selection_background_color", "osd.window-switcher.style-thumbnail.item.active.bg.color"),
+    ("classic_selection_color", "osd.window-switcher.style-classic.item.active.border.color"),
+    ("classic_selection_background_color", "osd.window-switcher.style-classic.item.active.bg.color"),
+];
+
+pub const TITLE_FONT_PLACES: &[&str] = &["ActiveWindow", "InactiveWindow"];
+pub const FONT_WEIGHTS: &[&str] = &[
+    "thin", "ultralight", "light", "semilight", "book", "normal", "medium",
+    "semibold", "bold", "ultrabold", "heavy", "ultraheavy",
+];
+pub const FONT_SLANTS: &[&str] = &["normal", "italic", "oblique"];
+
+const FILES: &[&str] = &["rc.xml", "environment", "themerc-override"];
+
+fn lookup<'a, V: Copy>(table: &'a [(&'a str, V)], key: &str) -> Option<V> {
+    table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
+}
+
+fn xml_path(section: &str, key: &str) -> Option<String> {
+    if section == "overview" {
+        return lookup(OVERVIEW_FIELDS, key).map(|field| format!("core/overview/{field}"));
+    }
+    XML.iter().find(|((s, k), _)| *s == section && *k == key).map(|(_, p)| p.to_string())
+}
+
+fn is_color(value: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$").unwrap()).is_match(value)
+}
+
+/// Compare native modifier order/case without rewriting user bindings.
+pub fn canonical_binding(key: &str) -> String {
+    let folded = key.to_lowercase();
+    let mut parts: Vec<&str> = folded.split('-').collect();
+    let last = parts.pop().unwrap_or_default();
+    parts.sort_unstable();
+    parts.push(last);
+    parts.join("-")
+}
+
+pub fn config_dir() -> PathBuf {
+    env::var_os("WFDE_LABWC_CONFIG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| paths::config_dir().join("labwc"))
+}
+
+#[derive(Debug)]
+pub enum Error {
+    /// Invalid value or document, with a user-facing message.
+    Invalid(String),
+    /// The option does not exist with labwc.
+    Unsupported(String),
+    Io(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Invalid(m) | Error::Unsupported(m) | Error::Io(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+fn invalid<T>(message: impl Into<String>) -> Result<T> {
+    Err(Error::Invalid(message.into()))
+}
+
+/// Never signal every compositor or report hardware acceptance.
+pub fn reconfigure() -> Result<()> {
+    let pid = env::var("LABWC_PID").unwrap_or_default();
+    let pid: i32 = match pid.parse() {
+        Ok(p) if p > 1 && pid.bytes().all(|b| b.is_ascii_digit()) => p,
+        _ => {
+            return Err(Error::Io(
+                "Preferences saved, but labwc was not reconfigured: LABWC_PID is unavailable".into(),
+            ))
+        }
+    };
+    if unsafe { libc::kill(pid, libc::SIGHUP) } != 0 {
+        let error = std::io::Error::last_os_error();
+        return Err(Error::Io(format!("Preferences saved, but labwc reconfigure failed: {error}")));
+    }
+    Ok(())
+}
+
+pub struct LabwcConfig {
+    pub directory: PathBuf,
+    overview_available: Option<bool>,
+    original: HashMap<&'static str, Option<Vec<u8>>>,
+    pub root: Element,
+    lines: HashMap<&'static str, Vec<String>>,
+    dirty: BTreeSet<&'static str>,
+}
+
+impl LabwcConfig {
+    /// Open the session's profile.
+    pub fn open() -> Result<LabwcConfig> {
+        LabwcConfig::open_at(&config_dir(), None)
+    }
+
+    /// Open a profile directory; `overview_available` overrides runtime negotiation.
+    pub fn open_at(directory: &Path, overview_available: Option<bool>) -> Result<LabwcConfig> {
+        let mut config = LabwcConfig {
+            directory: directory.to_owned(),
+            overview_available,
+            original: HashMap::new(),
+            root: Element::new("labwc_config"),
+            lines: HashMap::new(),
+            dirty: BTreeSet::new(),
+        };
+        config.reload()?;
+        Ok(config)
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.directory.join("rc.xml")
+    }
+
+    pub fn reload(&mut self) -> Result<()> {
+        let mut original = HashMap::new();
+        for name in FILES {
+            let data = read_no_symlink(&self.directory.join(name)).map_err(|e| Error::Io(e.to_string()))?;
+            original.insert(*name, data);
+        }
+        let Some(rc) = original["rc.xml"].clone() else {
+            return Err(Error::Io(format!("Labwc profile not initialized: {}", self.path().display())));
+        };
+        let root = Element::parse(&rc).map_err(|e| Error::Invalid(format!("Invalid labwc rc.xml: {e}")))?;
+        if root.name != "labwc_config" {
+            return invalid("Expected labwc_config root in rc.xml");
+        }
+        let mut lines = HashMap::new();
+        for name in ["environment", "themerc-override"] {
+            let text = String::from_utf8_lossy(original[name].as_deref().unwrap_or_default()).into_owned();
+            lines.insert(name, text.lines().map(str::to_owned).collect());
+        }
+        self.original = original;
+        self.root = root;
+        self.lines = lines;
+        self.dirty.clear();
+        Ok(())
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        !self.dirty.is_empty()
+    }
+
+    pub fn supports(&self, section: &str, key: &str) -> bool {
+        if section == "overview" {
+            let available = self.overview_available.unwrap_or_else(crate::overview::available);
+            return available && lookup(OVERVIEW_FIELDS, key).is_some();
+        }
+        xml_path(section, key).is_some()
+            || (section == "input" && (lookup(ENV, key).is_some() || lookup(DEVICE, key).is_some()))
+            || (section == "labwc" && lookup(THEME, key).is_some())
+    }
+
+    // ---- outline rules -------------------------------------------------
+
+    /// (index of the windowRules element among root children, start, end) child indexes.
+    fn outline_block(&self) -> Result<Option<(usize, usize, usize)>> {
+        for (pi, parent) in self.root.children.iter().enumerate() {
+            let Node::Element(parent) = parent else { continue };
+            if parent.name != "windowRules" {
+                continue;
+            }
+            let (mut start, mut end) = (None, None);
+            for (i, node) in parent.children.iter().enumerate() {
+                if let Node::Comment(text) = node {
+                    let text = text.trim();
+                    let slot = if text == OUTLINE_START {
+                        &mut start
+                    } else if text == OUTLINE_END {
+                        &mut end
+                    } else {
+                        continue;
+                    };
+                    if slot.is_some() {
+                        return invalid("Duplicate WFDE outline rule markers; repair rc.xml before editing");
+                    }
+                    *slot = Some(i);
+                }
+            }
+            if start.is_none() && end.is_none() {
+                continue;
+            }
+            let (Some(s), Some(e)) = (start, end) else {
+                return invalid("Invalid WFDE outline rule markers; repair rc.xml before editing");
+            };
+            if e <= s {
+                return invalid("Invalid WFDE outline rule markers; repair rc.xml before editing");
+            }
+            for node in &parent.children[s + 1..e] {
+                match node {
+                    Node::Text(t) if t.trim().is_empty() => {}
+                    Node::Element(rule)
+                        if rule.name == "windowRule"
+                            && rule.attrs.len() == 2
+                            && rule.attr("identifier").is_some()
+                            && matches!(rule.attr("outlineFrame"), Some("yes" | "no"))
+                            && rule.children.iter().all(|n| matches!(n, Node::Text(t) if t.trim().is_empty())) => {}
+                    _ => {
+                        return invalid(
+                            "Custom content inside WFDE outline block; move it outside before editing",
+                        )
+                    }
+                }
+            }
+            return Ok(Some((pi, s, e)));
+        }
+        Ok(None)
+    }
+
+    fn root_child_mut(&mut self, index: usize) -> &mut Element {
+        match &mut self.root.children[index] {
+            Node::Element(e) => e,
+            _ => unreachable!(),
+        }
+    }
+
+    /// Ordered (native glob, enabled) pairs; unrelated user rules are never edited.
+    pub fn outline_rules(&self) -> Result<Vec<(String, bool)>> {
+        let Some((pi, s, e)) = self.outline_block()? else { return Ok(Vec::new()) };
+        let Node::Element(parent) = &self.root.children[pi] else { unreachable!() };
+        Ok(parent.children[s + 1..e]
+            .iter()
+            .filter_map(|n| match n {
+                Node::Element(rule) => Some((
+                    rule.attr("identifier").unwrap_or_default().to_owned(),
+                    rule.attr("outlineFrame") == Some("yes"),
+                )),
+                _ => None,
+            })
+            .collect())
+    }
+
+    pub fn set_outline_rules(&mut self, rules: &[(String, bool)]) -> Result<()> {
+        let mut seen = HashSet::new();
+        for (pattern, _) in rules {
+            validate_labwc_glob(pattern).map_err(Error::Invalid)?;
+            if !seen.insert(pattern.to_lowercase()) {
+                return invalid("Outline rules need unique patterns and boolean enabled values");
+            }
+        }
+        let (pi, start) = match self.outline_block()? {
+            Some((pi, s, e)) => {
+                self.root_child_mut(pi).children.drain(s..=e);
+                (pi, s)
+            }
+            None => {
+                let pi = match self.root.position("windowRules") {
+                    Some(pi) => pi,
+                    None => {
+                        self.root.push(Element::new("windowRules"));
+                        self.root.children.len() - 1
+                    }
+                };
+                let len = self.root_child_mut(pi).children.len();
+                (pi, len)
+            }
+        };
+        let mut nodes = vec![Node::Comment(OUTLINE_START.into())];
+        // Opt-outs follow broad enabled patterns, preserving per-app exclusions.
+        let mut ordered: Vec<&(String, bool)> = rules.iter().collect();
+        ordered.sort_by_key(|(_, enabled)| !enabled);
+        for (pattern, enabled) in ordered {
+            nodes.push(Node::Element(Element::with_attrs(
+                "windowRule",
+                &[("identifier", pattern), ("outlineFrame", if *enabled { "yes" } else { "no" })],
+            )));
+        }
+        nodes.push(Node::Comment(OUTLINE_END.into()));
+        let parent = self.root_child_mut(pi);
+        parent.children.splice(start..start, nodes);
+        self.dirty.insert("rc.xml");
+        Ok(())
+    }
+
+    // ---- defaults ------------------------------------------------------
+
+    /// Fill WFDE defaults and retire obsolete defaults, preserving custom configuration.
+    pub fn initialize_preferences(&mut self) -> Result<()> {
+        let mut removed = 0;
+        for keyboard in self.root.elements_mut().filter(|e| e.name == "keyboard") {
+            removed += keyboard.remove_where(|b| {
+                b.name == "keybind"
+                    && b.attrs == [("key".to_owned(), "C-S-i".to_owned())]
+                    && {
+                        let nodes: Vec<&Node> = b
+                            .children
+                            .iter()
+                            .filter(|n| !matches!(n, Node::Text(t) if t.trim().is_empty()))
+                            .collect();
+                        matches!(nodes.as_slice(), [Node::Element(a)]
+                            if a.name == "action"
+                                && a.attrs == [("name".to_owned(), "PerformanceInspector".to_owned())]
+                                && a.elements().next().is_none())
+                    }
+            });
+        }
+        if removed > 0 {
+            self.dirty.insert("rc.xml");
+        }
+        for (section, key, value) in [("labwc", "theme_name", "WFDE"), ("windeco", "shadows", "true")] {
+            if self.get(section, key).is_none() {
+                self.set(section, key, value)?;
+            }
+        }
+        let theme = self.root.child_or_insert("theme");
+        let generic_font = theme.elements().any(|f| f.name == "font" && f.attr("place").is_none());
+        let mut added = false;
+        if !generic_font {
+            for (place, size) in [("ActiveWindow", 9), ("InactiveWindow", 9), ("OnScreenDisplay", 10)] {
+                if theme.find(&format!("font[@place='{place}']")).is_none() {
+                    let font = theme.sub("font", &[("place", place)]);
+                    font.sub("name", &[]).set_text("Segoe UI");
+                    font.sub("size", &[]).set_text(&size.to_string());
+                    added = true;
+                }
+            }
+        }
+        if added {
+            self.dirty.insert("rc.xml");
+        }
+        if self.root.find("windowSwitcher").is_none() {
+            let switcher = Element::parse(
+                br#"<windowSwitcher preview="no" outlines="no"><osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T"/></windowSwitcher>"#,
+            )
+            .expect("static XML");
+            self.root.push(switcher);
+            self.dirty.insert("rc.xml");
+        }
+        if self.outline_block()?.is_none() {
+            let external = !self.root.find_all("windowRules/windowRule[@outlineFrame]").is_empty();
+            let rules: Vec<(String, bool)> = if external {
+                Vec::new()
+            } else {
+                DEFAULT_OUTLINE_PATTERNS.iter().map(|p| (p.to_string(), true)).collect()
+            };
+            self.set_outline_rules(&rules)?;
+        }
+        Ok(())
+    }
+
+    /// Install overview shortcuts once after runtime negotiation, preserving later user edits.
+    pub fn initialize_overview(&mut self) {
+        if !self.supports("overview", "enabled") || self.root.has_comment(OVERVIEW_MARKER) {
+            return;
+        }
+        // Behavior defaults belong to the compositor. Writing them here would
+        // turn implicit defaults into user preferences and block opt-in imports.
+        let existing: Vec<Element> = self.root.find_all("keyboard/keybind").into_iter().cloned().collect();
+        let keyboard = self.root.child_or_insert("keyboard");
+        // An existing overview shortcut is deliberate: do not add competing defaults.
+        if !existing.iter().any(|b| b.find("action[@name='ToggleOverview']").is_some()) {
+            let occupied: HashSet<String> =
+                existing.iter().map(|b| canonical_binding(b.attr("key").unwrap_or_default())).collect();
+            for key in ["W-w", "W-Tab"] {
+                if !occupied.contains(&canonical_binding(key)) {
+                    keyboard.children.push(Node::Comment(format!("wfde:overview-binding:{key}")));
+                    keyboard.sub("keybind", &[("key", key)]).sub("action", &[("name", "ToggleOverview")]);
+                }
+            }
+        }
+        keyboard.children.push(Node::Comment(OVERVIEW_MARKER.into()));
+        self.dirty.insert("rc.xml");
+    }
+
+    // ---- options -------------------------------------------------------
+
+    /// Path of the device element for `key`, creating it (and copying the
+    /// fallback device's preferences) when `create`.
+    fn device_parent(&mut self, category: &str, create: bool) -> Option<&mut Element> {
+        let explicit = format!("libinput/device[@category='{category}']");
+        if self.root.find(&explicit).is_some() {
+            return self.root.find_mut(&explicit);
+        }
+        let fallback_index = |libinput: &Element| {
+            libinput.children.iter().position(|n| {
+                matches!(n, Node::Element(d) if d.name == "device"
+                    && d.attr("category").unwrap_or("default") == "default")
+            })
+        };
+        if create {
+            let fallback = self
+                .root
+                .find("libinput")
+                .and_then(|l| fallback_index(l).map(|i| l.children[i].clone()));
+            let mut device = match fallback {
+                Some(Node::Element(e)) => e,
+                _ => Element::new("device"),
+            };
+            // Explicit categories stop matching fallback; retain its other preferences.
+            device.set_attr("category", category);
+            let libinput = self.root.child_or_insert("libinput");
+            return Some(libinput.push(device));
+        }
+        let libinput = self.root.find_mut("libinput")?;
+        let index = fallback_index(libinput)?;
+        match &mut libinput.children[index] {
+            Node::Element(e) => Some(e),
+            _ => None,
+        }
+    }
+
+    fn node(&mut self, section: &str, key: &str, create: bool) -> Option<&mut Element> {
+        if section == "input" {
+            if let Some((category, child)) = lookup(DEVICE, key) {
+                let parent = self.device_parent(category, create)?;
+                if parent.find(child).is_none() {
+                    if !create {
+                        return None;
+                    }
+                    parent.sub(child, &[]);
+                }
+                return parent.find_mut(child);
+            }
+        }
+        let path = xml_path(section, key)?;
+        let mut node = &mut self.root;
+        for tag in path.split('/').filter(|t| !t.starts_with('@')) {
+            if node.find(tag).is_none() {
+                if !create {
+                    return None;
+                }
+                node.sub(tag, &[]);
+            }
+            node = node.find_mut(tag)?;
+        }
+        Some(node)
+    }
+
+    fn node_ref(&self, section: &str, key: &str) -> Option<&Element> {
+        if section == "input" {
+            if let Some((category, child)) = lookup(DEVICE, key) {
+                let parent = self.root.find(&format!("libinput/device[@category='{category}']")).or_else(|| {
+                    self.root
+                        .find_all("libinput/device")
+                        .into_iter()
+                        .find(|d| d.attr("category").unwrap_or("default") == "default")
+                })?;
+                return parent.find(child);
+            }
+        }
+        let path = xml_path(section, key)?;
+        let tags: Vec<&str> = path.split('/').filter(|t| !t.starts_with('@')).collect();
+        self.root.find(&tags.join("/"))
+    }
+
+    fn attribute(section: &str, key: &str) -> Option<String> {
+        let path = xml_path(section, key)?;
+        let last = path.rsplit('/').next()?;
+        last.strip_prefix('@').map(str::to_owned)
+    }
+
+    fn line_key(section: &str, key: &str) -> Option<(&'static str, &'static str, char)> {
+        if section == "input" {
+            if let Some(field) = lookup(ENV, key) {
+                return Some(("environment", field, '='));
+            }
+        }
+        if section == "labwc" {
+            if let Some(field) = lookup(THEME, key) {
+                return Some(("themerc-override", field, ':'));
+            }
+        }
+        None
+    }
+
+    fn line_field(line: &str, delimiter: char) -> Option<(&str, &str)> {
+        line.split_once(delimiter).map(|(k, v)| (k.trim(), v.trim()))
+    }
+
+    /// The setting's value in WFDE's vocabulary, `None` when unset or unsupported.
+    pub fn get(&self, section: &str, key: &str) -> Option<String> {
+        if !self.supports(section, key) {
+            return None;
+        }
+        if let Some((name, field, delimiter)) = Self::line_key(section, key) {
+            return self.lines[name]
+                .iter()
+                .filter_map(|l| Self::line_field(l, delimiter))
+                .filter(|(k, _)| *k == field)
+                .map(|(_, v)| v.to_owned())
+                .last();
+        }
+        let node = self.node_ref(section, key);
+        if let Some(attribute) = Self::attribute(section, key) {
+            return node.and_then(|n| n.attr(&attribute)).map(str::to_owned);
+        }
+        let raw = node?.text()?;
+        let raw = raw.trim();
+        if key == "3fg_drag" && raw.eq_ignore_ascii_case("yes") {
+            return Some("3fg-drag-enabled-3fg".into());
+        }
+        if let Some(values) = lookup(ENUM, key) {
+            return values.iter().find(|(_, v)| *v == Some(raw)).map(|(k, _)| k.to_string());
+        }
+        if key == "disable_touchpad_while_mouse" {
+            return Some(if raw == "disabledOnExternalMouse" { "true" } else { "false" }.into());
+        }
+        if BOOL.contains(&key) {
+            let lower = raw.to_lowercase();
+            if lower == "timeout" {
+                return None; // Not equivalent to persistent drag lock.
+            }
+            return Some(if matches!(lower.as_str(), "true" | "yes" | "on" | "1") { "true" } else { "false" }.into());
+        }
+        Some(raw.to_owned())
+    }
+
+    pub fn get_or(&self, section: &str, key: &str, default: &str) -> String {
+        self.get(section, key).unwrap_or_else(|| default.to_owned())
+    }
+
+    pub fn set(&mut self, section: &str, key: &str, value: impl ToString) -> Result<()> {
+        if !self.supports(section, key) {
+            return Err(Error::Unsupported(format!("{section}/{key} is unavailable with labwc")));
+        }
+        let mut value = value.to_string();
+        if value.contains(['\n', '\r', '\0']) {
+            return invalid("Configuration values must be single-line text");
+        }
+        if BOOL.contains(&key) {
+            let lower = value.to_lowercase();
+            if !matches!(lower.as_str(), "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0") {
+                return invalid(format!("Invalid boolean for {section}/{key}"));
+            }
+            let enabled = matches!(lower.as_str(), "true" | "yes" | "on" | "1");
+            value = match key {
+                "disable_touchpad_while_mouse" => if enabled { "disabledOnExternalMouse" } else { "yes" },
+                "kb_numlock_default_state" => if enabled { "on" } else { "off" },
+                _ => if enabled { "yes" } else { "no" },
+            }
+            .to_owned();
+        } else if section == "overview" && key == "fingers" {
+            match value.parse::<u32>() {
+                Ok(n) if (2..=5).contains(&n) && value.bytes().all(|b| b.is_ascii_digit()) => value = n.to_string(),
+                _ => return invalid("Overview fingers must be an integer from 2 to 5"),
+            }
+        } else if key == "switcher_style" {
+            if value != "classic" && value != "thumbnail" {
+                return invalid("Switcher style must be classic or thumbnail");
+            }
+        } else if let Some(values) = lookup(ENUM, key) {
+            match values.iter().find(|(k, _)| *k == value) {
+                None => return invalid(format!("Invalid value for {section}/{key}: {value}")),
+                Some((_, None)) => return self.remove(section, key),
+                Some((_, Some(native))) => value = native.to_string(),
+            }
+        } else if matches!(key, "mouse_cursor_speed" | "touchpad_cursor_speed" | "mouse_scroll_speed" | "touchpad_scroll_speed") {
+            let number: f64 = value.trim().parse().map_err(|_| Error::Invalid(format!("Invalid speed for {section}/{key}")))?;
+            let in_range = if key.contains("cursor") { (-1.0..=1.0).contains(&number) } else { number > 0.0 };
+            if !number.is_finite() || !in_range {
+                return invalid(format!("Invalid speed for {section}/{key}"));
+            }
+        } else if matches!(key, "cursor_size" | "kb_repeat_rate" | "kb_repeat_delay" | "corner_radius" | "border_width") {
+            let number: i64 = value.trim().parse().map_err(|_| Error::Invalid(format!("Invalid size/rate for {section}/{key}")))?;
+            if number < 0 || (key == "cursor_size" && number == 0) {
+                return invalid(format!("Invalid size/rate for {section}/{key}"));
+            }
+            value = number.to_string();
+            if key == "cursor_size" && self.get("input", "cursor_theme").is_none_or(|t| t.is_empty()) {
+                let theme = env::var("XCURSOR_THEME").ok().filter(|t| !t.is_empty()).unwrap_or_else(|| "default".into());
+                self.set("input", "cursor_theme", theme)?;
+            }
+        } else if section == "labwc" && key.ends_with("_color") && !is_color(&value) {
+            return invalid("Expected #rrggbb or #rrggbbaa color");
+        }
+        if let Some((name, field, delimiter)) = Self::line_key(section, key) {
+            let lines = self.lines.get_mut(name).unwrap();
+            if name == "themerc-override" {
+                let marker = format!("{PALETTE_ENTRY}{field}:");
+                lines.retain(|l| !l.starts_with(&marker));
+            }
+            lines.retain(|l| l.split(delimiter).next().map(str::trim) != Some(field));
+            lines.push(format!("{field}{delimiter}{value}"));
+            self.dirty.insert(name);
+        } else {
+            let attribute = Self::attribute(section, key);
+            let node = self.node(section, key, true).expect("created");
+            match attribute {
+                Some(attribute) => node.set_attr(&attribute, &value),
+                None => node.set_text(&value),
+            }
+            self.dirty.insert("rc.xml");
+        }
+        Ok(())
+    }
+
+    pub fn remove(&mut self, section: &str, key: &str) -> Result<()> {
+        if !self.supports(section, key) {
+            return Err(Error::Unsupported(format!("{section}/{key} is unavailable with labwc")));
+        }
+        if let Some((name, field, delimiter)) = Self::line_key(section, key) {
+            let lines = self.lines.get_mut(name).unwrap();
+            if name == "themerc-override" {
+                let marker = format!("{PALETTE_ENTRY}{field}:");
+                lines.retain(|l| !l.starts_with(&marker));
+            }
+lines.retain(|l| l.split(delimiter).next().map(str::trim) != Some(field));
+            self.dirty.insert(name);
+            return Ok(());
+        }
+        if self.node_ref(section, key).is_none() {
+            return Ok(());
+        }
+        if let Some(attribute) = Self::attribute(section, key) {
+            if let Some(node) = self.node(section, key, false) {
+                node.remove_attr(&attribute);
+            }
+            self.dirty.insert("rc.xml");
+            return Ok(());
+        }
+        // Remove the element from its parent.
+        if section == "input" {
+            if let Some((category, child)) = lookup(DEVICE, key) {
+                if let Some(parent) = self.device_parent(category, true) {
+                    parent.remove_where(|e| e.name == child);
+                }
+                self.dirty.insert("rc.xml");
+                return Ok(());
+            }
+        }
+        let path = xml_path(section, key).unwrap();
+        let (parent_path, leaf) = path.rsplit_once('/').unwrap_or(("", path.as_str()));
+        let parent = if parent_path.is_empty() { Some(&mut self.root) } else { self.root.find_mut(parent_path) };
+        if let Some(parent) = parent {
+            if let Some(i) = parent.position(leaf) {
+                parent.children.remove(i);
+            }
+        }
+        self.dirty.insert("rc.xml");
+        Ok(())
+    }
+
+    // ---- fonts and palette ---------------------------------------------
+
+    /// Current title font: (family, size, weight, slant) when both places agree.
+    pub fn title_font(&self) -> Option<(String, String, String, String)> {
+        let theme = self.root.find("theme")?;
+        let font = theme.find("font[@place='ActiveWindow']")?;
+        Some((
+            font.find_text("name")?,
+            font.find_text("size").unwrap_or_default(),
+            font.find_text("weight").unwrap_or_else(|| "normal".into()),
+            font.find_text("slant").unwrap_or_else(|| "normal".into()),
+        ))
+    }
+
+    /// Title bar font for both active states. Written after any generic
+    /// `<font>` so it wins: labwc applies font elements in document order.
+    pub fn set_title_font(&mut self, family: &str, size: f64, weight: &str, slant: &str) -> Result<()> {
+        let family = family.trim();
+        if family.is_empty() || family.contains(['\n', '\r', '\0']) {
+            return invalid("Invalid font family");
+        }
+        if !(1.0..=72.0).contains(&size) {
+            return invalid("Invalid font size");
+        }
+        if !FONT_WEIGHTS.contains(&weight) || !FONT_SLANTS.contains(&slant) {
+            return invalid("Invalid font weight or slant");
+        }
+        let size_text = format_g(size);
+        let theme = self.root.child_or_insert("theme");
+        let wanted: Vec<(String, String, String, String, String)> = TITLE_FONT_PLACES
+            .iter()
+            .map(|p| (p.to_string(), family.to_owned(), size_text.clone(), weight.to_owned(), slant.to_owned()))
+            .collect();
+        let fonts: Vec<&Element> = theme.elements().filter(|e| e.name == "font").collect();
+        let current: Vec<_> = fonts
+            .iter()
+            .filter(|f| f.attr("place").is_some_and(|p| TITLE_FONT_PLACES.contains(&p)))
+            .map(|f| {
+                (
+                    f.attr("place").unwrap_or_default().to_owned(),
+                    f.find_text("name").unwrap_or_default(),
+                    f.find_text("size").unwrap_or_default(),
+                    f.find_text("weight").unwrap_or_else(|| "normal".into()),
+                    f.find_text("slant").unwrap_or_else(|| "normal".into()),
+                )
+            })
+            .collect();
+        let n = TITLE_FONT_PLACES.len();
+        let in_place = fonts.len() >= n
+            && fonts[fonts.len() - n..].iter().map(|f| f.attr("place").unwrap_or_default()).eq(TITLE_FONT_PLACES.iter().copied());
+        if current == wanted && in_place {
+            return Ok(());
+        }
+        theme.remove_where(|e| e.name == "font" && e.attr("place").is_some_and(|p| TITLE_FONT_PLACES.contains(&p)));
+        for place in TITLE_FONT_PLACES {
+            let font = theme.sub("font", &[("place", place)]);
+            for (tag, text) in [("name", family), ("size", &size_text), ("weight", weight), ("slant", slant)] {
+                font.sub(tag, &[]).set_text(text);
+            }
+        }
+        self.dirty.insert("rc.xml");
+        Ok(())
+    }
+
+    /// Replace only marked, unchanged WFDE colors; unmarked overrides belong to users.
+    pub fn sync_palette(&mut self, palette: &[(&str, &str)]) -> Result<()> {
+        let mut desired: Vec<(&str, &str)> = Vec::new();
+        for (key, value) in palette {
+            match lookup(THEME, key) {
+                Some(field) if key.ends_with("_color") && is_color(value) => desired.push((field, value)),
+                _ => return invalid(format!("Invalid palette entry: {key}")),
+            }
+        }
+        let original = &self.lines["themerc-override"];
+        let mut lines = Vec::new();
+        let mut index = 0;
+        while index < original.len() {
+            let line = &original[index];
+            if let Some(expected) = line.strip_prefix(PALETTE_ENTRY) {
+                index += 1;
+                if original.get(index).map(String::as_str) == Some(expected) {
+                    index += 1;
+                }
+                // An edited value loses ownership; its line is retained on the next pass.
+                continue;
+            }
+            lines.push(line.clone());
+            index += 1;
+        }
+        let user_fields: HashSet<String> = lines
+            .iter()
+            .filter(|l| !l.trim_start().starts_with('#'))
+            .filter_map(|l| l.split_once(':').map(|(k, _)| k.trim().to_owned()))
+            .collect();
+        // Pre-marker generated colors are indistinguishable from user overrides: never guess.
+        for (field, value) in desired {
+            if !user_fields.contains(field) {
+                let line = format!("{field}:{value}");
+                lines.push(format!("{PALETTE_ENTRY}{line}"));
+                lines.push(line);
+            }
+        }
+        if &lines != original {
+            self.lines.insert("themerc-override", lines);
+            self.dirty.insert("themerc-override");
+        }
+        Ok(())
+    }
+
+    /// Write changed files and (optionally) ask labwc to reload them.
+    pub fn save(&mut self) -> Result<()> {
+        self.save_with(true)
+    }
+
+    pub fn save_with(&mut self, reload_compositor: bool) -> Result<()> {
+        if self.dirty.is_empty() {
+            return Ok(());
+        }
+        // Check every source before writing, avoiding stale editors clobbering settings.
+        for name in FILES {
+            let current = read_no_symlink(&self.directory.join(name)).map_err(|e| Error::Io(e.to_string()))?;
+            if current != self.original[name] {
+                return Err(Error::Io("Labwc configuration changed; reopen Settings and retry".into()));
+            }
+        }
+        for name in self.dirty.clone() {
+            let data = if name == "rc.xml" {
+                self.root.to_document()
+            } else {
+                let mut text = self.lines[name].join("\n");
+                text.push('\n');
+                text.into_bytes()
+            };
+            atomic_write(&self.directory.join(name), &data).map_err(|e| {
+                Error::Io(format!("Could not save all labwc preferences; reopen Settings: {e}"))
+            })?;
+        }
+        self.reload()?;
+        if reload_compositor {
+            reconfigure()?;
+        }
+        Ok(())
+    }
+}
+
+/// Python's `f"{x:g}"` for the font sizes used here (no exponent forms).
+pub fn format_g(value: f64) -> String {
+    let mut s = format!("{value:.6}");
+    if s.contains('.') {
+        s = s.trim_end_matches('0').trim_end_matches('.').to_owned();
+    }
+    s
+}
+
+/// Set several `"section/key"` values in one write and reconfigure labwc.
+pub fn set_options(options: &[(&str, String)]) -> Result<()> {
+    let mut config = LabwcConfig::open()?;
+    for (full, value) in options {
+        let (section, key) = full.split_once('/').unwrap_or(("", full));
+        config.set(section, key, value)?;
+    }
+    config.save()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn profile(rc: &str) -> (tempfile::TempDir, LabwcConfig) {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("rc.xml"), rc).unwrap();
+        let config = LabwcConfig::open_at(dir.path(), Some(true)).unwrap();
+        (dir, config)
+    }
+
+    #[test]
+    fn xml_options_roundtrip() {
+        let (dir, mut c) = profile("<labwc_config><!-- mine --><theme><cornerRadius>4</cornerRadius></theme></labwc_config>");
+        assert_eq!(c.get("labwc", "corner_radius").as_deref(), Some("4"));
+        c.set("labwc", "corner_radius", 8).unwrap();
+        c.set("windeco", "shadows", "true").unwrap();
+        c.set("labwc", "switcher_style", "classic").unwrap();
+        c.set("input", "kb_numlock_default_state", "true").unwrap();
+        assert!(c.set("labwc", "switcher_style", "bogus").is_err());
+        assert!(c.set("core", "nope", 1).is_err());
+        c.save_with(false).unwrap();
+        let text = fs::read_to_string(dir.path().join("rc.xml")).unwrap();
+        assert!(text.contains("<!-- mine -->"));
+        assert!(text.contains("<cornerRadius>8</cornerRadius>"));
+        assert!(text.contains("<dropShadows>yes</dropShadows>"));
+        assert!(text.contains("<osd style=\"classic\" />"));
+        assert!(text.contains("<numlock>on</numlock>"));
+        assert_eq!(c.get("windeco", "shadows").as_deref(), Some("true"));
+        c.remove("labwc", "switcher_style").unwrap();
+        assert_eq!(c.get("labwc", "switcher_style"), None);
+    }
+
+    #[test]
+    fn device_options_copy_fallback() {
+        let (_d, mut c) = profile(
+            "<labwc_config><libinput><device><naturalScroll>yes</naturalScroll><tap>no</tap></device></libinput></labwc_config>",
+        );
+        assert_eq!(c.get("input", "tap_to_click").as_deref(), Some("false"));
+        c.set("input", "tap_to_click", "true").unwrap();
+        let touchpad = c.root.find("libinput/device[@category='touchpad']").unwrap();
+        assert_eq!(touchpad.find_text("tap").as_deref(), Some("yes"));
+        assert_eq!(touchpad.find_text("naturalScroll").as_deref(), Some("yes"));
+        c.set("input", "click_method", "clickfinger").unwrap();
+        assert_eq!(c.get("input", "click_method").as_deref(), Some("clickfinger"));
+        c.set("input", "click_method", "default").unwrap();
+        assert_eq!(c.get("input", "click_method"), None);
+        assert_eq!(c.get("input", "natural_scroll").as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn line_options_and_palette() {
+        let (dir, mut c) = profile("<labwc_config/>");
+        fs::write(dir.path().join("themerc-override"), "osd.bg.color:#000000\n").unwrap();
+        c.reload().unwrap();
+        c.set("input", "xkb_layout", "us,de").unwrap();
+        c.set("input", "cursor_size", 32).unwrap();
+        assert_eq!(c.get("input", "xkb_layout").as_deref(), Some("us,de"));
+        assert!(c.get("input", "cursor_theme").is_some());
+        c.sync_palette(&[("osd_background_color", "#111111"), ("osd_text_color", "#eeeeee")]).unwrap();
+        c.save_with(false).unwrap();
+        let theme = fs::read_to_string(dir.path().join("themerc-override")).unwrap();
+        assert_eq!(theme, "osd.bg.color:#000000\n# wfde:palette osd.label.text.color:#eeeeee\nosd.label.text.color:#eeeeee\n");
+        c.sync_palette(&[("osd_text_color", "#dddddd")]).unwrap();
+        assert!(c.lines["themerc-override"].contains(&"osd.label.text.color:#dddddd".to_owned()));
+        assert!(!c.lines["themerc-override"].contains(&"osd.label.text.color:#eeeeee".to_owned()));
+        let env = fs::read_to_string(dir.path().join("environment")).unwrap();
+        assert!(env.contains("XKB_DEFAULT_LAYOUT=us,de\n"));
+    }
+
+    #[test]
+    fn defaults_outline_and_overview() {
+        let (_d, mut c) = profile(
+            "<labwc_config><theme/><keyboard><keybind key=\"C-S-i\"><action name=\"PerformanceInspector\"/></keybind><keybind key=\"w-W\"><action name=\"Close\"/></keybind></keyboard></labwc_config>",
+        );
+        c.initialize_preferences().unwrap();
+        assert!(c.root.find("keyboard/keybind[@key='C-S-i']").is_none());
+        assert_eq!(c.get("labwc", "theme_name").as_deref(), Some("WFDE"));
+        assert_eq!(c.root.find_all("theme/font").len(), 3);
+        assert!(c.root.find("windowSwitcher/osd[@style='thumbnail']").is_some());
+        assert_eq!(c.outline_rules().unwrap().len(), DEFAULT_OUTLINE_PATTERNS.len());
+        c.set_outline_rules(&[("foo".into(), false), ("bar*".into(), true)]).unwrap();
+        assert_eq!(c.outline_rules().unwrap(), vec![("bar*".into(), true), ("foo".into(), false)]);
+        assert!(c.set_outline_rules(&[("a".into(), true), ("A".into(), false)]).is_err());
+        c.initialize_overview();
+        // W-w is taken (as w-W), only W-Tab is added.
+        assert!(c.root.find("keyboard/keybind[@key='W-Tab']/action[@name='ToggleOverview']").is_some());
+        assert!(c.root.find("keyboard/keybind[@key='W-w']").is_none());
+        let before = c.root.clone();
+        c.initialize_overview();
+        assert_eq!(before, c.root);
+    }
+
+    #[test]
+    fn title_font_written_last() {
+        let (_d, mut c) = profile("<labwc_config><theme><font><name>Sans</name></font></theme></labwc_config>");
+        c.set_title_font("Inter", 10.0, "bold", "normal").unwrap();
+        let fonts = c.root.find_all("theme/font");
+        assert_eq!(fonts.len(), 3);
+        assert_eq!(fonts[2].attr("place"), Some("InactiveWindow"));
+        assert_eq!(c.title_font().unwrap(), ("Inter".into(), "10".into(), "bold".into(), "normal".into()));
+        assert!(c.set_title_font("Inter", 100.0, "bold", "normal").is_err());
+        assert_eq!(format_g(10.5), "10.5");
+    }
+
+    #[test]
+    fn stale_editor_refuses_to_save() {
+        let (dir, mut c) = profile("<labwc_config/>");
+        c.set("labwc", "corner_radius", 2).unwrap();
+        fs::write(dir.path().join("rc.xml"), "<labwc_config><x/></labwc_config>").unwrap();
+        assert!(c.save_with(false).is_err());
+    }
+
+    #[test]
+    fn canonical() {
+        assert_eq!(canonical_binding("W-S-a"), canonical_binding("s-w-A"));
+    }
+}

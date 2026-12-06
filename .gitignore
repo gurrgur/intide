@@ -36,3 +36,6 @@ packaging/*/work/
 .cache/
 *.log
 log.txt
+
+# Rust build output
+/target/
