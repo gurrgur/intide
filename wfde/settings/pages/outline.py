@@ -234,6 +234,12 @@ def _rule_summary(rule):
     return " · ".join(parts) or "No changes"
 
 
+def _rule_subtitle(rule):
+    identifier = rule["identifier"]
+    title, _ = _rule_title(identifier)
+    return f"{identifier} · {_rule_summary(rule)}" if title != identifier else _rule_summary(rule)
+
+
 def _rule_title(identifier):
     """App name for an exact app ID, else the pattern itself."""
     from wfde.common.labwc_config import _is_glob
@@ -269,13 +275,18 @@ def _build_labwc():
         ini.set_app_rules(rules)
         ini.save()
 
-    def update(identifier, field, value):
+    def update(row, rule, field, value):
+        identifier = rule["identifier"]
         try:
-            save([dict(rule, **{field: value}) if rule["identifier"] == identifier else rule
-                  for rule in read()])
+            save([dict(other, **{field: value}) if other["identifier"] == identifier else other
+                  for other in read()])
         except (OSError, ValueError) as error:
             W.toast(p, str(error))
-        refresh()
+            refresh()
+            return
+        # In place: rebuilding the list would lose the scroll position and focus
+        rule[field] = value
+        row.set_subtitle(_rule_subtitle(rule))
 
     def remove(identifier):
         try:
@@ -289,8 +300,7 @@ def _build_labwc():
     def rule_row(rule):
         identifier = rule["identifier"]
         title, icon = _rule_title(identifier)
-        row = W.row(Adw.ExpanderRow, title, subtitle=f"{identifier} · {_rule_summary(rule)}"
-                    if title != identifier else _rule_summary(rule))
+        row = W.row(Adw.ExpanderRow, title, subtitle=_rule_subtitle(rule))
         row.add_prefix(Gtk.Image(gicon=icon, pixel_size=32) if icon else
                        Gtk.Image(icon_name="text-x-generic-symbolic", pixel_size=32))
         button = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
@@ -302,7 +312,7 @@ def _build_labwc():
             combo.set_model(Gtk.StringList.new([text for _, text in options]))
             combo.set_selected(next(i for i, (value, _) in enumerate(options) if value == rule[field]))
             combo.connect("notify::selected", lambda c, _, f=field, o=options:
-                          o[c.get_selected()][0] != rule[f] and update(identifier, f, o[c.get_selected()][0]))
+                          o[c.get_selected()][0] != rule[f] and update(row, rule, f, o[c.get_selected()][0]))
             row.add_row(combo)
         row.set_expanded(identifier in expanded)
         row.connect("notify::expanded", lambda r, _: (expanded.add if r.get_expanded()
