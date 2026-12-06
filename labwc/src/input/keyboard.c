@@ -514,7 +514,12 @@ handle_compositor_keybindings(struct keyboard *keyboard,
 	key_state_set_pressed(event->keycode,
 		event->state == WL_KEYBOARD_KEY_STATE_PRESSED);
 
-	if (!locked && server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+	/*
+	 * A panel surface opened over the overview (e.g. the start menu from
+	 * the taskbar) has the keyboard: keys follow the normal path to it.
+	 */
+	if (!locked && server.input_mode == LAB_INPUT_STATE_OVERVIEW
+			&& !server.seat.focused_layer) {
 		/* Never run an old onRelease binding during a modal grab. */
 		cur_keybind = NULL;
 		if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {

@@ -150,12 +150,17 @@ get_toplevel(struct wlr_surface *surface)
 	return NULL;
 }
 
+/* Overview: buttons pressed on a panel, and whether a panel has the pointer */
+static struct lab_set panel_buttons;
+static bool panel_pointer;
+
 static void
 handle_request_set_cursor(struct wl_listener *listener, void *data)
 {
 	struct seat *seat = wl_container_of(listener, seat, request_set_cursor);
 
-	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
+	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH
+			&& !(server.input_mode == LAB_INPUT_STATE_OVERVIEW && panel_pointer)) {
 		/* Prevent setting a cursor image when moving or resizing */
 		return;
 	}
@@ -215,7 +220,8 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
 	struct wlr_seat_client *focused_client = seat->wlr_seat->pointer_state.focused_client;
 
 	/* Prevent setting a cursor image when moving or resizing */
-	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH) {
+	if (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH
+			&& !(server.input_mode == LAB_INPUT_STATE_OVERVIEW && panel_pointer)) {
 		return;
 	}
 
@@ -630,10 +636,57 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
 	return resize_edges;
 }
 
+/*
+ * Overview: panels above its stage (the taskbar, its popups) keep working.
+ * While the pointer is over one, or a press that began on one is held, the
+ * normal pointer path runs with the input mode briefly set to passthrough.
+ */
+static bool
+overview_pointer_on_panel(void)
+{
+	if (panel_buttons.size > 0) {
+		return true;
+	}
+	struct cursor_context ctx = get_cursor_context();
+	return ctx.type == LAB_NODE_LAYER_SURFACE || ctx.type == LAB_NODE_LAYER_POPUP;
+}
+
+static void
+panel_input_begin(void)
+{
+	panel_pointer = true;
+	server.input_mode = LAB_INPUT_STATE_PASSTHROUGH;
+}
+
+static void
+panel_input_end(void)
+{
+	/* The event may have closed the overview, e.g. activating a window */
+	if (server.input_mode == LAB_INPUT_STATE_PASSTHROUGH && overview_active()) {
+		server.input_mode = LAB_INPUT_STATE_OVERVIEW;
+	}
+}
+
+static void
+panel_pointer_leave(void)
+{
+	if (panel_pointer) {
+		panel_pointer = false;
+		wlr_seat_pointer_notify_clear_focus(server.seat.wlr_seat);
+	}
+}
+
 bool
 cursor_process_motion(uint32_t time, double *sx, double *sy)
 {
 	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+		if (overview_pointer_on_panel()) {
+			panel_input_begin();
+			bool notify = cursor_process_motion(time, sx, sy);
+			panel_input_end();
+			return notify;
+		}
+		panel_pointer_leave();
 		overview_pointer_motion(server.seat.cursor->x, server.seat.cursor->y);
 		return false;
 	}
@@ -892,7 +945,10 @@ preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
 {
 	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		wlr_cursor_move(seat->cursor, &pointer->base, dx, dy);
-		overview_pointer_motion(seat->cursor->x, seat->cursor->y);
+		double sx, sy;
+		if (cursor_process_motion(time_msec, &sx, &sy)) {
+			wlr_seat_pointer_notify_motion(seat->wlr_seat, time_msec, sx, sy);
+		}
 		return;
 	}
 	if (cursor_locked(seat, pointer)) {
@@ -1162,6 +1218,13 @@ static struct lab_set overview_buttons;
 bool
 cursor_process_button_press(struct seat *seat, uint32_t button, uint32_t time_msec)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW && overview_pointer_on_panel()) {
+		lab_set_add(&panel_buttons, button);
+		panel_input_begin();
+		bool notify = cursor_process_button_press(seat, button, time_msec);
+		panel_input_end();
+		return notify;
+	}
 	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		lab_set_add(&overview_buttons, button);
 		lab_set_add(&seat->bound_buttons, button);
@@ -1243,6 +1306,18 @@ bool
 cursor_process_button_release(struct seat *seat, uint32_t button,
 		uint32_t time_msec)
 {
+	if (lab_set_contains(&panel_buttons, button)) {
+		lab_set_remove(&panel_buttons, button);
+		bool overview = server.input_mode == LAB_INPUT_STATE_OVERVIEW;
+		if (overview) {
+			panel_input_begin();
+		}
+		bool notify = cursor_process_button_release(seat, button, time_msec);
+		if (overview) {
+			panel_input_end();
+		}
+		return notify;
+	}
 	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW
 			|| lab_set_contains(&overview_buttons, button)) {
 		lab_set_remove(&overview_buttons, button);
@@ -1413,6 +1488,12 @@ static bool
 process_cursor_axis(enum wl_pointer_axis orientation,
 		double delta, double delta_discrete)
 {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW && overview_pointer_on_panel()) {
+		panel_input_begin();
+		bool notify = process_cursor_axis(orientation, delta, delta_discrete);
+		panel_input_end();
+		return notify;
+	}
 	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		overview_pointer_axis(orientation == WL_POINTER_AXIS_HORIZONTAL_SCROLL,
 			delta_discrete ? delta_discrete : delta);
@@ -1518,7 +1599,7 @@ handle_frame(struct wl_listener *listener, void *data)
 	 * between.
 	 */
 	struct seat *seat = wl_container_of(listener, seat, on_cursor.frame);
-	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW && !panel_pointer) {
 		return;
 	}
 	/* Notify the client with pointer focus of the frame event. */
