@@ -1216,10 +1216,9 @@ hide_label(void)
 
 /*
  * Accent frame around the selected window's frame rect @r (output-local),
- * drawn below the window proxy so windows stacked above occlude it. It follows
- * the window's corner radius (cornerRadius, scaled like the proxy): one ring
- * with a rounded hole where the renderer draws rounded shapes, else four
- * square edges.
+ * drawn below the window proxy so windows stacked above occlude it. Where the
+ * renderer draws rounded shapes it is one ring rounded by cornerRadius (scaled
+ * like the proxy) for every window, else four square edges.
  */
 static void
 update_highlight(struct item *item, struct rect r, double alpha)
@@ -1242,8 +1241,14 @@ update_highlight(struct item *item, struct rect r, double alpha)
 	wlr_scene_node_set_position(&state.highlight->node,
 		state.layout_box.x + r.x, state.layout_box.y + r.y);
 
+	/* Outside: cornerRadius for every window, scaled like the proxy.
+	 * Inside: the window's own corners (square when maximized, tiled or
+	 * client-decorated); the window covers it, so square windows meet
+	 * the ring without a gap. */
 	double scale = item->frame.width > 0 ? r.width / item->frame.width : 1.0;
-	double radius = MIN(view_frame_corner_radius(item->view) * scale, MIN(w, h) / 2.0);
+	double half = MIN(w, h) / 2.0;
+	double radius = MIN(rc.corner_radius * scale, half);
+	double window_radius = MIN(view_frame_corner_radius(item->view) * scale, half);
 	bool ring = radius > 0 && state.renderer && state.renderer->features.rounded;
 	wlr_scene_node_set_enabled(&state.highlight_ring->node, ring);
 	for (int i = 0; i < 4; i++) {
@@ -1259,7 +1264,7 @@ update_highlight(struct item *item, struct rect r, double alpha)
 		struct wlr_fbox clip = { 0, 0, w + 2 * b, h + 2 * b };
 		struct wlr_fbox hole = { b + 1, b + 1, w - 2, h - 2 };
 		wlr_scene_rect_set_rounded(state.highlight_ring, &clip, (float)(radius + b),
-			&hole, (float)MAX(radius - 1, 0));
+			&hole, (float)MAX(window_radius - 1, 0));
 	} else {
 		/* Edges reach one pixel under the proxy, as the ring's hole does. */
 		struct wlr_box edges[4] = {
