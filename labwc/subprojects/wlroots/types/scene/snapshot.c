@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: MIT
  * Private overview snapshots. Same leaf sampling as outputs. */
 #include <limits.h>
-#include <wlr/render/vulkan.h>
 #include "render/drm_format_set.h"
 #define SNAPSHOT_MAX_BYTES (128u * 1024u * 1024u)
 #define SNAPSHOT_MAX_SIDE 4096
@@ -18,11 +17,6 @@ static void snapshot_buffer_destroy(struct wl_listener *listener, void *data) {
 }
 
 static bool scene_output_sdr(const struct wlr_output_state *state, struct wlr_output *output) {
-	/* shortcut: Vulkan target readback control fails on this builder; enable
-	 * only after its color/synchronization pixel tests pass. */
-	if (wlr_renderer_is_vk(output->renderer)) {
-		return false;
-	}
 	uint32_t format = state->committed & WLR_OUTPUT_STATE_RENDER_FORMAT ?
 		state->render_format : output->render_format;
 	if (format != DRM_FORMAT_XRGB8888 && format != DRM_FORMAT_ARGB8888 &&
