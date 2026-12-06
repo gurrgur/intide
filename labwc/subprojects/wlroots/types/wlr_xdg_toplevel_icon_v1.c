@@ -20,10 +20,69 @@ static struct wlr_xdg_toplevel_icon_v1 *icon_from_resource(struct wl_resource *r
 	return wl_resource_get_user_data(resource);
 }
 
+/*
+ * wl_buffer.release is unused for icon buffers: clients keep them until the
+ * icon is gone and destroy them when they like. Unlocking a client's shm
+ * buffer while its resource lives sends release anyway, and GTK 4 destroys
+ * a released buffer and again when its toplevel goes (use after free). So
+ * the icon's lock is dropped only after the client destroyed the wl_buffer.
+ */
+struct wlr_xdg_toplevel_icon_v1_buffer_hold {
+	struct wlr_buffer *buffer; // one lock
+	struct wl_listener resource_destroy;
+	struct wl_event_source *idle;
+	bool resource_gone, icon_gone;
+};
+
+static void hold_unlock(void *data) {
+	struct wlr_xdg_toplevel_icon_v1_buffer_hold *hold = data;
+	wlr_buffer_unlock(hold->buffer);
+	free(hold);
+}
+
+static void hold_handle_resource_destroy(struct wl_listener *listener, void *data) {
+	struct wlr_xdg_toplevel_icon_v1_buffer_hold *hold =
+		wl_container_of(listener, hold, resource_destroy);
+	struct wl_resource *resource = data;
+	wl_list_remove(&hold->resource_destroy.link);
+	hold->resource_gone = true;
+	if (!hold->icon_gone) {
+		return;
+	}
+	/* The resource is still alive during this signal: unlock afterwards. */
+	struct wl_event_loop *loop = wl_display_get_event_loop(
+		wl_client_get_display(wl_resource_get_client(resource)));
+	hold->idle = wl_event_loop_add_idle(loop, hold_unlock, hold);
+	if (hold->idle == NULL) {
+		// Release goes to an object the client already destroyed: ignored.
+		hold_unlock(hold);
+	}
+}
+
+static struct wlr_xdg_toplevel_icon_v1_buffer_hold *hold_create(
+		struct wlr_buffer *buffer, struct wl_resource *buffer_resource) {
+	struct wlr_xdg_toplevel_icon_v1_buffer_hold *hold = calloc(1, sizeof(*hold));
+	if (hold == NULL) {
+		return NULL;
+	}
+	hold->buffer = buffer;
+	hold->resource_destroy.notify = hold_handle_resource_destroy;
+	wl_resource_add_destroy_listener(buffer_resource, &hold->resource_destroy);
+	return hold;
+}
+
+/* The icon no longer needs the buffer. */
+static void hold_release(struct wlr_xdg_toplevel_icon_v1_buffer_hold *hold) {
+	hold->icon_gone = true;
+	if (hold->resource_gone && hold->idle == NULL) {
+		hold_unlock(hold);
+	}
+}
+
 static void icon_destroy(struct wlr_xdg_toplevel_icon_v1 *icon) {
 	struct wlr_xdg_toplevel_icon_v1_buffer *icon_buffer, *tmp;
 	wl_list_for_each_safe(icon_buffer, tmp, &icon->buffers, link) {
-		wlr_buffer_unlock(icon_buffer->buffer);
+		hold_release(icon_buffer->hold);
 		wl_list_remove(&icon_buffer->link);
 		free(icon_buffer);
 	}
@@ -82,21 +141,32 @@ static void icon_handle_add_buffer(struct wl_client *client, struct wl_resource 
 		return;
 	}
 
+	struct wlr_xdg_toplevel_icon_v1_buffer_hold *hold = hold_create(buffer, buffer_resource);
+	if (hold == NULL) {
+		wlr_buffer_unlock(buffer);
+		wl_resource_post_no_memory(resource);
+		return;
+	}
+
 	struct wlr_xdg_toplevel_icon_v1_buffer *icon_buffer;
 	wl_list_for_each(icon_buffer, &icon->buffers, link) {
 		if (icon_buffer->buffer->width == buffer->width && icon_buffer->scale == scale) {
-			wlr_buffer_unlock(icon_buffer->buffer);
+			hold_release(icon_buffer->hold);
 			icon_buffer->buffer = buffer;
+			icon_buffer->hold = hold;
 			return;
 		}
 	}
 
 	icon_buffer = calloc(1, sizeof(*icon_buffer));
 	if (icon_buffer == NULL) {
+		hold_release(hold);
 		wl_resource_post_no_memory(resource);
+		return;
 	}
 
 	icon_buffer->buffer = buffer;
+	icon_buffer->hold = hold;
 	icon_buffer->scale = scale;
 
 	wl_list_insert(&icon->buffers, &icon_buffer->link);

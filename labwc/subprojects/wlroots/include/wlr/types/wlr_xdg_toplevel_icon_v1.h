@@ -43,6 +43,10 @@ struct wlr_xdg_toplevel_icon_v1_buffer {
 	int scale;
 
 	struct wl_list link; // wlr_xdg_toplevel_icon_v1.buffers
+
+	struct {
+		struct wlr_xdg_toplevel_icon_v1_buffer_hold *hold;
+	} WLR_PRIVATE;
 };
 
 struct wlr_xdg_toplevel_icon_v1 {
