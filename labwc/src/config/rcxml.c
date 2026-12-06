@@ -1614,7 +1614,8 @@ rcxml_init(void)
 	rc.kb_numlock_enable = LAB_STATE_UNSPECIFIED;
 	rc.kb_layout_per_window = false;
 	rc.screen_edge_strength = 20;
-	rc.window_edge_strength = 20;
+	/* wfde: windows slide past each other freely, as on Windows 10/11 */
+	rc.window_edge_strength = 0;
 	rc.unsnap_threshold = 20;
 	rc.unmaximize_threshold = 150;
 

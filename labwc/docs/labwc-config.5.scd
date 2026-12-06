@@ -594,7 +594,8 @@ this is for compatibility with Openbox.
 
 	A strength of zero disables the corresponding resistance effect.
 
-	The default value for both parameters is 20 pixels.
+	The default is 20 pixels for screenEdgeStrength and 0 (disabled) for
+	windowEdgeStrength.
 
 *<resistance><unSnapThreshold>*
 	Sets the movement of cursor in pixel required for a tiled or maximized
