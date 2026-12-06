@@ -24,6 +24,7 @@
 #include "labwc.h"
 #include "output.h"
 #include "ssd.h"
+#include "scaled-buffer/scaled-icon-buffer.h"
 #include "ssd-internal.h"
 #include "scaled-buffer/scaled-font-buffer.h"
 #include "theme.h"
@@ -429,7 +430,14 @@ int __wrap_main(void) {
 			assert(t->title && t->tree->node.y == -ssd_titlebar_height(&view));
 			struct ssd_button *button;
 			wl_list_for_each(button, &t->buttons_left, link) {
-				assert(button->window_icon && button->hover_bg);
+				/* App icon: part of the titlebar, Win11 16px with 8px margins */
+				assert(button->window_icon && !button->hover_bg);
+				assert(!button->node->data);
+				assert(ssd_button_width(button->type) == 32);
+				struct wlr_scene_node *icon = &button->window_icon->scene_buffer->node;
+				assert(icon->x == 8 && icon->y == (ssd_titlebar_height(&view) - 16) / 2);
+				ssd_update_hovered_button(button->node);
+				assert(!server.hovered_button);
 			}
 			assert(!wl_list_empty(&t->buttons_right));
 			wl_list_for_each(button, &t->buttons_right, link) {

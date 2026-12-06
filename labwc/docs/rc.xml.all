@@ -465,6 +465,7 @@
       </mousebind>
     </context>
 
+    <!-- wfde: the window icon belongs to TitleBar; this context is unused -->
     <context name="Icon">
       <mousebind button="Left" action="Click">
         <action name="ShowMenu" menu="client-menu" atCursor="no" />

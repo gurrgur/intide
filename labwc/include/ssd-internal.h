@@ -28,7 +28,7 @@ struct ssd_state_title_width {
  * |  |  |  +--normal close icon image
  * |  |  |  +--hovered close icon image
  * |  |  |  +--...
- * |  |  +--window icon (LAB_NODE_BUTTON_WINDOW_ICON)
+ * |  |  +--window icon (no node descriptor: acts as the titlebar)
  * |  |  |  +--window icon image
  * |  |  +--...
  * |  +--active
@@ -161,6 +161,8 @@ struct ssd_button {
 	struct scaled_img_buffer *img_buffers[LAB_BS_ALL + 1];
 
 	struct scaled_icon_buffer *window_icon;
+	/* App icon only: frees it, as it has no node descriptor */
+	struct wl_listener icon_destroy;
 	struct wlr_scene_rect *hover_bg;
 	bool pressed;
 
@@ -169,6 +171,9 @@ struct ssd_button {
 
 struct wlr_buffer;
 struct wlr_scene_tree;
+
+/* Width of a titlebar element (the app icon is narrower than buttons) */
+int ssd_button_width(enum lab_node_type type);
 
 /* SSD internal helpers to create various SSD elements */
 struct ssd_button *attach_ssd_button(struct wl_list *button_parts,

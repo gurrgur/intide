@@ -97,13 +97,13 @@ ssd_titlebar_create(struct ssd *ssd)
 				theme->window[active].button_imgs[type];
 			attach_ssd_button(&subtree->buttons_left, type, parent,
 				imgs, x, y, view);
-			x += theme->window_button_width + theme->window_button_spacing;
+			x += ssd_button_width(type) + theme->window_button_spacing;
 		}
 
 		x = width - theme->window_titlebar_padding_width + theme->window_button_spacing;
 		for (int b = rc.nr_title_buttons_right - 1; b >= 0; b--) {
-			x -= theme->window_button_width + theme->window_button_spacing;
 			enum lab_node_type type = rc.title_buttons_right[b];
+			x -= ssd_button_width(type) + theme->window_button_spacing;
 			struct lab_img **imgs =
 				theme->window[active].button_imgs[type];
 			attach_ssd_button(&subtree->buttons_right, type, parent,
@@ -233,29 +233,42 @@ set_alt_button_icon(struct ssd *ssd, enum lab_node_type type, bool enable)
  * Usually this function just enables all the nodes for buttons, but some
  * buttons can be hidden for small windows (e.g. xterm -geometry 1x1).
  */
+/* Width of the first count elements of a button list, spacing included */
+static int
+buttons_width(struct wl_list *buttons, int count)
+{
+	int width = 0;
+	struct ssd_button *button;
+	wl_list_for_each(button, buttons, link) {
+		if (count-- <= 0) {
+			break;
+		}
+		width += ssd_button_width(button->type) + rc.theme->window_button_spacing;
+	}
+	return width;
+}
+
 static void
 update_visible_buttons(struct ssd *ssd)
 {
 	struct view *view = ssd->view;
 	struct theme *theme = rc.theme;
 	int width = MAX(view->current.width - 2 * theme->window_titlebar_padding_width, 0);
-	int button_width = theme->window_button_width;
-	int button_spacing = theme->window_button_spacing;
 	int button_count_left = rc.nr_title_buttons_left;
 	int button_count_right = rc.nr_title_buttons_right;
-
-	/* Make sure infinite loop never occurs */
-	assert(button_width > 0);
+	/* Both subtrees hold the same buttons */
+	struct ssd_titlebar_subtree *layout = &ssd->titlebar.subtrees[SSD_ACTIVE];
 
 	/*
 	 * The corner-left button is lastly removed as it's usually a window
-	 * menu button (or an app icon button in the future).
+	 * menu button or the app icon.
 	 *
 	 * There is spacing to the inside of each button, including between the
 	 * innermost buttons and the window title. See also get_title_offsets().
 	 */
-	while (width < ((button_width + button_spacing)
-			* (button_count_left + button_count_right))) {
+	while (button_count_left + button_count_right > 0
+			&& width < buttons_width(&layout->buttons_left, button_count_left)
+				+ buttons_width(&layout->buttons_right, button_count_right)) {
 		if (button_count_left > button_count_right) {
 			button_count_left--;
 		} else {
@@ -339,7 +352,7 @@ ssd_titlebar_update(struct ssd *ssd)
 		struct ssd_button *button;
 		wl_list_for_each(button, &subtree->buttons_left, link) {
 			wlr_scene_node_set_position(button->node, x, y);
-			x += theme->window_button_width + theme->window_button_spacing;
+			x += ssd_button_width(button->type) + theme->window_button_spacing;
 			if (button->hover_bg) {
 				ssd_reference_client(ssd, &button->hover_bg->node);
 			}
@@ -351,7 +364,7 @@ ssd_titlebar_update(struct ssd *ssd)
 
 		x = width - theme->window_titlebar_padding_width + theme->window_button_spacing;
 		wl_list_for_each(button, &subtree->buttons_right, link) {
-			x -= theme->window_button_width + theme->window_button_spacing;
+			x -= ssd_button_width(button->type) + theme->window_button_spacing;
 			wlr_scene_node_set_position(button->node, x, y);
 			if (button->hover_bg) {
 				ssd_reference_client(ssd, &button->hover_bg->node);
@@ -438,7 +451,6 @@ static void
 get_title_offsets(struct ssd *ssd, int *offset_left, int *offset_right)
 {
 	struct ssd_titlebar_subtree *subtree = &ssd->titlebar.subtrees[SSD_ACTIVE];
-	int button_width = rc.theme->window_button_width;
 	int button_spacing = rc.theme->window_button_spacing;
 	int padding_width = rc.theme->window_titlebar_padding_width;
 	*offset_left = padding_width;
@@ -447,12 +459,12 @@ get_title_offsets(struct ssd *ssd, int *offset_left, int *offset_right)
 	struct ssd_button *button;
 	wl_list_for_each(button, &subtree->buttons_left, link) {
 		if (button->node->enabled) {
-			*offset_left += button_width + button_spacing;
+			*offset_left += ssd_button_width(button->type) + button_spacing;
 		}
 	}
 	wl_list_for_each(button, &subtree->buttons_right, link) {
 		if (button->node->enabled) {
-			*offset_right += button_width + button_spacing;
+			*offset_right += ssd_button_width(button->type) + button_spacing;
 		}
 	}
 }
