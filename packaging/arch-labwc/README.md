@@ -1,5 +1,9 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Rounded window switcher (pkgrel 49)
+
+The Alt+Tab switcher's panel, highlight and thumbnails follow `cornerRadius`.
+
 ## Panels over fullscreen windows (pkgrel 48)
 
 Pressing Super over a fullscreen window shows the start menu together with the

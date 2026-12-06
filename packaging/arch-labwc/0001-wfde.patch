@@ -192,6 +192,26 @@ index 0000000..9ae6f0e
 +void buffer_ready_report(void);
 +
 +#endif
+diff --git a/include/common/lab-scene-rect.h b/include/common/lab-scene-rect.h
+index 5005fbb..c572009 100644
+--- a/include/common/lab-scene-rect.h
++++ b/include/common/lab-scene-rect.h
+@@ -12,12 +12,15 @@ struct lab_scene_rect_options {
+ 	float *bg_color; /* can be NULL */
+ 	int width;
+ 	int height;
++	/* Rounded corners (outer edge); needs renderer support, else square */
++	int corner_radius;
+ };
+ 
+ struct lab_scene_rect {
+ 	struct wlr_scene_tree *tree;
+ 	int border_width;
+ 	int nr_borders;
++	int corner_radius;
+ 	struct border_scene *borders;
+ 	struct wlr_scene_rect *fill;
+ 
 diff --git a/include/common/repaint-diagnostics.h b/include/common/repaint-diagnostics.h
 new file mode 100644
 index 0000000..95c8797
@@ -1716,6 +1736,103 @@ index 0000000..5b7cee4
 +	}
 +	held_commits = held_ns_total = held_ns_max = 0;
 +}
+diff --git a/src/common/lab-scene-rect.c b/src/common/lab-scene-rect.c
+index 6689d48..0aac9ec 100644
+--- a/src/common/lab-scene-rect.c
++++ b/src/common/lab-scene-rect.c
+@@ -2,12 +2,15 @@
+ #include "common/lab-scene-rect.h"
+ #include <assert.h>
+ #include <wlr/types/wlr_scene.h>
++#include "common/macros.h"
+ #include "common/mem.h"
+ #include "common/scene-helpers.h"
+ 
+ struct border_scene {
+ 	struct wlr_scene_tree *tree;
+ 	struct wlr_scene_rect *top, *bottom, *left, *right;
++	/* Rounded: one rect clipped to the outline with the inside cut out */
++	struct wlr_scene_rect *ring;
+ };
+ 
+ static void
+@@ -26,6 +29,7 @@ lab_scene_rect_create(struct wlr_scene_tree *parent,
+ 	struct lab_scene_rect *rect = znew(*rect);
+ 	rect->border_width = opts->border_width;
+ 	rect->nr_borders = opts->nr_borders;
++	rect->corner_radius = opts->corner_radius;
+ 	rect->borders = znew_n(rect->borders[0], opts->nr_borders);
+ 	rect->tree = lab_wlr_scene_tree_create(parent);
+ 
+@@ -41,6 +45,9 @@ lab_scene_rect_create(struct wlr_scene_tree *parent,
+ 		border->right = lab_wlr_scene_rect_create(border->tree, 0, 0, color);
+ 		border->bottom = lab_wlr_scene_rect_create(border->tree, 0, 0, color);
+ 		border->left = lab_wlr_scene_rect_create(border->tree, 0, 0, color);
++		if (rect->corner_radius > 0) {
++			border->ring = lab_wlr_scene_rect_create(border->tree, 0, 0, color);
++		}
+ 	}
+ 
+ 	rect->node_destroy.notify = handle_node_destroy;
+@@ -52,7 +59,8 @@ lab_scene_rect_create(struct wlr_scene_tree *parent,
+ }
+ 
+ static void
+-resize_border(struct border_scene *border, int border_width, int width, int height)
++resize_border(struct border_scene *border, int border_width, int width, int height,
++		int radius)
+ {
+ 	/*
+ 	 * The border is drawn like below:
+@@ -72,6 +80,25 @@ resize_border(struct border_scene *border, int border_width, int width, int heig
+ 	}
+ 	wlr_scene_node_set_enabled(&border->tree->node, true);
+ 
++	if (border->ring) {
++		/* Only the ring is shaded: the renderer skips the hole's core */
++		struct wlr_fbox outer = { 0, 0, width, height };
++		struct wlr_fbox inner = { border_width, border_width,
++			width - 2 * border_width, height - 2 * border_width };
++		wlr_scene_rect_set_size(border->ring, width, height);
++		wlr_scene_rect_set_rounded(border->ring, &outer, radius,
++			&inner, MAX(radius - border_width, 0));
++		struct wlr_scene_rect *edges[4] = { border->top, border->bottom,
++			border->left, border->right };
++		for (int i = 0; i < 4; i++) {
++			wlr_scene_node_set_enabled(&edges[i]->node, radius <= 0);
++		}
++		wlr_scene_node_set_enabled(&border->ring->node, radius > 0);
++		if (radius > 0) {
++			return;
++		}
++	}
++
+ 	wlr_scene_node_set_position(&border->top->node, 0, 0);
+ 	wlr_scene_node_set_position(&border->bottom->node, 0, height - border_width);
+ 	wlr_scene_node_set_position(&border->left->node, 0, border_width);
+@@ -91,14 +118,21 @@ lab_scene_rect_set_size(struct lab_scene_rect *rect, int width, int height)
+ 
+ 	for (int i = 0; i < rect->nr_borders; i++) {
+ 		struct border_scene *border = &rect->borders[i];
++		/* Nested borders follow the outline inwards */
+ 		resize_border(border, border_width,
+ 			width - 2 * border_width * i,
+-			height - 2 * border_width * i);
++			height - 2 * border_width * i,
++			MAX(rect->corner_radius - border_width * i, 0));
+ 		wlr_scene_node_set_position(&border->tree->node,
+ 			i * border_width, i * border_width);
+ 	}
+ 
+ 	if (rect->fill) {
+ 		wlr_scene_rect_set_size(rect->fill, width, height);
++		if (rect->corner_radius > 0) {
++			wlr_scene_rect_set_rounded(rect->fill,
++				&(struct wlr_fbox){ 0, 0, width, height },
++				rect->corner_radius, NULL, 0);
++		}
+ 	}
+ }
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
 index b341e8e..ce4b4c9 100644
 --- a/src/config/rcxml.c
@@ -1820,8 +1937,29 @@ index c687ff4..c7ade0a 100644
  
  			osd_output->tree_destroy.notify = handle_osd_tree_destroy;
  			wl_signal_add(&osd_output->tree->node.events.destroy,
+diff --git a/src/cycle/osd-classic.c b/src/cycle/osd-classic.c
+index 7e5abfb..c477cc7 100644
+--- a/src/cycle/osd-classic.c
++++ b/src/cycle/osd-classic.c
+@@ -120,6 +120,7 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
+ 		.bg_color = bg_color,
+ 		.width = w,
+ 		.height = h,
++		.corner_radius = rc.corner_radius,
+ 	};
+ 	lab_scene_rect_create(osd_output->tree, &bg_opts);
+ 
+@@ -202,6 +203,8 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
+ 			.bg_color = active_bg_color,
+ 			.width = w - 2 * padding,
+ 			.height = switcher_theme->item_height,
++			/* List rows: a smaller radius, nested inside the panel */
++			.corner_radius = rc.corner_radius / 2,
+ 		};
+ 		struct lab_scene_rect *highlight_rect = lab_scene_rect_create(
+ 			item->active_tree, &highlight_opts);
 diff --git a/src/cycle/osd-thumbnail.c b/src/cycle/osd-thumbnail.c
-index defedf0..c28c83c 100644
+index defedf0..faf9a95 100644
 --- a/src/cycle/osd-thumbnail.c
 +++ b/src/cycle/osd-thumbnail.c
 @@ -1,8 +1,6 @@
@@ -1939,7 +2077,15 @@ index defedf0..c28c83c 100644
  static struct scaled_font_buffer *
  create_label(struct wlr_scene_tree *parent, struct view *view,
  		struct window_switcher_thumbnail_theme *switcher_theme,
-@@ -166,18 +130,19 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+@@ -158,6 +122,7 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
+ 		.bg_color = switcher_theme->item_active_bg_color,
+ 		.width = switcher_theme->item_width,
+ 		.height = switcher_theme->item_height,
++		.corner_radius = rc.corner_radius,
+ 	};
+ 	item->active_bg = lab_scene_rect_create(tree, &opts);
+ 
+@@ -166,18 +131,24 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
  		switcher_theme->item_height, (float[4]) {0});
  
  	/* thumbnail */
@@ -1966,11 +2112,24 @@ index defedf0..c28c83c 100644
 +		pixman_region32_init_rect(&clip, 0, 0, thumb_box.width, thumb_box.height);
 +		wlr_scene_tree_set_clip_region(thumb, &clip);
 +		pixman_region32_fini(&clip);
++		/* Nested inside the rounded highlight: a smaller radius */
++		if (rc.corner_radius > 0) {
++			wlr_scene_tree_set_rounded_clip(thumb, &(struct wlr_fbox){
++				0, 0, thumb_box.width, thumb_box.height }, rc.corner_radius / 2.0f);
++		}
 +		add_thumb_node(thumb, &view->content_tree->node, 0, 0,
 +			(double)thumb_box.width / view->current.width);
  	}
  
  	/* title */
+@@ -290,6 +261,7 @@ cycle_osd_thumbnail_init(struct cycle_osd_output *osd_output)
+ 		.bg_color = theme->osd_bg_color,
+ 		.width = items_width + 2 * padding,
+ 		.height = items_height + 2 * padding,
++		.corner_radius = rc.corner_radius,
+ 	};
+ 	struct lab_scene_rect *bg =
+ 		lab_scene_rect_create(osd_output->tree, &bg_opts);
 diff --git a/src/desktop.c b/src/desktop.c
 index 57ef9e3..f6bc030 100644
 --- a/src/desktop.c
