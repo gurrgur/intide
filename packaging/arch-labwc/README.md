@@ -1,5 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Vulkan animations and GPU timers (pkgrel 53)
+
+The overview and maximize animations run on the Vulkan renderer (snapshots
+were disabled there), Vulkan reports composite GPU time to the trace, and
+`labwc-wfde-input capture SECONDS` records like a screencast.
+
 ## Performance trace (pkgrel 52)
 
 `LABWC_PERF=<file>` or `kill -USR2 $LABWC_PID` traces main-loop stalls,

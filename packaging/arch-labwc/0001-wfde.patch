@@ -1479,7 +1479,7 @@ index 3a5c6d0..242de1d 100644
  	struct wlr_ext_workspace_handle_v1 *ext_workspace;
  };
 diff --git a/meson.build b/meson.build
-index 283cbb5..a4de851 100644
+index 283cbb5..883f51d 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -69,6 +69,7 @@ drm_full = dependency('libdrm', required: wlroots.get_variable('have_drm_backend
@@ -1498,7 +1498,7 @@ index 283cbb5..a4de851 100644
    cairo,
    drm,
    pangocairo,
-@@ -193,12 +195,61 @@ subdir('src')
+@@ -193,12 +195,62 @@ subdir('src')
  subdir('docs')
  subdir('clients')
  
@@ -1511,7 +1511,8 @@ index 283cbb5..a4de851 100644
 +
 +# Synthetic input for wfde-perf scenarios, installed with the compositor
 +input_protocols = []
-+foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable-v1.xml']
++foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable-v1.xml',
++    'wlr-screencopy-unstable-v1.xml']
 +  path = 'protocols' / xml
 +  input_protocols += custom_target(xml + '-client-header', input: path,
 +    output: '@BASENAME@-client-protocol.h',
@@ -1561,7 +1562,7 @@ index 283cbb5..a4de851 100644
    meson.project_name(),
    labwc_sources,
    include_directories: [labwc_inc],
-@@ -207,6 +258,18 @@ executable(
+@@ -207,6 +259,18 @@ executable(
    link_args: link_args,
  )
  
@@ -1755,6 +1756,243 @@ index 0000000..fb6a571
 +    <event name="result">
 +      <arg name="token" type="uint"/>
 +      <arg name="status" type="uint" enum="status"/>
++    </event>
++  </interface>
++</protocol>
+diff --git a/protocols/wlr-screencopy-unstable-v1.xml b/protocols/wlr-screencopy-unstable-v1.xml
+new file mode 100644
+index 0000000..85b57d7
+--- /dev/null
++++ b/protocols/wlr-screencopy-unstable-v1.xml
+@@ -0,0 +1,231 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="wlr_screencopy_unstable_v1">
++  <copyright>
++    Copyright © 2018 Simon Ser
++    Copyright © 2019 Andri Yngvason
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++
++  <description summary="screen content capturing on client buffers">
++    This protocol allows clients to ask the compositor to copy part of the
++    screen content to a client buffer.
++
++    Warning! The protocol described in this file is experimental and
++    backward incompatible changes may be made. Backward compatible changes
++    may be added together with the corresponding interface version bump.
++    Backward incompatible changes are done by bumping the version number in
++    the protocol and interface names and resetting the interface version.
++    Once the protocol is to be declared stable, the 'z' prefix and the
++    version number in the protocol and interface names are removed and the
++    interface version number is reset.
++  </description>
++
++  <interface name="zwlr_screencopy_manager_v1" version="3">
++    <description summary="manager to inform clients and begin capturing">
++      This object is a manager which offers requests to start capturing from a
++      source.
++    </description>
++
++    <request name="capture_output">
++      <description summary="capture an output">
++        Capture the next frame of an entire output.
++      </description>
++      <arg name="frame" type="new_id" interface="zwlr_screencopy_frame_v1"/>
++      <arg name="overlay_cursor" type="int"
++        summary="composite cursor onto the frame"/>
++      <arg name="output" type="object" interface="wl_output"/>
++    </request>
++
++    <request name="capture_output_region">
++      <description summary="capture an output's region">
++        Capture the next frame of an output's region.
++
++        The region is given in output logical coordinates, see
++        xdg_output.logical_size. The region will be clipped to the output's
++        extents.
++      </description>
++      <arg name="frame" type="new_id" interface="zwlr_screencopy_frame_v1"/>
++      <arg name="overlay_cursor" type="int"
++        summary="composite cursor onto the frame"/>
++      <arg name="output" type="object" interface="wl_output"/>
++      <arg name="x" type="int"/>
++      <arg name="y" type="int"/>
++      <arg name="width" type="int"/>
++      <arg name="height" type="int"/>
++    </request>
++
++    <request name="destroy" type="destructor">
++      <description summary="destroy the manager">
++        All objects created by the manager will still remain valid, until their
++        appropriate destroy request has been called.
++      </description>
++    </request>
++  </interface>
++
++  <interface name="zwlr_screencopy_frame_v1" version="3">
++    <description summary="a frame ready for copy">
++      This object represents a single frame.
++
++      When created, a series of buffer events will be sent, each representing a
++      supported buffer type. The "buffer_done" event is sent afterwards to
++      indicate that all supported buffer types have been enumerated. The client
++      will then be able to send a "copy" request. If the capture is successful,
++      the compositor will send a "flags" event followed by a "ready" event.
++
++      For objects version 2 or lower, wl_shm buffers are always supported, ie.
++      the "buffer" event is guaranteed to be sent.
++
++      If the capture failed, the "failed" event is sent. This can happen anytime
++      before the "ready" event.
++
++      Once either a "ready" or a "failed" event is received, the client should
++      destroy the frame.
++    </description>
++
++    <event name="buffer">
++      <description summary="wl_shm buffer information">
++        Provides information about wl_shm buffer parameters that need to be
++        used for this frame. This event is sent once after the frame is created
++        if wl_shm buffers are supported.
++      </description>
++      <arg name="format" type="uint" enum="wl_shm.format" summary="buffer format"/>
++      <arg name="width" type="uint" summary="buffer width"/>
++      <arg name="height" type="uint" summary="buffer height"/>
++      <arg name="stride" type="uint" summary="buffer stride"/>
++    </event>
++
++    <request name="copy">
++      <description summary="copy the frame">
++        Copy the frame to the supplied buffer. The buffer must have the
++        correct size, see zwlr_screencopy_frame_v1.buffer and
++        zwlr_screencopy_frame_v1.linux_dmabuf. The buffer needs to have a
++        supported format.
++
++        If the frame is successfully copied, "flags" and "ready" events are
++        sent. Otherwise, a "failed" event is sent.
++      </description>
++      <arg name="buffer" type="object" interface="wl_buffer"/>
++    </request>
++
++    <enum name="error">
++      <entry name="already_used" value="0"
++        summary="the object has already been used to copy a wl_buffer"/>
++      <entry name="invalid_buffer" value="1"
++        summary="buffer attributes are invalid"/>
++    </enum>
++
++    <enum name="flags" bitfield="true">
++      <entry name="y_invert" value="1" summary="contents are y-inverted"/>
++    </enum>
++
++    <event name="flags">
++      <description summary="frame flags">
++        Provides flags about the frame. This event is sent once before the
++        "ready" event.
++      </description>
++      <arg name="flags" type="uint" enum="flags" summary="frame flags"/>
++    </event>
++
++    <event name="ready">
++      <description summary="indicates frame is available for reading">
++        Called as soon as the frame is copied, indicating it is available
++        for reading. This event includes the time at which the presentation took place.
++
++        The timestamp is expressed as tv_sec_hi, tv_sec_lo, tv_nsec triples,
++        each component being an unsigned 32-bit value. Whole seconds are in
++        tv_sec which is a 64-bit value combined from tv_sec_hi and tv_sec_lo,
++        and the additional fractional part in tv_nsec as nanoseconds. Hence,
++        for valid timestamps tv_nsec must be in [0, 999999999]. The seconds part
++        may have an arbitrary offset at start.
++
++        After receiving this event, the client should destroy the object.
++      </description>
++      <arg name="tv_sec_hi" type="uint"
++           summary="high 32 bits of the seconds part of the timestamp"/>
++      <arg name="tv_sec_lo" type="uint"
++           summary="low 32 bits of the seconds part of the timestamp"/>
++      <arg name="tv_nsec" type="uint"
++           summary="nanoseconds part of the timestamp"/>
++    </event>
++
++    <event name="failed">
++      <description summary="frame copy failed">
++        This event indicates that the attempted frame copy has failed.
++
++        After receiving this event, the client should destroy the object.
++      </description>
++    </event>
++
++    <request name="destroy" type="destructor">
++      <description summary="delete this object, used or not">
++        Destroys the frame. This request can be sent at any time by the client.
++      </description>
++    </request>
++
++    <!-- Version 2 additions -->
++    <request name="copy_with_damage" since="2">
++      <description summary="copy the frame when it's damaged">
++        Same as copy, except it waits until there is damage to copy.
++      </description>
++      <arg name="buffer" type="object" interface="wl_buffer"/>
++    </request>
++
++    <event name="damage" since="2">
++      <description summary="carries the coordinates of the damaged region">
++        This event is sent right before the ready event when copy_with_damage is
++        requested. It may be generated multiple times for each copy_with_damage
++        request.
++
++        The arguments describe a box around an area that has changed since the
++        last copy request that was derived from the current screencopy manager
++        instance.
++
++        The union of all regions received between the call to copy_with_damage
++        and a ready event is the total damage since the prior ready event.
++      </description>
++      <arg name="x" type="uint" summary="damaged x coordinates"/>
++      <arg name="y" type="uint" summary="damaged y coordinates"/>
++      <arg name="width" type="uint" summary="current width"/>
++      <arg name="height" type="uint" summary="current height"/>
++    </event>
++
++    <!-- Version 3 additions -->
++    <event name="linux_dmabuf" since="3">
++      <description summary="linux-dmabuf buffer information">
++        Provides information about linux-dmabuf buffer parameters that need to
++        be used for this frame. This event is sent once after the frame is
++        created if linux-dmabuf buffers are supported.
++      </description>
++      <arg name="format" type="uint" summary="fourcc pixel format"/>
++      <arg name="width" type="uint" summary="buffer width"/>
++      <arg name="height" type="uint" summary="buffer height"/>
++    </event>
++
++    <event name="buffer_done" since="3">
++      <description summary="all buffer types reported">
++        This event is sent once after all buffer events have been sent.
++
++        The client should proceed to create a buffer of one of the supported
++        types, and send a "copy" request.
++      </description>
 +    </event>
 +  </interface>
 +</protocol>
@@ -11124,6 +11362,43 @@ index 6b852dc..a329d4d 100644
  };
  
  bool is_gles2_pixel_format_supported(const struct wlr_gles2_renderer *renderer,
+diff --git a/subprojects/wlroots/include/render/vulkan.h b/subprojects/wlroots/include/render/vulkan.h
+index f96619f..6efa8eb 100644
+--- a/subprojects/wlroots/include/render/vulkan.h
++++ b/subprojects/wlroots/include/render/vulkan.h
+@@ -49,6 +49,10 @@ struct wlr_vk_device {
+ 	uint32_t queue_family;
+ 	VkQueue queue;
+ 
++	// Private (labwc-wfde): GPU timestamps for render timers; 0 bits: none
++	uint32_t timestamp_valid_bits;
++	float timestamp_period; // ns per tick
++
+ 	struct {
+ 		PFN_vkGetMemoryFdPropertiesKHR vkGetMemoryFdPropertiesKHR;
+ 		PFN_vkWaitSemaphoresKHR vkWaitSemaphoresKHR;
+@@ -432,9 +436,21 @@ struct wlr_vk_render_pass {
+ 	struct wlr_drm_syncobj_timeline *signal_timeline;
+ 	uint64_t signal_point;
+ 
++	struct wlr_vk_render_timer *timer;
++
+ 	struct wl_array textures; // struct wlr_vk_render_pass_texture
+ };
+ 
++// Private (labwc-wfde): GPU time of one render pass via timestamp queries
++struct wlr_vk_render_timer {
++	struct wlr_render_timer base;
++	struct wlr_vk_renderer *renderer;
++	VkQueryPool pool;
++	bool submitted; // the timestamps are in a submitted command buffer
++};
++
++struct wlr_vk_render_timer *vulkan_get_render_timer(struct wlr_render_timer *timer);
++
+ struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *renderer,
+ 	struct wlr_vk_render_buffer *buffer, const struct wlr_buffer_pass_options *options);
+ 
 diff --git a/subprojects/wlroots/include/types/wlr_output.h b/subprojects/wlroots/include/types/wlr_output.h
 index fdbffaf..e536eed 100644
 --- a/subprojects/wlroots/include/types/wlr_output.h
@@ -11955,6 +12230,149 @@ index 0000000..33292f7
 +	v_texcoord = (pos3 * tex_proj).xy;
 +	v_pos = pixel_box.xy + pos * pixel_box.zw;
 +}
+diff --git a/subprojects/wlroots/render/vulkan/pass.c b/subprojects/wlroots/render/vulkan/pass.c
+index 503e37c..a6ab1b1 100644
+--- a/subprojects/wlroots/render/vulkan/pass.c
++++ b/subprojects/wlroots/render/vulkan/pass.c
+@@ -340,6 +340,10 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
+ 	}
+ 
+ 	vkCmdEndRenderPass(render_cb->vk);
++	if (pass->timer) {
++		vkCmdWriteTimestamp(render_cb->vk, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
++			pass->timer->pool, 1);
++	}
+ 
+ 	size_t pass_textures_len = pass->textures.size / sizeof(struct wlr_vk_render_pass_texture);
+ 	size_t render_wait_cap = (1 + pass_textures_len) * WLR_DMABUF_MAX_PLANES;
+@@ -632,6 +636,9 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
+ 		wlr_vk_error("vkQueueSubmit", res);
+ 		goto error;
+ 	}
++	if (pass->timer) {
++		pass->timer->submitted = true;
++	}
+ 
+ 	free(render_wait);
+ 
+@@ -1317,6 +1324,14 @@ struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *rend
+ 		return NULL;
+ 	}
+ 
++	if (options != NULL && options->timer != NULL) {
++		pass->timer = vulkan_get_render_timer(options->timer);
++		pass->timer->submitted = false;
++		vkCmdResetQueryPool(cb->vk, pass->timer->pool, 0, 2);
++		vkCmdWriteTimestamp(cb->vk, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
++			pass->timer->pool, 0);
++	}
++
+ 	if (!renderer->dummy3d_image_transitioned) {
+ 		renderer->dummy3d_image_transitioned = true;
+ 		vulkan_change_layout(cb->vk, renderer->dummy3d_image,
+diff --git a/subprojects/wlroots/render/vulkan/renderer.c b/subprojects/wlroots/render/vulkan/renderer.c
+index da17a47..3a23eef 100644
+--- a/subprojects/wlroots/render/vulkan/renderer.c
++++ b/subprojects/wlroots/render/vulkan/renderer.c
+@@ -1485,6 +1485,74 @@ static struct wlr_render_pass *vulkan_begin_buffer_pass(struct wlr_renderer *wlr
+ 	return &render_pass->base;
+ }
+ 
++static const struct wlr_render_timer_impl render_timer_impl;
++
++struct wlr_vk_render_timer *vulkan_get_render_timer(struct wlr_render_timer *wlr_timer) {
++	assert(wlr_timer->impl == &render_timer_impl);
++	struct wlr_vk_render_timer *timer = wl_container_of(wlr_timer, timer, base);
++	return timer;
++}
++
++static struct wlr_render_timer *vulkan_render_timer_create(struct wlr_renderer *wlr_renderer) {
++	struct wlr_vk_renderer *renderer = vulkan_get_renderer(wlr_renderer);
++	if (renderer->dev->timestamp_valid_bits == 0) {
++		wlr_log(WLR_ERROR, "can't create timer, the queue has no timestamps");
++		return NULL;
++	}
++	struct wlr_vk_render_timer *timer = calloc(1, sizeof(*timer));
++	if (!timer) {
++		return NULL;
++	}
++	VkQueryPoolCreateInfo info = {
++		.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
++		.queryType = VK_QUERY_TYPE_TIMESTAMP,
++		.queryCount = 2,
++	};
++	VkResult res = vkCreateQueryPool(renderer->dev->dev, &info, NULL, &timer->pool);
++	if (res != VK_SUCCESS) {
++		wlr_vk_error("vkCreateQueryPool", res);
++		free(timer);
++		return NULL;
++	}
++	timer->base.impl = &render_timer_impl;
++	timer->renderer = renderer;
++	return &timer->base;
++}
++
++static int vulkan_render_timer_get_duration_ns(struct wlr_render_timer *wlr_timer) {
++	struct wlr_vk_render_timer *timer = vulkan_get_render_timer(wlr_timer);
++	if (!timer->submitted) {
++		return -1;
++	}
++	uint64_t ticks[2];
++	VkResult res = vkGetQueryPoolResults(timer->renderer->dev->dev, timer->pool,
++		0, 2, sizeof(ticks), ticks, sizeof(ticks[0]), VK_QUERY_RESULT_64_BIT);
++	if (res != VK_SUCCESS) {
++		return -1; // VK_NOT_READY: the GPU isn't done yet
++	}
++	uint32_t bits = timer->renderer->dev->timestamp_valid_bits;
++	uint64_t mask = bits >= 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1;
++	return (int)((double)((ticks[1] - ticks[0]) & mask) * timer->renderer->dev->timestamp_period);
++}
++
++static void vulkan_render_timer_destroy(struct wlr_render_timer *wlr_timer) {
++	struct wlr_vk_render_timer *timer = vulkan_get_render_timer(wlr_timer);
++	VkDevice dev = timer->renderer->dev->dev;
++	if (timer->submitted) {
++		// The pool must outlive its command buffer
++		uint64_t ticks[2];
++		vkGetQueryPoolResults(dev, timer->pool, 0, 2, sizeof(ticks), ticks,
++			sizeof(ticks[0]), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
++	}
++	vkDestroyQueryPool(dev, timer->pool, NULL);
++	free(timer);
++}
++
++static const struct wlr_render_timer_impl render_timer_impl = {
++	.get_duration_ns = vulkan_render_timer_get_duration_ns,
++	.destroy = vulkan_render_timer_destroy,
++};
++
+ static const struct wlr_renderer_impl renderer_impl = {
+ 	.get_texture_formats = vulkan_get_texture_formats,
+ 	.get_render_formats = vulkan_get_render_formats,
+@@ -1492,6 +1560,7 @@ static const struct wlr_renderer_impl renderer_impl = {
+ 	.get_drm_fd = vulkan_get_drm_fd,
+ 	.texture_from_buffer = vulkan_texture_from_buffer,
+ 	.begin_buffer_pass = vulkan_begin_buffer_pass,
++	.render_timer_create = vulkan_render_timer_create,
+ };
+ 
+ // Initializes the VkDescriptorSetLayout and VkPipelineLayout needed
+diff --git a/subprojects/wlroots/render/vulkan/vulkan.c b/subprojects/wlroots/render/vulkan/vulkan.c
+index 0c0445d..bf74a69 100644
+--- a/subprojects/wlroots/render/vulkan/vulkan.c
++++ b/subprojects/wlroots/render/vulkan/vulkan.c
+@@ -500,6 +500,11 @@ struct wlr_vk_device *vulkan_device_create(struct wlr_vk_instance *ini,
+ 			}
+ 		}
+ 		assert(graphics_found);
++
++		VkPhysicalDeviceProperties phdev_props;
++		vkGetPhysicalDeviceProperties(phdev, &phdev_props);
++		dev->timestamp_valid_bits = queue_props[dev->queue_family].timestampValidBits;
++		dev->timestamp_period = phdev_props.limits.timestampPeriod;
+ 	}
+ 
+ 	bool exportable_semaphore = false, importable_semaphore = false;
 diff --git a/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c b/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
 index 7d4b892..09a78a0 100644
 --- a/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
@@ -12263,14 +12681,13 @@ index 0000000..7cc1e7d
 +}
 diff --git a/subprojects/wlroots/types/scene/snapshot.c b/subprojects/wlroots/types/scene/snapshot.c
 new file mode 100644
-index 0000000..648a729
+index 0000000..de5dcab
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/snapshot.c
-@@ -0,0 +1,344 @@
+@@ -0,0 +1,338 @@
 +/* SPDX-License-Identifier: MIT
 + * Private overview snapshots. Same leaf sampling as outputs. */
 +#include <limits.h>
-+#include <wlr/render/vulkan.h>
 +#include "render/drm_format_set.h"
 +#define SNAPSHOT_MAX_BYTES (128u * 1024u * 1024u)
 +#define SNAPSHOT_MAX_SIDE 4096
@@ -12287,11 +12704,6 @@ index 0000000..648a729
 +}
 +
 +static bool scene_output_sdr(const struct wlr_output_state *state, struct wlr_output *output) {
-+	/* shortcut: Vulkan target readback control fails on this builder; enable
-+	 * only after its color/synchronization pixel tests pass. */
-+	if (wlr_renderer_is_vk(output->renderer)) {
-+		return false;
-+	}
 +	uint32_t format = state->committed & WLR_OUTPUT_STATE_RENDER_FORMAT ?
 +		state->render_format : output->render_format;
 +	if (format != DRM_FORMAT_XRGB8888 && format != DRM_FORMAT_ARGB8888 &&
@@ -13909,10 +14321,10 @@ index a027faa..6f971e3 100644
  };
 diff --git a/t/labwc-wfde-input.c b/t/labwc-wfde-input.c
 new file mode 100644
-index 0000000..c4deb9c
+index 0000000..ae58c38
 --- /dev/null
 +++ b/t/labwc-wfde-input.c
-@@ -0,0 +1,263 @@
+@@ -0,0 +1,369 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Synthetic input for scripted performance scenarios (wfde-perf), through
@@ -13926,17 +14338,21 @@ index 0000000..c4deb9c
 + *                                               press, move in 4 ms steps, release;
 + *                                               alt: hold Alt (move a window anywhere),
 + *                                               alt-right: Alt + right button (resize)
++ *   labwc-wfde-input capture SECONDS            capture the output repeatedly into one
++ *                                               reused shm buffer (wlr-screencopy), like
++ *                                               a screencast; prints frames to stdout
 + *
 + * Coordinates are output-layout pixels of a single output whose size is
 + * given by WFDE_INPUT_SIZE=WxH (default 1920x1080). Keys are evdev names
 + * without the KEY_ prefix in lower case, e.g. "tab", "up", "leftmeta".
 + */
-+#define _POSIX_C_SOURCE 200809L
++#define _GNU_SOURCE
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
 +#include <strings.h>
 +#include <sys/mman.h>
++#include <fcntl.h>
 +#include <time.h>
 +#include <unistd.h>
 +#include <linux/input-event-codes.h>
@@ -13944,11 +14360,15 @@ index 0000000..c4deb9c
 +#include <xkbcommon/xkbcommon.h>
 +#include "virtual-keyboard-unstable-v1-client-protocol.h"
 +#include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
++#include "wlr-screencopy-unstable-v1-client-protocol.h"
 +
 +static struct wl_display *display;
 +static struct wl_seat *seat;
 +static struct zwp_virtual_keyboard_manager_v1 *keyboard_manager;
 +static struct zwlr_virtual_pointer_manager_v1 *pointer_manager;
++static struct zwlr_screencopy_manager_v1 *screencopy_manager;
++static struct wl_shm *shm;
++static struct wl_output *output;
 +static struct zwp_virtual_keyboard_v1 *keyboard;
 +static struct zwlr_virtual_pointer_v1 *pointer;
 +static struct xkb_keymap *keymap;
@@ -13966,6 +14386,13 @@ index 0000000..c4deb9c
 +	} else if (!strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name)) {
 +		pointer_manager = wl_registry_bind(registry, name,
 +			&zwlr_virtual_pointer_manager_v1_interface, 1);
++	} else if (!strcmp(interface, zwlr_screencopy_manager_v1_interface.name)) {
++		screencopy_manager = wl_registry_bind(registry, name,
++			&zwlr_screencopy_manager_v1_interface, 1);
++	} else if (!strcmp(interface, wl_shm_interface.name)) {
++		shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
++	} else if (!strcmp(interface, wl_output_interface.name) && !output) {
++		output = wl_registry_bind(registry, name, &wl_output_interface, 1);
 +	}
 +}
 +
@@ -14078,11 +14505,99 @@ index 0000000..c4deb9c
 +	wl_display_flush(display);
 +}
 +
++/* One shm buffer, created on the first frame and reused like a screencast */
++static struct {
++	struct wl_buffer *buffer;
++	uint32_t format, width, height, stride;
++	int state; /* 0 pending, 1 ready, -1 failed */
++} capture;
++
++static void
++handle_capture_buffer(void *data, struct zwlr_screencopy_frame_v1 *frame,
++		uint32_t format, uint32_t w, uint32_t h, uint32_t stride)
++{
++	if (capture.buffer && (format != capture.format || w != capture.width
++			|| h != capture.height || stride != capture.stride)) {
++		wl_buffer_destroy(capture.buffer);
++		capture.buffer = NULL;
++	}
++	if (!capture.buffer) {
++		size_t size = (size_t)stride * h;
++		int fd = memfd_create("labwc-wfde-capture", MFD_CLOEXEC);
++		if (fd < 0 || ftruncate(fd, size) < 0) {
++			perror("shm");
++			exit(1);
++		}
++		struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
++		capture.buffer = wl_shm_pool_create_buffer(pool, 0, w, h, stride, format);
++		wl_shm_pool_destroy(pool);
++		close(fd);
++		capture.format = format;
++		capture.width = w;
++		capture.height = h;
++		capture.stride = stride;
++	}
++	zwlr_screencopy_frame_v1_copy(frame, capture.buffer);
++}
++
++static void
++handle_capture_flags(void *data, struct zwlr_screencopy_frame_v1 *frame, uint32_t flags)
++{
++}
++
++static void
++handle_capture_ready(void *data, struct zwlr_screencopy_frame_v1 *frame,
++		uint32_t sec_hi, uint32_t sec_lo, uint32_t nsec)
++{
++	capture.state = 1;
++}
++
++static void
++handle_capture_failed(void *data, struct zwlr_screencopy_frame_v1 *frame)
++{
++	capture.state = -1;
++}
++
++static const struct zwlr_screencopy_frame_v1_listener capture_listener = {
++	.buffer = handle_capture_buffer,
++	.flags = handle_capture_flags,
++	.ready = handle_capture_ready,
++	.failed = handle_capture_failed,
++};
++
++static int
++capture_output(int seconds)
++{
++	if (!screencopy_manager || !shm || !output) {
++		fprintf(stderr, "compositor lacks wlr-screencopy\n");
++		return 1;
++	}
++	uint32_t end = now_ms() + seconds * 1000;
++	int frames = 0;
++	while (now_ms() < end) {
++		struct zwlr_screencopy_frame_v1 *frame =
++			zwlr_screencopy_manager_v1_capture_output(screencopy_manager, 0, output);
++		zwlr_screencopy_frame_v1_add_listener(frame, &capture_listener, NULL);
++		capture.state = 0;
++		while (capture.state == 0 && wl_display_dispatch(display) >= 0) {
++		}
++		zwlr_screencopy_frame_v1_destroy(frame);
++		if (capture.state < 0) {
++			fprintf(stderr, "capture failed\n");
++			return 1;
++		}
++		frames++;
++	}
++	printf("%d\n", frames);
++	return 0;
++}
++
 +static int
 +usage(void)
 +{
 +	fprintf(stderr, "usage: labwc-wfde-input key [MOD...] KEY | switcher ROUNDS HOLD_MS"
-+		" | move X Y | click X Y | drag X1 Y1 X2 Y2 MS [alt|alt-right]\n");
++		" | move X Y | click X Y | drag X1 Y1 X2 Y2 MS [alt|alt-right]"
++		" | capture SECONDS\n");
 +	return 2;
 +}
 +
@@ -14104,6 +14619,9 @@ index 0000000..c4deb9c
 +	struct wl_registry *registry = wl_display_get_registry(display);
 +	wl_registry_add_listener(registry, &registry_listener, NULL);
 +	wl_display_roundtrip(display);
++	if (!strcmp(argv[1], "capture") && argc == 3) {
++		return capture_output(atoi(argv[2]));
++	}
 +	if (!seat || !keyboard_manager || !pointer_manager) {
 +		fprintf(stderr, "compositor lacks virtual keyboard/pointer support\n");
 +		return 1;
