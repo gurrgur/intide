@@ -49,6 +49,10 @@ struct wlr_vk_device {
 	uint32_t queue_family;
 	VkQueue queue;
 
+	// Private (labwc-wfde): GPU timestamps for render timers; 0 bits: none
+	uint32_t timestamp_valid_bits;
+	float timestamp_period; // ns per tick
+
 	struct {
 		PFN_vkGetMemoryFdPropertiesKHR vkGetMemoryFdPropertiesKHR;
 		PFN_vkWaitSemaphoresKHR vkWaitSemaphoresKHR;
@@ -432,8 +436,20 @@ struct wlr_vk_render_pass {
 	struct wlr_drm_syncobj_timeline *signal_timeline;
 	uint64_t signal_point;
 
+	struct wlr_vk_render_timer *timer;
+
 	struct wl_array textures; // struct wlr_vk_render_pass_texture
 };
+
+// Private (labwc-wfde): GPU time of one render pass via timestamp queries
+struct wlr_vk_render_timer {
+	struct wlr_render_timer base;
+	struct wlr_vk_renderer *renderer;
+	VkQueryPool pool;
+	bool submitted; // the timestamps are in a submitted command buffer
+};
+
+struct wlr_vk_render_timer *vulkan_get_render_timer(struct wlr_render_timer *timer);
 
 struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *renderer,
 	struct wlr_vk_render_buffer *buffer, const struct wlr_buffer_pass_options *options);

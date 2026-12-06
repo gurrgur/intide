@@ -1485,6 +1485,74 @@ static struct wlr_render_pass *vulkan_begin_buffer_pass(struct wlr_renderer *wlr
 	return &render_pass->base;
 }
 
+static const struct wlr_render_timer_impl render_timer_impl;
+
+struct wlr_vk_render_timer *vulkan_get_render_timer(struct wlr_render_timer *wlr_timer) {
+	assert(wlr_timer->impl == &render_timer_impl);
+	struct wlr_vk_render_timer *timer = wl_container_of(wlr_timer, timer, base);
+	return timer;
+}
+
+static struct wlr_render_timer *vulkan_render_timer_create(struct wlr_renderer *wlr_renderer) {
+	struct wlr_vk_renderer *renderer = vulkan_get_renderer(wlr_renderer);
+	if (renderer->dev->timestamp_valid_bits == 0) {
+		wlr_log(WLR_ERROR, "can't create timer, the queue has no timestamps");
+		return NULL;
+	}
+	struct wlr_vk_render_timer *timer = calloc(1, sizeof(*timer));
+	if (!timer) {
+		return NULL;
+	}
+	VkQueryPoolCreateInfo info = {
+		.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+		.queryType = VK_QUERY_TYPE_TIMESTAMP,
+		.queryCount = 2,
+	};
+	VkResult res = vkCreateQueryPool(renderer->dev->dev, &info, NULL, &timer->pool);
+	if (res != VK_SUCCESS) {
+		wlr_vk_error("vkCreateQueryPool", res);
+		free(timer);
+		return NULL;
+	}
+	timer->base.impl = &render_timer_impl;
+	timer->renderer = renderer;
+	return &timer->base;
+}
+
+static int vulkan_render_timer_get_duration_ns(struct wlr_render_timer *wlr_timer) {
+	struct wlr_vk_render_timer *timer = vulkan_get_render_timer(wlr_timer);
+	if (!timer->submitted) {
+		return -1;
+	}
+	uint64_t ticks[2];
+	VkResult res = vkGetQueryPoolResults(timer->renderer->dev->dev, timer->pool,
+		0, 2, sizeof(ticks), ticks, sizeof(ticks[0]), VK_QUERY_RESULT_64_BIT);
+	if (res != VK_SUCCESS) {
+		return -1; // VK_NOT_READY: the GPU isn't done yet
+	}
+	uint32_t bits = timer->renderer->dev->timestamp_valid_bits;
+	uint64_t mask = bits >= 64 ? UINT64_MAX : (UINT64_C(1) << bits) - 1;
+	return (int)((double)((ticks[1] - ticks[0]) & mask) * timer->renderer->dev->timestamp_period);
+}
+
+static void vulkan_render_timer_destroy(struct wlr_render_timer *wlr_timer) {
+	struct wlr_vk_render_timer *timer = vulkan_get_render_timer(wlr_timer);
+	VkDevice dev = timer->renderer->dev->dev;
+	if (timer->submitted) {
+		// The pool must outlive its command buffer
+		uint64_t ticks[2];
+		vkGetQueryPoolResults(dev, timer->pool, 0, 2, sizeof(ticks), ticks,
+			sizeof(ticks[0]), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+	}
+	vkDestroyQueryPool(dev, timer->pool, NULL);
+	free(timer);
+}
+
+static const struct wlr_render_timer_impl render_timer_impl = {
+	.get_duration_ns = vulkan_render_timer_get_duration_ns,
+	.destroy = vulkan_render_timer_destroy,
+};
+
 static const struct wlr_renderer_impl renderer_impl = {
 	.get_texture_formats = vulkan_get_texture_formats,
 	.get_render_formats = vulkan_get_render_formats,
@@ -1492,6 +1560,7 @@ static const struct wlr_renderer_impl renderer_impl = {
 	.get_drm_fd = vulkan_get_drm_fd,
 	.texture_from_buffer = vulkan_texture_from_buffer,
 	.begin_buffer_pass = vulkan_begin_buffer_pass,
+	.render_timer_create = vulkan_render_timer_create,
 };
 
 // Initializes the VkDescriptorSetLayout and VkPipelineLayout needed

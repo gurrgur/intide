@@ -340,6 +340,10 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 	}
 
 	vkCmdEndRenderPass(render_cb->vk);
+	if (pass->timer) {
+		vkCmdWriteTimestamp(render_cb->vk, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+			pass->timer->pool, 1);
+	}
 
 	size_t pass_textures_len = pass->textures.size / sizeof(struct wlr_vk_render_pass_texture);
 	size_t render_wait_cap = (1 + pass_textures_len) * WLR_DMABUF_MAX_PLANES;
@@ -631,6 +635,9 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
 		device_lost = res == VK_ERROR_DEVICE_LOST;
 		wlr_vk_error("vkQueueSubmit", res);
 		goto error;
+	}
+	if (pass->timer) {
+		pass->timer->submitted = true;
 	}
 
 	free(render_wait);
@@ -1315,6 +1322,14 @@ struct wlr_vk_render_pass *vulkan_begin_render_pass(struct wlr_vk_renderer *rend
 		vulkan_reset_command_buffer(cb);
 		free(pass);
 		return NULL;
+	}
+
+	if (options != NULL && options->timer != NULL) {
+		pass->timer = vulkan_get_render_timer(options->timer);
+		pass->timer->submitted = false;
+		vkCmdResetQueryPool(cb->vk, pass->timer->pool, 0, 2);
+		vkCmdWriteTimestamp(cb->vk, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+			pass->timer->pool, 0);
 	}
 
 	if (!renderer->dummy3d_image_transitioned) {

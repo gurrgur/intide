@@ -500,6 +500,11 @@ struct wlr_vk_device *vulkan_device_create(struct wlr_vk_instance *ini,
 			}
 		}
 		assert(graphics_found);
+
+		VkPhysicalDeviceProperties phdev_props;
+		vkGetPhysicalDeviceProperties(phdev, &phdev_props);
+		dev->timestamp_valid_bits = queue_props[dev->queue_family].timestampValidBits;
+		dev->timestamp_period = phdev_props.limits.timestampPeriod;
 	}
 
 	bool exportable_semaphore = false, importable_semaphore = false;
