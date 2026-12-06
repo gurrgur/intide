@@ -202,6 +202,21 @@ test('wfde-gles2-waits', executable('wfde-gles2-waits',
   't/wfde-gles2-waits.c', dependencies: [wlroots],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
+# Synthetic input for wfde-perf scenarios, installed with the compositor
+input_protocols = []
+foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable-v1.xml']
+  path = 'protocols' / xml
+  input_protocols += custom_target(xml + '-client-header', input: path,
+    output: '@BASENAME@-client-protocol.h',
+    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
+  input_protocols += custom_target(xml + '-client-code', input: path,
+    output: '@BASENAME@-client-protocol.c',
+    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
+endforeach
+executable('labwc-wfde-input', 't/labwc-wfde-input.c', input_protocols,
+  dependencies: [dependency('wayland-client'), xkbcommon],
+  install: true, install_dir: get_option('libexecdir'))
+
 overview_gesture_client_header = custom_target('overview-gesture-client-header',
   input: wl_protocol_dir / 'unstable/pointer-gestures/pointer-gestures-unstable-v1.xml',
   output: 'pointer-gestures-unstable-v1-client-protocol.h',
