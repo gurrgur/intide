@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Menu and popup fades, like Windows 10 and KWin's kinetic "fading popups":
- * 200 ms with an ease-out cubic curve, for labwc's menus and for client
- * popups (context and menubar menus, combo boxes, tooltips). A popup fades
- * in from 20% opacity. Closing fades a snapshot out from 80%, so the popup
- * is released at once and the fade costs one offscreen render. Snapshots
- * sit above the root-level tree holding the popup, so a menu and its
- * submenus closing together fade separately. Fades advance once per output
- * repaint, right before the composite, like window animations.
+ * Menu fades, like Windows 10 and KWin's kinetic "fading popups": 200 ms
+ * with an ease-out cubic curve. A menu fades in from 20% opacity. Closing
+ * fades a snapshot of every open menu out from 80%, so the menus' state is
+ * released at once and the fade costs one offscreen render. Fades advance
+ * once per output repaint, right before the composite, like window
+ * animations.
  */
 #include "menu/menu-animation.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <wlr/render/wlr_renderer.h>
 #include <wlr/types/wlr_output.h>
-#include <wlr/types/wlr_compositor.h>
 #include <wlr/types/wlr_scene.h>
 #include "common/list.h"
 #include "common/mem.h"
@@ -130,74 +127,38 @@ menu_animation_open(struct wlr_scene_tree *tree)
 }
 
 void
-menu_animation_restart(struct wlr_scene_tree *tree)
-{
-	struct menu_fade *fade;
-	wl_list_for_each(fade, &fades, link) {
-		if (!fade->closing && fade->tree == tree) {
-			fade->started = false;
-			wlr_scene_tree_set_opacity(tree, MENU_FADE_IN_FROM);
-			wlr_output_schedule_frame(fade->output);
-			return;
-		}
-	}
-}
-
-static bool
-is_inside(struct wlr_scene_node *node, struct wlr_scene_tree *tree)
-{
-	for (; node; node = node->parent ? &node->parent->node : NULL) {
-		if (node == &tree->node) {
-			return true;
-		}
-	}
-	return false;
-}
-
-/* @tree's ancestor directly in the scene root */
-static struct wlr_scene_node *
-root_level(struct wlr_scene_tree *tree)
-{
-	struct wlr_scene_node *node = &tree->node;
-	while (node->parent && node->parent != &server.scene->tree) {
-		node = &node->parent->node;
-	}
-	return node;
-}
-
-/* Fade out what @tree shows, right before it is hidden */
-static void
-close_tree(struct wlr_scene_tree *tree, struct wlr_scene_node *first_shown)
+menu_animation_close(void)
 {
 	if (!window_animation_enabled()) {
 		return;
 	}
-	/* What still fades in is captured whole */
+	/* Menus still fading in are captured whole */
 	struct menu_fade *fade, *tmp;
 	wl_list_for_each_safe(fade, tmp, &fades, link) {
-		if (!fade->closing && is_inside(&fade->tree->node, tree)) {
+		if (!fade->closing) {
 			end(fade);
 		}
 	}
-	double x, y;
-	if (!first_shown || !wlr_scene_node_coords_f(first_shown, &x, &y)) {
-		return;
+	struct wlr_scene_tree *menus = server.menu_tree;
+	struct wlr_output *output = NULL;
+	struct wlr_scene_node *child;
+	wl_list_for_each(child, &menus->children, link) {
+		double x, y;
+		if (child->enabled && wlr_scene_node_coords_f(child, &x, &y)) {
+			output = output_at(x, y);
+			break;
+		}
 	}
-	struct wlr_output *output = output_at(x, y);
 	if (!output || !output->renderer
 			|| !wlr_scene_output_snapshot_supported(output)) {
 		return;
 	}
-	struct wlr_scene_node *above = root_level(tree);
-	if (!above->parent) {
-		return;
-	}
-	struct wlr_scene_buffer *buffer = wlr_scene_tree_snapshot(tree,
-		above->parent, output, output->scale);
+	struct wlr_scene_buffer *buffer = wlr_scene_tree_snapshot(menus,
+		menus->node.parent, output, output->scale);
 	if (!buffer) {
 		return;
 	}
-	wlr_scene_node_place_above(&buffer->node, above);
+	wlr_scene_node_place_above(&buffer->node, &menus->node);
 	wlr_scene_buffer_set_opacity(buffer, MENU_FADE_OUT_FROM);
 	fade = fade_create(output, &buffer->node);
 	fade->closing = true;
@@ -205,73 +166,6 @@ close_tree(struct wlr_scene_tree *tree, struct wlr_scene_node *first_shown)
 	fade->renderer = output->renderer;
 	fade->renderer_destroy.notify = handle_renderer_destroy;
 	wl_signal_add(&fade->renderer->events.destroy, &fade->renderer_destroy);
-}
-
-void
-menu_animation_close(void)
-{
-	struct wlr_scene_node *child, *shown = NULL;
-	wl_list_for_each(child, &server.menu_tree->children, link) {
-		if (child->enabled) {
-			shown = child;
-			break;
-		}
-	}
-	close_tree(server.menu_tree, shown);
-}
-
-void
-menu_animation_close_tree(struct wlr_scene_tree *tree)
-{
-	close_tree(tree, &tree->node);
-}
-
-/* A client popup's surface: its scene tree is surface->data */
-struct popup_fade {
-	struct wlr_surface *surface;
-	struct wl_listener map, unmap, destroy;
-};
-
-static void
-handle_popup_map(struct wl_listener *listener, void *data)
-{
-	struct popup_fade *popup = wl_container_of(listener, popup, map);
-	if (popup->surface->data) {
-		menu_animation_open(popup->surface->data);
-	}
-}
-
-static void
-handle_popup_unmap(struct wl_listener *listener, void *data)
-{
-	struct popup_fade *popup = wl_container_of(listener, popup, unmap);
-	if (popup->surface->data) {
-		menu_animation_close_tree(popup->surface->data);
-	}
-}
-
-static void
-handle_popup_destroy(struct wl_listener *listener, void *data)
-{
-	struct popup_fade *popup = wl_container_of(listener, popup, destroy);
-	wl_list_remove(&popup->map.link);
-	wl_list_remove(&popup->unmap.link);
-	wl_list_remove(&popup->destroy.link);
-	free(popup);
-}
-
-void
-menu_animation_track_popup(struct wlr_surface *surface)
-{
-	struct popup_fade *popup = znew(*popup);
-	popup->surface = surface;
-	popup->map.notify = handle_popup_map;
-	wl_signal_add(&surface->events.map, &popup->map);
-	/* First, while the scene still shows the popup */
-	popup->unmap.notify = handle_popup_unmap;
-	wl_list_insert(&surface->events.unmap.listener_list, &popup->unmap.link);
-	popup->destroy.notify = handle_popup_destroy;
-	wl_signal_add(&surface->events.destroy, &popup->destroy);
 }
 
 /* Advance @fade to @now */

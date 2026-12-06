@@ -26,7 +26,6 @@ struct xwayland_unmanaged {
 	struct wl_listener set_geometry;
 	struct wl_listener destroy;
 	struct wl_listener set_override_redirect;
-	struct wl_listener first_content; /* surface commit, while fading in */
 
 	/*
 	 * True if the surface has performed a keyboard grab. labwc

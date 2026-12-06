@@ -213,10 +213,8 @@ this is for compatibility with Openbox.
 	Dragging a maximized or snapped window off crossfades from its snapped
 	look to its restored size in 200 ms, once the client has drawn it.
 
-	Menus and client popups (context and menubar menus, combo boxes,
-	tooltips; Wayland, layer-shell and X11 override-redirect windows) fade
-	like Windows 10 popups: in from 20% and out from 80% opacity, 200 ms each
-	with an ease-out curve.
+	Menus fade like Windows 10 popups: in from 20% and out from 80% opacity,
+	200 ms each with an ease-out curve.
 
 *<core><overview><enabled>* [yes|no]
 	Enable the private WFDE window overview and its ToggleOverview action.
