@@ -122,6 +122,7 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
 		.bg_color = switcher_theme->item_active_bg_color,
 		.width = switcher_theme->item_width,
 		.height = switcher_theme->item_height,
+		.corner_radius = rc.corner_radius,
 	};
 	item->active_bg = lab_scene_rect_create(tree, &opts);
 
@@ -141,6 +142,11 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
 		pixman_region32_init_rect(&clip, 0, 0, thumb_box.width, thumb_box.height);
 		wlr_scene_tree_set_clip_region(thumb, &clip);
 		pixman_region32_fini(&clip);
+		/* Nested inside the rounded highlight: a smaller radius */
+		if (rc.corner_radius > 0) {
+			wlr_scene_tree_set_rounded_clip(thumb, &(struct wlr_fbox){
+				0, 0, thumb_box.width, thumb_box.height }, rc.corner_radius / 2.0f);
+		}
 		add_thumb_node(thumb, &view->content_tree->node, 0, 0,
 			(double)thumb_box.width / view->current.width);
 	}
@@ -255,6 +261,7 @@ cycle_osd_thumbnail_init(struct cycle_osd_output *osd_output)
 		.bg_color = theme->osd_bg_color,
 		.width = items_width + 2 * padding,
 		.height = items_height + 2 * padding,
+		.corner_radius = rc.corner_radius,
 	};
 	struct lab_scene_rect *bg =
 		lab_scene_rect_create(osd_output->tree, &bg_opts);

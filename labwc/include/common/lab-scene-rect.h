@@ -12,12 +12,15 @@ struct lab_scene_rect_options {
 	float *bg_color; /* can be NULL */
 	int width;
 	int height;
+	/* Rounded corners (outer edge); needs renderer support, else square */
+	int corner_radius;
 };
 
 struct lab_scene_rect {
 	struct wlr_scene_tree *tree;
 	int border_width;
 	int nr_borders;
+	int corner_radius;
 	struct border_scene *borders;
 	struct wlr_scene_rect *fill;
 
