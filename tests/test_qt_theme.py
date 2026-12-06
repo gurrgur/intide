@@ -228,7 +228,8 @@ class QtThemeTest(unittest.TestCase):
     def test_platform_theme_status(self):
         plugins = self.root / "plugins" / "platformthemes"
         plugins.mkdir(parents=True)
-        with patch.dict(os.environ, {"QT_PLUGIN_PATH": ""}), \
+        # QT_QPA_PLATFORMTHEME too: a wfde session running the tests sets it.
+        with patch.dict(os.environ, {"QT_PLUGIN_PATH": "", "QT_QPA_PLATFORMTHEME": ""}), \
                 patch.object(Q, "_PLUGIN_DIRS", (str(self.root / "plugins"),)):
             self.assertEqual(Q.platform_theme_status(), ("missing", ""))
             (plugins / "libwfde-platformtheme.so").write_bytes(b"")
