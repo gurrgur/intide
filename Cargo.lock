@@ -661,6 +661,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wfde-services"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+ "glib-unix",
+ "libc",
+ "serde_json",
+ "wfde-common",
+]
+
+[[package]]
 name = "windows-link"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
