@@ -1658,10 +1658,10 @@ index 0000000..2557683
 +#endif /* LABWC_OVERVIEW_H */
 diff --git a/include/perf.h b/include/perf.h
 new file mode 100644
-index 0000000..ba6d867
+index 0000000..126e4ab
 --- /dev/null
 +++ b/include/perf.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,46 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_PERF_H
 +#define LABWC_PERF_H
@@ -1673,7 +1673,8 @@ index 0000000..ba6d867
 + * SIGUSR2 (then written to $XDG_RUNTIME_DIR/labwc-perf-<pid>.jsonl). Writes
 + * JSON lines: a header (renderer, driver, outputs, relevant settings), a
 + * summary per second (main-loop CPU per pass, composite CPU/GPU time,
-+ * presentation intervals and missed refreshes per output) and an event per
++ * presentation intervals and missed refreshes per output, the main thread's
++ * run-queue wait and input event lag) and an event per
 + * main-loop pass that used more than 8 ms of CPU. See docs/performance.md.
 + */
 +#include <stdbool.h>
@@ -1701,6 +1702,8 @@ index 0000000..ba6d867
 +void perf_composite_gpu(struct output *output, int64_t ns);
 +/* A composite took @cpu_ns on the main thread; @committed: a frame went out */
 +void perf_composite(struct output *output, int64_t cpu_ns, bool committed);
++/* An input event stamped @time_msec (CLOCK_MONOTONIC) is being handled */
++void perf_input(uint32_t time_msec);
 +void perf_present(struct output *output, const struct wlr_output_event_present *event);
 +void perf_output_destroyed(struct output *output);
 +
@@ -3770,7 +3773,7 @@ index 57ef9e3..c11a4c0 100644
  		outputs_covered |= view->outputs;
  	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index e8ac7d9..8998b70 100644
+index e8ac7d9..0185a03 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -2,6 +2,8 @@
@@ -3782,7 +3785,7 @@ index e8ac7d9..8998b70 100644
  #include <time.h>
  #include <wlr/config.h>
  #include <wlr/types/wlr_cursor.h>
-@@ -29,6 +31,7 @@
+@@ -29,13 +31,16 @@
  #include "input/tablet.h"
  #include "input/touch.h"
  #include "labwc.h"
@@ -3790,15 +3793,16 @@ index e8ac7d9..8998b70 100644
  #include "layers.h"
  #include "menu/menu.h"
  #include "output.h"
-@@ -36,6 +39,7 @@
+ #include "resistance.h"
  #include "resize-outlines.h"
  #include "ssd.h"
++#include "perf.h"
  #include "view.h"
 +#include "window-animation.h"
  #include "xwayland.h"
  
  #if WLR_HAS_LIBINPUT_BACKEND
-@@ -147,12 +151,17 @@ get_toplevel(struct wlr_surface *surface)
+@@ -147,12 +152,17 @@ get_toplevel(struct wlr_surface *surface)
  	return NULL;
  }
  
@@ -3817,7 +3821,7 @@ index e8ac7d9..8998b70 100644
  		/* Prevent setting a cursor image when moving or resizing */
  		return;
  	}
-@@ -212,7 +221,8 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
+@@ -212,7 +222,8 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
  	struct wlr_seat_client *focused_client = seat->wlr_seat->pointer_state.focused_client;
  
  	/* Prevent setting a cursor image when moving or resizing */
@@ -3827,7 +3831,7 @@ index e8ac7d9..8998b70 100644
  		return;
  	}
  
-@@ -273,11 +283,12 @@ process_cursor_move(uint32_t time)
+@@ -273,11 +284,12 @@ process_cursor_move(uint32_t time)
  {
  	struct view *view = server.grabbed_view;
  
@@ -3844,7 +3848,7 @@ index e8ac7d9..8998b70 100644
  	if (needs_untile) {
  		/*
  		 * When the view needs to be un-tiled, resize it to natural
-@@ -290,20 +301,24 @@ process_cursor_move(uint32_t time)
+@@ -290,20 +302,24 @@ process_cursor_move(uint32_t time)
  			.width = view->natural_geometry.width,
  			.height = view->natural_geometry.height,
  		};
@@ -3872,7 +3876,7 @@ index e8ac7d9..8998b70 100644
  	overlay_update(&server.seat);
  }
  
-@@ -371,7 +386,7 @@ process_cursor_resize(uint32_t time)
+@@ -371,7 +387,7 @@ process_cursor_resize(uint32_t time)
  	}
  
  	if (rc.resize_draw_contents) {
@@ -3881,7 +3885,7 @@ index e8ac7d9..8998b70 100644
  	} else {
  		resize_outlines_update(view, new_view_geo);
  	}
-@@ -566,8 +581,8 @@ cursor_update_common(const struct cursor_context *ctx,
+@@ -566,8 +582,8 @@ cursor_update_common(const struct cursor_context *ctx,
  			 * we can keep scrolling or selecting text even
  			 * if the cursor moves outside of the surface.
  			 */
@@ -3892,7 +3896,7 @@ index e8ac7d9..8998b70 100644
  			*notified_ctx = seat->pressed.ctx;
  			notified_ctx->sx = server.seat.cursor->x - lx;
  			notified_ctx->sy = server.seat.cursor->y - ly;
-@@ -623,9 +638,76 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
+@@ -623,9 +639,76 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
  	return resize_edges;
  }
  
@@ -3969,7 +3973,7 @@ index e8ac7d9..8998b70 100644
  	/* If the mode is non-passthrough, delegate to those functions. */
  	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
  		process_cursor_move(time);
-@@ -639,6 +721,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
+@@ -639,6 +722,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
  	struct cursor_context ctx = get_cursor_context();
  	struct seat *seat = &server.seat;
  
@@ -3980,7 +3984,7 @@ index e8ac7d9..8998b70 100644
  	if (ctx.type == LAB_NODE_MENUITEM) {
  		menu_process_cursor_motion(ctx.node);
  		cursor_set(&server.seat, LAB_CURSOR_DEFAULT);
-@@ -879,6 +965,14 @@ static void
+@@ -879,6 +966,14 @@ static void
  preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
  		uint32_t time_msec, double dx, double dy)
  {
@@ -3995,7 +3999,11 @@ index e8ac7d9..8998b70 100644
  	if (cursor_locked(seat, pointer)) {
  		return;
  	}
-@@ -926,6 +1020,11 @@ handle_motion(struct wl_listener *listener, void *data)
+@@ -923,9 +1018,15 @@ handle_motion(struct wl_listener *listener, void *data)
+ 	 */
+ 	struct seat *seat = wl_container_of(listener, seat, on_cursor.motion);
+ 	struct wlr_pointer_motion_event *event = data;
++	perf_input(event->time_msec);
  	idle_manager_notify_activity(seat->wlr_seat);
  	cursor_set_visible(seat, /* visible */ true);
  
@@ -4007,7 +4015,7 @@ index e8ac7d9..8998b70 100644
  	if (seat->cursor_scroll_wheel_emulation) {
  		enum wl_pointer_axis orientation;
  		double delta;
-@@ -1135,12 +1234,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
+@@ -1135,12 +1236,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
  }
  
  static uint32_t press_msec;
@@ -4039,7 +4047,7 @@ index e8ac7d9..8998b70 100644
  	/* Used on next button release to check if it can close menu or select menu item */
  	press_msec = time_msec;
  
-@@ -1210,8 +1328,30 @@ bool
+@@ -1210,8 +1330,30 @@ bool
  cursor_process_button_release(struct seat *seat, uint32_t button,
  		uint32_t time_msec)
  {
@@ -4070,7 +4078,15 @@ index e8ac7d9..8998b70 100644
  
  	/* Always notify button release event when it's not bound */
  	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
-@@ -1370,6 +1510,17 @@ static bool
+@@ -1292,6 +1434,7 @@ handle_button(struct wl_listener *listener, void *data)
+ 	 */
+ 	struct seat *seat = wl_container_of(listener, seat, on_cursor.button);
+ 	struct wlr_pointer_button_event *event = data;
++	perf_input(event->time_msec);
+ 	idle_manager_notify_activity(seat->wlr_seat);
+ 	cursor_set_visible(seat, /* visible */ true);
+ 
+@@ -1370,6 +1513,17 @@ static bool
  process_cursor_axis(enum wl_pointer_axis orientation,
  		double delta, double delta_discrete)
  {
@@ -4088,7 +4104,7 @@ index e8ac7d9..8998b70 100644
  	struct cursor_context ctx = get_cursor_context();
  	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
  
-@@ -1470,6 +1621,9 @@ handle_frame(struct wl_listener *listener, void *data)
+@@ -1470,6 +1624,9 @@ handle_frame(struct wl_listener *listener, void *data)
  	 * between.
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.frame);
@@ -4098,7 +4114,7 @@ index e8ac7d9..8998b70 100644
  	/* Notify the client with pointer focus of the frame event. */
  	wlr_seat_pointer_notify_frame(seat->wlr_seat);
  }
-@@ -1508,10 +1662,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
+@@ -1508,10 +1665,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
  		return;
  	}
  
@@ -4375,18 +4391,20 @@ index 6b488ed..2c670a2 100644
  	wl_list_remove(&seat->pinch_update.link);
  	wl_list_remove(&seat->pinch_end.link);
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 3688414..5365afe 100644
+index 3688414..fc47e88 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
-@@ -16,6 +16,7 @@
+@@ -16,7 +16,9 @@
  #include "input/ime.h"
  #include "input/key-state.h"
  #include "labwc.h"
 +#include "overview.h"
  #include "menu/menu.h"
++#include "perf.h"
  #include "session-lock.h"
  #include "view.h"
-@@ -148,6 +149,11 @@ handle_modifiers(struct wl_listener *listener, void *data)
+ #include "workspaces.h"
+@@ -148,6 +150,11 @@ handle_modifiers(struct wl_listener *listener, void *data)
  		overlay_update(seat);
  	}
  
@@ -4398,7 +4416,7 @@ index 3688414..5365afe 100644
  	bool cycling = server.input_mode == LAB_INPUT_STATE_CYCLE;
  
  	if ((cycling || seat->workspace_osd_shown_by_modifier)
-@@ -508,6 +514,49 @@ handle_compositor_keybindings(struct keyboard *keyboard,
+@@ -508,6 +515,49 @@ handle_compositor_keybindings(struct keyboard *keyboard,
  	key_state_set_pressed(event->keycode,
  		event->state == WL_KEYBOARD_KEY_STATE_PRESSED);
  
@@ -4448,7 +4466,7 @@ index 3688414..5365afe 100644
  	if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED) {
  		if (cur_keybind && cur_keybind->on_release) {
  			key_state_bound_key_remove(event->keycode);
-@@ -579,7 +628,12 @@ handle_keybind_repeat(void *data)
+@@ -579,7 +629,12 @@ handle_keybind_repeat(void *data)
  		.state = WL_KEYBOARD_KEY_STATE_PRESSED
  	};
  
@@ -4461,7 +4479,7 @@ index 3688414..5365afe 100644
  	int next_repeat_ms = 1000 / keyboard->keybind_repeat_rate;
  	wl_event_source_timer_update(keyboard->keybind_repeat,
  		next_repeat_ms);
-@@ -617,6 +671,9 @@ keyboard_cancel_keybind_repeat(struct keyboard *keyboard)
+@@ -617,6 +672,9 @@ keyboard_cancel_keybind_repeat(struct keyboard *keyboard)
  void
  keyboard_cancel_all_keybind_repeats(struct seat *seat)
  {
@@ -4471,7 +4489,15 @@ index 3688414..5365afe 100644
  	struct input *input;
  	struct keyboard *kb;
  	wl_list_for_each(input, &seat->inputs, link) {
-@@ -643,6 +700,7 @@ handle_key(struct wl_listener *listener, void *data)
+@@ -635,6 +693,7 @@ handle_key(struct wl_listener *listener, void *data)
+ 	struct seat *seat = keyboard->base.seat;
+ 	struct wlr_keyboard_key_event *event = data;
+ 	struct wlr_seat *wlr_seat = seat->wlr_seat;
++	perf_input(event->time_msec);
+ 
+ 	key_state_indicator_update(seat);
+ 
+@@ -643,6 +702,7 @@ handle_key(struct wl_listener *listener, void *data)
  	/* any new press/release cancels current keybind repeat */
  	keyboard_cancel_keybind_repeat(keyboard);
  
@@ -4479,7 +4505,7 @@ index 3688414..5365afe 100644
  	enum lab_key_handled handled =
  		handle_compositor_keybindings(keyboard, event);
  
-@@ -651,13 +709,31 @@ handle_key(struct wl_listener *listener, void *data)
+@@ -651,13 +711,31 @@ handle_key(struct wl_listener *listener, void *data)
  	}
  
  	if (handled) {
@@ -8803,10 +8829,10 @@ index 0000000..808f2ac
 +}
 diff --git a/src/perf.c b/src/perf.c
 new file mode 100644
-index 0000000..10f0be4
+index 0000000..777bd52
 --- /dev/null
 +++ b/src/perf.c
-@@ -0,0 +1,441 @@
+@@ -0,0 +1,507 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Performance trace, see include/perf.h and docs/performance.md.
@@ -8836,6 +8862,8 @@ index 0000000..10f0be4
 +#include <wlr/render/vulkan.h>
 +#include <wlr/render/wlr_renderer.h>
 +#include <wlr/types/wlr_output.h>
++#include <fcntl.h>
++#include <unistd.h>
 +#include <wlr/types/wlr_scene.h>
 +#include <wlr/util/log.h>
 +#include "common/mem.h"
@@ -8869,7 +8897,11 @@ index 0000000..10f0be4
 +	/* Current second */
 +	int64_t passes, pass_cpu_total, pass_cpu_max, over4, over8, over16;
 +	int64_t pass_composite_ns; /* composites within the running pass */
-+} state;
++	/* Run-queue wait of the main thread (runnable, no CPU), per second */
++	int schedstat_fd;
++	int64_t wait_total, wait_max, wait_over4;
++	struct samples input_lag; /* input event time to handling, ns */
++} state = { .schedstat_fd = -1 };
 +
 +static int64_t
 +clock_ns(clockid_t clock)
@@ -9036,15 +9068,42 @@ index 0000000..10f0be4
 +	free(po);
 +}
 +
++/* Main thread's accumulated run-queue wait (schedstat run_delay), or -1 */
++static int64_t
++run_delay_ns(void)
++{
++	if (state.schedstat_fd < 0) {
++		return -1;
++	}
++	char buf[96];
++	ssize_t n = pread(state.schedstat_fd, buf, sizeof(buf) - 1, 0);
++	if (n <= 0) {
++		return -1;
++	}
++	buf[n] = '\0';
++	long long runtime, delay;
++	return sscanf(buf, "%lld %lld", &runtime, &delay) == 2 ? delay : -1;
++}
++
 +static void
 +write_summary(void)
 +{
 +	fprintf(state.file, "{\"type\":\"summary\",\"t\":%.3f,\"loop\":{\"passes\":%ld,"
-+		"\"cpu_ms\":%.3f,\"max_ms\":%.3f,\"over4ms\":%ld,\"over8ms\":%ld,\"over16ms\":%ld},"
-+		"\"outputs\":[", elapsed_s(), (long)state.passes, state.pass_cpu_total / 1e6,
++		"\"cpu_ms\":%.3f,\"max_ms\":%.3f,\"over4ms\":%ld,\"over8ms\":%ld,\"over16ms\":%ld}",
++		elapsed_s(), (long)state.passes, state.pass_cpu_total / 1e6,
 +		state.pass_cpu_max / 1e6, (long)state.over4, (long)state.over8, (long)state.over16);
++	if (state.schedstat_fd >= 0) {
++		/* Time labwc was ready to run but had no CPU: what load costs it */
++		fprintf(state.file, ",\"wait\":{\"total_ms\":%.3f,\"max_ms\":%.3f,\"over4ms\":%ld}",
++			state.wait_total / 1e6, state.wait_max / 1e6, (long)state.wait_over4);
++	}
++	if (state.input_lag.count) {
++		samples_write("input_lag", &state.input_lag);
++	}
++	fprintf(state.file, ",\"outputs\":[");
 +	state.passes = state.pass_cpu_total = state.pass_cpu_max = 0;
 +	state.over4 = state.over8 = state.over16 = 0;
++	state.wait_total = state.wait_max = state.wait_over4 = 0;
 +	struct perf_output *po;
 +	bool first = true;
 +	wl_list_for_each(po, &state.outputs, link) {
@@ -9086,6 +9145,10 @@ index 0000000..10f0be4
 +	state.start_ns = clock_ns(CLOCK_MONOTONIC);
 +	state.passes = state.pass_cpu_total = state.pass_cpu_max = 0;
 +	state.over4 = state.over8 = state.over16 = 0;
++	state.wait_total = state.wait_max = state.wait_over4 = 0;
++	state.input_lag.count = 0;
++	/* Main thread: perf_start runs from the event loop */
++	state.schedstat_fd = open("/proc/thread-self/schedstat", O_RDONLY | O_CLOEXEC);
 +	wlr_log(WLR_INFO, "perf: tracing to %s", path);
 +	write_header();
 +	wl_event_source_timer_update(state.summary_timer, 1000);
@@ -9100,6 +9163,10 @@ index 0000000..10f0be4
 +	write_summary();
 +	fclose(state.file);
 +	state.file = NULL;
++	if (state.schedstat_fd >= 0) {
++		close(state.schedstat_fd);
++		state.schedstat_fd = -1;
++	}
 +	wlr_log(WLR_INFO, "perf: trace written to %s", state.path);
 +	zfree(state.path);
 +	wl_event_source_timer_update(state.summary_timer, 0);
@@ -9166,9 +9233,20 @@ index 0000000..10f0be4
 +			continue;
 +		}
 +		state.pass_composite_ns = 0;
++		int64_t delay_start = run_delay_ns();
 +		int64_t start = clock_ns(CLOCK_THREAD_CPUTIME_ID);
 +		wl_event_loop_dispatch(server.wl_event_loop, -1);
 +		int64_t cpu = clock_ns(CLOCK_THREAD_CPUTIME_ID) - start;
++		int64_t delay_end = run_delay_ns();
++		if (delay_start >= 0 && delay_end >= delay_start) {
++			/* Waits for a CPU on wakeup and when preempted within the pass */
++			int64_t wait = delay_end - delay_start;
++			state.wait_total += wait;
++			if (wait > state.wait_max) {
++				state.wait_max = wait;
++			}
++			state.wait_over4 += wait > 4000000;
++		}
 +		if (!state.file) {
 +			continue; /* stopped during this pass */
 +		}
@@ -9185,6 +9263,20 @@ index 0000000..10f0be4
 +				"\"composite_ms\":%.3f}\n", elapsed_s(), cpu / 1e6,
 +				state.pass_composite_ns / 1e6);
 +		}
++	}
++}
++
++void
++perf_input(uint32_t time_msec)
++{
++	if (!state.file || state.input_lag.count >= MAX_SAMPLES) {
++		return;
++	}
++	/* libinput stamps events with CLOCK_MONOTONIC milliseconds */
++	uint32_t now = (uint32_t)(clock_ns(CLOCK_MONOTONIC) / 1000000);
++	uint32_t lag = now - time_msec;
++	if (lag < 10000) { /* virtual devices may send other clocks */
++		samples_add(&state.input_lag, (int64_t)lag * 1000000);
 +	}
 +}
 +

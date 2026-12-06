@@ -1,5 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Run-queue wait and input lag in the perf trace (pkgrel 55)
+
+The perf trace's summary reports how long the main thread waited for a CPU
+and how old input events were when handled, for measuring responsiveness
+under load (`wfde-perf bench --load`).
+
 ## Menus, app rules, VRR and render budget (pkgrel 54)
 
 Rounded, shaded menus following the titlebar colors; window rules for a
