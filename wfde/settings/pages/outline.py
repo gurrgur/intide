@@ -213,55 +213,114 @@ def build():
     return p
 
 
+# Labwc app rules: (setting, title, subtitle, [(value, label)]) per row.
+APP_RULE_ROWS = (
+    ("frame", "Window frame",
+     "No titlebar removes the compositor's title bar and keeps the outline; apps that draw "
+     "their own title bar keep theirs",
+     [("default", "Default"), ("outline", "Outline only"), ("no-titlebar", "No titlebar"),
+      ("normal", "Never outline")]),
+    ("titlebar", "Title bar color", "Light or dark regardless of the system color mode",
+     [("default", "Follow system"), ("light", "Light"), ("dark", "Dark")]),
+    ("vrr", "Variable refresh rate in fullscreen",
+     "Off avoids flicker in apps that redraw irregularly, like browsers and editors",
+     [("default", "Default"), ("never", "Off")]),
+)
+
+
+def _rule_summary(rule):
+    parts = [label for field, _, _, options in APP_RULE_ROWS for value, label in options
+             if rule[field] == value and value != "default"]
+    return " · ".join(parts) or "No changes"
+
+
+def _rule_title(identifier):
+    """App name for an exact app ID, else the pattern itself."""
+    from wfde.common.labwc_config import _is_glob
+    if _is_glob(identifier):
+        return identifier, None
+    app_id, escaped = "", False
+    for char in identifier:
+        if char == "\\" and not escaped:
+            escaped = True
+            continue
+        app_id += char
+        escaped = False
+    return _app_label(app_id)
+
+
 def _build_labwc():
     from wfde.common.labwc_config import LabwcConfig
     p = W.page()
-    current = W.group(p, "Outline-only apps",
-        "Selected client-decorated/undecorated apps get a thin frame, rounded corners and shadow. "
-        "Native server-decorated apps keep their caption. Requires labwc-wfde outlineFrame support. "
+    current = W.group(p, "App rules",
+        "Window settings for single apps or app-ID patterns. An app's own rule overrides a pattern. "
         "Only WFDE rules are listed; hand-written rc.xml rules remain separate.")
     add = W.group(p, "Add an app",
         "Matching is case-insensitive. Patterns support * and ?; backslash escapes literals. "
-        "A * pattern selects every client-decorated app. Window picking is unavailable with labwc.")
+        "Window picking is unavailable with labwc.")
     rows = []
+    expanded = set()
 
     def read():
-        return LabwcConfig().outline_rules()
+        return LabwcConfig().app_rules()
 
     def save(rules):
         ini = LabwcConfig()
-        ini.set_outline_rules(rules)
+        ini.set_app_rules(rules)
         ini.save()
 
-    class Enabled(W.Binding):
-        def __init__(self, pattern):
-            self.pattern = pattern
-
-        def get(self):
-            return dict(read()).get(self.pattern, False)
-
-        def set(self, enabled):
-            save([(pattern, enabled if pattern == self.pattern else active) for pattern, active in read()])
-
-    def remove(pattern):
+    def update(identifier, field, value):
         try:
-            save([(value, active) for value, active in read() if value != pattern])
+            save([dict(rule, **{field: value}) if rule["identifier"] == identifier else rule
+                  for rule in read()])
+        except (OSError, ValueError) as error:
+            W.toast(p, str(error))
+        refresh()
+
+    def remove(identifier):
+        try:
+            save([rule for rule in read() if rule["identifier"] != identifier])
         except (OSError, ValueError) as error:
             W.toast(p, str(error))
             return
+        expanded.discard(identifier)
         refresh()
+
+    def rule_row(rule):
+        identifier = rule["identifier"]
+        title, icon = _rule_title(identifier)
+        row = W.row(Adw.ExpanderRow, title, subtitle=f"{identifier} · {_rule_summary(rule)}"
+                    if title != identifier else _rule_summary(rule))
+        row.add_prefix(Gtk.Image(gicon=icon, pixel_size=32) if icon else
+                       Gtk.Image(icon_name="text-x-generic-symbolic", pixel_size=32))
+        button = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                            tooltip_text="Remove rule", css_classes=["flat"])
+        button.connect("clicked", lambda *_: remove(identifier))
+        row.add_suffix(button)
+        for field, label, subtitle, options in APP_RULE_ROWS:
+            combo = W.row(Adw.ComboRow, label, subtitle=subtitle)
+            combo.set_model(Gtk.StringList.new([text for _, text in options]))
+            combo.set_selected(next(i for i, (value, _) in enumerate(options) if value == rule[field]))
+            combo.connect("notify::selected", lambda c, _, f=field, o=options:
+                          o[c.get_selected()][0] != rule[f] and update(identifier, f, o[c.get_selected()][0]))
+            row.add_row(combo)
+        row.set_expanded(identifier in expanded)
+        row.connect("notify::expanded", lambda r, _: (expanded.add if r.get_expanded()
+                                                       else expanded.discard)(identifier))
+        return row
 
     def refresh():
         for row in rows:
             current.remove(row)
         rows.clear()
-        for pattern, enabled in read():
-            row = W.switch_row(current, pattern, Enabled(pattern),
-                               subtitle="Native app-ID glob; disabled entries explicitly opt out")
-            button = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
-                                tooltip_text="Remove rule", css_classes=["flat"])
-            button.connect("clicked", lambda *_, value=pattern: remove(value))
-            row.add_suffix(button)
+        try:
+            rules = read()
+        except (OSError, ValueError) as error:
+            rules = []
+            W.toast(p, str(error))
+        for rule in rules:
+            row = rule_row(rule)
+            current.add(row)
             rows.append(row)
         if not rows:
             row = W.row(Adw.ActionRow, "No WFDE rules", subtitle="Add an exact app ID or pattern below")
@@ -279,13 +338,14 @@ def _build_labwc():
             value = entry.get_text().strip()
             pattern = R.labwc_exact(value) if match.get_selected() == 0 else R.validate_labwc_glob(value)
             rules = read()
-            if any(existing.casefold() == pattern.casefold() for existing, _ in rules):
+            if any(rule["identifier"].casefold() == pattern.casefold() for rule in rules):
                 raise ValueError("That app ID or pattern is already in the list")
-            save(rules + [(pattern, True)])
+            save(rules + [{"identifier": pattern}])
         except (OSError, ValueError) as error:
             W.toast(p, str(error))
             return
         entry.set_text("")
+        expanded.add(pattern)
         refresh()
     entry.connect("apply", apply_entry)
     add.add(entry)

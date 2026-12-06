@@ -43,7 +43,9 @@ class FrameConfigTest(unittest.TestCase):
         self.assertIsNotNone(root.find("mouse/default"))
         self.assertEqual(root.find("windowRules/windowRule").get("serverDecoration"), "no")
         self.assertIn("user comment", self.path.read_text())
-        self.assertEqual(ini.outline_rules(), [(value, True) for value in DEFAULT_OUTLINE_PATTERNS])
+        # Broad patterns precede exact app IDs, which win in labwc.
+        self.assertEqual(ini.outline_rules(), [(value, True) for value in
+                         sorted(DEFAULT_OUTLINE_PATTERNS, key=lambda value: "*" not in value)])
         ini.set_outline_rules([])
         ini.save(reload_compositor=False)
         ini.initialize_preferences()
@@ -84,6 +86,36 @@ class FrameConfigTest(unittest.TestCase):
         ini.save()
         self.assertEqual(len(ET.parse(self.path).findall("windowRules/windowRule")), 1)
         self.assertEqual(self.reload.call_count, 2)
+
+    def test_app_rules_round_trip_and_keep_settings(self):
+        ini = LabwcConfig()
+        ini.set_app_rules([
+            {"identifier": "foot", "frame": "no-titlebar", "titlebar": "dark", "vrr": "default"},
+            {"identifier": "*chrome-*", "frame": "outline", "vrr": "never"},
+            {"identifier": "code"},
+        ])
+        ini.save(reload_compositor=False)
+        root = ET.parse(self.path).getroot()
+        rules = root.findall("windowRules/windowRule")
+        self.assertEqual(rules[1].attrib, {"identifier": "*chrome-*", "outlineFrame": "yes",
+                                           "adaptiveSync": "no"})
+        self.assertEqual(rules[2].attrib, {"identifier": "foot", "serverDecoration": "no",
+                                           "outlineFrame": "yes", "titlebarTheme": "dark"})
+        self.assertEqual(rules[3].attrib, {"identifier": "code"})
+        ini = LabwcConfig()
+        self.assertEqual([rule["identifier"] for rule in ini.app_rules()], ["*chrome-*", "foot", "code"])
+        self.assertEqual(ini.app_rules()[1], {"identifier": "foot", "frame": "no-titlebar",
+                                              "titlebar": "dark", "vrr": "default"})
+        # The outline editor keeps a rule's other settings.
+        ini.set_outline_rules([("foot", False)])
+        self.assertEqual(ini.app_rules(), [
+            {"identifier": "foot", "frame": "normal", "titlebar": "dark", "vrr": "default"},
+            {"identifier": "code", "frame": "default", "titlebar": "default", "vrr": "default"}])
+        for bad in ({"identifier": "x", "titlebar": "blue"}, {"identifier": "x", "frame": "none"}):
+            with self.assertRaises(ValueError):
+                ini.set_app_rules([bad])
+        with self.assertRaises(ValueError):
+            ini.set_app_rules([{"identifier": "x"}, {"identifier": "X"}])
 
     def test_malformed_managed_block_and_invalid_patterns_fail_closed(self):
         ini = LabwcConfig()

@@ -44,41 +44,60 @@ class NativeFrameSettingsTest(unittest.TestCase):
         ini.initialize_preferences()
         ini.save(reload_compositor=False)
 
-    def test_outline_exact_glob_toggle_remove_and_no_picker(self):
+    def combo(self, widget, title):
+        return next(w for w in descendants(widget) if isinstance(w, Adw.ComboRow) and w.get_title() == title)
+
+    def rule_row(self, page, subtitle_start):
+        return next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow)
+                    and (w.get_subtitle() or '').startswith(subtitle_start))
+
+    def rule(self, pattern):
+        return next(r for r in LabwcConfig().app_rules() if r['identifier'] == pattern)
+
+    def test_app_rule_add_edit_remove_and_no_picker(self):
         with patch.object(outline.Wayfire, 'get', side_effect=AssertionError('no fake picker or window identity')):
             page = outline.build()
         controls = list(descendants(page))
         self.assertFalse(any(isinstance(w, Gtk.Button) and w.get_label() == 'Pick' for w in controls))
         entry = next(w for w in controls if isinstance(w, Adw.EntryRow))
-        match = next(w for w in controls if isinstance(w, Adw.ComboRow))
+        match = self.combo(page, 'Match')
         identifier = 'my.app[1]?*'
         entry.set_text(identifier)
         entry.emit('apply')
         pattern = labwc_exact(identifier)
-        self.assertIn((pattern, True), LabwcConfig().outline_rules())
-        row = next(w for w in descendants(page) if isinstance(w, Adw.SwitchRow) and w.get_title() == pattern)
-        row.set_active(False)
-        self.assertIn((pattern, False), LabwcConfig().outline_rules())
-        row.set_active(True)
-        self.assertIn((pattern, True), LabwcConfig().outline_rules())
+        self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'default',
+                                              'titlebar': 'default', 'vrr': 'default'})
+        row = self.rule_row(page, pattern)
+        self.assertTrue(row.get_expanded())
+        self.combo(row, 'Window frame').set_selected(2)
+        self.assertEqual(self.rule(pattern)['frame'], 'no-titlebar')
+        row = self.rule_row(page, pattern)
+        self.combo(row, 'Title bar color').set_selected(2)
+        row = self.rule_row(page, pattern)
+        self.combo(row, 'Variable refresh rate in fullscreen').set_selected(1)
+        self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'no-titlebar',
+                                              'titlebar': 'dark', 'vrr': 'never'})
         match.set_selected(1)
         entry.set_text('my.webapp-*')
         entry.emit('apply')
-        self.assertIn(('my.webapp-*', True), LabwcConfig().outline_rules())
-        row = next(w for w in descendants(page) if isinstance(w, Adw.SwitchRow) and w.get_title() == pattern)
+        self.assertEqual(self.rule('my.webapp-*')['frame'], 'default')
+        row = self.rule_row(page, pattern)
         remove = next(w for w in descendants(row) if isinstance(w, Gtk.Button) and w.get_tooltip_text() == 'Remove rule')
         remove.emit('clicked')
-        self.assertNotIn(pattern, dict(LabwcConfig().outline_rules()))
-        self.assertEqual(self.reload.call_count, 5)
+        self.assertNotIn(pattern, [r['identifier'] for r in LabwcConfig().app_rules()])
+        self.assertEqual(self.reload.call_count, 6)
 
-    def test_outline_failure_is_explicit_and_restores_toggle(self):
+    def test_app_rule_failure_is_explicit_and_restores_choice(self):
         page = outline.build()
-        row = next(w for w in descendants(page) if isinstance(w, Adw.SwitchRow))
+        row = next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow))
+        frame = self.combo(row, 'Window frame')
+        self.assertEqual(frame.get_selected(), 1)  # default patterns are outline only
         original = (self.directory / 'rc.xml').read_bytes()
         with patch('wfde.common.labwc_config._atomic_write', side_effect=OSError('disk full')), \
                 patch.object(W, 'toast') as toast:
-            row.set_active(False)
-        self.assertTrue(row.get_active())
+            frame.set_selected(0)
+        row = next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow))
+        self.assertEqual(self.combo(row, 'Window frame').get_selected(), 1)
         self.assertEqual(toast.call_count, 1)
         self.assertIn('disk full', toast.call_args.args[1])
         self.assertEqual((self.directory / 'rc.xml').read_bytes(), original)
@@ -87,8 +106,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
     def test_invalid_glob_and_duplicate_do_not_save(self):
         page = outline.build()
         entry = next(w for w in descendants(page) if isinstance(w, Adw.EntryRow))
-        match = next(w for w in descendants(page) if isinstance(w, Adw.ComboRow))
-        match.set_selected(1)
+        self.combo(page, 'Match').set_selected(1)
         with patch.object(W, 'toast') as toast:
             entry.set_text('bad[glob')
             entry.emit('apply')
@@ -106,7 +124,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.reload.assert_called_once()
         frames = personalization.themes()
         titles = {w.get_title() for w in descendants(frames) if isinstance(w, Adw.ActionRow)}
-        self.assertIn('Outline-only apps', titles)
+        self.assertIn('App rules', titles)
         self.assertIn('Corner radius (px)', titles)
         for title in ('Border width (px)', 'Window shadows'):
             self.assertNotIn(title, titles)

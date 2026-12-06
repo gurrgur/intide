@@ -22,6 +22,50 @@ DEFAULT_OUTLINE_PATTERNS = (
     "*chrome-*", "*msedge-*", "*brave-*",
 )
 
+# Per-app rules in the WFDE block: each setting's values and the windowRule
+# attributes they write. "default" writes nothing, so other rules apply.
+APP_RULE_FIELDS = {
+    "frame": {
+        "default": {},
+        "outline": {"outlineFrame": "yes"},
+        # The app draws no titlebar (labwc says it decorates) and labwc only an outline.
+        "no-titlebar": {"serverDecoration": "no", "outlineFrame": "yes"},
+        "normal": {"outlineFrame": "no"},
+    },
+    "titlebar": {"default": {}, "light": {"titlebarTheme": "light"}, "dark": {"titlebarTheme": "dark"}},
+    "vrr": {"default": {}, "never": {"adaptiveSync": "no"}},
+}
+_APP_RULE_ATTRIBUTES = {"identifier"} | {name for values in APP_RULE_FIELDS.values()
+                                         for attributes in values.values() for name in attributes}
+
+
+def _app_rule_from_node(node):
+    attributes = dict(node.attrib)
+    identifier = attributes.pop("identifier", None)
+    if node.tag != "windowRule" or identifier is None or len(node) or set(attributes) - _APP_RULE_ATTRIBUTES:
+        return None
+    rule = {"identifier": identifier}
+    for field, values in APP_RULE_FIELDS.items():
+        names = {name for attrs in values.values() for name in attrs}
+        mine = {name: value for name, value in attributes.items() if name in names}
+        rule[field] = next((value for value, attrs in values.items() if attrs == mine), None)
+        if rule[field] is None:
+            return None
+    return rule
+
+
+def _is_glob(pattern):
+    escaped = False
+    for char in pattern:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char in "*?":
+            return True
+    return False
+
+
 _ENV = {
     "xkb_layout": "XKB_DEFAULT_LAYOUT", "xkb_variant": "XKB_DEFAULT_VARIANT",
     "xkb_options": "XKB_DEFAULT_OPTIONS", "cursor_theme": "XCURSOR_THEME",
@@ -191,22 +235,51 @@ class LabwcConfig:
                 if start is None or end is None or end <= start:
                     raise ValueError("Invalid WFDE outline rule markers; repair rc.xml before editing")
                 for node in list(parent)[start + 1:end]:
-                    if (node.tag != "windowRule" or set(node.attrib) != {"identifier", "outlineFrame"}
-                            or node.get("outlineFrame") not in ("yes", "no") or len(node)):
+                    if _app_rule_from_node(node) is None:
                         raise ValueError("Custom content inside WFDE outline block; move it outside before editing")
                 return parent, start, end
         return None
 
-    def outline_rules(self):
-        """Ordered (native glob, enabled) pairs; unrelated user rules are never edited."""
+    def app_rules(self):
+        """Ordered per-app rules: dicts of identifier (native glob) and each
+        APP_RULE_FIELDS setting. Unrelated user rules are never edited."""
         block = self._outline_block()
         if block is None:
             return []
         parent, start, end = block
-        return [(node.get("identifier"), node.get("outlineFrame") == "yes")
-                for node in list(parent)[start + 1:end]]
+        return [_app_rule_from_node(node) for node in list(parent)[start + 1:end]]
+
+    def set_app_rules(self, rules):
+        from wfde.common.view_rules import validate_labwc_glob
+        rules = [dict(rule) for rule in rules]
+        seen = set()
+        for rule in rules:
+            pattern = rule.get("identifier")
+            validate_labwc_glob(pattern)
+            if pattern.casefold() in seen:
+                raise ValueError("App rules need unique app IDs or patterns")
+            seen.add(pattern.casefold())
+            for field, values in APP_RULE_FIELDS.items():
+                rule.setdefault(field, "default")
+                if rule[field] not in values:
+                    raise ValueError(f"Invalid {field} for {pattern}: {rule[field]}")
+        # Later rules win in labwc: specific app IDs follow broad patterns.
+        rules.sort(key=lambda rule: not _is_glob(rule["identifier"]))
+        nodes = []
+        for rule in rules:
+            attributes = {"identifier": rule["identifier"]}
+            for field, values in APP_RULE_FIELDS.items():
+                attributes.update(values[rule[field]])
+            nodes.append(ET.Element("windowRule", attributes))
+        self._replace_outline_block(nodes)
+
+    def outline_rules(self):
+        """(native glob, outlined) for rules choosing a frame."""
+        return [(rule["identifier"], rule["frame"] in ("outline", "no-titlebar"))
+                for rule in self.app_rules() if rule["frame"] != "default"]
 
     def set_outline_rules(self, rules):
+        """Set frames from (glob, outlined) pairs, keeping other settings."""
         from wfde.common.view_rules import validate_labwc_glob
         rules = list(rules)
         seen = set()
@@ -215,6 +288,18 @@ class LabwcConfig:
             if type(enabled) is not bool or pattern.casefold() in seen:
                 raise ValueError("Outline rules need unique patterns and boolean enabled values")
             seen.add(pattern.casefold())
+        existing = {rule["identifier"]: rule for rule in self.app_rules()}
+        result = []
+        for pattern, enabled in rules:
+            rule = dict(existing.get(pattern, {"identifier": pattern}))
+            rule["frame"] = "outline" if enabled else "normal"
+            result.append(rule)
+        # Rules without a frame setting stay; dropped frames are removed.
+        result += [rule for pattern, rule in existing.items()
+                   if pattern not in dict(rules) and rule["frame"] == "default"]
+        self.set_app_rules(result)
+
+    def _replace_outline_block(self, rules):
         block = self._outline_block()
         if block is None:
             parent = self.root.find("windowRules")
@@ -225,11 +310,7 @@ class LabwcConfig:
             parent, start, end = block
             for node in list(parent)[start:end + 1]:
                 parent.remove(node)
-        nodes = [ET.Comment(_OUTLINE_START)]
-        # Opt-outs follow broad enabled patterns, preserving per-app exclusions.
-        nodes += [ET.Element("windowRule", identifier=pattern, outlineFrame="yes" if enabled else "no")
-                  for pattern, enabled in sorted(rules, key=lambda item: not item[1])]
-        nodes.append(ET.Comment(_OUTLINE_END))
+        nodes = [ET.Comment(_OUTLINE_START), *rules, ET.Comment(_OUTLINE_END)]
         for offset, node in enumerate(nodes):
             parent.insert(start + offset, node)
         self.dirty.add("rc.xml")
