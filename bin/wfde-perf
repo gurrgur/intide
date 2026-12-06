@@ -366,8 +366,20 @@ def supports_trace(pid):
         return False
 
 
+def is_labwc(pid):
+    try:
+        with open(f"/proc/{pid}/comm") as f:
+            return f.read().strip() == "labwc"
+    except (OSError, ValueError):
+        return False
+
+
 def cmd_live(args):
-    pid = os.environ.get("LABWC_PID") or _run(["pgrep", "-x", "-n", "labwc"])
+    # LABWC_PID can be stale (inherited from an earlier session): then fall
+    # back to the newest running labwc.
+    pid = os.environ.get("LABWC_PID")
+    if not pid or not is_labwc(pid):
+        pid = _run(["pgrep", "-x", "-n", "labwc"])
     if not pid:
         sys.exit("wfde-perf: no running labwc (LABWC_PID unset, pgrep found nothing)")
     pid = int(pid)
