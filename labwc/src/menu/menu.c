@@ -1075,25 +1075,47 @@ init_rootmenu(void)
 	}
 }
 
+static bool
+has_title_button(enum lab_node_type type)
+{
+	for (int i = 0; i < rc.nr_title_buttons_left; i++) {
+		if (rc.title_buttons_left[i] == type) {
+			return true;
+		}
+	}
+	for (int i = 0; i < rc.nr_title_buttons_right; i++) {
+		if (rc.title_buttons_right[i] == type) {
+			return true;
+		}
+	}
+	return false;
+}
+
 static void
 init_windowmenu(void)
 {
 	struct menu *menu = menu_get_by_id("client-menu");
 	struct menuitem *item;
 
-	/* Default menu if no menu.xml found */
+	/*
+	 * Default menu if no menu.xml found. It omits what a titlebar button
+	 * already offers, and what the menu could not undo: fullscreen and
+	 * undecorated windows have no titlebar to open it from.
+	 */
 	if (!menu) {
 		menu = menu_create(NULL, "client-menu", "");
-		item = item_create(menu, _("Minimize"), NULL, false);
-		item_add_action(item, "Iconify");
-		item = item_create(menu, _("Maximize"), NULL, false);
-		item_add_action(item, "ToggleMaximize");
-		item = item_create(menu, _("Fullscreen"), NULL, false);
-		item_add_action(item, "ToggleFullscreen");
-		item = item_create(menu, _("Roll Up/Down"), NULL, false);
-		item_add_action(item, "ToggleShade");
-		item = item_create(menu, _("Decorations"), NULL, false);
-		item_add_action(item, "ToggleDecorations");
+		if (!has_title_button(LAB_NODE_BUTTON_ICONIFY)) {
+			item = item_create(menu, _("Minimize"), NULL, false);
+			item_add_action(item, "Iconify");
+		}
+		if (!has_title_button(LAB_NODE_BUTTON_MAXIMIZE)) {
+			item = item_create(menu, _("Maximize"), NULL, false);
+			item_add_action(item, "ToggleMaximize");
+		}
+		if (!has_title_button(LAB_NODE_BUTTON_SHADE)) {
+			item = item_create(menu, _("Roll Up/Down"), NULL, false);
+			item_add_action(item, "ToggleShade");
+		}
 		item = item_create(menu, _("Always on Top"), NULL, false);
 		item_add_action(item, "ToggleAlwaysOnTop");
 
@@ -1101,8 +1123,10 @@ init_windowmenu(void)
 		item = item_create(menu, _("Workspace"), NULL, true);
 		item->submenu = menu_get_by_id("client-send-to-menu");
 
-		item = item_create(menu, _("Close"), NULL, false);
-		item_add_action(item, "Close");
+		if (!has_title_button(LAB_NODE_BUTTON_CLOSE)) {
+			item = item_create(menu, _("Close"), NULL, false);
+			item_add_action(item, "Close");
+		}
 	}
 
 	if (wl_list_length(&rc.workspace_config.workspaces) == 1) {
