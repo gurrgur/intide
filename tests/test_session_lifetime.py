@@ -9,6 +9,8 @@ import tempfile
 import time
 import unittest
 
+from tests.labwc_support import fake_helper
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -29,7 +31,7 @@ class SessionLifetimeTest(unittest.TestCase):
         self.bin.mkdir()
         self.libexec = self.directory / "libexec"
         self.libexec.mkdir()
-        shutil.copy(ROOT / "session/wfde-session-lifetime.py", self.libexec)
+        fake_helper(self.libexec, kanshi=str(self.bin / "kanshi-controller"))
         self.pids = []
         self.addCleanup(self.cleanup_processes)
         worker = f"#!{sys.executable}\n" + '''import os, pathlib, signal, subprocess, sys, time
@@ -57,18 +59,12 @@ while True:
             "@libexecdir@", str(self.libexec)).replace("@datadir@", str(ROOT / "data")))
         self.script("systemctl", '#!/bin/sh\n[ "$2" != show-environment ]\n')
         self.script("dbus-update-activation-environment", '#!/bin/sh\nexit 0\n')
-        self.script("python3", '#!/bin/sh\n'
-                    '[ "$2" = wfde.common.session_styles ] && exit 0\n'
-                    '[ "$2" = wfde.common.theme ] && exit 0\n'
-                    'if [ "$2" = wfde.common.display_backend ]; then\n'
-                    ' [ "$3" = run-kanshi ] && exec "$TEST_ROOT/bin/kanshi-controller"\n'
-                    ' exit 0\nfi\n'
-                    f'exec {sys.executable} "$@"\n')
         self.env = dict(os.environ, TEST_ROOT=str(self.directory),
                         STARTER=str(self.libexec / "wfde-session-start"),
                         PATH=str(self.bin) + ":" + os.environ["PATH"],
                         XDG_CONFIG_HOME=str(self.directory / "config"), HOME=str(self.directory),
-                        PYTHONPATH=str(ROOT), DBUS_SESSION_BUS_ADDRESS="persistent-existing-bus")
+                        WFDE_LIBEXEC_DIR=str(self.libexec), LOG=str(self.directory / "log"),
+                        DBUS_SESSION_BUS_ADDRESS="persistent-existing-bus")
 
     def script(self, name, content):
         path = self.bin / name

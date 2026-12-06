@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from wfde.common import session_env as E
+from tests.labwc_support import fake_helper, helper, session_env
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,7 +22,7 @@ LITERAL='$NOT_EXPANDED'
 LATER=$WLR_RENDERER-x
 EMPTY=
 """
-        variables, warnings = E.parse(text, {"HOME": "/h", "PATH": "/usr/bin", "USER": "u"})
+        variables, warnings = session_env(text, {"HOME": "/h", "PATH": "/usr/bin", "USER": "u"})
         self.assertEqual(variables, [
             ("WLR_RENDERER", "vulkan"), ("MOZ_ENABLE_WAYLAND", "1"), ("PATH", "/h/bin:/usr/bin"),
             ("GREETING", "hello u"), ("LITERAL", "$NOT_EXPANDED"), ("LATER", "vulkan-x"), ("EMPTY", "")])
@@ -30,15 +30,15 @@ EMPTY=
 
     def test_refuses_session_variables_and_bad_lines(self):
         text = "WAYLAND_DISPLAY=x\nWAYFIRE_PLUGIN_PATH=/tmp\nDBUS_SESSION_BUS_ADDRESS=x\n1BAD=x\nno equals\nOK=1\n"
-        variables, warnings = E.parse(text, {})
+        variables, warnings = session_env(text, {})
         self.assertEqual(variables, [("OK", "1")])
         self.assertEqual(len(warnings), 5)
         self.assertIn("line 1: WAYLAND_DISPLAY is managed", warnings[0])
         self.assertIn("line 4: expected NAME=VALUE", warnings[3])
 
     def test_qt_widget_style_is_managed(self):
-        variables, warnings = E.parse("QT_STYLE_OVERRIDE=breeze\nUNION_STYLE_NAME=breeze\n"
-                                      "QT_QUICK_CONTROLS_STYLE=Basic\nQT_QPA_PLATFORM=wayland", {})
+        variables, warnings = session_env("QT_STYLE_OVERRIDE=breeze\nUNION_STYLE_NAME=breeze\n"
+                                          "QT_QUICK_CONTROLS_STYLE=Basic\nQT_QPA_PLATFORM=wayland", {})
         self.assertEqual(variables, [("QT_QPA_PLATFORM", "wayland")])
         self.assertEqual(len(warnings), 3)
 
@@ -51,12 +51,10 @@ EMPTY=
                                  "union_styledir": "styles", "datadir": "data", "libexecdir": "libexec"}.items():
                 launcher = launcher.replace(f"@{token}@", str(tmp / value))
             (tmp / "wfde-session").write_text(launcher)
-            commands = {
-                "python3": f'#!/bin/sh\nif [ "$2" = wfde.common.session_env ]; then exec "{sys.executable}" "$@"; fi\n'
-                           f'if [ "$1" = "{tmp}/libexec/wfde-session-lifetime.py" ]; then '
-                           'printf "<%s> <%s> <%s>\\n" "$QT_STYLE_OVERRIDE" "$UNION_STYLE_NAME" "$QT_QUICK_CONTROLS_STYLE"; fi\n',
-                "systemctl": "#!/bin/sh\nexit 0\n",
-            }
+            (tmp / "libexec").mkdir()
+            fake_helper(tmp / "libexec", lifetime_probe='printf "<%s> <%s> <%s>\\n" "$QT_STYLE_OVERRIDE" '
+                                                         '"$UNION_STYLE_NAME" "$QT_QUICK_CONTROLS_STYLE"; exit 0')
+            commands = {"systemctl": "#!/bin/sh\nexit 0\n"}
             for name, script in commands.items():
                 (tmp / name).write_text(script)
                 (tmp / name).chmod(0o755)
@@ -66,7 +64,7 @@ EMPTY=
                 (tmp / "data/labwc" / name).touch()
             (tmp / "wfde/environment").write_text("QT_STYLE_OVERRIDE=fusion\nUNION_STYLE_NAME=breeze\n"
                                                    "QT_QUICK_CONTROLS_STYLE=Basic\n")
-            env = {"PATH": f"{tmp}:/usr/bin:/bin", "PYTHONPATH": str(ROOT), "DBUS_SESSION_BUS_ADDRESS": "unused",
+            env = {"PATH": f"{tmp}:/usr/bin:/bin", "LOG": str(tmp / "log"), "DBUS_SESSION_BUS_ADDRESS": "unused",
                    "XDG_CONFIG_HOME": str(tmp), "QT_STYLE_OVERRIDE": "windows", "UNION_STYLE_NAME": "other",
                    "QT_QUICK_CONTROLS_STYLE": "Basic"}
 
@@ -86,7 +84,7 @@ EMPTY=
 
     def test_refuses_labwc_session_policy(self):
         names = ["WFDE_COMPOSITOR", "WFDE_LABWC_CONFIG", "LABWC_PID", "LABWC_CONFIG_DIR", "XDG_SESSION_ID"]
-        variables, warnings = E.parse("\n".join(f"{name}=override" for name in names), {})
+        variables, warnings = session_env("\n".join(f"{name}=override" for name in names), {})
         self.assertEqual(variables, [])
         self.assertEqual(len(warnings), len(names))
 
@@ -97,10 +95,10 @@ EMPTY=
             env_file.write_text(
                 f"A='it''s'\nB=$(touch {marker})\nC=`touch {marker}`; touch {marker}\n"
                 f"D=\"double \\\"quoted\\\"\"\nE=tab\there\n")
-            script = (f'out=$({sys.executable} -m wfde.common.session_env "$1") && eval "$out"; '
+            script = (f'out=$({helper()} session-env "$1") && eval "$out"; '
                       'printf "%s\\n" "$A" "$B" "$C" "$D" "$E" "$WFDE_SESSION_VARS"')
             result = subprocess.run(["sh", "-c", script, "sh", str(env_file)], cwd=ROOT, capture_output=True,
-                                    text=True, check=True, env={**os.environ, "PYTHONPATH": str(ROOT)})
+                                    text=True, check=True)
             self.assertFalse(marker.exists(), "values must never be executed")
             lines = result.stdout.splitlines()
             self.assertEqual(lines[1], f"$(touch {marker})")
@@ -109,7 +107,7 @@ EMPTY=
             self.assertEqual(lines[5], "A B C D E")
 
     def test_missing_file_exports_nothing(self):
-        result = subprocess.run([sys.executable, "-m", "wfde.common.session_env", "/nonexistent/environment"],
+        result = subprocess.run([helper(), "session-env", "/nonexistent/environment"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
         self.assertEqual(result.stdout.strip(), "export WFDE_SESSION_VARS=''")
         self.assertEqual(result.stderr, "")

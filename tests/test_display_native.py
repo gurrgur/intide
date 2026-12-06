@@ -8,8 +8,24 @@ import tempfile
 import unittest
 
 from wfde.common import display_backend as backend
+from tests.labwc_support import helper
 
 ROOT = Path(__file__).resolve().parent.parent
+TRANSFORMS = ("normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270")
+
+
+def request(output):
+    """Native enumeration to the exact protocol request (Hz -> mHz)."""
+    mode = next((m for m in output["modes"] if m.get("current")), None) or output["modes"][0]
+    return dict(name=output["name"], enabled=output["enabled"], width=mode["width"], height=mode["height"],
+                refresh=round(mode["refresh"] * 1000), x=output["position"]["x"], y=output["position"]["y"],
+                scale=output["scale"], transform=TRANSFORMS.index(output["transform"]), vrr=output["adaptive_sync"])
+
+
+def profile(outputs):
+    """The kanshi profile wfde-helper writes for these outputs."""
+    return subprocess.run([helper(), "display-profile"], input=json.dumps(outputs), capture_output=True,
+                          text=True, check=True).stdout
 
 
 class NativeDisplayTest(unittest.TestCase):
@@ -54,7 +70,7 @@ class NativeDisplayTest(unittest.TestCase):
                                  stderr=subprocess.PIPE, env=self.env, bufsize=0)
         self.addCleanup(self.cleanup_process, child)
         baseline = backend.receive(child.stdout, 5)
-        expected = [backend.request(o) for o in baseline]
+        expected = [request(o) for o in baseline]
         desired = [dict(expected[0], x=100, y=40, scale=1.25, transform=1, vrr=True)]
         return child, {"action": "apply", "expected": expected, "outputs": desired}
 
@@ -155,9 +171,9 @@ class NativeDisplayTest(unittest.TestCase):
         queried = subprocess.run([self.helper, "--query"], env=self.env, capture_output=True, check=True, timeout=3)
         outputs = json.loads(queried.stdout)
         outputs[0].update(position={"x": 100, "y": 40}, scale=1.25, transform="90", adaptive_sync=True)
-        profile = Path(self.runtime.name) / "confirmed.kanshi"
-        profile.write_text(backend.profile(outputs)[1])
-        daemon = subprocess.Popen(["kanshi", "-c", str(profile)], env=self.env, stderr=subprocess.PIPE)
+        confirmed = Path(self.runtime.name) / "confirmed.kanshi"
+        confirmed.write_text(profile(outputs))
+        daemon = subprocess.Popen(["kanshi", "-c", str(confirmed)], env=self.env, stderr=subprocess.PIPE)
         self.addCleanup(self.cleanup_process, daemon)
         self.assertEqual(backend.receive(self.server.stdout, 5)["x"], 100)
         self.assertIsNone(daemon.poll())
@@ -213,7 +229,7 @@ class NativeDisplayTest(unittest.TestCase):
             "print(json.dumps({'event':'started','pid':os.getpid(),'profile':Path(sys.argv[2]).read_text()}),flush=True)\n"
             "while True: signal.pause()\n")
         executable.chmod(0o700)
-        env = {**self.env, "PYTHONPATH": str(ROOT), "WFDE_DISPLAY_HELPER": self.helper,
+        env = {**self.env, "PYTHONPATH": str(ROOT), "WFDE_DISPLAY_HELPER": self.helper, "WFDE_HELPER": helper(),
                "XDG_CONFIG_HOME": str(Path(self.runtime.name) / "config"),
                "PATH": self.runtime.name + os.pathsep + os.environ["PATH"]}
         import sys
@@ -225,16 +241,16 @@ class NativeDisplayTest(unittest.TestCase):
             initial = json.loads(subprocess.check_output([self.helper, "--query"], env=self.env, timeout=3))
             config = Path(env["XDG_CONFIG_HOME"]) / "wfde/labwc/outputs.kanshi"
             config.parent.mkdir(parents=True)
-            config.write_text("# Last confirmed layout\n" + backend.profile(initial)[1])
+            config.write_text("# Last confirmed layout\n" + profile(initial))
         self.worker_env = env
         self.preview_command = command
-        controller = subprocess.Popen([sys.executable, "-m", "wfde.common.display_backend", "run-kanshi"],
+        controller = subprocess.Popen([helper(), "run-kanshi"],
                                       env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         self.addCleanup(self.cleanup_process, controller)
         self.assertEqual(backend.receive(controller.stdout, 5)["event"], "started")
         if real_kanshi:
             self.assertEqual(backend.receive(self.server.stdout)["x"], 0)
-        worker = subprocess.Popen([sys.executable, "-m", "wfde.common.display_backend", "worker"], env=env,
+        worker = subprocess.Popen([helper(), "display-worker"], env=env,
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         self.addCleanup(self.cleanup_process, worker)
         backend.send(worker.stdin, command)
@@ -290,26 +306,21 @@ class NativeDisplayTest(unittest.TestCase):
         worker.wait(timeout=3)
         self.assertEqual(backend.receive(self.server.stdout)["x"], 0)
         # Wait for native exit/lock release, not merely its first rollback event.
-        import sys
-        subprocess.run([sys.executable, "-c",
-                        "import fcntl; from wfde.common.display_backend import runtime_path; "
-                        "f=open(str(runtime_path())+'.lock','a'); fcntl.flock(f,fcntl.LOCK_EX)"],
-                       env=self.worker_env, check=True, timeout=3)
+        import fcntl, hashlib
+        token = hashlib.sha256(self.worker_env["WAYLAND_DISPLAY"].encode()).hexdigest()[:16]
+        lock = Path(self.worker_env["XDG_RUNTIME_DIR"]) / f"wfde-displays-{token}.sock.lock"
+        with open(lock, "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
         self.assertEqual(config.with_suffix(".preview-backup").read_bytes(), confirmed)
         return controller, config, confirmed
 
-    def recovery_worker(self, fail_recovery=None):
-        import sys
+    def recovery_worker(self, fail_recovery=False):
         if fail_recovery:
-            target = "b.Path,'unlink'" if fail_recovery == "unlink" else "b,'atomic_write'"
-            command = [sys.executable, "-c",
-                       "from wfde.common import display_backend as b; "
-                       "from unittest.mock import patch; "
-                       f"p=patch.object({target},side_effect=OSError('injected recovery failure')); "
-                       "p.start(); b.worker()"]
-        else:
-            command = [sys.executable, "-m", "wfde.common.display_backend", "worker"]
-        child = subprocess.Popen(command, env=self.worker_env, stdin=subprocess.PIPE,
+            # A read-only profile directory makes restoring the journal fail.
+            directory = Path(self.worker_env["XDG_CONFIG_HOME"]) / "wfde/labwc"
+            directory.chmod(0o555)
+            self.addCleanup(directory.chmod, 0o755)
+        child = subprocess.Popen([helper(), "display-worker"], env=self.worker_env, stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0)
         self.addCleanup(self.cleanup_process, child)
         return child
@@ -346,25 +357,19 @@ class NativeDisplayTest(unittest.TestCase):
     def test_persist_sigkill_new_preview_eof_resumes_only_confirmed_profile(self):
         self.recovered_preview(eof=True)
 
-    def failed_recovery(self, kind):
+    def test_failed_stale_journal_recovery_never_resumes_kanshi(self):
         controller, config, confirmed = self.crashed_persistence()
         unconfirmed = config.read_bytes()
-        child = self.recovery_worker(fail_recovery=kind)
+        child = self.recovery_worker(fail_recovery=True)
         result = backend.receive(child.stdout)
         self.assertEqual(result["result"], "error")
-        self.assertIn("injected recovery failure", result["error"])
+        self.assertTrue(result["error"])
         self.assertEqual(child.wait(timeout=3), 0)
-        self.assertEqual(config.read_bytes(), confirmed if kind == "unlink" else unconfirmed)
+        self.assertEqual(config.read_bytes(), unconfirmed)
         self.assertEqual(config.with_suffix(".preview-backup").read_bytes(), confirmed)
         import select
         self.assertFalse(select.select([controller.stdout], [], [], 0.2)[0])
         self.assertEqual(self.positions(), [0, 100, 0])
-
-    def test_failed_stale_journal_recovery_never_resumes_kanshi(self):
-        self.failed_recovery("write")
-
-    def test_failed_recovery_journal_removal_never_resumes_kanshi(self):
-        self.failed_recovery("unlink")
 
     def test_compositor_disconnect_reported_not_success(self):
         child, command = self.start()

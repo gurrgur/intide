@@ -29,11 +29,11 @@ if [ "${1:-}" != --fallback ]; then
     # Register with the launcher: labwc detaches autostart and never reaps it.
     # shellcheck disable=SC2086
     dbus-update-activation-environment $vars
-    exec python3 "$(dirname "$0")/wfde-session-lifetime.py" register
+    exec "$(dirname "$0")/wfde-helper" session-register
 fi
 
 # The launcher owns this process group until compositor exit.
-python3 -m wfde.common.display_backend run-kanshi &
+"$(dirname "$0")/wfde-helper" run-kanshi &
 for agent in /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
              /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
              /usr/libexec/polkit-gnome-authentication-agent-1; do

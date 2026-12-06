@@ -47,10 +47,11 @@ fi
 # Qt apps take their colors (and the light/dark switch) from kdeglobals through
 # wfde's own platform theme plugin. Set before the user's variables, which may
 # choose another theme (qt6ct, kde, ...); a value from the login manager wins too.
-if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && python3 -m wfde.common.qt_theme --has-platformtheme; then
+helper="@libexecdir@/wfde-helper"
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && "$helper" qt-has-platformtheme; then
     export QT_QPA_PLATFORMTHEME=wfde
 fi
-user_env=$(python3 -m wfde.common.session_env "$config_dir/environment") && eval "$user_env"
+user_env=$("$helper" session-env "$config_dir/environment") && eval "$user_env"
 
 # WFDE owns the Qt Widgets style. Publish empty values when Union is absent
 # so launchers cannot inherit the previous session’s style override.
@@ -83,16 +84,16 @@ for file in rc.xml autostart; do
 done
 
 # Create session-owned display profiles without touching the user's kanshi config.
-python3 -m wfde.common.display_backend init || true
+"$helper" display-init || true
 # Initialize decorations from existing preferences before the compositor reads them.
-python3 -m wfde.common.theme init-labwc || true
+"$helper" theme-init-labwc || true
 # Session-only styling never blocks login.
-python3 -m wfde.common.session_styles enable "@datadir@" || true
-python3 "@libexecdir@/wfde-session-lifetime.py" labwc -C "$WFDE_LABWC_CONFIG" "$@"
+"$helper" session-styles enable "@datadir@" || true
+"$helper" session-lifetime labwc -C "$WFDE_LABWC_CONFIG" "$@"
 status=$?
 
 # Compositor is gone: stop session services and forget their environment.
-python3 -m wfde.common.session_styles disable || true
+"$helper" session-styles disable || true
 if command -v systemctl >/dev/null; then
     systemctl --user stop wfde-session.target wfde-shell.service wfde-polkit-agent.service wfde-kanshi.service 2>/dev/null
     # unset-environment rejects the whole list if a name repeats, which happens

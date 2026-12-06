@@ -9,6 +9,8 @@ import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 
+from tests.labwc_support import fake_helper
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -19,9 +21,12 @@ class LabwcSessionTest(unittest.TestCase):
         self.directory = Path(temporary.name)
         self.fakebin = self.directory / "bin"
         self.fakebin.mkdir()
+        self.libexec = self.directory / "libexec"
+        self.libexec.mkdir()
+        fake_helper(self.libexec)
         self.launcher = self.directory / "wfde-session"
         self.launcher.write_text((ROOT / "bin/wfde-session").read_text().replace(
-            "@datadir@", str(ROOT / "data")).replace("@libexecdir@", str(ROOT / "session")))
+            "@datadir@", str(ROOT / "data")).replace("@libexecdir@", str(self.libexec)))
         self.launcher.chmod(0o700)
         self.env = dict(os.environ, PATH=str(self.fakebin) + ":" + os.environ["PATH"],
                         HOME=str(self.directory), XDG_CONFIG_HOME=str(self.directory / "config"),
@@ -37,17 +42,6 @@ class LabwcSessionTest(unittest.TestCase):
                     "with open(os.environ['RECORD'], 'w') as f:\n"
                     " json.dump({'args': sys.argv[1:], 'env': dict(os.environ)}, f)\n"
                     "sys.exit(int(os.environ.get('COMPOSITOR_STATUS', '0')))\n")
-        self.script("python3", '#!/bin/sh\n'
-                    'if [ "$2" = wfde.common.display_backend ]; then\n'
-                    ' printf "displays %s\\n" "$3" >> "$LOG"\n'
-                    ' exit 0\nfi\n'
-                    'if [ "$2" = wfde.common.theme ]; then\n'
-                    ' printf "theme %s\\n" "$3" >> "$LOG"\n'
-                    ' exit 0\nfi\n'
-                    'if [ "$2" = wfde.common.session_styles ]; then\n'
-                    ' printf "styles %s\\n" "$3" >> "$LOG"\n'
-                    ' exit 0\nfi\n'
-                    f'exec {shlex.quote(sys.executable)} "$@"\n')
         self.script("systemctl", '#!/bin/sh\nprintf "systemctl %s\\n" "$*" >> "$LOG"\n')
         self.script("dbus-update-activation-environment", '#!/bin/sh\nprintf "dbus %s\\n" "$*" >> "$LOG"\n')
 
