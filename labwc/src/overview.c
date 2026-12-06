@@ -34,6 +34,8 @@
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_seat.h>
+#include "buffer.h"
+#include "common/graphic-helpers.h"
 #include "common/mem.h"
 #include "common/scene-helpers.h"
 #include "config/rcxml.h"
@@ -41,6 +43,7 @@
 #include "labwc.h"
 #include "output.h"
 #include "overview.h"
+#include "scaled-buffer/scaled-buffer.h"
 #include "scaled-buffer/scaled-font-buffer.h"
 #include "session-lock.h"
 #include "ssd.h"
@@ -56,6 +59,12 @@
 #define OUTER_MARGIN 48.0
 #define MAX_SCALE 1.0
 #define HIGHLIGHT_WIDTH 4
+/* Close button on the hovered window (GNOME style): circle diameter, its
+ * centre's inset from the window corner, glyph size and stroke. */
+#define CLOSE_SIZE 28
+#define CLOSE_INSET 7.0
+#define CLOSE_GLYPH 10.0
+#define CLOSE_STROKE 1.5
 #define MINIMIZED_ALPHA 0.5
 #define DURATION_MS 300.0
 #define MAX_GESTURE_MS 400.0
@@ -146,6 +155,12 @@ static struct {
 	struct wlr_scene_rect *highlight_ring; /* rounded accent ring */
 	struct wlr_scene_tree *top_tree;
 	struct scaled_font_buffer *label;
+	/* Close button of the selected window: [0] idle, [1] hovered */
+	struct scaled_buffer *close_button[2];
+	struct view *close_view;    /* window it closes, NULL: hidden */
+	struct rect close_box;      /* output-local hit box */
+	bool close_hovered;
+	struct view *close_pressed; /* pressed on the button, acts on release */
 	char *label_text;
 	int label_max_width;
 
@@ -626,6 +641,12 @@ forget_view(struct view *view)
 {
 	if (state.selected == view) {
 		state.selected = NULL;
+	}
+	if (state.close_view == view) {
+		state.close_view = NULL;
+	}
+	if (state.close_pressed == view) {
+		state.close_pressed = NULL;
 	}
 	if (state.pressed == view) {
 		state.pressed = NULL;
@@ -1177,6 +1198,85 @@ hide_label(void)
 	}
 }
 
+static struct lab_data_buffer *
+close_button_create_buffer(struct scaled_buffer *scaled_buffer, double scale)
+{
+	bool hovered = scaled_buffer->data != NULL;
+	struct theme *theme = rc.theme;
+	struct lab_data_buffer *buffer = buffer_create_cairo(CLOSE_SIZE, CLOSE_SIZE, scale);
+	if (!buffer) {
+		return NULL;
+	}
+	cairo_t *cairo = cairo_create(buffer->surface);
+	/* Inverted OSD colours stand out on light and dark titlebars alike;
+	 * hovered it turns into the theme's close-button red. */
+	set_cairo_color(cairo, hovered ? theme->window_button_close_hover_bg_color
+		: theme->osd_label_text_color);
+	cairo_arc(cairo, CLOSE_SIZE / 2.0, CLOSE_SIZE / 2.0, CLOSE_SIZE / 2.0, 0, 2 * acos(-1.0));
+	cairo_fill(cairo);
+	float white[4] = { 1, 1, 1, 1 };
+	set_cairo_color(cairo, hovered ? white : theme->osd_bg_color);
+	cairo_set_line_width(cairo, CLOSE_STROKE);
+	cairo_set_line_cap(cairo, CAIRO_LINE_CAP_ROUND);
+	double lo = (CLOSE_SIZE - CLOSE_GLYPH) / 2.0, hi = lo + CLOSE_GLYPH;
+	cairo_move_to(cairo, lo, lo);
+	cairo_line_to(cairo, hi, hi);
+	cairo_move_to(cairo, hi, lo);
+	cairo_line_to(cairo, lo, hi);
+	cairo_stroke(cairo);
+	cairo_destroy(cairo);
+	return buffer;
+}
+
+static const struct scaled_buffer_impl close_button_impl = {
+	.create_buffer = close_button_create_buffer,
+};
+
+static void
+hide_close_button(void)
+{
+	state.close_view = NULL;
+	state.close_hovered = false;
+	for (int i = 0; i < 2; i++) {
+		if (state.close_button[i]) {
+			wlr_scene_node_set_enabled(&state.close_button[i]->scene_buffer->node, false);
+		}
+	}
+}
+
+/* Close button at the top corner of @rect (output-local) where the titlebar
+ * layout puts the close button: right unless it is on the left. */
+static void
+update_close_button(struct rect rect)
+{
+	bool left = false;
+	for (int i = 0; i < rc.nr_title_buttons_left; i++) {
+		left |= rc.title_buttons_left[i] == LAB_NODE_BUTTON_CLOSE;
+	}
+	double cx = left ? rect.x + CLOSE_INSET : rect.x + rect.width - CLOSE_INSET;
+	double cy = rect.y + CLOSE_INSET;
+	struct rect full = full_rect();
+	struct rect box = {
+		clampd(round(cx - CLOSE_SIZE / 2.0), 0, fmax(0, full.width - CLOSE_SIZE)),
+		clampd(round(cy - CLOSE_SIZE / 2.0), 0, fmax(0, full.height - CLOSE_SIZE)),
+		CLOSE_SIZE, CLOSE_SIZE,
+	};
+	for (int i = 0; i < 2; i++) {
+		if (!state.close_button[i]) {
+			state.close_button[i] = scaled_buffer_create(state.top_tree,
+				&close_button_impl, /* drop_buffer */ true);
+			state.close_button[i]->data = i ? (void *)1 : NULL;
+			scaled_buffer_request_update(state.close_button[i], CLOSE_SIZE, CLOSE_SIZE);
+		}
+		struct wlr_scene_node *node = &state.close_button[i]->scene_buffer->node;
+		wlr_scene_node_set_position(node, state.layout_box.x + (int)box.x,
+			state.layout_box.y + (int)box.y);
+		wlr_scene_node_set_enabled(node, state.close_hovered == (i == 1));
+	}
+	state.close_view = state.selected;
+	state.close_box = box;
+}
+
 /*
  * Accent frame around the selected window's frame rect @r (output-local),
  * drawn below the window proxy so windows stacked above occlude it. It follows
@@ -1384,12 +1484,15 @@ apply(void)
 		bool on_screen = r.x >= 0 && r.x + r.width <= full.width;
 		if (settled() && on_screen) {
 			update_label(r);
+			update_close_button(r);
 		} else {
 			hide_label();
+			hide_close_button();
 		}
 	} else {
 		update_highlight(NULL, (struct rect){ 0 }, 0);
 		hide_label();
+		hide_close_button();
 	}
 }
 
@@ -1587,6 +1690,9 @@ teardown(void)
 	state.highlight = NULL;
 	state.highlight_ring = NULL;
 	state.label = NULL;
+	state.close_button[0] = state.close_button[1] = NULL;
+	state.close_view = state.close_pressed = NULL;
+	state.close_hovered = false;
 	free(state.label_text);
 	state.label_text = NULL;
 	if (state.timer) {
@@ -2110,7 +2216,14 @@ pointer_moved(double x, double y)
 		go_live();
 		schedule();
 	} else if (!drag_shown()) {
-		set_selected(view_at(x, y));
+		/* The button sticks out of the window: over it, the window stays
+		 * selected. */
+		bool on_close = state.close_view && rect_contains(state.close_box, x, y);
+		if (on_close != state.close_hovered) {
+			state.close_hovered = on_close;
+			schedule();
+		}
+		set_selected(on_close ? state.close_view : view_at(x, y));
 	}
 }
 
@@ -2136,6 +2249,22 @@ overview_pointer_motion(double lx, double ly)
 static void
 process_button(uint32_t button, bool pressed, double x, double y, bool inside)
 {
+	/* Close button: closes its window on release over it, nothing else. */
+	bool on_close = inside && state.close_view && rect_contains(state.close_box, x, y);
+	if (button == BTN_LEFT && pressed && on_close && !drag_shown()) {
+		state.close_pressed = state.close_view;
+		state.pressed_valid = false;
+		return;
+	}
+	if (button == BTN_LEFT && !pressed && state.close_pressed) {
+		struct view *view = state.close_pressed;
+		state.close_pressed = NULL;
+		if (on_close && state.close_view == view) {
+			view_close(view);
+		}
+		return;
+	}
+
 	struct view *view = inside ? view_at(x, y) : NULL;
 	int card = inside ? card_at(x, y) : -1;
 	if (pressed) {
