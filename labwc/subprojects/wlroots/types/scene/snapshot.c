@@ -1,19 +1,125 @@
 /* SPDX-License-Identifier: MIT
  * Private overview snapshots. Same leaf sampling as outputs. */
 #include <limits.h>
+#include "util/time.h"
 #include "render/drm_format_set.h"
 #define SNAPSHOT_MAX_BYTES (128u * 1024u * 1024u)
 #define SNAPSHOT_MAX_SIDE 4096
-static size_t snapshot_bytes;
+/*
+ * Released snapshot buffers are kept for reuse at the same size. A fresh
+ * buffer costs page allocation, zeroing and cache flushes in the kernel plus
+ * the renderer's imports: several ms per window on the main loop, every time
+ * the overview opens or a maximize crossfades. Idle buffers never limit live
+ * snapshots: they are evicted before an allocation would pass the cap, and
+ * after SNAPSHOT_IDLE_EXPIRE_MS unused.
+ */
+#define SNAPSHOT_IDLE_MAX_BYTES (64u * 1024u * 1024u)
+#define SNAPSHOT_IDLE_EXPIRE_MS 30000
 struct snapshot_allocation {
-	struct wl_listener destroy;
+	struct wlr_buffer *buffer; /* the pool holds the creation reference */
+	struct wlr_allocator *allocator;
+	struct wlr_renderer *renderer;
 	size_t bytes;
+	bool idle; /* unlocked, waiting for reuse */
+	bool orphan; /* allocator or renderer gone: never reused */
+	int64_t idle_since_ms;
+	struct wl_list link; /* snapshot_pool.allocations, most recently released first */
+	struct wl_listener release, destroy, allocator_destroy, renderer_destroy;
 };
+static struct {
+	struct wl_list allocations;
+	size_t bytes, idle_bytes;
+	struct wl_event_source *expire;
+	bool expire_armed;
+	struct wl_listener loop_destroy;
+} snapshot_pool = {
+	.allocations = {&snapshot_pool.allocations, &snapshot_pool.allocations},
+};
+
 static void snapshot_buffer_destroy(struct wl_listener *listener, void *data) {
 	struct snapshot_allocation *allocation = wl_container_of(listener, allocation, destroy);
-	snapshot_bytes -= allocation->bytes;
+	snapshot_pool.bytes -= allocation->bytes;
+	if (allocation->idle) snapshot_pool.idle_bytes -= allocation->bytes;
+	if (!allocation->orphan) {
+		wl_list_remove(&allocation->allocator_destroy.link);
+		wl_list_remove(&allocation->renderer_destroy.link);
+	}
+	wl_list_remove(&allocation->release.link);
 	wl_list_remove(&allocation->destroy.link);
+	wl_list_remove(&allocation->link);
 	free(allocation);
+}
+
+/* Drop idle buffers, oldest first, until at most @keep idle bytes remain.
+ * Never from @current's release signal: dropping destroys at once. */
+static void snapshot_trim(size_t keep, struct snapshot_allocation *current) {
+	struct snapshot_allocation *allocation, *tmp;
+	wl_list_for_each_reverse_safe(allocation, tmp, &snapshot_pool.allocations, link) {
+		if (snapshot_pool.idle_bytes <= keep) break;
+		if (allocation->idle && allocation != current) wlr_buffer_drop(allocation->buffer);
+	}
+}
+
+static int snapshot_expire(void *data) {
+	int64_t now = get_current_time_msec(), next = -1;
+	struct snapshot_allocation *allocation, *tmp;
+	wl_list_for_each_reverse_safe(allocation, tmp, &snapshot_pool.allocations, link) {
+		if (!allocation->idle) continue;
+		int64_t left = SNAPSHOT_IDLE_EXPIRE_MS - (now - allocation->idle_since_ms);
+		if (left <= 0) {
+			wlr_buffer_drop(allocation->buffer);
+		} else if (next < 0 || left < next) {
+			next = left;
+		}
+	}
+	snapshot_pool.expire_armed = next >= 0;
+	if (snapshot_pool.expire_armed) wl_event_source_timer_update(snapshot_pool.expire, next);
+	return 0;
+}
+
+static void snapshot_loop_destroy(struct wl_listener *listener, void *data) {
+	wl_list_remove(&snapshot_pool.loop_destroy.link);
+	/* The loop frees removed sources after this signal, never live ones. */
+	wl_event_source_remove(snapshot_pool.expire);
+	snapshot_pool.expire = NULL;
+	snapshot_pool.expire_armed = false;
+}
+
+static void snapshot_buffer_release(struct wl_listener *listener, void *data) {
+	struct snapshot_allocation *allocation = wl_container_of(listener, allocation, release);
+	/* Inside wlr_buffer_unlock(), which destroys a dropped buffer right after
+	 * this signal: mark instead of calling wlr_buffer_drop(). */
+	if (allocation->orphan || allocation->bytes > SNAPSHOT_IDLE_MAX_BYTES) {
+		allocation->buffer->dropped = true;
+		return;
+	}
+	allocation->idle = true;
+	allocation->idle_since_ms = get_current_time_msec();
+	snapshot_pool.idle_bytes += allocation->bytes;
+	wl_list_remove(&allocation->link);
+	wl_list_insert(&snapshot_pool.allocations, &allocation->link);
+	snapshot_trim(SNAPSHOT_IDLE_MAX_BYTES, allocation);
+	if (snapshot_pool.expire && !snapshot_pool.expire_armed) {
+		snapshot_pool.expire_armed = true;
+		wl_event_source_timer_update(snapshot_pool.expire, SNAPSHOT_IDLE_EXPIRE_MS);
+	}
+}
+
+static void snapshot_owner_destroy(struct snapshot_allocation *allocation) {
+	allocation->orphan = true;
+	wl_list_remove(&allocation->allocator_destroy.link);
+	wl_list_remove(&allocation->renderer_destroy.link);
+	if (allocation->idle) wlr_buffer_drop(allocation->buffer);
+}
+
+static void snapshot_allocator_destroy(struct wl_listener *listener, void *data) {
+	struct snapshot_allocation *allocation = wl_container_of(listener, allocation, allocator_destroy);
+	snapshot_owner_destroy(allocation);
+}
+
+static void snapshot_renderer_destroy(struct wl_listener *listener, void *data) {
+	struct snapshot_allocation *allocation = wl_container_of(listener, allocation, renderer_destroy);
+	snapshot_owner_destroy(allocation);
 }
 
 static bool scene_output_sdr(const struct wlr_output_state *state, struct wlr_output *output) {
@@ -55,10 +161,33 @@ static bool snapshot_input(struct wlr_scene_buffer *buffer, double *x, double *y
 	return false;
 }
 
+/* An idle buffer of exactly this size and origin, locked for the caller. */
+static struct wlr_buffer *snapshot_reuse(struct wlr_output *output, int width, int height) {
+	struct snapshot_allocation *allocation;
+	wl_list_for_each(allocation, &snapshot_pool.allocations, link) {
+		if (allocation->idle && allocation->allocator == output->allocator &&
+				allocation->renderer == output->renderer &&
+				allocation->buffer->width == width && allocation->buffer->height == height) {
+			allocation->idle = false;
+			snapshot_pool.idle_bytes -= allocation->bytes;
+			return wlr_buffer_lock(allocation->buffer);
+		}
+	}
+	return NULL;
+}
+
+/* A snapshot target: the caller owns one lock and releases it with
+ * wlr_buffer_unlock(), never wlr_buffer_drop(). */
 static struct wlr_buffer *snapshot_allocate(struct wlr_output *output, double width, double height) {
 	if (width < 1 || height < 1 || width > SNAPSHOT_MAX_SIDE || height > SNAPSHOT_MAX_SIDE) return NULL;
+	struct wlr_buffer *reused = snapshot_reuse(output, width, height);
+	if (reused) return reused;
 	size_t bytes = (size_t)width * (size_t)height * 4;
-	if (bytes > SNAPSHOT_MAX_BYTES - snapshot_bytes) return NULL;
+	size_t live = snapshot_pool.bytes - snapshot_pool.idle_bytes;
+	if (bytes > SNAPSHOT_MAX_BYTES - live) return NULL;
+	if (bytes > SNAPSHOT_MAX_BYTES - snapshot_pool.bytes) {
+		snapshot_trim(SNAPSHOT_MAX_BYTES - live - bytes, NULL);
+	}
 	const struct wlr_drm_format_set *render = wlr_renderer_get_render_formats(output->renderer);
 	const struct wlr_drm_format_set *sample = wlr_renderer_get_texture_formats(
 		output->renderer, output->allocator->buffer_caps);
@@ -74,11 +203,28 @@ static struct wlr_buffer *snapshot_allocate(struct wlr_output *output, double wi
 		wlr_buffer_drop(target);
 		return NULL;
 	}
+	if (!snapshot_pool.expire && output->event_loop) {
+		snapshot_pool.expire = wl_event_loop_add_timer(output->event_loop, snapshot_expire, NULL);
+		if (snapshot_pool.expire) {
+			snapshot_pool.loop_destroy.notify = snapshot_loop_destroy;
+			wl_event_loop_add_destroy_listener(output->event_loop, &snapshot_pool.loop_destroy);
+		}
+	}
+	allocation->buffer = target;
+	allocation->allocator = output->allocator;
+	allocation->renderer = output->renderer;
 	allocation->bytes = bytes;
-	snapshot_bytes += bytes;
+	snapshot_pool.bytes += bytes;
+	wl_list_insert(&snapshot_pool.allocations, &allocation->link);
 	allocation->destroy.notify = snapshot_buffer_destroy;
 	wl_signal_add(&target->events.destroy, &allocation->destroy);
-	return target;
+	allocation->release.notify = snapshot_buffer_release;
+	wl_signal_add(&target->events.release, &allocation->release);
+	allocation->allocator_destroy.notify = snapshot_allocator_destroy;
+	wl_signal_add(&output->allocator->events.destroy, &allocation->allocator_destroy);
+	allocation->renderer_destroy.notify = snapshot_renderer_destroy;
+	wl_signal_add(&output->renderer->events.destroy, &allocation->renderer_destroy);
+	return wlr_buffer_lock(target);
 }
 
 static struct wlr_drm_syncobj_timeline *snapshot_timeline(struct wlr_output *output) {
@@ -272,7 +418,7 @@ static bool snapshot_render(struct wlr_scene_tree *tree, struct wlr_output *outp
 	wl_signal_emit_mutable(&capture.events.destroy, NULL);
 	wlr_drm_syncobj_timeline_unref(capture.in_timeline);
 	wlr_output_state_finish(&state);
-	wlr_buffer_drop(target);
+	wlr_buffer_unlock(target);
 	pixman_region32_fini(&bounds);
 	wl_array_release(&entries);
 	return ok;
@@ -303,7 +449,7 @@ struct wlr_scene_buffer *wlr_scene_snapshot_image_present(
 void wlr_scene_snapshot_image_finish(struct wlr_scene_snapshot_image *image) {
 	if (!image) return;
 	wlr_drm_syncobj_timeline_unref(image->timeline);
-	if (image->buffer) wlr_buffer_drop(image->buffer);
+	wlr_buffer_unlock(image->buffer);
 	*image = (struct wlr_scene_snapshot_image){0};
 }
 
@@ -316,7 +462,7 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	if (!snapshot_render(tree, output, scale, &box, &target, &timeline, &opaque)) return NULL;
 	struct wlr_scene_buffer *result = snapshot_wrap(parent, output, scale, box, target, timeline, opaque);
 	wlr_drm_syncobj_timeline_unref(timeline);
-	wlr_buffer_drop(target);
+	wlr_buffer_unlock(target);
 	return result;
 }
 

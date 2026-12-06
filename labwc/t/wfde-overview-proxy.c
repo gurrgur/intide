@@ -172,8 +172,9 @@ static void shared_image(float scale, enum wl_output_transform transform) {
 	}
 	assert(proxies[0]->buffer == proxies[1]->buffer);
 	wlr_scene_node_set_enabled(&parents[1]->node, false);
+	/* Released, not destroyed: the last owner returns pixels to the reuse pool. */
 	struct destruction watch = {.listener.notify = destroyed};
-	wl_signal_add(&image.buffer->events.destroy, &watch.listener);
+	wl_signal_add(&image.buffer->events.release, &watch.listener);
 	wlr_scene_snapshot_image_finish(&image);
 	assert(!image.buffer && !image.timeline && !image.renderer && !image.scale && !image.opaque);
 	wlr_scene_snapshot_image_finish(&image);
@@ -182,7 +183,7 @@ static void shared_image(float scale, enum wl_output_transform transform) {
 	/* A second capture of the same source is independent of the first. */
 	assert(wlr_scene_tree_snapshot_image(live, output, scale, &image));
 	struct destruction image_watch = {.listener.notify = destroyed};
-	wl_signal_add(&image.buffer->events.destroy, &image_watch.listener);
+	wl_signal_add(&image.buffer->events.release, &image_watch.listener);
 	struct wlr_scene_buffer *temporary = wlr_scene_snapshot_image_present(&image, parents[0], output);
 	assert(temporary);
 	wlr_scene_node_destroy(&temporary->node);
@@ -480,6 +481,63 @@ static void opacity_coverage(float scale) {
 	wlr_output_destroy(output);
 }
 
+/* Released snapshot buffers are reused at the same size, repainted in full,
+ * and given back when the renderer goes away. */
+static void reuse_pool(void) {
+	struct wlr_output *output = output_create(1, WL_OUTPUT_TRANSFORM_NORMAL);
+	struct wlr_scene *scene = wlr_scene_create();
+	assert(scene);
+	struct wlr_scene_tree *live = wlr_scene_tree_create(&scene->tree);
+	assert(live);
+	struct wlr_scene_rect *rect = wlr_scene_rect_create(live, 32, 24, (float[4]){1, 0, 0, 1});
+	assert(rect && wlr_scene_output_create(scene, output));
+	struct wlr_scene_snapshot_image first, second;
+	assert(wlr_scene_tree_snapshot_image(live, output, 1, &first));
+	struct wlr_buffer *pixels = first.buffer;
+	/* Still owned: a second capture gets its own buffer. */
+	assert(wlr_scene_tree_snapshot_image(live, output, 1, &second));
+	assert(second.buffer != pixels);
+	wlr_scene_snapshot_image_finish(&second);
+	wlr_scene_snapshot_image_finish(&first);
+	/* Same size: the most recently released buffer, without stale pixels. */
+	wlr_scene_rect_set_color(rect, (float[4]){0, 0, 1, 1});
+	assert(wlr_scene_tree_snapshot_image(live, output, 1, &first));
+	assert(first.buffer->width == 32 && first.buffer->height == 24);
+	uint32_t *sample = read_buffer(first.buffer);
+	assert(sample[12 * 32 + 16] == 0xff0000ff);
+	free(sample);
+	pixels = first.buffer;
+	wlr_scene_snapshot_image_finish(&first);
+	/* Another size never reuses a buffer that does not fit exactly. */
+	wlr_scene_rect_set_size(rect, 40, 24);
+	assert(wlr_scene_tree_snapshot_image(live, output, 1, &first));
+	assert(first.buffer != pixels && first.buffer->width == 40);
+	wlr_scene_snapshot_image_finish(&first);
+	wlr_scene_rect_set_size(rect, 32, 24);
+	assert(wlr_scene_tree_snapshot_image(live, output, 1, &first));
+	assert(first.buffer == pixels);
+	wlr_scene_snapshot_image_finish(&first);
+	wlr_scene_node_destroy(&scene->tree.node);
+	wlr_output_destroy(output);
+}
+
+/* Teardown: idle buffers go with their allocator, busy ones on release. */
+static void pool_teardown(struct wlr_scene_snapshot_image *busy_image, struct destruction *idle) {
+	struct wlr_output *output = output_create(1, WL_OUTPUT_TRANSFORM_NORMAL);
+	struct wlr_scene *scene = wlr_scene_create();
+	assert(scene && wlr_scene_rect_create(&scene->tree, 20, 10, (float[4]){1, 0, 0, 1}));
+	assert(wlr_scene_output_create(scene, output));
+	struct wlr_scene_snapshot_image idle_image;
+	assert(wlr_scene_tree_snapshot_image(&scene->tree, output, 1, &idle_image));
+	assert(wlr_scene_tree_snapshot_image(&scene->tree, output, 1, busy_image));
+	*idle = (struct destruction){.listener.notify = destroyed};
+	wl_signal_add(&idle_image.buffer->events.destroy, &idle->listener);
+	wlr_scene_snapshot_image_finish(&idle_image);
+	assert(!idle->count);
+	wlr_scene_node_destroy(&scene->tree.node);
+	wlr_output_destroy(output);
+}
+
 int main(void) {
 	struct wl_display *display = wl_display_create();
 	assert(display);
@@ -501,10 +559,19 @@ int main(void) {
 	}
 	rejection_and_budget();
 	downsample_and_crop();
+	reuse_pool();
+	struct wlr_scene_snapshot_image busy;
+	struct destruction idle;
+	pool_teardown(&busy, &idle);
+	struct destruction busy_watch = {.listener.notify = destroyed};
+	wl_signal_add(&busy.buffer->events.destroy, &busy_watch.listener);
 	wlr_backend_destroy(backend);
 	wlr_allocator_destroy(allocator);
+	assert(idle.count == 1 && !busy_watch.count);
+	wlr_scene_snapshot_image_finish(&busy);
+	assert(busy_watch.count == 1);
 	wlr_renderer_destroy(renderer);
 	wl_display_destroy(display);
-	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/downsample+crop/format rejection/budget OK");
+	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/downsample+crop/format rejection/budget/reuse OK");
 	return 0;
 }
