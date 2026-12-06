@@ -11,6 +11,7 @@
 //! wfde-helper display-init                  create the session's kanshi profiles
 //! wfde-helper run-kanshi                    display profile supervisor
 //! wfde-helper display-worker                Settings' preview transaction
+//! wfde-helper display-profile               kanshi profile for outputs JSON on stdin
 //! wfde-helper session-lifetime COMMAND...   run the compositor, own fallback services
 //! wfde-helper session-register              (autostart) register with the launcher
 //! ```
@@ -29,7 +30,7 @@ fn usage() -> ExitCode {
         "usage: wfde-helper session-env FILE | qt-has-platformtheme | theme-init-labwc | theme-sync-labwc |\n\
          \x20      labwc query|apply [--dir DIR] [--overview yes|no] [--no-reload] |\n\
          \x20      session-styles enable DATADIR | session-styles disable |\n\
-         \x20      display-init | run-kanshi | display-worker |\n\
+         \x20      display-init | run-kanshi | display-worker | display-profile |\n\
          \x20      session-lifetime COMMAND... | session-register"
     );
     ExitCode::from(2)
@@ -110,6 +111,27 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        ["display-profile"] => {
+            let mut input = String::new();
+            let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut input);
+            let outputs: Vec<serde_json::Value> = match serde_json::from_str(&input) {
+                Ok(o) => o,
+                Err(e) => {
+                    eprintln!("wfde-helper display-profile: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match display::profile(&outputs) {
+                Ok((_, text)) => {
+                    print!("{text}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("wfde-helper display-profile: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         ["display-worker"] => {
             display::worker();
             ExitCode::SUCCESS

@@ -596,6 +596,7 @@ impl Drop for Preview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn output(name: &str, enabled: bool) -> Value {
         json!({"name": name, "enabled": enabled, "modes": [{"width": 1920, "height": 1080, "refresh": 59.951, "current": true}],
@@ -613,5 +614,58 @@ mod tests {
         let r = request(&output("X", true)).unwrap();
         assert_eq!(r["refresh"], 59951);
         assert_eq!(r["transform"], 1);
+        let mut o = output("eDP-1", true);
+        o["vrr_available"] = json!(false);
+        assert!(!profile(&[o]).unwrap().1.contains("adaptive_sync"));
+    }
+
+    #[test]
+    fn unsafe_identifiers_and_values_fail_closed() {
+        for name in ["*", "DP-1\"", "DP-1\nexec bad", "$(bad)", "DP_1", "", "DP-1\\"] {
+            assert!(profile(&[output(name, true)]).is_err(), "{name:?}");
+        }
+        for scale in [json!(-1), json!(100), json!(null)] {
+            let mut o = output("eDP-1", true);
+            o["scale"] = scale;
+            assert!(profile(&[o]).is_err());
+        }
+        let mut o = output("eDP-1", true);
+        o["modes"][0]["current"] = json!(false);
+        assert!(request(&o).is_err());
+    }
+
+    #[test]
+    fn persistence_replaces_topology_and_recovers() {
+        let dir = tempfile::tempdir().unwrap();
+        // Only this test touches XDG_CONFIG_HOME in this process.
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", dir.path()) };
+        init(false).unwrap();
+        let path = config_path();
+        let original = fs::read(&path).unwrap();
+        let (mut first, mut dock) = (output("eDP-1", true), output("DP-1", true));
+        persist(std::slice::from_ref(&first)).unwrap();
+        let standalone = fs::read_to_string(&path).unwrap();
+        first["enabled"] = json!(false);
+        persist(&[first.clone(), dock.clone()]).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("output \"eDP-1\" disable"));
+        assert!(text.starts_with(&standalone));
+        dock["position"]["x"] = json!(20);
+        persist(&[dock, first]).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.matches("profile wfde-").count(), 2);
+        assert!(text.contains("position 20,0"));
+        assert!(text.as_bytes().starts_with(&original));
+        // Interrupted persistence: init keeps it, recovery restores the journal.
+        fs::write(journal_path(), &original).unwrap();
+        init(false).unwrap();
+        assert_ne!(fs::read(&path).unwrap(), original);
+        init(true).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(!journal_path().exists());
+        // Unreadable profiles are never overwritten.
+        fs::write(&path, b"\xff").unwrap();
+        assert!(persist(&[output("eDP-1", true)]).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"\xff");
     }
 }
