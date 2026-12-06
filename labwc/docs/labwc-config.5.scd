@@ -272,15 +272,23 @@ this is for compatibility with Openbox.
 	Heldcallbacks counts frames whose callbacks waited for the client budget.
 
 *<core><clientRenderBudget>* [0..1000]
-	Client render budget: integer milliseconds before compositing starts at
-	which frame callbacks are sent, so clients receive them
-	compositorRenderBudget + clientRenderBudget milliseconds before the next
-	predicted presentation. Requires a positive compositorRenderBudget.
-	Default 0 sends callbacks as soon as the frame starts, the earliest
-	point. When the budget does not fit before the planned composite,
-	callbacks are sent immediately. Smaller values let clients sample input
-	later but leave less time to render; a client that commits after
-	compositing starts is shown one refresh later.
+	Client render budget: how many milliseconds before compositing starts
+	frame callbacks are sent, so clients sample input later and their frame
+	is shown sooner. Requires late repaint (compositorRenderBudget not 0).
+
+	Default 0 sends the callbacks for the next composite right after each
+	composite, giving clients a whole refresh to render. Each budget may be
+	up to one refresh on its own: when both together exceed it, the
+	callbacks for a frame go out before the vblank preceding its composite,
+	so clients render while the previous frame is composited and scanned
+	out. They never go out before the composite that takes a client's
+	previous frame has started, so a client has at most one frame pending
+	per composite. Values of a refresh or more act like 0. A client that
+	commits after compositing starts is shown one refresh later.
+
+	Without fresh presentation timing (after idle, adaptive sync, tearing,
+	reconfiguration) callbacks are sent at the start of each frame.
+
 	Commits count successful output commits; buffers count those with a buffer.
 	Deferredbuffers count buffer commits during the deferred timer. Matched
 	counts their subsequent presentations by commit sequence; missed counts

@@ -13,7 +13,7 @@
     <adaptiveSync>no</adaptiveSync>
     <!-- ms before vblank that compositing starts; 0 disables late repaint -->
     <compositorRenderBudget>0</compositorRenderBudget>
-    <!-- ms before compositing that frame callbacks go out; 0 = at frame start -->
+    <!-- ms before compositing that frame callbacks go out, up to a refresh; 0 = right after the previous composite -->
     <clientRenderBudget>0</clientRenderBudget>
     <windowAnimations>yes</windowAnimations>
     <!-- WFDE fork: modal overview; unsupported renderers refuse entry. -->

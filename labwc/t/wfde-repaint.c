@@ -236,8 +236,10 @@ static void test_client_budget(void)
 	repaint_callback(&r, &ops, &f);
 	assert(!strcmp(f.calls, "ABD") && !r.callback_deferred);
 	repaint_callback(&r, &ops, &f); /* stale timer: no duplicate */
-	repaint_fire(&r, true, &ops, &f);
-	assert(!strcmp(f.calls, "ABDC") && !r.deferred);
+	repaint_fire(&r, true, 4, &ops, &f);
+	/* After the composite: callbacks for the next one, 4 ms before it. */
+	assert(!strcmp(f.calls, "ABDCB") && !r.deferred && r.callback_deferred);
+	assert(f.callback_delay == 12); /* floor(16.67 - 4) */
 
 	/* Client budget too large to fit, or disabled compositor budget. */
 	r = base;
@@ -255,17 +257,18 @@ static void test_client_budget(void)
 	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
 	assert(!strcmp(f.calls, "ABD") && r.deferred && !r.callback_deferred);
 
-	/* Composite timer wins the race: commit, then callbacks. */
+	/* Composite timer wins the race: the held callbacks merge into the
+	 * next ones (a callback now would only reach the next composite too). */
 	r = base;
 	f = (struct fake){0};
 	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
-	repaint_fire(&r, true, &ops, &f);
-	assert(!strcmp(f.calls, "ABCD") && !r.callback_deferred);
+	repaint_fire(&r, true, 4, &ops, &f);
+	assert(!strcmp(f.calls, "ABCB") && r.callback_deferred);
 	/* Same when execution-time guards block the commit. */
 	r = base;
 	f = (struct fake){0};
 	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
-	repaint_fire(&r, false, &ops, &f);
+	repaint_fire(&r, false, 4, &ops, &f);
 	assert(!strcmp(f.calls, "ABD") && !r.deferred && !r.callback_deferred);
 
 	/* Invalidation releases held callbacks immediately. */
@@ -274,6 +277,68 @@ static void test_client_budget(void)
 	repaint_frame(&r, 3, 4, &now, true, &ops, &f);
 	assert(repaint_invalidate(&r, &ops, &f));
 	assert(!strcmp(f.calls, "ABD") && !r.callback_deferred && !r.valid);
+
+	/* An immediate composite releases callbacks planned for a deferred one. */
+	r = base;
+	f = (struct fake){0};
+	r.callback_deferred = true;
+	repaint_frame(&r, 0, 4, &now, false, &ops, &f);
+	assert(!strcmp(f.calls, "CD") && !r.callback_deferred && r.callbacks_sent);
+	repaint_callback(&r, &ops, &f); /* its timer fires late: no duplicate */
+	assert(!strcmp(f.calls, "CD"));
+}
+
+/*
+ * Budgets up to a refresh each: with compositor 5 + client 14 > 16.67 ms the
+ * callbacks for a frame go out before the vblank preceding its composite.
+ */
+static void test_pipelined_callbacks(void)
+{
+	assert(repaint_next_callback_delay(16666666, 0) == 0);
+	assert(repaint_next_callback_delay(16666666, 4) == 12);
+	assert(repaint_next_callback_delay(16666666, 14) == 2);
+	assert(repaint_next_callback_delay(16666666, 16) == 0); /* 0.67: now */
+	assert(repaint_next_callback_delay(16666666, 1000) == 0);
+	assert(repaint_next_callback_delay(0, 4) == 0);
+
+	struct repaint r = { .presented = { 10, 900000000 },
+		.refresh_ns = 16666666, .valid = true };
+	struct timespec now = { 10, 901000000 };
+	struct fake f = {0};
+	/* First frame: no earlier composite planned callbacks; 10 - 14 < 0: now. */
+	repaint_frame(&r, 5, 14, &now, true, &ops, &f);
+	assert(!strcmp(f.calls, "AD") && f.delay == 10 && r.callbacks_sent);
+	/* Composite at vblank - 5: the next callbacks 2 ms later, i.e. 19 ms
+	 * before the next composite's vblank and before the coming vblank. */
+	repaint_fire(&r, true, 14, &ops, &f);
+	assert(!strcmp(f.calls, "ADCB") && f.callback_delay == 2 && r.callback_deferred);
+	repaint_callback(&r, &ops, &f);
+	assert(!strcmp(f.calls, "ADCBD") && r.callbacks_sent);
+	/* The vblank: arm the composite, callbacks already went out. */
+	r.presented = (struct timespec){ 10, 916666666 };
+	now = (struct timespec){ 10, 917000000 };
+	repaint_frame(&r, 5, 14, &now, true, &ops, &f);
+	assert(!strcmp(f.calls, "ADCBDA") && r.deferred);
+	repaint_fire(&r, true, 14, &ops, &f);
+	assert(!strcmp(f.calls, "ADCBDACB"));
+
+	/* Client budget 0: callbacks right after each composite (a full
+	 * refresh to render), none at the following frame event. */
+	r = (struct repaint){ .presented = { 10, 900000000 },
+		.refresh_ns = 16666666, .valid = true };
+	now = (struct timespec){ 10, 901000000 };
+	f = (struct fake){0};
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
+	repaint_fire(&r, true, 0, &ops, &f);
+	assert(!strcmp(f.calls, "ADCD"));
+	r.presented = (struct timespec){ 10, 916666666 };
+	now = (struct timespec){ 10, 917000000 };
+	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
+	assert(!strcmp(f.calls, "ADCDA"));
+	/* Invalid timing after a composite: callbacks now, nothing is predicted. */
+	r.valid = false;
+	repaint_fire(&r, true, 14, &ops, &f);
+	assert(!strcmp(f.calls, "ADCDACD") && !r.callback_deferred);
 }
 
 int main(void)
@@ -281,6 +346,7 @@ int main(void)
 	test_diagnostics();
 	test_future_phase();
 	test_client_budget();
+	test_pipelined_callbacks();
 	int budget = 7;
 	const char *bad[] = { "", "-1", "1001", "1ms", "1.5", "1 ",
 		"99999999999999999999999999999999" };
@@ -336,10 +402,11 @@ int main(void)
 	f.scene = 2;
 	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	assert(!strcmp(f.calls, "AD"));
-	repaint_fire(&r, true, &ops, &f);
-	assert(!strcmp(f.calls, "ADC") && f.committed == 2 && !r.deferred);
-	repaint_fire(&r, true, &ops, &f);
-	assert(!strcmp(f.calls, "ADC"));
+	repaint_fire(&r, true, 0, &ops, &f);
+	/* Client budget 0: the next callbacks right after the composite. */
+	assert(!strcmp(f.calls, "ADCD") && f.committed == 2 && !r.deferred);
+	repaint_fire(&r, true, 0, &ops, &f);
+	assert(!strcmp(f.calls, "ADCD"));
 
 	/* Allocation/arm failure is represented by arm returning false. */
 	r = base;
@@ -353,7 +420,7 @@ int main(void)
 	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	assert(repaint_invalidate(&r, &ops, &f)); /* caller disarms timer and reschedules */
 	assert(!r.valid && !r.deferred && !repaint_invalidate(&r, &ops, &f));
-	repaint_fire(&r, true, &ops, &f);
+	repaint_fire(&r, true, 0, &ops, &f);
 	assert(!strcmp(f.calls, "AD"));
 	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
 	assert(!strcmp(f.calls, "ADCD"));
@@ -362,7 +429,7 @@ int main(void)
 	r = base;
 	f = (struct fake){0};
 	repaint_frame(&r, 3, 0, &now, true, &ops, &f);
-	repaint_fire(&r, false, &ops, &f);
+	repaint_fire(&r, false, 0, &ops, &f);
 	assert(!strcmp(f.calls, "AD") && !r.deferred);
 	return 0;
 }

@@ -362,7 +362,7 @@ handle_repaint_timer(void *data)
 		}
 		output->repaint_diag.capturing = pending && allowed;
 	}
-	repaint_fire(&output->repaint, allowed, &repaint_ops, output);
+	repaint_fire(&output->repaint, allowed, rc.client_render_budget, &repaint_ops, output);
 	output->repaint_diag.capturing = false;
 	if (pending && !allowed) {
 		/* Keep demand alive even when a flip or inactive session blocks us. */
