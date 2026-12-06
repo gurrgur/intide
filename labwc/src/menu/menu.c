@@ -1075,6 +1075,8 @@ init_rootmenu(void)
 	}
 }
 
+static void menu_free(struct menu *menu);
+
 static bool
 has_title_button(enum lab_node_type type)
 {
@@ -1098,35 +1100,38 @@ init_windowmenu(void)
 	struct menuitem *item;
 
 	/*
-	 * Default menu if no menu.xml found. It omits what a titlebar button
-	 * already offers, and what the menu could not undo: fullscreen and
-	 * undecorated windows have no titlebar to open it from.
+	 * The window menu is always the built-in one: a menu.xml could bring
+	 * back actions that leave a window without the titlebar it is opened
+	 * from. It omits what a titlebar button already offers, and what the
+	 * menu could not undo: fullscreen and undecorated windows.
 	 */
-	if (!menu) {
-		menu = menu_create(NULL, "client-menu", "");
-		if (!has_title_button(LAB_NODE_BUTTON_ICONIFY)) {
-			item = item_create(menu, _("Minimize"), NULL, false);
-			item_add_action(item, "Iconify");
-		}
-		if (!has_title_button(LAB_NODE_BUTTON_MAXIMIZE)) {
-			item = item_create(menu, _("Maximize"), NULL, false);
-			item_add_action(item, "ToggleMaximize");
-		}
-		if (!has_title_button(LAB_NODE_BUTTON_SHADE)) {
-			item = item_create(menu, _("Roll Up/Down"), NULL, false);
-			item_add_action(item, "ToggleShade");
-		}
-		item = item_create(menu, _("Always on Top"), NULL, false);
-		item_add_action(item, "ToggleAlwaysOnTop");
+	if (menu) {
+		wlr_log(WLR_INFO, "ignoring client-menu from menu.xml");
+		menu_free(menu);
+	}
+	menu = menu_create(NULL, "client-menu", "");
+	if (!has_title_button(LAB_NODE_BUTTON_ICONIFY)) {
+		item = item_create(menu, _("Minimize"), NULL, false);
+		item_add_action(item, "Iconify");
+	}
+	if (!has_title_button(LAB_NODE_BUTTON_MAXIMIZE)) {
+		item = item_create(menu, _("Maximize"), NULL, false);
+		item_add_action(item, "ToggleMaximize");
+	}
+	if (!has_title_button(LAB_NODE_BUTTON_SHADE)) {
+		item = item_create(menu, _("Roll Up/Down"), NULL, false);
+		item_add_action(item, "ToggleShade");
+	}
+	item = item_create(menu, _("Always on Top"), NULL, false);
+	item_add_action(item, "ToggleAlwaysOnTop");
 
-		/* Workspace sub-menu */
-		item = item_create(menu, _("Workspace"), NULL, true);
-		item->submenu = menu_get_by_id("client-send-to-menu");
+	/* Workspace sub-menu */
+	item = item_create(menu, _("Workspace"), NULL, true);
+	item->submenu = menu_get_by_id("client-send-to-menu");
 
-		if (!has_title_button(LAB_NODE_BUTTON_CLOSE)) {
-			item = item_create(menu, _("Close"), NULL, false);
-			item_add_action(item, "Close");
-		}
+	if (!has_title_button(LAB_NODE_BUTTON_CLOSE)) {
+		item = item_create(menu, _("Close"), NULL, false);
+		item_add_action(item, "Close");
 	}
 
 	if (wl_list_length(&rc.workspace_config.workspaces) == 1) {

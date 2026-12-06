@@ -165,11 +165,8 @@ The accelerator for an item with the label "e_Macs" is 'm'.
 
 # LOCALISATION
 
-Available localisation for the default "client-menu" is only shown if no
-"client-menu" is present in menu.xml. Any menu definition in menu.xml is
-interpreted as a user-override.
-
-The default "client-menu" leaves out actions that a titlebar button of
+A "client-menu" in menu.xml is ignored: the window menu is always the
+built-in one. It leaves out actions that a titlebar button of
 <titlebar><layout> already offers (minimize, maximize, roll up, close), and
 fullscreen and decorations, which would hide the titlebar it is opened from.
 
