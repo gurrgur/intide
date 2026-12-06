@@ -1,3 +1,12 @@
+wfde (0.1.0+wfde52) resolute; urgency=medium
+
+  * Rust shell, lock screen and session helper; Settings stays Python and
+    edits the labwc profile through wfde-helper.
+  * Require labwc-wfde release 54 (app rules, VRR, menus), matching the Arch
+    WFDE 0.1.0-50 pairing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Sun, 06 Dec 2026 18:46:43 +0100
+
 wfde (0.1.0+wfde51) resolute; urgency=medium
 
   * Require the square labwc-wfde release 34 (cornerRadius 0, no managed
