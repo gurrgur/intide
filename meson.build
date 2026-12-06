@@ -99,6 +99,7 @@ if get_option('plugin')
                    install_mode: 'rwxr-xr-x')
 endif
 install_data('bin/wfde-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
+install_data('bin/wfde-perf', install_dir: bindir, install_mode: 'rwxr-xr-x')
 install_data('session/wfde-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
 install_data('session/wfde-session-lifetime.py', install_dir: libexecdir)
 

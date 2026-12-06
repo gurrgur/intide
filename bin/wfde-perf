@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""Characterize and stress-test labwc-wfde on this system.
+
+  wfde-perf info                      system fingerprint (GPUs, drivers, versions)
+  wfde-perf bench [--quick]           scripted scenarios in a nested headless labwc,
+                                      on every GPU and renderer, without touching
+                                      the running desktop
+  wfde-perf live [--seconds N]        trace the running session while you use it
+                                      (or reproduce a problem); real vblank timing
+  wfde-perf compare A.json B.json ... side-by-side table of saved reports
+
+bench and live save a report (wfde-perf-<label>.json) to send or compare.
+See docs/performance.md. Standard library only.
+"""
+import argparse
+import datetime
+import glob
+import json
+import os
+import platform
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+VERSION = 1
+INPUT_HELPER_PATHS = ("/usr/lib/labwc-wfde-input", "/usr/libexec/labwc-wfde-input",
+                      "/usr/lib/labwc/labwc-wfde-input")
+TERMINALS = ("foot", "alacritty", "kitty", "weston-terminal")
+
+
+# ---------------------------------------------------------------------------
+# System fingerprint
+# ---------------------------------------------------------------------------
+
+def _read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def _run(cmd, timeout=10):
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return out.stdout.strip() if out.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _package_version(*names):
+    for name in names:
+        version = _run(["pacman", "-Q", name]) or _run(
+            ["dpkg-query", "-W", "-f=${Package} ${Version}", name])
+        if version:
+            return version
+    return ""
+
+
+def gpus():
+    found = []
+    for card in sorted(glob.glob("/sys/class/drm/card[0-9]*")):
+        if "-" in os.path.basename(card):
+            continue  # connectors such as card1-eDP-1
+        device = os.path.join(card, "device")
+        driver = os.path.basename(os.path.realpath(os.path.join(device, "driver")))
+        render = sorted(os.path.basename(p) for p in glob.glob(os.path.join(device, "drm", "renderD*")))
+        connectors = []
+        for conn in sorted(glob.glob(card + "-*")):
+            if _read(os.path.join(conn, "status")) == "connected":
+                connectors.append(os.path.basename(conn).split("-", 1)[1])
+        found.append({
+            "card": os.path.basename(card),
+            "driver": driver,
+            "vendor": _read(os.path.join(device, "vendor")),
+            "device": _read(os.path.join(device, "device")),
+            "boot_vga": _read(os.path.join(device, "boot_vga")) == "1",
+            "render_node": "/dev/dri/" + render[0] if render else None,
+            "connected": connectors,
+            "name": _pci_name(os.path.realpath(device)),
+        })
+    return found
+
+
+def _pci_name(device_path):
+    slot = os.path.basename(device_path)
+    line = _run(["lspci", "-s", slot])
+    return line.split(": ", 1)[1] if ": " in line else ""
+
+
+def system_info():
+    os_release = dict(line.split("=", 1) for line in _read("/etc/os-release").splitlines() if "=" in line)
+    cpu = next((line.split(":", 1)[1].strip() for line in _read("/proc/cpuinfo").splitlines()
+                if line.startswith("model name")), platform.processor())
+    mem_kb = next((int(line.split()[1]) for line in _read("/proc/meminfo").splitlines()
+                   if line.startswith("MemTotal")), 0)
+    env = {k: v for k, v in os.environ.items()
+           if k.startswith(("WLR_", "LABWC_", "MESA_", "RADV_", "AMD_", "INTEL_", "__GL"))}
+    return {
+        "os": os_release.get("PRETTY_NAME", "").strip('"'),
+        "kernel": platform.release(),
+        "cpu": cpu,
+        "memory_gb": round(mem_kb / 1048576, 1),
+        "gpus": gpus(),
+        "packages": {
+            "labwc-wfde": _package_version("labwc-wfde"),
+            "mesa": _package_version("mesa", "libgl1-mesa-dri"),
+            "vulkan": _package_version("vulkan-radeon", "vulkan-intel", "nvidia-utils",
+                                       "mesa-vulkan-drivers"),
+            "xdg-desktop-portal-wlr": _package_version("xdg-desktop-portal-wlr"),
+        },
+        "session_env": env,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Trace parsing
+# ---------------------------------------------------------------------------
+
+def parse_trace(path):
+    """Aggregate a labwc perf trace (JSON lines) into one result."""
+    header, summaries, stalls = None, [], []
+    try:
+        with open(path) as f:
+            for line in f:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                kind = record.get("type")
+                if kind == "header":
+                    header = record
+                elif kind == "summary":
+                    summaries.append(record)
+                elif kind == "stall":
+                    stalls.append(record)
+    except OSError:
+        return None
+    if not summaries:
+        return {"header": header, "error": "no data"}
+    seconds = len(summaries)
+    loop = [s["loop"] for s in summaries]
+    result = {
+        "header": header,
+        "seconds": seconds,
+        "loop_cpu_percent": round(sum(l["cpu_ms"] for l in loop) / (10 * seconds), 2),
+        "loop_max_ms": max(l["max_ms"] for l in loop),
+        "passes_over_4ms": sum(l["over4ms"] for l in loop),
+        "passes_over_8ms": sum(l["over8ms"] for l in loop),
+        "passes_over_16ms": sum(l["over16ms"] for l in loop),
+        "stalls": [{"t": s["t"], "cpu_ms": s["cpu_ms"], "composite_ms": s["composite_ms"]}
+                   for s in stalls[:50]],
+        "outputs": {},
+    }
+    by_output = {}
+    for s in summaries:
+        for o in s["outputs"]:
+            by_output.setdefault(o["name"], []).append(o)
+    for name, rows in by_output.items():
+        def stat(key):
+            present = [r[key] for r in rows if r.get(key)]
+            if not present:
+                return None
+            return {"p50": round(statistics.median(p["p50"] for p in present), 3),
+                    "p95": round(max(p["p95"] for p in present), 3),
+                    "max": round(max(p["max"] for p in present), 3)}
+        frames = sum(r["frames"] for r in rows)
+        missed = sum(r["missed"] for r in rows)
+        result["outputs"][name] = {
+            "frames": frames, "missed": missed,
+            "missed_percent": round(100 * missed / (frames + missed), 2) if frames + missed else 0,
+            "composite_cpu_ms": stat("composite_cpu"),
+            "composite_gpu_ms": stat("composite_gpu"),
+            "interval_ms": stat("interval"),
+        }
+    return result
+
+
+def findings(result):
+    """Plain-language problems in one parsed result."""
+    out = []
+    if not result or result.get("error"):
+        return [result.get("error", "no trace") if result else "no trace"]
+    if result["passes_over_16ms"]:
+        out.append(f"main loop blocked >16 ms {result['passes_over_16ms']}x "
+                   f"(max {result['loop_max_ms']:.1f} ms): input and cursor stutter, dropped frames")
+    elif result["passes_over_8ms"]:
+        out.append(f"main loop blocked >8 ms {result['passes_over_8ms']}x "
+                   f"(max {result['loop_max_ms']:.1f} ms): can miss frames at 120 Hz")
+    for name, o in result["outputs"].items():
+        cpu, gpu = o["composite_cpu_ms"], o["composite_gpu_ms"]
+        if cpu and cpu["p95"] > 4:
+            out.append(f"{name}: composite CPU p95 {cpu['p95']:.2f} ms")
+        if gpu and gpu["p95"] > 6:
+            out.append(f"{name}: composite GPU p95 {gpu['p95']:.2f} ms")
+        if o["missed_percent"] > 2:
+            out.append(f"{name}: {o['missed']} missed refreshes ({o['missed_percent']}%)")
+    return out
+
+
+# ---------------------------------------------------------------------------
+# bench: scripted scenarios in a nested headless labwc
+# ---------------------------------------------------------------------------
+
+RC_XML = """<?xml version="1.0"?>
+<labwc_config>
+  <core><windowAnimations>yes</windowAnimations></core>
+  <theme><cornerRadius>8</cornerRadius><dropShadows>yes</dropShadows></theme>
+  <windowSwitcher preview="no" outlines="no">
+    <osd show="yes" style="thumbnail" output="focused" />
+  </windowSwitcher>
+  <keyboard>
+    <keybind key="A-Tab"><action name="NextWindow" /></keybind>
+    <keybind key="W-w"><action name="ToggleOverview" /></keybind>
+    <keybind key="W-Up"><action name="ToggleMaximize" /></keybind>
+  </keyboard>
+</labwc_config>
+"""
+
+
+def scenarios(term, w, h):
+    """name -> shell steps run inside the nested session ($IN: input helper)."""
+    cx, cy = w // 2, h // 2
+    window = f"{term} -e sh -c 'sleep 600' &"
+    busy = f"{term} -e sh -c 'while :; do echo $RANDOM$RANDOM$RANDOM; done' &"
+    opened = lambda n: "".join(f"{window} sleep 0.25; " for _ in range(n))
+    return {
+        "idle": f"{opened(3)} sleep 1; MARK; sleep 5",
+        "churn": "MARK; " + "".join(f"{term} -e sh -c 'sleep 0.4' & sleep 0.6; " for _ in range(10)) + "sleep 1",
+        "drag": f"{opened(2)} sleep 1; MARK; " + "".join(
+            f"$IN drag {cx} {cy} {cx + 300} {cy + 150} 600 alt; $IN drag {cx + 300} {cy + 150} {cx} {cy} 600 alt; "
+            for _ in range(3)),
+        "resize": f"{opened(2)} sleep 1; MARK; " + "".join(
+            f"$IN drag {cx} {cy} {cx + 250} {cy + 180} 600 alt-right; $IN drag {cx + 250} {cy + 180} {cx} {cy} 600 alt-right; "
+            for _ in range(3)),
+        "switcher": f"{opened(6)} sleep 1; MARK; $IN switcher 8 300",
+        "overview": f"{opened(5)} sleep 1; MARK; " + "$IN key leftmeta w; sleep 0.8; " * 8,
+        "maximize": f"{opened(2)} sleep 1; MARK; " + "$IN key leftmeta up; sleep 0.7; " * 8,
+        "capture": f"{opened(3)} {busy} sleep 1; MARK; "
+                   "end=$(($(date +%s)+4)); while [ $(date +%s) -lt $end ]; do grim -t ppm - >/dev/null; done",
+        "stress": f"{opened(16)} {busy * 4} sleep 1.5; MARK; " + "".join(
+            f"$IN drag {cx} {cy} {cx + 300} {cy + 150} 700 alt; $IN drag {cx + 300} {cy + 150} {cx} {cy} 700 alt; "
+            for _ in range(2)),
+    }
+
+
+QUICK = ("idle", "drag", "switcher", "overview", "maximize")
+
+
+def input_helper(explicit):
+    for path in ([explicit] if explicit else []) + list(INPUT_HELPER_PATHS) + [shutil.which("labwc-wfde-input") or ""]:
+        if path and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def run_scenario(labwc, helper, term, name, steps, device, renderer, mode, scale, workdir):
+    trace = os.path.join(workdir, f"{name}-{renderer}-{os.path.basename(device or 'default')}.jsonl")
+    config = os.path.join(workdir, "config")
+    os.makedirs(config, exist_ok=True)
+    with open(os.path.join(config, "rc.xml"), "w") as f:
+        f.write(RC_XML)
+    w, h = mode
+    # Trace only the measured part: MARK starts it, the end stops it.
+    script = ("set -u; IN=" + helper + "; "
+              + (f"wlr-randr --output HEADLESS-1 --custom-mode {w}x{h}@60Hz --scale {scale} >/dev/null 2>&1; "
+                 if shutil.which("wlr-randr") else "")
+              + steps.replace("MARK", "kill -USR2 $LABWC_PID").rstrip().rstrip(";")
+              + "; kill -USR2 $LABWC_PID; sleep 0.3; kill $(jobs -p) 2>/dev/null; labwc --exit")
+    runtime = tempfile.mkdtemp(prefix="wfde-perf-rt-", dir=workdir)
+    env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "DISPLAY", "LABWC_PID")}
+    env.update({
+        "XDG_RUNTIME_DIR": runtime, "WLR_BACKENDS": "headless", "WLR_HEADLESS_OUTPUTS": "1",
+        "WLR_LIBINPUT_NO_DEVICES": "1", "WLR_RENDERER": renderer,
+        "GSETTINGS_BACKEND": "memory", "WFDE_INPUT_SIZE": f"{round(w / scale)}x{round(h / scale)}",
+    })
+    if device:
+        env["WLR_RENDER_DRM_DEVICE"] = device
+    started = time.monotonic()
+    try:
+        proc = subprocess.run([labwc, "-C", config, "-s", f"sh -c '{script.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'"],
+                              env=env, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        return {"error": "timed out"}
+    traces = glob.glob(os.path.join(runtime, "labwc-perf-*.jsonl"))
+    if not traces:
+        tail = (proc.stderr or "").strip().splitlines()[-3:]
+        return {"error": "labwc did not start or trace: " + " | ".join(tail)}
+    shutil.copy(traces[0], trace)
+    result = parse_trace(trace)
+    result["wall_seconds"] = round(time.monotonic() - started, 1)
+    return result
+
+
+def cmd_bench(args):
+    labwc = args.labwc or shutil.which("labwc")
+    helper = input_helper(args.input)
+    term = next((t for t in TERMINALS if shutil.which(t)), None)
+    missing = [what for what, ok in (("labwc", labwc), ("labwc-wfde-input (labwc-wfde >= 52)", helper),
+                                     ("a terminal (" + ", ".join(TERMINALS) + ")", term)) if not ok]
+    if missing:
+        sys.exit("wfde-perf: missing " + ", ".join(missing))
+    mode = tuple(int(x) for x in args.mode.split("x"))
+    info = system_info()
+    devices = [g["render_node"] for g in info["gpus"] if g["render_node"]] if args.devices == "all" \
+        else [None] if args.devices == "default" else args.devices.split(",")
+    renderers = args.renderers.split(",")
+    names = QUICK if args.quick else tuple(scenarios(term, *mode))
+    if args.scenarios:
+        names = tuple(args.scenarios.split(","))
+    workdir = tempfile.mkdtemp(prefix="wfde-perf-")
+    results = {}
+    for device in devices:
+        for renderer in renderers:
+            key = f"{renderer}@{os.path.basename(device) if device else 'default'}"
+            results[key] = {}
+            print(f"== {key} ({mode[0]}x{mode[1]} @ {args.scale}x, terminal {term})")
+            all_steps = scenarios(term, round(mode[0] / args.scale), round(mode[1] / args.scale))
+            for name in names:
+                result = run_scenario(labwc, helper, term, name, all_steps[name], device,
+                                      renderer, mode, args.scale, workdir)
+                results[key][name] = result
+                print(f"   {name:9} {summary_line(result)}")
+                for problem in findings(result):
+                    print(f"             ! {problem}")
+                if result.get("error") and name == names[0]:
+                    print("   (skipping this renderer/device)")
+                    break
+    report = {"tool_version": VERSION, "created": datetime.datetime.now().isoformat(timespec="seconds"),
+              "label": args.label, "kind": "bench", "system": info,
+              "parameters": {"mode": args.mode, "scale": args.scale, "terminal": term},
+              "bench": results}
+    save_report(report, args)
+    if not args.keep:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def summary_line(result):
+    if not result or result.get("error"):
+        return "ERROR " + (result.get("error", "") if result else "")
+    outs = list(result["outputs"].values())
+    o = outs[0] if outs else {}
+    cpu, gpu = o.get("composite_cpu_ms"), o.get("composite_gpu_ms")
+    return (f"loop {result['loop_cpu_percent']:5.1f}% max {result['loop_max_ms']:6.2f} ms "
+            f">8ms {result['passes_over_8ms']:3}  composite cpu p95 "
+            f"{cpu['p95'] if cpu else float('nan'):6.2f} gpu p95 {gpu['p95'] if gpu else float('nan'):6.2f} ms"
+            f"  frames {o.get('frames', 0)}")
+
+
+# ---------------------------------------------------------------------------
+# live: trace the running session
+# ---------------------------------------------------------------------------
+
+def supports_trace(pid):
+    """The binary of process @pid contains the trace's file name pattern."""
+    try:
+        exe = os.readlink(f"/proc/{pid}/exe")
+        with open(exe.removesuffix(" (deleted)"), "rb") as f:
+            return b"labwc-perf-%d.jsonl" in f.read()
+    except OSError:
+        return False
+
+
+def cmd_live(args):
+    pid = os.environ.get("LABWC_PID") or _run(["pgrep", "-x", "-n", "labwc"])
+    if not pid:
+        sys.exit("wfde-perf: no running labwc (LABWC_PID unset, pgrep found nothing)")
+    pid = int(pid)
+    # A labwc without the trace does not handle SIGUSR2, whose default
+    # action would end the session: check the running binary first.
+    if not supports_trace(pid):
+        sys.exit("wfde-perf: the running labwc has no performance trace; "
+                 "install labwc-wfde >= 52 and log in again")
+    runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+    trace = os.path.join(runtime, f"labwc-perf-{pid}.jsonl")
+    before = os.path.getmtime(trace) if os.path.exists(trace) else 0
+    os.kill(pid, signal.SIGUSR2)
+    time.sleep(0.5)
+    if not os.path.exists(trace) or os.path.getmtime(trace) == before:
+        sys.exit(f"wfde-perf: labwc did not write {trace}; was a trace already running? "
+                 f"Stop it with: kill -USR2 {pid}")
+    print(f"Tracing labwc ({pid}) for {args.seconds} s. Use the desktop normally, or reproduce\n"
+          "the problem now: move windows, Alt+Tab, open the overview, play video ...")
+    try:
+        for left in range(args.seconds, 0, -1):
+            print(f"\r  {left:3} s left ", end="", flush=True)
+            time.sleep(1)
+    except KeyboardInterrupt:
+        pass
+    print()
+    os.kill(pid, signal.SIGUSR2)
+    time.sleep(0.5)
+    result = parse_trace(trace)
+    print(f"   live      {summary_line(result)}")
+    for name, o in (result or {}).get("outputs", {}).items():
+        iv = o.get("interval_ms")
+        print(f"   {name}: {o['frames']} frames, {o['missed']} missed refreshes"
+              + (f", interval p50 {iv['p50']} p95 {iv['p95']} ms" if iv else ""))
+    for problem in findings(result):
+        print(f"   ! {problem}")
+    report = {"tool_version": VERSION, "created": datetime.datetime.now().isoformat(timespec="seconds"),
+              "label": args.label, "kind": "live", "system": system_info(), "live": result}
+    save_report(report, args)
+
+
+# ---------------------------------------------------------------------------
+# reports
+# ---------------------------------------------------------------------------
+
+def save_report(report, args):
+    label = args.label or datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    path = args.output or f"wfde-perf-{report['kind']}-{label}.json"
+    with open(path, "w") as f:
+        json.dump(report, f, indent=1)
+    print(f"\nReport saved to {path}")
+
+
+def cmd_info(args):
+    info = system_info()
+    if args.json:
+        print(json.dumps(info, indent=1))
+        return
+    print(f"{info['os']}, kernel {info['kernel']}\n{info['cpu']}, {info['memory_gb']} GB")
+    for g in info["gpus"]:
+        print(f"{g['card']}: {g['name'] or g['vendor'] + ':' + g['device']} [{g['driver']}]"
+              f"{' boot' if g['boot_vga'] else ''} render {g['render_node']}"
+              f" connected {', '.join(g['connected']) or '-'}")
+    for name, version in info["packages"].items():
+        print(f"{name}: {version or 'not found'}")
+    for key, value in sorted(info["session_env"].items()):
+        print(f"{key}={value}")
+
+
+def cmd_compare(args):
+    reports = []
+    for path in args.reports:
+        with open(path) as f:
+            reports.append(json.load(f))
+    labels = [r.get("label") or os.path.basename(p) for r, p in zip(reports, args.reports)]
+    print("systems:")
+    for label, r in zip(labels, reports):
+        gpu = ", ".join(f"{g['name'] or g['driver']} [{g['driver']}]" for g in r["system"]["gpus"])
+        print(f"  {label}: {gpu}; {r['system']['packages'].get('mesa', '')}; "
+              f"{r['system']['packages'].get('labwc-wfde', '')}")
+    rows = {}
+    for label, r in zip(labels, reports):
+        if r["kind"] == "live":
+            rows.setdefault("live", {})[label] = r["live"]
+        for key, scenarios_ in r.get("bench", {}).items():
+            for name, result in scenarios_.items():
+                rows.setdefault(f"{name} {key}", {})[label] = result
+    width = max(len(l) for l in labels)
+    for row, by_label in sorted(rows.items()):
+        print(f"\n{row}")
+        for label in labels:
+            if label in by_label:
+                print(f"  {label:{width}}  {summary_line(by_label[label])}")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="wfde-perf", description=__doc__.split("\n\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("info", help="system fingerprint")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=cmd_info)
+    p = sub.add_parser("bench", help="scripted scenarios in a nested headless labwc")
+    p.add_argument("--quick", action="store_true", help=f"only {', '.join(QUICK)}")
+    p.add_argument("--scenarios", help="comma-separated scenario names")
+    p.add_argument("--renderers", default="gles2,vulkan", help="default: gles2,vulkan")
+    p.add_argument("--devices", default="all", help="all, default, or render nodes")
+    p.add_argument("--mode", default="2560x1440", help="headless output size")
+    p.add_argument("--scale", type=float, default=1.0)
+    p.add_argument("--labwc", help="labwc binary (default: from PATH)")
+    p.add_argument("--input", help="labwc-wfde-input helper")
+    p.add_argument("--label")
+    p.add_argument("--output")
+    p.add_argument("--keep", action="store_true", help="keep raw traces")
+    p.set_defaults(func=cmd_bench)
+    p = sub.add_parser("live", help="trace the running session")
+    p.add_argument("--seconds", type=int, default=30)
+    p.add_argument("--label")
+    p.add_argument("--output")
+    p.set_defaults(func=cmd_live)
+    p = sub.add_parser("compare", help="compare saved reports")
+    p.add_argument("reports", nargs="+")
+    p.set_defaults(func=cmd_compare)
+    args = parser.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
