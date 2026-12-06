@@ -484,25 +484,18 @@ impl TaskList {
         pop
     }
 
-    /// Jump list: app actions, launch, pin/unpin, close.
+    /// Jump list, laid out like GNOME's app menu: text only, in sections —
+    /// app name; new window and the app's own actions; pin; close.
     pub fn show_context_menu(self: &Rc<Self>, button: &Rc<TaskButton>) {
         let g = button.group.borrow().clone();
-        let menu = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let menu = gtk::Box::new(gtk::Orientation::Vertical, 0);
         menu.add_css_class("context-menu");
         let pop_cell: Rc<RefCell<Option<gtk::Popover>>> = Rc::new(RefCell::new(None));
-        let item = |icon: Option<gio::Icon>, icon_name: &str, text: &str, cb: Box<dyn Fn()>| {
+        let item = |text: &str, cb: Box<dyn Fn()>| {
             let b = gtk::Button::new();
             b.add_css_class("flat");
             b.add_css_class("menu-item");
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            let image = match icon {
-                Some(i) => gtk::Image::from_gicon(&i),
-                None => gtk::Image::from_icon_name(icon_name),
-            };
-            image.set_pixel_size(16);
-            row.append(&image);
-            row.append(&gtk::Label::builder().label(text).xalign(0.0).hexpand(true).build());
-            b.set_child(Some(&row));
+            b.set_child(Some(&gtk::Label::builder().label(text).xalign(0.0).hexpand(true).build()));
             let pop_cell = pop_cell.clone();
             b.connect_clicked(move |_| {
                 if let Some(p) = pop_cell.borrow().as_ref() {
@@ -512,39 +505,48 @@ impl TaskList {
             });
             menu.append(&b);
         };
+        let separator = || menu.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         if let Some(app) = g.app.clone() {
-            let actions = app.list_actions();
-            if !actions.is_empty() {
-                let heading = gtk::Label::builder().label("Tasks").xalign(0.0).build();
-                heading.add_css_class("menu-heading");
-                menu.append(&heading);
-                for action in actions.iter().take(8) {
-                    let (a, act) = (app.clone(), action.to_string());
-                    item(None, "", &app.action_name(action), Box::new(move || {
-                        apps::launch(&a, &[], Some(&act));
-                    }));
-                }
-                menu.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            let title = gtk::Label::builder().label(app.display_name().as_str()).xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End).max_width_chars(32).build();
+            title.add_css_class("menu-title");
+            menu.append(&title);
+            let actions: Vec<String> = app.list_actions().iter().take(8).map(|a| a.to_string()).collect();
+            // Most apps that open windows list it as an action; don't show it twice.
+            let has_new_window = actions.iter().any(|a| {
+                let name = app.action_name(a).to_lowercase();
+                let id = a.to_lowercase().replace(['-', '_'], "");
+                id == "newwindow" || name == "new window" || name == "open a new window"
+            });
+            if !has_new_window {
+                let a = app.clone();
+                item(if g.windows.is_empty() { "Open" } else { "New window" }, Box::new(move || {
+                    apps::launch(&a, &[], None);
+                }));
             }
-            let a = app.clone();
-            item(Some(apps::icon_for(Some(&app), None)), "", &app.display_name(), Box::new(move || {
-                apps::launch(&a, &[], None);
-            }));
+            for action in actions {
+                let a = app.clone();
+                item(&app.action_name(&action), Box::new(move || {
+                    apps::launch(&a, &[], Some(&action));
+                }));
+            }
+            separator();
             let id = app.id().map(|s| s.to_string()).unwrap_or_default();
             let pinned = self.is_pinned(&id);
             let weak = Rc::downgrade(self);
-            item(None, if pinned { "list-remove-symbolic" } else { "view-pin-symbolic" },
-                if pinned { "Unpin from taskbar" } else { "Pin to taskbar" },
-                Box::new(move || {
-                    if let Some(l) = weak.upgrade() {
-                        l.pin(&id, !pinned);
-                    }
-                }));
+            item(if pinned { "Unpin from taskbar" } else { "Pin to taskbar" }, Box::new(move || {
+                if let Some(l) = weak.upgrade() {
+                    l.pin(&id, !pinned);
+                }
+            }));
         }
         if !g.windows.is_empty() {
+            if g.app.is_some() {
+                separator();
+            }
             let windows = g.windows.clone();
-            let label = if windows.len() == 1 { "Close window" } else { "Close all windows" };
-            item(None, "window-close-symbolic", label, Box::new(move || {
+            let label = if windows.len() == 1 { "Close window".to_owned() } else { format!("Close {} windows", windows.len()) };
+            item(&label, Box::new(move || {
                 let tracker = WindowTracker::get();
                 for w in &windows {
                     tracker.close(w);
