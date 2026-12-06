@@ -1,5 +1,10 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Per-app touchpad scroll speed (pkgrel 56)
+
+Window rule attribute `touchpadScrollFactor` scales touchpad scrolling over
+matching windows (Settings → App rules → Touchpad scroll speed).
+
 ## Run-queue wait and input lag in the perf trace (pkgrel 55)
 
 The perf trace's summary reports how long the main thread waited for a CPU

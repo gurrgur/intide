@@ -20,7 +20,7 @@ index 3414247..3226fd4 100644
  	Minimize all windows in the current workspace so that the desktop
  	becomes visible. On calling the action again the hidden windows are
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
-index cf142cf..519758a 100644
+index cf142cf..27f1541 100644
 --- a/docs/labwc-config.5.scd
 +++ b/docs/labwc-config.5.scd
 @@ -173,6 +173,17 @@ this is for compatibility with Openbox.
@@ -202,7 +202,7 @@ index cf142cf..519758a 100644
  	- WindowMenu: A button that, by default, displays a window menu.
  	- Iconify: A button that, by default, iconifies a window.
  	- Maximize: A button that, by default, toggles maximization of a window.
-@@ -1427,6 +1557,20 @@ situation.
+@@ -1427,6 +1557,27 @@ situation.
  	Note: X11 window always-on-top requests are disallowed by default.
  	This window rule offers a means of allowing it.
  
@@ -219,6 +219,13 @@ index cf142cf..519758a 100644
 +	variant takes the themerc-override except its colors. A variant that
 +	is not installed, or differs from the theme in frame metrics such as
 +	titlebar height, is not used.
++
++*<windowRules><windowRule touchpadScrollFactor="">* [factor]
++	*touchpadScrollFactor* scales touchpad scrolling over the window, on
++	top of the device's *<libinput><scrollFactor>*: 0.5 halves the
++	scrolling speed, 2 doubles it. Mouse wheels are not affected. The
++	value must be greater than 0 and at most 10; without it the factor
++	is 1.
 +
  *<windowRules><windowRule fixedPosition="">* [yes|no|default]
  	*fixedPosition* disallows interactive move/resize and prevents
@@ -2052,7 +2059,7 @@ index 0000000..0f755d4
 +bool window_animation_enabled(void);
 +#endif
 diff --git a/include/window-rules.h b/include/window-rules.h
-index 624f3b8..2ad7fc7 100644
+index 624f3b8..99aaeae 100644
 --- a/include/window-rules.h
 +++ b/include/window-rules.h
 @@ -5,6 +5,7 @@
@@ -2071,21 +2078,24 @@ index 624f3b8..2ad7fc7 100644
  	enum property skip_taskbar;
  	enum property skip_window_switcher;
  	enum property ignore_focus_request;
-@@ -41,6 +43,8 @@ struct window_rule {
+@@ -41,6 +43,9 @@ struct window_rule {
  	enum property fixed_position;
  	enum property icon_prefer_client;
  	enum property allow_always_on_top;
 +	enum property adaptive_sync;
 +	enum theme_variant titlebar_theme; /* DEFAULT: unspecified */
++	double touchpad_scroll_factor; /* 0: unspecified */
  
  	struct wl_list link; /* struct rcxml.window_rules */
  };
-@@ -49,5 +53,7 @@ struct view;
+@@ -49,5 +54,9 @@ struct view;
  
  void window_rules_apply(struct view *view, enum window_rule_event event);
  enum property window_rules_get_property(struct view *view, const char *property);
 +/* The titlebarTheme of the last matching rule that sets one */
 +enum theme_variant window_rules_get_titlebar_theme(struct view *view);
++/* The touchpadScrollFactor of the last matching rule that sets one, else 1 */
++double window_rules_get_touchpad_scroll_factor(struct view *view);
  
  #endif /* LABWC_WINDOW_RULES_H */
 diff --git a/include/workspaces.h b/include/workspaces.h
@@ -3200,7 +3210,7 @@ index e9c80bb..eaf7490 100644
  			wlr_output->name);
  		return false;
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
-index b341e8e..9aad96a 100644
+index b341e8e..103d91e 100644
 --- a/src/config/rcxml.c
 +++ b/src/config/rcxml.c
 @@ -21,6 +21,8 @@
@@ -3229,12 +3239,21 @@ index b341e8e..9aad96a 100644
  		} else if (!strcasecmp(key, "serverDecoration")) {
  			set_property(content, &window_rule->server_decoration);
  		} else if (!strcasecmp(key, "iconPriority")) {
-@@ -340,6 +345,17 @@ fill_window_rule(xmlNode *node)
+@@ -340,6 +345,26 @@ fill_window_rule(xmlNode *node)
  			set_property(content, &window_rule->fixed_position);
  		} else if (!strcasecmp(key, "allowAlwaysOnTop")) {
  			set_property(content, &window_rule->allow_always_on_top);
 +		} else if (!strcasecmp(key, "adaptiveSync")) {
 +			set_property(content, &window_rule->adaptive_sync);
++		} else if (!strcasecmp(key, "touchpadScrollFactor")) {
++			double factor = 0;
++			set_double(content, &factor);
++			if (factor > 0 && factor <= 10) {
++				window_rule->touchpad_scroll_factor = factor;
++			} else {
++				wlr_log(WLR_ERROR, "Invalid value for window rule property "
++					"'touchpadScrollFactor' (expected 0 < factor <= 10): %s", content);
++			}
 +		} else if (!strcasecmp(key, "titlebarTheme")) {
 +			if (!strcasecmp(content, "light")) {
 +				window_rule->titlebar_theme = THEME_VARIANT_LIGHT;
@@ -3247,7 +3266,7 @@ index b341e8e..9aad96a 100644
  		}
  	}
  
-@@ -1153,6 +1169,39 @@ entry(xmlNode *node, char *nodename, char *content)
+@@ -1153,6 +1178,39 @@ entry(xmlNode *node, char *nodename, char *content)
  		rc.gap = atoi(content);
  	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
  		set_adaptive_sync_mode(content, &rc.adaptive_sync);
@@ -3287,7 +3306,7 @@ index b341e8e..9aad96a 100644
  	} else if (!strcasecmp(nodename, "allowTearing.core")) {
  		set_tearing_mode(content, &rc.allow_tearing);
  	} else if (!strcasecmp(nodename, "Hdr.core")) {
-@@ -1531,7 +1580,16 @@ rcxml_init(void)
+@@ -1531,7 +1589,16 @@ rcxml_init(void)
  	rc.shadows_on_tiled = false;
  
  	rc.gap = 0;
@@ -3305,7 +3324,7 @@ index b341e8e..9aad96a 100644
  	rc.allow_tearing = LAB_TEARING_DISABLED;
  	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
  	rc.auto_enable_outputs = true;
-@@ -1568,7 +1626,8 @@ rcxml_init(void)
+@@ -1568,7 +1635,8 @@ rcxml_init(void)
  	rc.kb_numlock_enable = LAB_STATE_UNSPECIFIED;
  	rc.kb_layout_per_window = false;
  	rc.screen_edge_strength = 20;
@@ -3773,7 +3792,7 @@ index 57ef9e3..c11a4c0 100644
  		outputs_covered |= view->outputs;
  	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index e8ac7d9..0185a03 100644
+index e8ac7d9..fdc9298 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -2,6 +2,8 @@
@@ -3785,7 +3804,7 @@ index e8ac7d9..0185a03 100644
  #include <time.h>
  #include <wlr/config.h>
  #include <wlr/types/wlr_cursor.h>
-@@ -29,13 +31,16 @@
+@@ -29,13 +31,17 @@
  #include "input/tablet.h"
  #include "input/touch.h"
  #include "labwc.h"
@@ -3798,11 +3817,12 @@ index e8ac7d9..0185a03 100644
  #include "ssd.h"
 +#include "perf.h"
  #include "view.h"
++#include "window-rules.h"
 +#include "window-animation.h"
  #include "xwayland.h"
  
  #if WLR_HAS_LIBINPUT_BACKEND
-@@ -147,12 +152,17 @@ get_toplevel(struct wlr_surface *surface)
+@@ -147,12 +153,17 @@ get_toplevel(struct wlr_surface *surface)
  	return NULL;
  }
  
@@ -3821,7 +3841,7 @@ index e8ac7d9..0185a03 100644
  		/* Prevent setting a cursor image when moving or resizing */
  		return;
  	}
-@@ -212,7 +222,8 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
+@@ -212,7 +223,8 @@ handle_request_set_shape(struct wl_listener *listener, void *data)
  	struct wlr_seat_client *focused_client = seat->wlr_seat->pointer_state.focused_client;
  
  	/* Prevent setting a cursor image when moving or resizing */
@@ -3831,7 +3851,7 @@ index e8ac7d9..0185a03 100644
  		return;
  	}
  
-@@ -273,11 +284,12 @@ process_cursor_move(uint32_t time)
+@@ -273,11 +285,12 @@ process_cursor_move(uint32_t time)
  {
  	struct view *view = server.grabbed_view;
  
@@ -3848,7 +3868,7 @@ index e8ac7d9..0185a03 100644
  	if (needs_untile) {
  		/*
  		 * When the view needs to be un-tiled, resize it to natural
-@@ -290,20 +302,24 @@ process_cursor_move(uint32_t time)
+@@ -290,20 +303,24 @@ process_cursor_move(uint32_t time)
  			.width = view->natural_geometry.width,
  			.height = view->natural_geometry.height,
  		};
@@ -3876,7 +3896,7 @@ index e8ac7d9..0185a03 100644
  	overlay_update(&server.seat);
  }
  
-@@ -371,7 +387,7 @@ process_cursor_resize(uint32_t time)
+@@ -371,7 +388,7 @@ process_cursor_resize(uint32_t time)
  	}
  
  	if (rc.resize_draw_contents) {
@@ -3885,7 +3905,7 @@ index e8ac7d9..0185a03 100644
  	} else {
  		resize_outlines_update(view, new_view_geo);
  	}
-@@ -566,8 +582,8 @@ cursor_update_common(const struct cursor_context *ctx,
+@@ -566,8 +583,8 @@ cursor_update_common(const struct cursor_context *ctx,
  			 * we can keep scrolling or selecting text even
  			 * if the cursor moves outside of the surface.
  			 */
@@ -3896,7 +3916,7 @@ index e8ac7d9..0185a03 100644
  			*notified_ctx = seat->pressed.ctx;
  			notified_ctx->sx = server.seat.cursor->x - lx;
  			notified_ctx->sy = server.seat.cursor->y - ly;
-@@ -623,9 +639,76 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
+@@ -623,9 +640,76 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
  	return resize_edges;
  }
  
@@ -3973,7 +3993,7 @@ index e8ac7d9..0185a03 100644
  	/* If the mode is non-passthrough, delegate to those functions. */
  	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
  		process_cursor_move(time);
-@@ -639,6 +722,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
+@@ -639,6 +723,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
  	struct cursor_context ctx = get_cursor_context();
  	struct seat *seat = &server.seat;
  
@@ -3984,7 +4004,7 @@ index e8ac7d9..0185a03 100644
  	if (ctx.type == LAB_NODE_MENUITEM) {
  		menu_process_cursor_motion(ctx.node);
  		cursor_set(&server.seat, LAB_CURSOR_DEFAULT);
-@@ -879,6 +966,14 @@ static void
+@@ -879,6 +967,14 @@ static void
  preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
  		uint32_t time_msec, double dx, double dy)
  {
@@ -3999,7 +4019,7 @@ index e8ac7d9..0185a03 100644
  	if (cursor_locked(seat, pointer)) {
  		return;
  	}
-@@ -923,9 +1018,15 @@ handle_motion(struct wl_listener *listener, void *data)
+@@ -923,9 +1019,15 @@ handle_motion(struct wl_listener *listener, void *data)
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.motion);
  	struct wlr_pointer_motion_event *event = data;
@@ -4015,7 +4035,7 @@ index e8ac7d9..0185a03 100644
  	if (seat->cursor_scroll_wheel_emulation) {
  		enum wl_pointer_axis orientation;
  		double delta;
-@@ -1135,12 +1236,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
+@@ -1135,12 +1237,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
  }
  
  static uint32_t press_msec;
@@ -4047,7 +4067,7 @@ index e8ac7d9..0185a03 100644
  	/* Used on next button release to check if it can close menu or select menu item */
  	press_msec = time_msec;
  
-@@ -1210,8 +1330,30 @@ bool
+@@ -1210,8 +1331,30 @@ bool
  cursor_process_button_release(struct seat *seat, uint32_t button,
  		uint32_t time_msec)
  {
@@ -4078,7 +4098,7 @@ index e8ac7d9..0185a03 100644
  
  	/* Always notify button release event when it's not bound */
  	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
-@@ -1292,6 +1434,7 @@ handle_button(struct wl_listener *listener, void *data)
+@@ -1292,6 +1435,7 @@ handle_button(struct wl_listener *listener, void *data)
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.button);
  	struct wlr_pointer_button_event *event = data;
@@ -4086,7 +4106,7 @@ index e8ac7d9..0185a03 100644
  	idle_manager_notify_activity(seat->wlr_seat);
  	cursor_set_visible(seat, /* visible */ true);
  
-@@ -1370,6 +1513,17 @@ static bool
+@@ -1370,6 +1514,17 @@ static bool
  process_cursor_axis(enum wl_pointer_axis orientation,
  		double delta, double delta_discrete)
  {
@@ -4104,7 +4124,23 @@ index e8ac7d9..0185a03 100644
  	struct cursor_context ctx = get_cursor_context();
  	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
  
-@@ -1470,6 +1624,9 @@ handle_frame(struct wl_listener *listener, void *data)
+@@ -1450,6 +1605,15 @@ handle_axis(struct wl_listener *listener, void *data)
+ 	bool notify = process_cursor_axis(event->orientation,
+ 		event->delta, event->delta_discrete);
+ 
++	/* Per-app touchpad scrolling speed (window rule touchpadScrollFactor) */
++	struct wlr_surface *focus = seat->wlr_seat->pointer_state.focused_surface;
++	if (notify && focus && event->source == WL_POINTER_AXIS_SOURCE_FINGER) {
++		struct view *view = view_from_wlr_surface(wlr_surface_get_root_surface(focus));
++		if (view) {
++			scroll_factor *= window_rules_get_touchpad_scroll_factor(view);
++		}
++	}
++
+ 	if (notify) {
+ 		/* Notify the client with pointer focus of the axis event. */
+ 		wlr_seat_pointer_notify_axis(seat->wlr_seat, event->time_msec,
+@@ -1470,6 +1634,9 @@ handle_frame(struct wl_listener *listener, void *data)
  	 * between.
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.frame);
@@ -4114,7 +4150,7 @@ index e8ac7d9..0185a03 100644
  	/* Notify the client with pointer focus of the frame event. */
  	wlr_seat_pointer_notify_frame(seat->wlr_seat);
  }
-@@ -1508,10 +1665,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
+@@ -1508,10 +1675,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
  		return;
  	}
  
@@ -12774,10 +12810,10 @@ index 0000000..0f06beb
 +	clear(view, false);
 +}
 diff --git a/src/window-rules.c b/src/window-rules.c
-index 4118ae3..5c6f380 100644
+index 4118ae3..8326338 100644
 --- a/src/window-rules.c
 +++ b/src/window-rules.c
-@@ -58,6 +58,18 @@ window_rules_apply(struct view *view, enum window_rule_event event)
+@@ -58,6 +58,30 @@ window_rules_apply(struct view *view, enum window_rule_event event)
  	}
  }
  
@@ -12793,10 +12829,22 @@ index 4118ae3..5c6f380 100644
 +	return THEME_VARIANT_DEFAULT;
 +}
 +
++double
++window_rules_get_touchpad_scroll_factor(struct view *view)
++{
++	struct window_rule *rule;
++	wl_list_for_each_reverse(rule, &rc.window_rules, link) {
++		if (rule->touchpad_scroll_factor > 0 && view_matches_rule(rule, view)) {
++			return rule->touchpad_scroll_factor;
++		}
++	}
++	return 1.0;
++}
++
  enum property
  window_rules_get_property(struct view *view, const char *property)
  {
-@@ -82,6 +94,9 @@ window_rules_get_property(struct view *view, const char *property)
+@@ -82,6 +106,9 @@ window_rules_get_property(struct view *view, const char *property)
  		 * for.
  		 */
  		if (view_matches_rule(rule, view)) {
@@ -12806,7 +12854,7 @@ index 4118ae3..5c6f380 100644
  			if (rule->server_decoration
  					&& !strcasecmp(property, "serverDecoration")) {
  				return rule->server_decoration;
-@@ -114,6 +129,10 @@ window_rules_get_property(struct view *view, const char *property)
+@@ -114,6 +141,10 @@ window_rules_get_property(struct view *view, const char *property)
  					&& !strcasecmp(property, "allowAlwaysOnTop")) {
  				return rule->allow_always_on_top;
  			}
