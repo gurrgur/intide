@@ -61,6 +61,7 @@ const XML: &[((&str, &str), &str)] = &[
     (("labwc", "corner_radius"), "theme/cornerRadius"),
     (("labwc", "theme_name"), "theme/name"),
     (("labwc", "switcher_style"), "windowSwitcher/osd/@style"),
+    (("display", "vrr_mode"), "core/adaptiveSync"),
 ];
 
 const DEVICE: &[(&str, (&str, &str))] = &[
@@ -90,6 +91,8 @@ const ENUM: &[(&str, &[(&str, Option<&str>)])] = &[
     ("touchpad_accel_profile", &[("default", None), ("adaptive", Some("adaptive")), ("flat", Some("flat"))]),
     ("click_method", &[("default", None), ("button-areas", Some("buttonAreas")), ("clickfinger", Some("clickfinger"))]),
     ("scroll_method", &[("default", None), ("two-finger", Some("twofinger")), ("edge", Some("edge")), ("none", Some("none"))]),
+    // labwc-wfde defaults to fullscreen; "always" keeps VRR on where a display allows it.
+    ("vrr_mode", &[("fullscreen", None), ("always", Some("yes"))]),
     ("3fg_drag", &[
         ("default", None),
         ("3fg-drag-enabled-3fg", Some("3")),
@@ -123,6 +126,104 @@ pub const THEME: &[(&str, &str)] = &[
     ("classic_selection_color", "osd.window-switcher.style-classic.item.active.border.color"),
     ("classic_selection_background_color", "osd.window-switcher.style-classic.item.active.bg.color"),
 ];
+
+/// Per-app rules in the WFDE block: each setting's values and the windowRule
+/// attributes they write. "default" writes nothing, so other rules apply.
+pub const APP_RULE_FIELDS: &[(&str, &[(&str, &[(&str, &str)])])] = &[
+    ("frame", &[
+        ("default", &[]),
+        ("outline", &[("outlineFrame", "yes")]),
+        // The app draws no titlebar (labwc says it decorates) and labwc only an outline.
+        ("no-titlebar", &[("serverDecoration", "no"), ("outlineFrame", "yes")]),
+        ("normal", &[("outlineFrame", "no")]),
+    ]),
+    ("titlebar", &[("default", &[]), ("light", &[("titlebarTheme", "light")]), ("dark", &[("titlebarTheme", "dark")])]),
+    ("vrr", &[("default", &[]), ("never", &[("adaptiveSync", "no")])]),
+];
+
+/// One rule of the WFDE block: an app ID or glob and a value per [`APP_RULE_FIELDS`] field.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppRule {
+    pub identifier: String,
+    /// (field, value) for every field, in [`APP_RULE_FIELDS`] order.
+    pub values: Vec<(String, String)>,
+}
+
+impl AppRule {
+    /// A rule with every setting at "default".
+    pub fn new(identifier: &str) -> AppRule {
+        AppRule {
+            identifier: identifier.to_owned(),
+            values: APP_RULE_FIELDS.iter().map(|(f, _)| (f.to_string(), "default".to_owned())).collect(),
+        }
+    }
+
+    pub fn get(&self, field: &str) -> &str {
+        self.values.iter().find(|(f, _)| f == field).map(|(_, v)| v.as_str()).unwrap_or("default")
+    }
+
+    pub fn set(&mut self, field: &str, value: &str) {
+        match self.values.iter_mut().find(|(f, _)| f == field) {
+            Some(slot) => slot.1 = value.to_owned(),
+            None => self.values.push((field.to_owned(), value.to_owned())),
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.values.iter().all(|(_, v)| v == "default")
+    }
+
+    fn attributes(&self) -> Vec<(&'static str, &'static str)> {
+        let mut out = Vec::new();
+        for (field, values) in APP_RULE_FIELDS {
+            if let Some((_, attrs)) = values.iter().find(|(v, _)| *v == self.get(field)) {
+                out.extend(attrs.iter().copied());
+            }
+        }
+        out
+    }
+
+    /// Parse a block node; `None` for anything WFDE did not write.
+    fn from_element(e: &Element) -> Option<AppRule> {
+        let whitespace = e.children.iter().all(|n| matches!(n, Node::Text(t) if t.trim().is_empty()));
+        if e.name != "windowRule" || !whitespace {
+            return None;
+        }
+        let identifier = e.attr("identifier")?;
+        let known: HashSet<&str> = APP_RULE_FIELDS.iter().flat_map(|(_, vs)| vs.iter().flat_map(|(_, a)| a.iter().map(|(n, _)| *n))).collect();
+        if e.attrs.iter().any(|(k, _)| k != "identifier" && !known.contains(k.as_str())) {
+            return None;
+        }
+        let mut rule = AppRule::new(identifier);
+        for (field, values) in APP_RULE_FIELDS {
+            let names: HashSet<&str> = values.iter().flat_map(|(_, a)| a.iter().map(|(n, _)| *n)).collect();
+            let mut mine: Vec<(&str, &str)> = e.attrs.iter().filter(|(k, _)| names.contains(k.as_str())).map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            mine.sort_unstable();
+            let value = values.iter().find(|(_, attrs)| {
+                let mut a: Vec<(&str, &str)> = attrs.to_vec();
+                a.sort_unstable();
+                a == mine
+            })?;
+            rule.set(field, value.0);
+        }
+        Some(rule)
+    }
+}
+
+/// Whether a labwc identifier is a pattern (unescaped `*` or `?`).
+pub fn is_glob(pattern: &str) -> bool {
+    let mut escaped = false;
+    for c in pattern.chars() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '*' || c == '?' {
+            return true;
+        }
+    }
+    false
+}
 
 pub const TITLE_FONT_PLACES: &[&str] = &["ActiveWindow", "InactiveWindow"];
 pub const FONT_WEIGHTS: &[&str] = &[
@@ -357,12 +458,7 @@ impl LabwcConfig {
             for node in &parent.children[s + 1..e] {
                 match node {
                     Node::Text(t) if t.trim().is_empty() => {}
-                    Node::Element(rule)
-                        if rule.name == "windowRule"
-                            && rule.attrs.len() == 2
-                            && rule.attr("identifier").is_some()
-                            && matches!(rule.attr("outlineFrame"), Some("yes" | "no"))
-                            && rule.children.iter().all(|n| matches!(n, Node::Text(t) if t.trim().is_empty())) => {}
+                    Node::Element(rule) if AppRule::from_element(rule).is_some() => {}
                     _ => {
                         return invalid(
                             "Custom content inside WFDE outline block; move it outside before editing",
@@ -382,22 +478,65 @@ impl LabwcConfig {
         }
     }
 
-    /// Ordered (native glob, enabled) pairs; unrelated user rules are never edited.
-    pub fn outline_rules(&self) -> Result<Vec<(String, bool)>> {
+    /// Ordered per-app rules of the WFDE block; unrelated user rules are never edited.
+    pub fn app_rules(&self) -> Result<Vec<AppRule>> {
         let Some((pi, s, e)) = self.outline_block()? else { return Ok(Vec::new()) };
         let Node::Element(parent) = &self.root.children[pi] else { unreachable!() };
         Ok(parent.children[s + 1..e]
             .iter()
             .filter_map(|n| match n {
-                Node::Element(rule) => Some((
-                    rule.attr("identifier").unwrap_or_default().to_owned(),
-                    rule.attr("outlineFrame") == Some("yes"),
-                )),
+                Node::Element(rule) => AppRule::from_element(rule),
                 _ => None,
             })
             .collect())
     }
 
+    pub fn set_app_rules(&mut self, rules: &[AppRule]) -> Result<()> {
+        let mut seen = HashSet::new();
+        for rule in rules {
+            validate_labwc_glob(&rule.identifier).map_err(Error::Invalid)?;
+            if !seen.insert(rule.identifier.to_lowercase()) {
+                return invalid("App rules need unique app IDs or patterns");
+            }
+            for (field, value) in &rule.values {
+                let Some((_, values)) = APP_RULE_FIELDS.iter().find(|(f, _)| f == field) else {
+                    return invalid(format!("Unknown app rule setting: {field}"));
+                };
+                if !values.iter().any(|(v, _)| v == value) {
+                    return invalid(format!("Invalid {field} for {}: {value}", rule.identifier));
+                }
+            }
+        }
+        // Later rules win in labwc: specific app IDs follow broad patterns.
+        let mut ordered: Vec<&AppRule> = rules.iter().collect();
+        ordered.sort_by_key(|r| !is_glob(&r.identifier));
+        let nodes: Vec<Node> = ordered
+            .into_iter()
+            .map(|r| {
+                let mut attrs: Vec<(&str, &str)> = vec![("identifier", r.identifier.as_str())];
+                attrs.extend(r.attributes());
+                Node::Element(Element::with_attrs("windowRule", &attrs))
+            })
+            .collect();
+        self.replace_rule_block(nodes)
+    }
+
+    /// (native glob, outlined) for rules choosing a frame.
+    pub fn outline_rules(&self) -> Result<Vec<(String, bool)>> {
+        Ok(self
+            .app_rules()?
+            .into_iter()
+            .filter(|r| r.get("frame") != "default")
+            .map(|r| {
+                let outlined = matches!(r.get("frame"), "outline" | "no-titlebar");
+                (r.identifier, outlined)
+            })
+            .collect())
+    }
+
+    /// Set frames from (glob, outlined) pairs, keeping each rule's other
+    /// settings. A rule whose frame is dropped keeps its other settings; it
+    /// goes away only when nothing is left in it.
     pub fn set_outline_rules(&mut self, rules: &[(String, bool)]) -> Result<()> {
         let mut seen = HashSet::new();
         for (pattern, _) in rules {
@@ -406,6 +545,27 @@ impl LabwcConfig {
                 return invalid("Outline rules need unique patterns and boolean enabled values");
             }
         }
+        let existing = self.app_rules()?;
+        let mut result: Vec<AppRule> = Vec::new();
+        for (pattern, enabled) in rules {
+            let mut rule = existing.iter().find(|r| &r.identifier == pattern).cloned().unwrap_or_else(|| AppRule::new(pattern));
+            rule.set("frame", if *enabled { "outline" } else { "normal" });
+            result.push(rule);
+        }
+        for rule in existing {
+            if rules.iter().any(|(p, _)| *p == rule.identifier) {
+                continue;
+            }
+            let mut rule = rule;
+            rule.set("frame", "default");
+            if !rule.is_empty() {
+                result.push(rule);
+            }
+        }
+        self.set_app_rules(&result)
+    }
+
+    fn replace_rule_block(&mut self, rules: Vec<Node>) -> Result<()> {
         let (pi, start) = match self.outline_block()? {
             Some((pi, s, e)) => {
                 self.root_child_mut(pi).children.drain(s..=e);
@@ -424,18 +584,9 @@ impl LabwcConfig {
             }
         };
         let mut nodes = vec![Node::Comment(OUTLINE_START.into())];
-        // Opt-outs follow broad enabled patterns, preserving per-app exclusions.
-        let mut ordered: Vec<&(String, bool)> = rules.iter().collect();
-        ordered.sort_by_key(|(_, enabled)| !enabled);
-        for (pattern, enabled) in ordered {
-            nodes.push(Node::Element(Element::with_attrs(
-                "windowRule",
-                &[("identifier", pattern), ("outlineFrame", if *enabled { "yes" } else { "no" })],
-            )));
-        }
+        nodes.extend(rules);
         nodes.push(Node::Comment(OUTLINE_END.into()));
-        let parent = self.root_child_mut(pi);
-        parent.children.splice(start..start, nodes);
+        self.root_child_mut(pi).children.splice(start..start, nodes);
         self.dirty.insert("rc.xml");
         Ok(())
     }
@@ -654,6 +805,10 @@ impl LabwcConfig {
         }
         let raw = node?.text()?;
         let raw = raw.trim();
+        if key == "vrr_mode" {
+            // "no" leaves VRR on wherever a display allows it, like "yes".
+            return Some(if raw.eq_ignore_ascii_case("fullscreen") { "fullscreen" } else { "always" }.into());
+        }
         if key == "3fg_drag" && raw.eq_ignore_ascii_case("yes") {
             return Some("3fg-drag-enabled-3fg".into());
         }
@@ -1085,6 +1240,68 @@ mod tests {
         c.initialize_overview();
         assert_eq!(c.root.find_all("keyboard/keybind").len(), 1);
         assert_eq!(c.get("overview", "fingers").as_deref(), Some("5"));
+    }
+
+    fn rule(id: &str, values: &[(&str, &str)]) -> AppRule {
+        let mut r = AppRule::new(id);
+        for (f, v) in values {
+            r.set(f, v);
+        }
+        r
+    }
+
+    #[test]
+    fn app_rules_round_trip_and_keep_settings() {
+        let (_d, mut c) = profile("<labwc_config><windowRules><windowRule identifier=\"custom*\" serverDecoration=\"no\"/></windowRules></labwc_config>");
+        c.set_app_rules(&[
+            rule("foot", &[("frame", "no-titlebar"), ("titlebar", "dark")]),
+            rule("*chrome-*", &[("frame", "outline"), ("vrr", "never")]),
+            AppRule::new("code"),
+        ]).unwrap();
+        c.save_with(false).unwrap();
+        let rules = c.root.find_all("windowRules/windowRule");
+        let attrs = |i: usize| rules[i].attrs.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ");
+        assert_eq!(attrs(1), "identifier=*chrome-* outlineFrame=yes adaptiveSync=no");
+        assert_eq!(attrs(2), "identifier=foot serverDecoration=no outlineFrame=yes titlebarTheme=dark");
+        assert_eq!(attrs(3), "identifier=code");
+        let ids: Vec<String> = c.app_rules().unwrap().into_iter().map(|r| r.identifier).collect();
+        assert_eq!(ids, ["*chrome-*", "foot", "code"]);
+        assert_eq!(c.app_rules().unwrap()[1], rule("foot", &[("frame", "no-titlebar"), ("titlebar", "dark")]));
+        // The outline editor keeps a rule's other settings, also when its frame goes.
+        c.set_outline_rules(&[("foot".into(), false)]).unwrap();
+        assert_eq!(c.app_rules().unwrap(), vec![rule("*chrome-*", &[("vrr", "never")]), rule("foot", &[("frame", "normal"), ("titlebar", "dark")])]);
+        c.set_outline_rules(&[]).unwrap();
+        assert_eq!(c.app_rules().unwrap(), vec![rule("*chrome-*", &[("vrr", "never")]), rule("foot", &[("titlebar", "dark")])]);
+        for bad in [rule("x", &[("titlebar", "blue")]), rule("x", &[("frame", "none")]), rule("x", &[("color", "red")])] {
+            assert!(c.set_app_rules(&[bad]).is_err());
+        }
+        assert!(c.set_app_rules(&[AppRule::new("x"), AppRule::new("X")]).is_err());
+        // Foreign attributes in the block are custom content.
+        let text = c.root.to_string_fragment().replace("titlebarTheme=\"dark\"", "titlebarTheme=\"dark\" title=\"x\"");
+        c.root = Element::parse(text.as_bytes()).unwrap();
+        assert!(c.app_rules().is_err());
+    }
+
+    #[test]
+    fn vrr_mode() {
+        let (_d, mut c) = profile("<labwc_config/>");
+        assert_eq!(c.get("display", "vrr_mode"), None);
+        c.set("display", "vrr_mode", "always").unwrap();
+        assert_eq!(c.root.find_text("core/adaptiveSync").as_deref(), Some("yes"));
+        assert_eq!(c.get("display", "vrr_mode").as_deref(), Some("always"));
+        c.root.find_mut("core/adaptiveSync").unwrap().set_text("no");
+        assert_eq!(c.get("display", "vrr_mode").as_deref(), Some("always"));
+        c.root.find_mut("core/adaptiveSync").unwrap().set_text("fullscreen");
+        assert_eq!(c.get("display", "vrr_mode").as_deref(), Some("fullscreen"));
+        c.set("display", "vrr_mode", "fullscreen").unwrap();
+        assert!(c.root.find("core/adaptiveSync").is_none());
+        assert!(c.set("display", "vrr_mode", "sometimes").is_err());
+    }
+
+    #[test]
+    fn globs_detected() {
+        assert!(is_glob("*chrome-*") && is_glob("a?b"));
+        assert!(!is_glob("a\\*b") && !is_glob("code"));
     }
 
     #[test]

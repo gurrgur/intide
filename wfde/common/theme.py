@@ -102,42 +102,20 @@ def title_font():
     return _settings().get_string("font-name") or "Segoe UI 9"
 
 
-_PANGO_WEIGHTS = ((100, "thin"), (200, "ultralight"), (300, "light"), (350, "semilight"),
-                  (380, "book"), (400, "normal"), (500, "medium"), (600, "semibold"),
-                  (700, "bold"), (800, "ultrabold"), (900, "heavy"), (1000, "ultraheavy"))
-
-
-def font_fields(description):
-    """(family, size in points, labwc weight, labwc slant) of a Pango font string."""
-    import gi
-    gi.require_version("Pango", "1.0")
-    from gi.repository import Pango
-    desc = Pango.FontDescription.from_string(description or "")
-    family = desc.get_family() or "Sans"
-    size = desc.get_size() / Pango.SCALE if desc.get_size() else 9.0
-    if desc.get_size_is_absolute():
-        size = size * 72 / 96  # device pixels at 96 dpi to points
-    weight = int(desc.get_weight())
-    name = min(_PANGO_WEIGHTS, key=lambda item: abs(item[0] - weight))[1]
-    slant = {Pango.Style.ITALIC: "italic", Pango.Style.OBLIQUE: "oblique"}.get(
-        desc.get_style(), "normal")
-    return family, min(72.0, max(1.0, round(size, 1))), name, slant
-
-
-def _sync_labwc(dark, *, reload_compositor=True):
+def _sync_labwc(dark=None, *, reload_compositor=True):
+    """labwc theme name, palette and title font follow GSettings and the
+    title font choice. The Rust editor in wfde-helper writes the profile."""
     from wfde.common.ini import is_labwc
-    from wfde.common.labwc_config import LabwcConfig
     if not is_labwc():
         return
-    ini = LabwcConfig()
-    ini.initialize_preferences()
-    if ini.get("labwc", "theme_name") in ("WFDE", "WFDE-Dark"):
-        ini.set("labwc", "theme_name", "WFDE-Dark" if dark else "WFDE")
-        ini.sync_palette(labwc_palette(dark, accent()))
-    else:
-        ini.sync_palette({})
-    ini.set_title_font(*font_fields(title_font()))
-    ini.save(reload_compositor=reload_compositor)
+    from wfde.common.labwc_config import helper_path, sync_theme
+    if reload_compositor:
+        sync_theme()
+        return
+    import subprocess
+    result = subprocess.run([helper_path(), "theme-init-labwc"], capture_output=True, text=True, timeout=10)
+    if result.returncode != 0:
+        raise OSError(result.stderr.strip() or "labwc palette initialization failed")
 
 
 class TitleFontSync:
@@ -157,29 +135,10 @@ class TitleFontSync:
     def _run(self):
         self._pending = 0
         try:
-            _sync_labwc(is_dark())
+            _sync_labwc()
         except (OSError, ValueError) as e:
             print(f"wfde: cannot update title bar font: {e}", file=sys.stderr)
         return False
-
-
-def labwc_palette(dark, accent_name="blue"):
-    """Windeco Win11 colors; accent highlights native Alt+Tab, not every caption."""
-    active, inactive = ("#202020", "#2b2b2b") if dark else ("#ffffff", "#f3f3f3")
-    text = "#ffffff" if dark else "#000000"
-    return {
-        "active_title_color": active, "inactive_title_color": inactive,
-        "active_border_color": "#5a5a5ac0" if dark else "#2626265c",
-        "inactive_border_color": "#545454b4" if dark else "#36363655",
-        "active_text_color": text, "inactive_text_color": text + "66",
-        "active_button_color": text, "inactive_button_color": text + "66",
-        "osd_background_color": inactive, "osd_text_color": text,
-        "osd_border_color": "#545454" if dark else "#d0d0d0",
-        "switcher_selection_color": ACCENT_HEX.get(accent_name, ACCENT_HEX["blue"]),
-        "switcher_selection_background_color": text + "1a",
-        "classic_selection_color": ACCENT_HEX.get(accent_name, ACCENT_HEX["blue"]),
-        "classic_selection_background_color": text + "1a",
-    }
 
 
 def initialize_labwc_palette():

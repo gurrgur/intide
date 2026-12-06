@@ -9,8 +9,8 @@ import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from wfde.common.ini import WayfireIni, compositor_config, set_options
-from wfde.common.labwc_config import LabwcConfig, reconfigure
+from wfde.common.ini import compositor_config, set_options
+from tests.labwc_support import FakeLabwc, helper
 
 
 PROFILE = '''<labwc_config><!-- keep this -->
@@ -30,13 +30,13 @@ class LabwcConfigTest(unittest.TestCase):
         self.rc.write_text(PROFILE)
         self.legacy = self.directory / "wayfire.ini"
         self.legacy.write_text("[input]\nmouse_cursor_speed = 0.8\n")
-        self.env = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc",
+        self.labwc = FakeLabwc()
+        self.addCleanup(self.labwc.close)
+        self.env = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc", "WFDE_HELPER": helper(),
             "WFDE_LABWC_CONFIG": str(self.directory), "WFDE_WAYFIRE_CONFIG": str(self.legacy),
-            "LABWC_PID": "12345"})
+            "LABWC_PID": self.labwc.pid, "WAYLAND_DISPLAY": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
-        self.kill = patch("wfde.common.labwc_config.os.kill").start()
-        self.addCleanup(patch.stopall)
 
     def test_input_translations_and_preserved_bindings(self):
         options = {"input/mouse_cursor_speed": "0.2", "input/touchpad_cursor_speed": "-0.3",
@@ -74,7 +74,7 @@ class LabwcConfigTest(unittest.TestCase):
         self.assertIn("keep this", self.rc.read_text())
         for option, expected in options.items():
             self.assertEqual(compositor_config().get(*option.split("/")), expected)
-        self.kill.assert_called_once_with(12345, signal.SIGHUP)
+        self.assertEqual(self.labwc.hups(), 1)
         self.assertEqual(self.legacy.read_text(), "[input]\nmouse_cursor_speed = 0.8\n")
 
     def test_seeded_session_bindings_survive_settings_save(self):
@@ -96,23 +96,20 @@ class LabwcConfigTest(unittest.TestCase):
 <keybind key="C-S-i" onRelease="yes"><action name="PerformanceInspector"/></keybind>
 <keybind key="C-S-i"><action name="PerformanceInspector"/><action name="Execute" command="custom-tool"/></keybind>
 </keyboard>'''))
-        ini = LabwcConfig(self.directory)
-        custom = ini.root.findall("keyboard/keybind[@key='C-S-i']")[1:]
-        def bindings(nodes):
+        def bindings(root):
             return [(dict(node.attrib), [(child.tag, dict(child.attrib)) for child in node])
-                    for node in nodes]
-        expected = bindings(custom)
-        ini.initialize_preferences()
-        ini.save(reload_compositor=False)
-        self.assertEqual(bindings(ini.root.findall("keyboard/keybind[@key='C-S-i']")), expected)
-        self.assertEqual(ini.root.find("keyboard/keybind[@key='W-i']/action").get("command"),
-                         "wfde-ctl settings")
-        saved = self.rc.read_bytes()
-        ini.initialize_preferences()
-        ini.save(reload_compositor=False)
+                    for node in root.findall("keyboard/keybind[@key='C-S-i']")]
+        expected = bindings(ET.parse(self.rc).getroot())[1:]
+        env = {**os.environ, "GSETTINGS_BACKEND": "memory"}
+        for _ in range(2):
+            subprocess.run([helper(), "theme-init-labwc"], env=env, check=True)
+            root = ET.parse(self.rc).getroot()
+            self.assertEqual(bindings(root), expected)
+            self.assertEqual(root.find("keyboard/keybind[@key='W-i']/action").get("command"), "wfde-ctl settings")
+            saved = self.rc.read_bytes() if _ == 0 else saved
         self.assertEqual(self.rc.read_bytes(), saved)
         self.assertIn("keep this", self.rc.read_text())
-        self.kill.assert_not_called()
+        self.assertEqual(self.labwc.hups(), 0)
 
     def test_environment_and_theme_preserve_unknown_keys(self):
         (self.directory / "environment").write_text("# custom\nOTHER=value\nXKB_DEFAULT_LAYOUT=us\n")
@@ -145,7 +142,7 @@ class LabwcConfigTest(unittest.TestCase):
                 self.assertEqual(ini.get("input", "natural_scroll"), "true")
                 self.assertEqual(ini.get("input", "mouse_cursor_speed"), "0.1")
                 self.assertEqual(ini.get("input", "mouse_accel_profile"), "flat")
-                fallback = ini.root.find("libinput/device")
+                fallback = ET.parse(self.rc).getroot().find("libinput/device")
                 original = ET.tostring(fallback)
                 ini.set("input", "touchpad_cursor_speed", "0.4")
                 ini.set("input", "mouse_cursor_speed", "0.6")
@@ -198,8 +195,7 @@ print(accent)
                 override_path = self.directory / "themerc-override"
                 if existing_override is not None:
                     override_path.write_text(existing_override)
-                result = subprocess.run([sys.executable, "-m", "wfde.common.theme", "init-labwc"],
-                                        env=env, capture_output=True, text=True)
+                result = subprocess.run([helper(), "theme-init-labwc"], env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 override = override_path.read_text()
                 expected_title = "#ffffff" if existing_override is not None else "#202020"
@@ -217,7 +213,7 @@ print(accent)
                 self.assertEqual(root.findtext("theme/name"), "WFDE-Dark")
                 self.assertEqual(root.find("keyboard/keybind/action").get("command"), "wfde-ctl settings")
                 self.assertEqual(root.find("windowRules/windowRule").get("identifier"), "custom*")
-        self.kill.assert_not_called()
+        self.assertEqual(self.labwc.hups(), 0)
 
     def test_defaults_remove_override_not_other_profiles(self):
         ini = compositor_config()
@@ -245,7 +241,7 @@ print(accent)
                 ini.set(section, key, value)
         ini.save()
         self.assertEqual(self.rc.read_text(), PROFILE)
-        self.kill.assert_not_called()
+        self.assertEqual(self.labwc.hups(), 0)
 
     def test_malformed_or_missing_xml_never_replaced(self):
         self.rc.write_text("<broken")
@@ -271,31 +267,25 @@ print(accent)
     def test_atomic_replace_failure_keeps_original_and_cleans_temp(self):
         ini = compositor_config()
         ini.set("input", "kb_repeat_rate", 30)
-        with patch("wfde.common.labwc_config.os.replace", side_effect=OSError("disk full")):
-            with self.assertRaisesRegex(OSError, "disk full"):
+        self.directory.chmod(0o555)  # no temporary file can be created
+        try:
+            with self.assertRaisesRegex(OSError, "Could not save"):
                 ini.save()
+        finally:
+            self.directory.chmod(0o755)
         self.assertEqual(self.rc.read_text(), PROFILE)
         self.assertEqual(sorted(p.name for p in self.directory.iterdir()), ["rc.xml", "wayfire.ini"])
-        self.kill.assert_not_called()
+        self.assertEqual(self.labwc.hups(), 0)
 
     def test_missing_pid_is_explicit_saved_not_applied_error(self):
         with patch.dict(os.environ, {"LABWC_PID": ""}):
             with self.assertRaisesRegex(OSError, "saved.*not reconfigured"):
                 set_options({"input/kb_repeat_rate": 31})
         self.assertEqual(compositor_config().get("input", "kb_repeat_rate"), "31")
-        self.kill.assert_not_called()
         for pid in ("0", "1", "-1", "bad"):
             with patch.dict(os.environ, {"LABWC_PID": pid}), self.assertRaises(OSError):
-                reconfigure()
-        self.kill.assert_not_called()
-
-    def test_wayfire_editor_remains_explicit_and_default_when_not_labwc(self):
-        self.assertEqual(WayfireIni().get("input", "mouse_cursor_speed"), "0.8")
-        with patch.dict(os.environ, {"WFDE_COMPOSITOR": "wayfire"}):
-            self.assertIsInstance(compositor_config(), WayfireIni)
-            set_options({"input/mouse_cursor_speed": "0.4"})
-        self.assertEqual(WayfireIni().get("input", "mouse_cursor_speed"), "0.4")
-        self.assertEqual(self.rc.read_text(), PROFILE)
+                set_options({"input/kb_repeat_rate": 32})
+        self.assertEqual(self.labwc.hups(), 0)
 
 
 if __name__ == "__main__":

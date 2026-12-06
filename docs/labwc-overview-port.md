@@ -119,28 +119,6 @@ The Task View button is capability-gated, including reconnect and policy changes
 Stock/older compositors keep the unavailable fallback. Native Alt+Tab and
 text-list taskbar hover previews are unchanged.
 
-### Optional legacy import
-
-The Wayfire library-quarantine tool `wfde-migrate-plugins` is unchanged. Import is
-a separate explicit action, never an automatic modification of old Wayfire data:
-
-```sh
-wfde-import-overview ~/.config/wfde/wayfire.ini --dry-run
-wfde-import-overview ~/.config/wfde/wayfire.ini
-# Optional alternative initialized profile:
-wfde-import-overview SOURCE --destination /path/to/profile
-```
-
-The running compositor must advertise support. Import reads `[overview]`,
-translates supported behavior and unambiguous keyboard activators, preserves
-custom destination values/bindings and leaves the source INI untouched.
-Unchanged WFDE-owned default bindings can be replaced by imported bindings.
-Conflicts, unsupported keys and skipped activators are reported; unsupported
-values cause exit status 2 rather than false success. Destination writes have an
-exclusive, mode-0600, content-addressed `rc.xml.overview-SHA.bak` backup.
-Dry runs create neither writes nor backups. Review the result before explicitly
-reconfiguring/restarting labwc; import itself does not reload the live compositor.
-
 ## Validation and remaining limits
 
 All compositor tests use private runtime/config directories and headless outputs.

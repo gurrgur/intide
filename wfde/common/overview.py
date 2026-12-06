@@ -36,14 +36,6 @@ class _Monitor:
             if current == observer[3]:
                 continue
             observer[3] = current
-            if observer[2] and supported:
-                from wfde.common.labwc_config import LabwcConfig
-                try:
-                    config = LabwcConfig()
-                    config.initialize_overview()
-                    config.save()
-                except (OSError, ValueError) as error:
-                    print(f"wfde: overview defaults: {error}")
             observer[1](target, supported, enabled)
 
     def schedule(self):

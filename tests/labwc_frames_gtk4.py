@@ -10,7 +10,10 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Adw, Gtk
 
+import subprocess
+
 from wfde.common.labwc_config import LabwcConfig
+from tests.labwc_support import FakeLabwc, helper
 from wfde.common.view_rules import labwc_exact
 from wfde.settings import widgets as W
 from wfde.settings.pages import outline, personalization, system
@@ -34,15 +37,15 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.directory = Path(self.temp.name)
         (self.directory / 'rc.xml').write_text('<labwc_config><keyboard><default/></keyboard></labwc_config>')
-        self.env = patch.dict(os.environ, {'WFDE_COMPOSITOR': 'labwc',
-                                         'WFDE_LABWC_CONFIG': str(self.directory)})
+        self.labwc = FakeLabwc()
+        self.addCleanup(self.labwc.close)
+        self.env = patch.dict(os.environ, {'WFDE_COMPOSITOR': 'labwc', 'WFDE_LABWC_CONFIG': str(self.directory),
+                                         'WFDE_HELPER': helper(), 'LABWC_PID': self.labwc.pid,
+                                         'GSETTINGS_BACKEND': 'memory', 'WAYLAND_DISPLAY': ''})
         self.env.start()
         self.addCleanup(self.env.stop)
-        self.reload = patch('wfde.common.labwc_config.reconfigure').start()
         self.addCleanup(patch.stopall)
-        ini = LabwcConfig()
-        ini.initialize_preferences()
-        ini.save(reload_compositor=False)
+        subprocess.run([helper(), 'theme-init-labwc'], check=True)
 
     def combo(self, widget, title):
         return next(w for w in descendants(widget) if isinstance(w, Adw.ComboRow) and w.get_title() == title)
@@ -85,7 +88,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         remove = next(w for w in descendants(row) if isinstance(w, Gtk.Button) and w.get_tooltip_text() == 'Remove rule')
         remove.emit('clicked')
         self.assertNotIn(pattern, [r['identifier'] for r in LabwcConfig().app_rules()])
-        self.assertEqual(self.reload.call_count, 6)
+        self.assertEqual(self.labwc.hups(), 6)
 
     def test_app_rule_failure_is_explicit_and_restores_choice(self):
         page = outline.build()
@@ -93,15 +96,18 @@ class NativeFrameSettingsTest(unittest.TestCase):
         frame = self.combo(row, 'Window frame')
         self.assertEqual(frame.get_selected(), 1)  # default patterns are outline only
         original = (self.directory / 'rc.xml').read_bytes()
-        with patch('wfde.common.labwc_config._atomic_write', side_effect=OSError('disk full')), \
-                patch.object(W, 'toast') as toast:
-            frame.set_selected(0)
+        self.directory.chmod(0o555)  # no temporary file can be created
+        try:
+            with patch.object(W, 'toast') as toast:
+                frame.set_selected(0)
+        finally:
+            self.directory.chmod(0o755)
         row = next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow))
         self.assertEqual(self.combo(row, 'Window frame').get_selected(), 1)
         self.assertEqual(toast.call_count, 1)
-        self.assertIn('disk full', toast.call_args.args[1])
+        self.assertIn('Could not save', toast.call_args.args[1])
         self.assertEqual((self.directory / 'rc.xml').read_bytes(), original)
-        self.reload.assert_not_called()
+        self.assertEqual(self.labwc.hups(), 0)
 
     def test_invalid_glob_and_duplicate_do_not_save(self):
         page = outline.build()
@@ -113,7 +119,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
             entry.set_text('CHROMIUM')
             entry.emit('apply')
         self.assertEqual(toast.call_count, 2)
-        self.reload.assert_not_called()
+        self.assertEqual(self.labwc.hups(), 0)
 
     def test_native_switcher_and_frames_navigation(self):
         page = system.multitasking()
@@ -121,7 +127,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.assertEqual(combo.get_selected(), 0)
         combo.set_selected(1)
         self.assertEqual(LabwcConfig().get('labwc', 'switcher_style'), 'classic')
-        self.reload.assert_called_once()
+        self.assertEqual(self.labwc.hups(), 1)
         frames = personalization.themes()
         titles = {w.get_title() for w in descendants(frames) if isinstance(w, Adw.ActionRow)}
         self.assertIn('App rules', titles)
@@ -171,7 +177,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         page = system.multitasking()
         combo = next(w for w in descendants(page) if isinstance(w, Adw.ComboRow))
         self.assertEqual(combo.get_selected(), 1)
-        self.reload.assert_not_called()
+        self.assertEqual(self.labwc.hups(), 0)
 
 
 if __name__ == '__main__':

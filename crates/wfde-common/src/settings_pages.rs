@@ -20,7 +20,7 @@ pub const PAGES: &[(&str, &str, &str, &str)] = &[
     ("taskbar", "Taskbar", "view-continuous-symbolic", "tray alignment combine labels"),
     ("start", "Start", "view-app-grid-symbolic", "menu pinned folders"),
     ("themes", "Themes & fonts", "applications-graphics-symbolic", "icons cursor font gtk frames decorations title bar font corner radius"),
-    ("outline-apps", "Outline-only apps", "window-new-symbolic", "outline rounded corners title bar csd client side decorations chrome vscode code electron"),
+    ("outline-apps", "App rules", "window-new-symbolic", "outline-only apps rounded corners title bar csd client side decorations chrome vscode code electron dark light titlebar color no titlebar terminal vrr variable refresh rate adaptive sync fullscreen"),
     ("default-apps", "Default apps", "application-x-executable-symbolic", "browser mail file associations"),
     ("startup", "Startup apps", "system-run-symbolic", "autostart login"),
     ("datetime", "Date & time", "preferences-system-time-symbolic", "clock timezone time zone 24 hour"),

@@ -103,7 +103,7 @@ install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directorie
     'shell/__pycache__', 'settings/__pycache__', 'settings/pages/__pycache__'])
 
 # Programs
-foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock', 'wfde-mousepad', 'wfde-import-overview']
+foreach prog : ['wfde-shell', 'wfde-settings', 'wfde-session', 'wfde-lock', 'wfde-mousepad']
     configure_file(input: 'bin' / prog, output: prog, configuration: conf,
                    install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 endforeach

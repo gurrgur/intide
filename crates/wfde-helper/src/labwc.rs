@@ -5,10 +5,13 @@
 //! wfde-helper labwc query [--dir DIR] [--overview yes|no]
 //!     → {"revision": "...", "options": {"section/key": "value" | null, ...},
 //!        "supported": ["section/key", ...],
-//!        "outline_rules": [["pattern", true], ...]}
+//!        "outline_rules": [["pattern", true], ...],
+//!        "app_rules": [{"identifier": "...", "frame": "...", "titlebar": "...", "vrr": "..."}, ...]}
 //! wfde-helper labwc apply [--dir DIR] [--overview yes|no] [--no-reload] [--dry-run]
 //!     stdin: {"revision": "...", "set": [["section/key", "value"], ...],
-//!             "remove": ["section/key", ...], "outline_rules": [["pattern", true], ...]}
+//!             "remove": ["section/key", ...], "outline_rules": [["pattern", true], ...],
+//!             "app_rules": [{"identifier": "...", "frame": "outline", ...}, ...]}
+//!     (missing app rule settings are "default")
 //!     → {"result": "ok"} or
 //!       {"result": "error", "kind": "invalid|unsupported|missing|io", "error": "..."}
 //!
@@ -24,7 +27,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use wfde_common::labwc_config::{self, Error, LabwcConfig};
+use wfde_common::labwc_config::{self, AppRule, Error, LabwcConfig};
 
 struct Options {
     dir: Option<PathBuf>,
@@ -86,7 +89,19 @@ fn query(o: &Options) -> Result<Value, Error> {
         options.insert(name, c.get(section, key).map(Value::String).unwrap_or(Value::Null));
     }
     let rules: Vec<Value> = c.outline_rules()?.into_iter().map(|(p, e)| json!([p, e])).collect();
-    Ok(json!({"revision": c.revision(), "options": options, "supported": supported, "outline_rules": rules}))
+    let app_rules: Vec<Value> = c
+        .app_rules()?
+        .into_iter()
+        .map(|r| {
+            let mut m = Map::new();
+            m.insert("identifier".into(), Value::String(r.identifier.clone()));
+            for (f, v) in &r.values {
+                m.insert(f.clone(), Value::String(v.clone()));
+            }
+            Value::Object(m)
+        })
+        .collect();
+    Ok(json!({"revision": c.revision(), "options": options, "supported": supported, "outline_rules": rules, "app_rules": app_rules}))
 }
 
 fn split(name: &str) -> Result<(&str, &str), Error> {
@@ -133,6 +148,23 @@ fn apply(o: &Options, request: &Value) -> Result<(), Error> {
             })
             .collect::<Result<_, _>>()?;
         c.set_outline_rules(&rules)?;
+    }
+    if let Some(rules) = request.get("app_rules") {
+        let mut parsed = Vec::new();
+        for r in rules.as_array().ok_or_else(|| invalid("app_rules: expected a list"))? {
+            let obj = r.as_object().ok_or_else(|| invalid("app_rules: expected objects"))?;
+            let id = obj.get("identifier").and_then(Value::as_str).ok_or_else(|| invalid("app_rules: every rule needs an identifier"))?;
+            let mut rule = AppRule::new(id);
+            for (k, v) in obj {
+                if k == "identifier" {
+                    continue;
+                }
+                let v = v.as_str().ok_or_else(|| invalid("app_rules: settings must be strings"))?;
+                rule.set(k, v);
+            }
+            parsed.push(rule);
+        }
+        c.set_app_rules(&parsed)?;
     }
     if o.dry_run {
         return Ok(());
