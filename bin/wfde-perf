@@ -152,6 +152,14 @@ def parse_trace(path):
         "passes_over_4ms": sum(l["over4ms"] for l in loop),
         "passes_over_8ms": sum(l["over8ms"] for l in loop),
         "passes_over_16ms": sum(l["over16ms"] for l in loop),
+        # Run-queue wait: labwc ready to run but without a CPU (load, not labwc's own work)
+        "wait_percent": round(sum(s["wait"]["total_ms"] for s in summaries if "wait" in s) / (10 * seconds), 2)
+        if any("wait" in s for s in summaries) else None,
+        "wait_max_ms": max((s["wait"]["max_ms"] for s in summaries if "wait" in s), default=None),
+        "waits_over_4ms": sum(s["wait"]["over4ms"] for s in summaries if "wait" in s),
+        "input_lag_ms": {"p95": round(max(s["input_lag"]["p95"] for s in summaries if s.get("input_lag")), 3),
+                         "max": round(max(s["input_lag"]["max"] for s in summaries if s.get("input_lag")), 3)}
+        if any(s.get("input_lag") for s in summaries) else None,
         "stalls": [{"t": s["t"], "cpu_ms": s["cpu_ms"], "composite_ms": s["composite_ms"]}
                    for s in stalls[:50]],
         "outputs": {},
@@ -264,7 +272,42 @@ def input_helper(explicit):
     return None
 
 
-def run_scenario(labwc, helper, term, name, steps, device, renderer, mode, scale, workdir):
+RTKIT = ("busctl", "--system", "call", "--", "org.freedesktop.RealtimeKit1", "/org/freedesktop/RealtimeKit1",
+         "org.freedesktop.RealtimeKit1", "MakeThreadHighPriorityWithPID", "tti")
+NICE = -15  # what the WFDE session requests for labwc (wfde-helper compositor-priority)
+
+
+def raise_priority(pid):
+    """The session's boost for labwc's main thread, through rtkit."""
+    return _run(list(RTKIT) + [str(pid), str(pid), str(NICE)]) is not None and \
+        os.getpriority(os.PRIO_PROCESS, pid) == NICE
+
+
+class Load:
+    """N busy processes in their own systemd scope, like an app compiling."""
+
+    def __init__(self, count):
+        self.proc = None
+        if not count:
+            return
+        loop = f"for i in $(seq {count}); do (while :; do :; done) & done; wait"
+        cmd = ["sh", "-c", loop]
+        if shutil.which("systemd-run"):
+            cmd = ["systemd-run", "--user", "--scope", "--quiet", "--unit", f"wfde-perf-load-{os.getpid()}"] + cmd
+        self.proc = subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+        time.sleep(0.5)
+
+    def stop(self):
+        if self.proc:
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+            self.proc.wait()
+
+
+def run_scenario(labwc, helper, term, name, steps, device, renderer, mode, scale, workdir, priority=False):
     trace = os.path.join(workdir, f"{name}-{renderer}-{os.path.basename(device or 'default')}.jsonl")
     config = os.path.join(workdir, "config")
     os.makedirs(config, exist_ok=True)
@@ -288,9 +331,14 @@ def run_scenario(labwc, helper, term, name, steps, device, renderer, mode, scale
         env["WLR_RENDER_DRM_DEVICE"] = device
     started = time.monotonic()
     try:
-        proc = subprocess.run([labwc, "-C", config, "-s", f"sh -c '{script.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'"],
-                              env=env, capture_output=True, text=True, timeout=120)
+        proc = subprocess.Popen([labwc, "-C", config, "-s", f"sh -c '{script.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'"],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if priority and not raise_priority(proc.pid):
+            print("   (rtkit refused the priority boost)")
+        proc.stdout_text, proc.stderr = proc.communicate(timeout=120)
     except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
         return {"error": "timed out"}
     traces = glob.glob(os.path.join(runtime, "labwc-perf-*.jsonl"))
     if not traces:
@@ -320,6 +368,7 @@ def cmd_bench(args):
         names = tuple(args.scenarios.split(","))
     workdir = tempfile.mkdtemp(prefix="wfde-perf-")
     results = {}
+    load = Load(args.load)
     for device in devices:
         for renderer in renderers:
             key = f"{renderer}@{os.path.basename(device) if device else 'default'}"
@@ -328,7 +377,7 @@ def cmd_bench(args):
             all_steps = scenarios(term, round(mode[0] / args.scale), round(mode[1] / args.scale))
             for name in names:
                 result = run_scenario(labwc, helper, term, name, all_steps[name], device,
-                                      renderer, mode, args.scale, workdir)
+                                      renderer, mode, args.scale, workdir, args.priority)
                 results[key][name] = result
                 print(f"   {name:9} {summary_line(result)}")
                 for problem in findings(result):
@@ -338,8 +387,10 @@ def cmd_bench(args):
                     break
     report = {"tool_version": VERSION, "created": datetime.datetime.now().isoformat(timespec="seconds"),
               "label": args.label, "kind": "bench", "system": info,
-              "parameters": {"mode": args.mode, "scale": args.scale, "terminal": term},
+              "parameters": {"mode": args.mode, "scale": args.scale, "terminal": term,
+                             "load": args.load, "priority": args.priority},
               "bench": results}
+    load.stop()
     save_report(report, args)
     if not args.keep:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -354,7 +405,9 @@ def summary_line(result):
     return (f"loop {result['loop_cpu_percent']:5.1f}% max {result['loop_max_ms']:6.2f} ms "
             f">8ms {result['passes_over_8ms']:3}  composite cpu p95 "
             f"{cpu['p95'] if cpu else float('nan'):6.2f} gpu p95 {gpu['p95'] if gpu else float('nan'):6.2f} ms"
-            f"  frames {o.get('frames', 0)}")
+            f"  frames {o.get('frames', 0)} missed {o.get('missed', 0)}"
+            + (f"  wait max {result['wait_max_ms']:6.2f} ms >4ms {result['waits_over_4ms']}"
+               if result.get("wait_max_ms") is not None else ""))
 
 
 # ---------------------------------------------------------------------------
@@ -498,6 +551,10 @@ def main(argv=None):
     p.add_argument("--label")
     p.add_argument("--output")
     p.add_argument("--keep", action="store_true", help="keep raw traces")
+    p.add_argument("--load", type=int, default=0, metavar="N",
+                   help="run N busy processes (their own scope) during the scenarios")
+    p.add_argument("--priority", action="store_true",
+                   help="give the nested labwc the session's rtkit priority boost")
     p.set_defaults(func=cmd_bench)
     p = sub.add_parser("live", help="trace the running session")
     p.add_argument("--seconds", type=int, default=30)
