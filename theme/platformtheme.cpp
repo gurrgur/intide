@@ -374,22 +374,35 @@ void WfdeTheme::reload(bool initial)
     m_iconTheme = value("Icons", "Theme");
     m_dark = isDark(windowBg);
     setFonts(entries);
-    // Qt caches its default font before the platform theme's virtual font()
-    // is consulted, so the selected font has to be pushed explicitly.
-    if (const QFont *systemFont = font(SystemFont))
-        QGuiApplication::setFont(*systemFont);
+    const QFont *systemFont = font(SystemFont);
+    auto *widgetApp = qobject_cast<QApplication *>(QCoreApplication::instance());
 
-    if (initial)
-        return; // Qt applies the platform theme palette itself at startup.
-    // QApplication keeps the widget palettes in sync; Qt Quick reads the
-    // QGuiApplication one. Then let Qt re-read colorScheme(), icons and fonts
-    // through its theme-change path.
+    if (initial) {
+        // Qt caches its default font before the platform theme's virtual
+        // font() is consulted, so the selected font has to be pushed
+        // explicitly. Qt applies the platform theme palette itself.
+        if (systemFont)
+            QGuiApplication::setFont(*systemFont);
+        return;
+    }
+
+    // QApplication's setters also deliver FontChange and PaletteChange to the
+    // existing widgets; QGuiApplication's only update the application
+    // default (which Qt Quick reads).
+    if (systemFont && *systemFont != QGuiApplication::font()) {
+        if (widgetApp)
+            QApplication::setFont(*systemFont);
+        else
+            QGuiApplication::setFont(*systemFont);
+    }
     if (paletteChanged) {
-        if (auto *app = qobject_cast<QApplication *>(QCoreApplication::instance()))
-            app->setPalette(m_palette);
+        if (widgetApp)
+            QApplication::setPalette(m_palette);
         else
             QGuiApplication::setPalette(m_palette);
     }
+    // Then let Qt re-read colorScheme(), icons and the other fonts through
+    // its theme-change path.
     QWindowSystemInterface::handleThemeChange();
 }
 

@@ -8,6 +8,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFont>
+#include <QGraphicsScene>
 #include <QDBusConnection>
 #include <QPalette>
 #include <QPluginLoader>
@@ -86,7 +87,7 @@ ForegroundNormal=255,255,255
 
 [General]
 ColorScheme=WFDEDark
-font=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+font=Noto Sans,13,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 
 [Icons]
 Theme=Papirus-Dark
@@ -163,6 +164,9 @@ int main(int argc, char **argv)
     const QString bus = startSessionBus();
     CHECK(!bus.isEmpty());
     qputenv("DBUS_SESSION_BUS_ADDRESS", bus.toLocal8Bit());
+    // The plugin under test is created below; an installed copy selected by
+    // the developer's session would watch the same file and race it.
+    qunsetenv("QT_QPA_PLATFORMTHEME");
     QApplication app(argc, argv);
 
     QPluginLoader loader(QString::fromLocal8Bit(argv[1]));
@@ -239,8 +243,14 @@ int main(int argc, char **argv)
 #endif
 
     // The shell replaces the scheme at runtime; running widgets must follow.
+    // Graphics scenes only hear about a new font through QApplication::setFont
+    // (Dolphin's item views are scenes and kept their old font otherwise).
+    QGraphicsScene scene;
+    CHECK(scene.font().pointSizeF() == 10);
     CHECK(writeKdeglobals(path, dark));
     CHECK(waitFor([&] { return app.palette().color(QPalette::Window) == QColor(32, 32, 36); }));
+    CHECK(QApplication::font().pointSizeF() == 13);
+    CHECK(waitFor([&] { return scene.font().pointSizeF() == 13; }));
     CHECK(app.palette().color(QPalette::WindowText) == QColor(255, 255, 255));
     CHECK(app.palette().color(QPalette::Highlight) == QColor(53, 132, 228));
     CHECK(theme->themeHint(QPlatformTheme::SystemIconThemeName).toString()
