@@ -57,6 +57,11 @@ struct wlr_renderer {
 		 * See struct wlr_drm_syncobj_timeline.
 		 */
 		bool timeline;
+		/**
+		 * Private: whether rounded clips, holes and shadows in render
+		 * pass options are drawn.
+		 */
+		bool rounded;
 	} features;
 
 	struct {

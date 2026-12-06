@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <assert.h>
+#include <math.h>
 #include <drm_fourcc.h>
 #include <wlr/types/wlr_buffer.h>
 #include <pixman.h>
@@ -173,6 +174,74 @@ static void setup_blending(struct wlr_gles2_render_pass *pass,
 	}
 }
 
+static bool rounded_enabled(const struct wlr_render_rounded_rect *shape) {
+	return shape->enabled && shape->box.width > 0 && shape->box.height > 0;
+}
+
+static float rounded_radius(const struct wlr_render_rounded_rect *shape) {
+	float limit = fminf(shape->box.width, shape->box.height) / 2;
+	return fminf(fmaxf(shape->radius, 0), limit);
+}
+
+/* Whole pixels touched by @shape */
+static void rounded_bounds(const struct wlr_render_rounded_rect *shape,
+		pixman_region32_t *region) {
+	int x1 = floor(shape->box.x), y1 = floor(shape->box.y);
+	int x2 = ceil(shape->box.x + shape->box.width);
+	int y2 = ceil(shape->box.y + shape->box.height);
+	pixman_region32_init_rect(region, x1, y1, x2 - x1, y2 - y1);
+}
+
+/*
+ * Whole pixels entirely inside @shape: the rectangle without the corner
+ * squares, so its coverage there is exactly one. Shading only the rest keeps
+ * the shape's cost to its outline.
+ */
+static void rounded_core(const struct wlr_render_rounded_rect *shape,
+		pixman_region32_t *region) {
+	double x1 = shape->box.x, y1 = shape->box.y;
+	double x2 = x1 + shape->box.width, y2 = y1 + shape->box.height;
+	double r = rounded_radius(shape);
+	pixman_box32_t bands[2] = {
+		{ ceil(x1), ceil(y1 + r), floor(x2), floor(y2 - r) },
+		{ ceil(x1 + r), ceil(y1), floor(x2 - r), floor(y2) },
+	};
+	pixman_region32_init(region);
+	for (int i = 0; i < 2; i++) {
+		if (bands[i].x2 > bands[i].x1 && bands[i].y2 > bands[i].y1) {
+			pixman_region32_union_rect(region, region, bands[i].x1, bands[i].y1,
+				bands[i].x2 - bands[i].x1, bands[i].y2 - bands[i].y1);
+		}
+	}
+}
+
+static void set_rounded_uniforms(GLint box_loc, GLint radius_loc,
+		const struct wlr_render_rounded_rect *shape) {
+	if (!rounded_enabled(shape)) {
+		glUniform1f(radius_loc, -1);
+		return;
+	}
+	glUniform4f(box_loc, shape->box.x + shape->box.width / 2,
+		shape->box.y + shape->box.height / 2,
+		shape->box.width / 2, shape->box.height / 2);
+	glUniform1f(radius_loc, rounded_radius(shape));
+}
+
+static void use_rounded_shader(struct wlr_gles2_rounded_shader *shader,
+		const struct wlr_box *box, const struct wlr_render_rounded_rect *clip,
+		const struct wlr_render_rounded_rect *hole,
+		const struct wlr_render_rounded_rect *shadow, float shadow_sigma) {
+	glUseProgram(shader->program);
+	glUniform4f(shader->pixel_box, box->x, box->y, box->width, box->height);
+	set_rounded_uniforms(shader->clip_box, shader->clip_radius, clip);
+	set_rounded_uniforms(shader->hole_box, shader->hole_radius, hole);
+	bool shadowed = rounded_enabled(shadow) && shadow_sigma > 0;
+	if (shadowed) {
+		set_rounded_uniforms(shader->shadow_box, shader->shadow_radius, shadow);
+	}
+	glUniform1f(shader->shadow_sigma, shadowed ? shadow_sigma : 0);
+}
+
 static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		const struct wlr_render_texture_options *options) {
 	struct wlr_gles2_render_pass *pass = get_render_pass(wlr_pass);
@@ -237,10 +306,27 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		pass->wait_point = options->wait_point;
 	}
 
-	setup_blending(pass, !texture->has_alpha && alpha == 1.0 ?
-		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode);
+	enum wlr_render_blend_mode blend_mode = !texture->has_alpha && alpha == 1.0 ?
+		WLR_RENDER_BLEND_MODE_NONE : options->blend_mode;
 
-	glUseProgram(shader->program);
+	/* With a rounded clip only its outline needs the rounded shader. */
+	const struct wlr_render_rounded_rect *rounded = &options->rounded_clip;
+	pixman_region32_t plain, edge;
+	pixman_region32_init_rect(&plain, dst_box.x, dst_box.y, dst_box.width, dst_box.height);
+	if (options->clip) {
+		pixman_region32_intersect(&plain, &plain, options->clip);
+	}
+	pixman_region32_init(&edge);
+	if (rounded_enabled(rounded) && renderer->wlr_renderer.features.rounded) {
+		pixman_region32_t bounds, core;
+		rounded_bounds(rounded, &bounds);
+		rounded_core(rounded, &core);
+		pixman_region32_intersect(&plain, &plain, &bounds);
+		pixman_region32_subtract(&edge, &plain, &core);
+		pixman_region32_intersect(&plain, &plain, &core);
+		pixman_region32_fini(&bounds);
+		pixman_region32_fini(&core);
+	}
 
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(texture->target, texture->tex);
@@ -256,13 +342,37 @@ static void render_pass_add_texture(struct wlr_render_pass *wlr_pass,
 		break;
 	}
 
-	glUniform1i(shader->tex, 0);
-	glUniform1f(shader->alpha, alpha);
-	set_proj_matrix(shader->proj, pass->projection_matrix, &dst_box);
-	set_tex_matrix(shader->tex_proj, options->transform, &src_fbox);
+	/*
+	 * The blended outline goes first: the parts are disjoint, and opaque
+	 * then blended draws cost a flush on AMD DCC targets (setup_blending).
+	 */
+	if (pixman_region32_not_empty(&edge)) {
+		enum wlr_gles2_rounded_source source =
+			texture->target == GL_TEXTURE_EXTERNAL_OES ? WLR_GLES2_ROUNDED_EXTERNAL :
+			texture->has_alpha ? WLR_GLES2_ROUNDED_RGBA : WLR_GLES2_ROUNDED_RGBX;
+		struct wlr_gles2_rounded_shader *rshader = &renderer->shaders.rounded[source];
+		setup_blending(pass, WLR_RENDER_BLEND_MODE_PREMULTIPLIED);
+		use_rounded_shader(rshader, &dst_box, rounded, &(struct wlr_render_rounded_rect){0},
+			&(struct wlr_render_rounded_rect){0}, 0);
+		glUniform1i(rshader->tex, 0);
+		glUniform1f(rshader->alpha, alpha);
+		set_proj_matrix(rshader->proj, pass->projection_matrix, &dst_box);
+		set_tex_matrix(rshader->tex_proj, options->transform, &src_fbox);
+		render(&dst_box, &edge, rshader->pos_attrib);
+	}
 
-	render(&dst_box, options->clip, shader->pos_attrib);
+	if (pixman_region32_not_empty(&plain)) {
+		setup_blending(pass, blend_mode);
+		glUseProgram(shader->program);
+		glUniform1i(shader->tex, 0);
+		glUniform1f(shader->alpha, alpha);
+		set_proj_matrix(shader->proj, pass->projection_matrix, &dst_box);
+		set_tex_matrix(shader->tex_proj, options->transform, &src_fbox);
+		render(&dst_box, &plain, shader->pos_attrib);
+	}
 
+	pixman_region32_fini(&plain);
+	pixman_region32_fini(&edge);
 	glBindTexture(texture->target, 0);
 out:
 	pop_gles2_debug(renderer);
@@ -281,7 +391,59 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 	push_gles2_debug(renderer);
 	enum wlr_render_blend_mode blend_mode =
 		color->a == 1.0 ? WLR_RENDER_BLEND_MODE_NONE : options->blend_mode;
-	if (blend_mode == WLR_RENDER_BLEND_MODE_NONE &&
+
+	bool shaped = renderer->wlr_renderer.features.rounded &&
+		(rounded_enabled(&options->rounded_clip) || rounded_enabled(&options->rounded_hole)
+		|| (rounded_enabled(&options->shadow) && options->shadow_sigma > 0));
+	if (shaped) {
+		/*
+		 * Draw rounded shapes only where they can have coverage: inside the
+		 * clip, outside the hole's core. Inside the clip's core with no hole
+		 * or shadow, coverage is one and the plain quad shader is enough.
+		 */
+		pixman_region32_t region, plain;
+		pixman_region32_init_rect(&region, box.x, box.y, box.width, box.height);
+		if (options->clip) {
+			pixman_region32_intersect(&region, &region, options->clip);
+		}
+		pixman_region32_init(&plain);
+		if (rounded_enabled(&options->rounded_clip)) {
+			pixman_region32_t bounds;
+			rounded_bounds(&options->rounded_clip, &bounds);
+			pixman_region32_intersect(&region, &region, &bounds);
+			pixman_region32_fini(&bounds);
+			if (!rounded_enabled(&options->rounded_hole) && !rounded_enabled(&options->shadow)) {
+				rounded_core(&options->rounded_clip, &plain);
+				pixman_region32_intersect(&plain, &plain, &region);
+				pixman_region32_subtract(&region, &region, &plain);
+			}
+		}
+		if (rounded_enabled(&options->rounded_hole)) {
+			pixman_region32_t core;
+			rounded_core(&options->rounded_hole, &core);
+			pixman_region32_subtract(&region, &region, &core);
+			pixman_region32_fini(&core);
+		}
+		if (pixman_region32_not_empty(&plain)) {
+			setup_blending(pass, blend_mode);
+			glUseProgram(renderer->shaders.quad.program);
+			set_proj_matrix(renderer->shaders.quad.proj, pass->projection_matrix, &box);
+			glUniform4f(renderer->shaders.quad.color, color->r, color->g, color->b, color->a);
+			render(&box, &plain, renderer->shaders.quad.pos_attrib);
+		}
+		if (pixman_region32_not_empty(&region)) {
+			struct wlr_gles2_rounded_shader *shader =
+				&renderer->shaders.rounded[WLR_GLES2_ROUNDED_QUAD];
+			setup_blending(pass, WLR_RENDER_BLEND_MODE_PREMULTIPLIED);
+			use_rounded_shader(shader, &box, &options->rounded_clip,
+				&options->rounded_hole, &options->shadow, options->shadow_sigma);
+			set_proj_matrix(shader->proj, pass->projection_matrix, &box);
+			glUniform4f(shader->color, color->r, color->g, color->b, color->a);
+			render(&box, &region, shader->pos_attrib);
+		}
+		pixman_region32_fini(&region);
+		pixman_region32_fini(&plain);
+	} else if (blend_mode == WLR_RENDER_BLEND_MODE_NONE &&
 			options->clip == NULL &&
 			box.x == 0 && box.y == 0 &&
 			box.width == wlr_buffer->width &&

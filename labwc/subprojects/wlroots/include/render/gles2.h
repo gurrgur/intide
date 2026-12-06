@@ -37,6 +37,29 @@ struct wlr_gles2_tex_shader {
 	GLint pos_attrib;
 };
 
+/* Private: quad or texture with rounded clip, hole and shadow coverage */
+struct wlr_gles2_rounded_shader {
+	GLuint program;
+	GLint proj;
+	GLint tex_proj;
+	GLint tex;
+	GLint alpha;
+	GLint color;
+	GLint pos_attrib;
+	GLint pixel_box;
+	GLint clip_box, clip_radius;
+	GLint hole_box, hole_radius;
+	GLint shadow_box, shadow_radius, shadow_sigma;
+};
+
+enum wlr_gles2_rounded_source {
+	WLR_GLES2_ROUNDED_QUAD,
+	WLR_GLES2_ROUNDED_RGBA,
+	WLR_GLES2_ROUNDED_RGBX,
+	WLR_GLES2_ROUNDED_EXTERNAL,
+	WLR_GLES2_ROUNDED_COUNT,
+};
+
 struct wlr_gles2_renderer {
 	struct wlr_renderer wlr_renderer;
 
@@ -83,6 +106,7 @@ struct wlr_gles2_renderer {
 		struct wlr_gles2_tex_shader tex_rgba;
 		struct wlr_gles2_tex_shader tex_rgbx;
 		struct wlr_gles2_tex_shader tex_ext;
+		struct wlr_gles2_rounded_shader rounded[WLR_GLES2_ROUNDED_COUNT];
 	} shaders;
 
 	struct wl_list buffers; // wlr_gles2_buffer.link

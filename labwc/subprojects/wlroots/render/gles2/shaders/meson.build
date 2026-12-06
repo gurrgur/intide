@@ -7,6 +7,8 @@ shaders = [
 	'tex_rgba.frag',
 	'tex_rgbx.frag',
 	'tex_external.frag',
+	'rounded.vert',
+	'rounded.frag',
 ]
 
 foreach name : shaders

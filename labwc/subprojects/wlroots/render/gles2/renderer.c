@@ -25,6 +25,8 @@
 #include "tex_rgba_frag_src.h"
 #include "tex_rgbx_frag_src.h"
 #include "tex_external_frag_src.h"
+#include "rounded_vert_src.h"
+#include "rounded_frag_src.h"
 
 static const struct wlr_renderer_impl renderer_impl;
 static const struct wlr_render_timer_impl render_timer_impl;
@@ -219,6 +221,9 @@ static void gles2_destroy(struct wlr_renderer *wlr_renderer) {
 	glDeleteProgram(renderer->shaders.tex_rgba.program);
 	glDeleteProgram(renderer->shaders.tex_rgbx.program);
 	glDeleteProgram(renderer->shaders.tex_ext.program);
+	for (int i = 0; i < WLR_GLES2_ROUNDED_COUNT; i++) {
+		glDeleteProgram(renderer->shaders.rounded[i].program);
+	}
 	pop_gles2_debug(renderer);
 
 	if (renderer->exts.KHR_debug) {
@@ -405,12 +410,14 @@ static void gles2_log(GLenum src, GLenum type, GLuint id, GLenum severity,
 	_wlr_log(gles2_log_importance_to_wlr(type), "[GLES2] %s", msg);
 }
 
+/* @prefix: definitions prepended to @src, may be empty */
 static GLuint compile_shader(struct wlr_gles2_renderer *renderer,
-		GLenum type, const GLchar *src) {
+		GLenum type, const GLchar *prefix, const GLchar *src) {
 	push_gles2_debug(renderer);
 
 	GLuint shader = glCreateShader(type);
-	glShaderSource(shader, 1, &src, NULL);
+	const GLchar *sources[] = { prefix, src };
+	glShaderSource(shader, 2, sources, NULL);
 	glCompileShader(shader);
 
 	GLint ok;
@@ -425,16 +432,16 @@ static GLuint compile_shader(struct wlr_gles2_renderer *renderer,
 	return shader;
 }
 
-static GLuint link_program(struct wlr_gles2_renderer *renderer,
-		const GLchar *vert_src, const GLchar *frag_src) {
+static GLuint link_program_prefixed(struct wlr_gles2_renderer *renderer,
+		const GLchar *vert_src, const GLchar *frag_prefix, const GLchar *frag_src) {
 	push_gles2_debug(renderer);
 
-	GLuint vert = compile_shader(renderer, GL_VERTEX_SHADER, vert_src);
+	GLuint vert = compile_shader(renderer, GL_VERTEX_SHADER, "", vert_src);
 	if (!vert) {
 		goto error;
 	}
 
-	GLuint frag = compile_shader(renderer, GL_FRAGMENT_SHADER, frag_src);
+	GLuint frag = compile_shader(renderer, GL_FRAGMENT_SHADER, frag_prefix, frag_src);
 	if (!frag) {
 		glDeleteShader(vert);
 		goto error;
@@ -464,6 +471,49 @@ static GLuint link_program(struct wlr_gles2_renderer *renderer,
 error:
 	pop_gles2_debug(renderer);
 	return 0;
+}
+
+static GLuint link_program(struct wlr_gles2_renderer *renderer,
+		const GLchar *vert_src, const GLchar *frag_src) {
+	return link_program_prefixed(renderer, vert_src, "", frag_src);
+}
+
+static bool link_rounded_shaders(struct wlr_gles2_renderer *renderer) {
+	static const char *prefixes[WLR_GLES2_ROUNDED_COUNT] = {
+		[WLR_GLES2_ROUNDED_QUAD] = "",
+		[WLR_GLES2_ROUNDED_RGBA] = "#define SOURCE_TEXTURE_RGBA 1\n",
+		[WLR_GLES2_ROUNDED_RGBX] = "#define SOURCE_TEXTURE_RGBX 1\n",
+		[WLR_GLES2_ROUNDED_EXTERNAL] = "#extension GL_OES_EGL_image_external : require\n"
+			"#define SOURCE_TEXTURE_EXTERNAL 1\n",
+	};
+	for (int i = 0; i < WLR_GLES2_ROUNDED_COUNT; i++) {
+		if (i == WLR_GLES2_ROUNDED_EXTERNAL && !renderer->exts.OES_egl_image_external) {
+			continue;
+		}
+		struct wlr_gles2_rounded_shader *shader = &renderer->shaders.rounded[i];
+		GLuint prog = link_program_prefixed(renderer, rounded_vert_src,
+			prefixes[i], rounded_frag_src);
+		if (!prog) {
+			return false;
+		}
+		shader->program = prog;
+		shader->proj = glGetUniformLocation(prog, "proj");
+		shader->tex_proj = glGetUniformLocation(prog, "tex_proj");
+		shader->tex = glGetUniformLocation(prog,
+			i == WLR_GLES2_ROUNDED_EXTERNAL ? "texture0" : "tex");
+		shader->alpha = glGetUniformLocation(prog, "alpha");
+		shader->color = glGetUniformLocation(prog, "color");
+		shader->pos_attrib = glGetAttribLocation(prog, "pos");
+		shader->pixel_box = glGetUniformLocation(prog, "pixel_box");
+		shader->clip_box = glGetUniformLocation(prog, "clip_box");
+		shader->clip_radius = glGetUniformLocation(prog, "clip_radius");
+		shader->hole_box = glGetUniformLocation(prog, "hole_box");
+		shader->hole_radius = glGetUniformLocation(prog, "hole_radius");
+		shader->shadow_box = glGetUniformLocation(prog, "shadow_box");
+		shader->shadow_radius = glGetUniformLocation(prog, "shadow_radius");
+		shader->shadow_sigma = glGetUniformLocation(prog, "shadow_sigma");
+	}
+	return true;
 }
 
 static bool check_gl_ext(const char *exts, const char *ext) {
@@ -677,6 +727,16 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
 		renderer->shaders.tex_ext.pos_attrib = glGetAttribLocation(prog, "pos");
 	}
 
+	/* Pixel coordinates of large outputs need highp fragment floats */
+	GLint range[2], precision = 0;
+	glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range, &precision);
+	if (precision > 0) {
+		if (!link_rounded_shaders(renderer)) {
+			goto error;
+		}
+		renderer->wlr_renderer.features.rounded = true;
+	}
+
 	pop_gles2_debug(renderer);
 
 	wlr_egl_unset_current(renderer->egl);
@@ -697,6 +757,9 @@ error:
 	glDeleteProgram(renderer->shaders.tex_rgba.program);
 	glDeleteProgram(renderer->shaders.tex_rgbx.program);
 	glDeleteProgram(renderer->shaders.tex_ext.program);
+	for (int i = 0; i < WLR_GLES2_ROUNDED_COUNT; i++) {
+		glDeleteProgram(renderer->shaders.rounded[i].program);
+	}
 
 	pop_gles2_debug(renderer);
 

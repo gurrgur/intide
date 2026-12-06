@@ -84,6 +84,18 @@ enum wlr_scale_filter_mode {
 	WLR_SCALE_FILTER_NEAREST,
 };
 
+/**
+ * Private (labwc-wfde): a rounded rectangle, in framebuffer pixels after the
+ * output transform. The radius is clamped to half the shorter side. Only
+ * renderers advertising features.rounded draw these shapes; others ignore
+ * them, so callers must not rely on them there.
+ */
+struct wlr_render_rounded_rect {
+	bool enabled;
+	struct wlr_fbox box;
+	float radius;
+};
+
 struct wlr_render_texture_options {
 	/* Source texture */
 	struct wlr_texture *texture;
@@ -122,6 +134,9 @@ struct wlr_render_texture_options {
 	 */
 	struct wlr_drm_syncobj_timeline *wait_timeline;
 	uint64_t wait_point;
+
+	/* Private: only draw inside this rounded rectangle (antialiased) */
+	struct wlr_render_rounded_rect rounded_clip;
 };
 
 /**
@@ -149,6 +164,15 @@ struct wlr_render_rect_options {
 	const pixman_region32_t *clip;
 	/* Blend mode */
 	enum wlr_render_blend_mode blend_mode;
+
+	/* Private: only draw inside this rounded rectangle (antialiased) */
+	struct wlr_render_rounded_rect rounded_clip;
+	/* Private: do not draw inside this rounded rectangle (antialiased) */
+	struct wlr_render_rounded_rect rounded_hole;
+	/* Private: fade the color out like this rounded rectangle blurred by a
+	 * Gaussian of standard deviation shadow_sigma (pixels, > 0) */
+	struct wlr_render_rounded_rect shadow;
+	float shadow_sigma;
 };
 
 /**
