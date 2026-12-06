@@ -37,6 +37,7 @@
 #include "common/mem.h"
 #include "common/scene-helpers.h"
 #include "config/rcxml.h"
+#include "input/cursor.h"
 #include "labwc.h"
 #include "output.h"
 #include "overview.h"
@@ -1730,6 +1731,8 @@ start(struct output *output)
 	state.focus_at_open = server.seat.wlr_seat->keyboard_state.focused_surface != NULL;
 	seat_focus_override_begin(&server.seat, LAB_INPUT_STATE_OVERVIEW, LAB_CURSOR_DEFAULT);
 	apply();
+	/* After apply(): the stage is placed, so the panel lookup is current. */
+	cursor_overview_entered();
 	go_live();
 	schedule();
 	return true;

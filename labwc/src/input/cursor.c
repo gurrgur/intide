@@ -676,6 +676,22 @@ panel_pointer_leave(void)
 	}
 }
 
+void
+cursor_overview_entered(void)
+{
+	/*
+	 * Opening the overview clears pointer focus. A panel still under the
+	 * pointer (e.g. the taskbar button that opened it) gets it back now,
+	 * not at the next motion: otherwise its hover ends and the next click
+	 * reaches no surface.
+	 */
+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW && overview_pointer_on_panel()) {
+		panel_input_begin();
+		cursor_update_focus();
+		panel_input_end();
+	}
+}
+
 bool
 cursor_process_motion(uint32_t time, double *sx, double *sy)
 {

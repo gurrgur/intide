@@ -116,6 +116,12 @@ enum lab_cursors cursor_get_from_edge(enum lab_edge resize_edges);
 void cursor_update_focus(void);
 
 /**
+ * cursor_overview_entered - after the overview took the pointer, give
+ * pointer focus back to a panel under the cursor (taskbar stays hovered)
+ */
+void cursor_overview_entered(void);
+
+/**
  * cursor_update_image - re-set the labwc cursor image
  * @seat - seat
  *
