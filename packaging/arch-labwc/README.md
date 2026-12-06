@@ -1,5 +1,14 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Menus, app rules, VRR and render budget (pkgrel 54)
+
+Rounded, shaded menus following the titlebar colors; window rules for a
+light or dark titlebar and for keeping adaptive sync off in fullscreen;
+fullscreen adaptive sync per output by default; an automatic compositor
+render budget; app icons and rounded highlights in the overview; panels
+over fullscreen until it is activated; shm pools released off the main
+loop and reused snapshot buffers.
+
 ## Vulkan animations and GPU timers (pkgrel 53)
 
 The overview and maximize animations run on the Vulkan renderer (snapshots
