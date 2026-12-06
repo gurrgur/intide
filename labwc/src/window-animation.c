@@ -2,8 +2,11 @@
 /*
  * Window open/close/minimize/maximize animations.
  *
- * Each animation shows an immutable snapshot of the window while the live
- * tree is render-suppressed (it still gets input, output and frame events).
+ * Opening (and the new half of a maximize) fades and slides the live window
+ * itself through its scene tree's opacity and position, so a client drawing
+ * its first frames costs nothing extra. Closing, minimizing and the old half
+ * of a maximize show an immutable snapshot taken once, while the live tree is
+ * render-suppressed (it still gets input, output and frame events).
  * Animations advance once per output repaint, right before the composite,
  * so every presented frame shows a fresh sample and no ticks are wasted
  * between vblanks. A maximize crossfade shows the old snapshot twice: at full
@@ -47,11 +50,13 @@ struct window_animation {
 	struct wlr_box geometry;
 	struct wlr_box frame; /* window frame, layout coordinates */
 	int frame_radius;
-	uint64_t revision;
 	float scale;
-	double x, y, origin_x, origin_y;
+	double x, y;
 	bool opening, upward, unmaximize, waiting, active, started;
 	bool paired; /* old half of a crossfade, driven by the new half */
+	/* Opening: where labwc put the live tree, and where we moved it */
+	bool moved_live;
+	double base_x, base_y, applied_x, applied_y;
 };
 
 static GSettings *
@@ -90,12 +95,33 @@ bool window_animation_enabled(void) {
 static void unref(struct window_animation *animation) {
 	if (!--animation->refs) free(animation);
 }
+/* Opening: show the live tree faded by @opacity, @offset px down */
+static void place_live(struct window_animation *animation, float opacity, int offset) {
+	struct wlr_scene_node *node = &animation->live->node;
+	if (!animation->moved_live || node->x != animation->applied_x
+			|| node->y != animation->applied_y) {
+		/* First frame, or labwc moved the window meanwhile */
+		animation->base_x = node->x;
+		animation->base_y = node->y;
+		animation->moved_live = true;
+	}
+	animation->applied_x = animation->base_x;
+	animation->applied_y = animation->base_y + offset;
+	wlr_scene_node_set_position(node, animation->applied_x, animation->applied_y);
+	wlr_scene_tree_set_opacity(animation->live, opacity);
+}
 static void detach_live(struct window_animation *animation) {
 	if (animation->live) {
-		struct wlr_scene_node *node = &animation->live->node;
+		struct wlr_scene_tree *tree = animation->live;
 		animation->live = NULL;
 		wl_list_remove(&animation->live_destroy.link);
-		wlr_scene_node_set_render_suppressed(node, false);
+		wlr_scene_node_set_render_suppressed(&tree->node, false);
+		wlr_scene_tree_set_opacity(tree, 1);
+		if (animation->moved_live && tree->node.x == animation->applied_x
+				&& tree->node.y == animation->applied_y) {
+			wlr_scene_node_set_position(&tree->node, animation->base_x, animation->base_y);
+		}
+		animation->moved_live = false;
 	}
 }
 static void drop_buffer(struct window_animation *animation) {
@@ -170,18 +196,15 @@ static bool refresh(struct window_animation *animation) {
 	struct wlr_scene_buffer *buffer = wlr_scene_tree_snapshot(tree,
 		tree->node.parent, animation->output, animation->scale);
 	if (!buffer) return false;
-	/* Directly above live content, or above the old half of a crossfade. */
-	wlr_scene_node_place_above(&buffer->node, animation->fade_inside
-		? &animation->fade_inside->node : &tree->node);
+	/* Directly above live content */
+	wlr_scene_node_place_above(&buffer->node, &tree->node);
 	drop_buffer(animation);
 	animation->buffer = buffer;
-	if (animation->old) wlr_scene_buffer_set_opacity(buffer, 0);
 	animation->x = buffer->node.x;
 	animation->y = buffer->node.y;
 	animation->buffer_destroy.notify = buffer_destroy;
 	wl_signal_add(&buffer->node.events.destroy, &animation->buffer_destroy);
 	wlr_scene_node_set_render_suppressed(&tree->node, true);
-	animation->revision = tree->node.visual_revision;
 	return true;
 }
 /* @box minus its corners rounded by @radius, translated by @dx/@dy */
@@ -206,14 +229,13 @@ static bool crossfade(struct window_animation *animation, double elapsed) {
 	if (!old->active || !old->buffer) return false;
 	struct wlr_scene_tree *parent = animation->live->node.parent;
 	if (!animation->fade_inside) {
-		/* Stacking: live (suppressed) < old outside < old inside < new */
+		/* Stacking: old outside < old inside < new (the live window) */
 		animation->fade_outside = wlr_scene_tree_create(parent);
 		animation->fade_inside = wlr_scene_tree_create(parent);
 		if (!animation->fade_outside || !animation->fade_inside) goto fail;
-		wlr_scene_node_place_above(&animation->fade_outside->node, &animation->live->node);
-		wlr_scene_node_place_above(&animation->fade_inside->node,
-			&animation->fade_outside->node);
-		wlr_scene_node_place_above(&animation->buffer->node, &animation->fade_inside->node);
+		wlr_scene_node_place_below(&animation->fade_inside->node, &animation->live->node);
+		wlr_scene_node_place_below(&animation->fade_outside->node,
+			&animation->fade_inside->node);
 		animation->fade_outside_buffer = wlr_scene_buffer_snapshot_clone(old->buffer,
 			animation->fade_outside, animation->output);
 		animation->fade_inside_buffer = wlr_scene_buffer_snapshot_clone(old->buffer,
@@ -225,8 +247,7 @@ static bool crossfade(struct window_animation *animation, double elapsed) {
 	int new_y, old_y;
 	motion_sample(elapsed, true, animation->upward, &t, &new_y);
 	motion_sample(elapsed, false, true, &ignored, &old_y);
-	wlr_scene_node_set_position(&animation->buffer->node, animation->x, animation->y + new_y);
-	wlr_scene_buffer_set_opacity(animation->buffer, t);
+	place_live(animation, t, new_y);
 	double px, py;
 	wlr_scene_node_coords_f(&parent->node, &px, &py);
 	struct wlr_scene_buffer *copies[2] = {animation->fade_inside_buffer,
@@ -274,8 +295,8 @@ static bool step(struct window_animation *animation, const struct timespec *now)
 		return false;
 	}
 	if (!animation->started) {
-		/* Map's surface-tree listeners have run before this repaint. */
-		if (!animation->live || !refresh(animation)) {
+		/* An opening starts at the first repaint after the map. */
+		if (!animation->live) {
 			end(animation);
 			return false;
 		}
@@ -286,9 +307,7 @@ static bool step(struct window_animation *animation, const struct timespec *now)
 		end(animation);
 		return false;
 	}
-	if (animation->opening && animation->live &&
-			animation->revision != animation->live->node.visual_revision &&
-			!refresh(animation)) {
+	if (animation->opening && !animation->live) {
 		end(animation);
 		return false;
 	}
@@ -301,8 +320,13 @@ static bool step(struct window_animation *animation, const struct timespec *now)
 		float opacity;
 		int offset;
 		motion_sample(elapsed, animation->opening, animation->upward, &opacity, &offset);
-		wlr_scene_buffer_set_opacity(animation->buffer, opacity);
-		wlr_scene_node_set_position(&animation->buffer->node, animation->x, animation->y + offset);
+		if (animation->opening) {
+			place_live(animation, opacity, offset);
+		} else {
+			wlr_scene_buffer_set_opacity(animation->buffer, opacity);
+			wlr_scene_node_set_position(&animation->buffer->node,
+				animation->x, animation->y + offset);
+		}
 	}
 	return true;
 }
@@ -382,7 +406,6 @@ static struct window_animation *create(struct view *view, bool opening, bool upw
 	animation->upward = upward;
 	animation->geometry = view->current;
 	set_frame(animation, view);
-	animation->origin_x = x; animation->origin_y = y;
 	animation->scale = view->output->wlr_output->scale;
 	animation->output = view->output->wlr_output;
 	animation->renderer = animation->output->renderer;
@@ -395,7 +418,8 @@ static struct window_animation *create(struct view *view, bool opening, bool upw
 	wl_signal_add(&animation->live->node.events.destroy, &animation->live_destroy);
 	wl_list_insert(&animations, &animation->link);
 	view->animation = animation;
-	if (opening) wlr_scene_node_set_render_suppressed(&animation->live->node, true);
+	/* Hidden until the first repaint places it */
+	if (opening) wlr_scene_tree_set_opacity(animation->live, 0);
 	/* Starts on the next repaint, after map's surface-tree listeners. */
 	wlr_output_schedule_frame(animation->output);
 	return animation;
@@ -467,8 +491,6 @@ void window_animation_maximize(struct view *view, bool unmaximize) {
 void window_animation_geometry(struct view *view) {
 	struct window_animation *animation = view->animation;
 	if (!animation || !animation->active) return;
-	double x, y;
-	wlr_scene_node_coords_f(&view->scene_tree->node, &x, &y);
 	if (animation->waiting) {
 		if (view->pending_configure_serial || !wlr_box_equal(&view->current, &view->pending)) return;
 		/* Retain the old tail through handoff, but cancel it too if producing
@@ -488,9 +510,7 @@ void window_animation_geometry(struct view *view) {
 		/* XDG map precedes the first committed dimensions in handle_commit. */
 		animation->geometry = view->current;
 		set_frame(animation, view);
-		animation->origin_x = x; animation->origin_y = y;
 	} else if (animation->opening && (!wlr_box_equal(&animation->geometry, &view->current) ||
-			x != animation->origin_x || y != animation->origin_y ||
 			view->fullscreen || !view->output || animation->output != view->output->wlr_output)) {
 		clear(view, false); // interactive geometry changes render normally
 	}
