@@ -10,6 +10,7 @@ pub mod overview;
 pub mod paths;
 pub mod qt_theme;
 pub mod session_env;
+pub mod settings_pages;
 pub mod session_styles;
 pub mod signal;
 pub mod theme;
