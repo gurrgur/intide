@@ -545,6 +545,26 @@ index 0000000..19d8c6e
 +}
 +
 +#endif
+diff --git a/include/common/scene-helpers.h b/include/common/scene-helpers.h
+index 3b9b952..52002b7 100644
+--- a/include/common/scene-helpers.h
++++ b/include/common/scene-helpers.h
+@@ -8,6 +8,7 @@ struct wlr_buffer;
+ struct wlr_scene_node;
+ struct wlr_surface;
+ struct wlr_scene_output;
++struct wlr_scene_timer;
+ struct wlr_output_state;
+ 
+ struct wlr_surface *lab_wlr_surface_from_node(struct wlr_scene_node *node);
+@@ -28,6 +29,6 @@ struct wlr_scene_node *lab_wlr_scene_get_prev_node(struct wlr_scene_node *node);
+ 
+ /* A variant of wlr_scene_output_commit() that respects wlr_output->pending */
+ bool lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
+-	struct wlr_output_state *state);
++	struct wlr_output_state *state, struct wlr_scene_timer *timer);
+ 
+ #endif /* LABWC_SCENE_HELPERS_H */
 diff --git a/include/common/window-motion.h b/include/common/window-motion.h
 new file mode 100644
 index 0000000..48be943
@@ -882,7 +902,7 @@ index 27e6a26..144daf8 100644
  void touch_finish(struct seat *seat);
  
 diff --git a/include/labwc.h b/include/labwc.h
-index 87a4219..ea59ed3 100644
+index 87a4219..6ef1da1 100644
 --- a/include/labwc.h
 +++ b/include/labwc.h
 @@ -20,6 +20,7 @@ enum input_mode {
@@ -893,7 +913,15 @@ index 87a4219..ea59ed3 100644
  };
  
  struct seat {
-@@ -216,6 +217,7 @@ struct server {
+@@ -152,6 +153,7 @@ struct server {
+ 
+ 	struct wl_display *wl_display;
+ 	struct wl_event_loop *wl_event_loop;  /* Can be used for timer events */
++	bool running; /* the event loop runs until server_terminate() */
+ 
+ 	/* Pending auto-raise timer (used when rc.raise_on_focus_delay_ms > 0) */
+ 	struct view *pending_auto_raise_view;
+@@ -216,6 +218,7 @@ struct server {
  	struct view *grabbed_view;
  	/* Cursor position when interactive move/resize is requested */
  	double grab_x, grab_y;
@@ -901,7 +929,7 @@ index 87a4219..ea59ed3 100644
  	/* View geometry when interactive move/resize is requested */
  	struct wlr_box grab_box;
  	enum lab_edge resize_edges;
-@@ -330,6 +332,7 @@ struct server {
+@@ -330,6 +333,7 @@ struct server {
  extern struct server server;
  
  void xdg_popup_create(struct view *view, struct wlr_xdg_popup *wlr_popup);
@@ -909,7 +937,17 @@ index 87a4219..ea59ed3 100644
  void xdg_shell_init(void);
  void xdg_shell_finish(void);
  
-@@ -397,6 +400,8 @@ void seat_finish(void);
+@@ -382,6 +386,9 @@ void desktop_focus_output(struct output *output);
+  */
+ void desktop_update_top_layer_visibility(void);
+ 
++/* Leave the event loop (and labwc) after the current pass */
++void server_terminate(void);
++
+ /**
+  * desktop_focus_topmost_view() - focus the topmost view on the current
+  * workspace, skipping views that claim not to want focus (those can
+@@ -397,6 +404,8 @@ void seat_finish(void);
  void seat_reconfigure(void);
  void seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface);
  void seat_focus_surface(struct seat *seat, struct wlr_surface *surface);
@@ -918,7 +956,7 @@ index 87a4219..ea59ed3 100644
  
  void seat_pointer_end_grab(struct seat *seat, struct wlr_surface *surface);
  
-@@ -432,7 +437,7 @@ void seat_focus_override_end(struct seat *seat, bool restore_focus);
+@@ -432,7 +441,7 @@ void seat_focus_override_end(struct seat *seat, bool restore_focus);
   * geo->{width,height} are provided by the caller.
   * geo->{x,y} are computed by this function.
   */
@@ -1125,6 +1163,53 @@ index 0000000..2557683
 +	double spacing, double max_scale, struct overview_layout_slot *out);
 +
 +#endif /* LABWC_OVERVIEW_H */
+diff --git a/include/perf.h b/include/perf.h
+new file mode 100644
+index 0000000..6725f67
+--- /dev/null
++++ b/include/perf.h
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_PERF_H
++#define LABWC_PERF_H
++/*
++ * Performance trace for characterizing labwc-wfde on other systems and
++ * drivers. Off by default and then free beyond one branch per event.
++ *
++ * Enabled with LABWC_PERF=<file> at startup, or toggled at runtime with
++ * SIGUSR2 (then written to $XDG_RUNTIME_DIR/labwc-perf-<pid>.jsonl). Writes
++ * JSON lines: a header (renderer, driver, outputs, relevant settings), a
++ * summary per second (main-loop CPU per pass, composite CPU/GPU time,
++ * presentation intervals and missed refreshes per output) and an event per
++ * main-loop pass that used more than 8 ms of CPU. See docs/performance.md.
++ */
++#include <stdbool.h>
++#include <stdint.h>
++
++struct output;
++struct wlr_output_event_present;
++struct wlr_scene_timer;
++
++/*
++ * Before the renderer starts threads: signals are blocked per thread, so a
++ * SIGUSR2 delivered to a driver thread created earlier would kill labwc.
++ */
++void perf_init_signal(void);
++/* Starts tracing if LABWC_PERF is set; once outputs exist */
++void perf_init(void);
++void perf_finish(void);
++
++/* Run the event loop until server_terminate(); measures each pass. */
++void perf_run_loop(void);
++
++/* GPU timer for this output's next composite; NULL when not tracing. */
++struct wlr_scene_timer *perf_composite_timer(struct output *output);
++/* A composite took @cpu_ns on the main thread; @committed: a frame went out */
++void perf_composite(struct output *output, int64_t cpu_ns, bool committed);
++void perf_present(struct output *output, const struct wlr_output_event_present *event);
++void perf_output_destroyed(struct output *output);
++
++#endif /* LABWC_PERF_H */
 diff --git a/include/resistance.h b/include/resistance.h
 index 0a6c278..85dc2df 100644
 --- a/include/resistance.h
@@ -1394,7 +1479,7 @@ index 3a5c6d0..242de1d 100644
  	struct wlr_ext_workspace_handle_v1 *ext_workspace;
  };
 diff --git a/meson.build b/meson.build
-index 283cbb5..cf0d9cb 100644
+index 283cbb5..a4de851 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -69,6 +69,7 @@ drm_full = dependency('libdrm', required: wlroots.get_variable('have_drm_backend
@@ -1413,7 +1498,7 @@ index 283cbb5..cf0d9cb 100644
    cairo,
    drm,
    pangocairo,
-@@ -193,12 +195,46 @@ subdir('src')
+@@ -193,12 +195,61 @@ subdir('src')
  subdir('docs')
  subdir('clients')
  
@@ -1423,6 +1508,21 @@ index 283cbb5..cf0d9cb 100644
 +test('wfde-gles2-waits', executable('wfde-gles2-waits',
 +  't/wfde-gles2-waits.c', dependencies: [wlroots],
 +  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
++
++# Synthetic input for wfde-perf scenarios, installed with the compositor
++input_protocols = []
++foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable-v1.xml']
++  path = 'protocols' / xml
++  input_protocols += custom_target(xml + '-client-header', input: path,
++    output: '@BASENAME@-client-protocol.h',
++    command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
++  input_protocols += custom_target(xml + '-client-code', input: path,
++    output: '@BASENAME@-client-protocol.c',
++    command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
++endforeach
++executable('labwc-wfde-input', 't/labwc-wfde-input.c', input_protocols,
++  dependencies: [dependency('wayland-client'), xkbcommon],
++  install: true, install_dir: get_option('libexecdir'))
 +
 +overview_gesture_client_header = custom_target('overview-gesture-client-header',
 +  input: wl_protocol_dir / 'unstable/pointer-gestures/pointer-gestures-unstable-v1.xml',
@@ -1461,7 +1561,7 @@ index 283cbb5..cf0d9cb 100644
    meson.project_name(),
    labwc_sources,
    include_directories: [labwc_inc],
-@@ -207,6 +243,18 @@ executable(
+@@ -207,6 +258,18 @@ executable(
    link_args: link_args,
  )
  
@@ -1492,6 +1592,125 @@ index 928bd60..27b01d3 100644
  	'wlr-layer-shell-unstable-v1.xml',
  	'wlr-output-power-management-unstable-v1.xml',
  ]
+diff --git a/protocols/virtual-keyboard-unstable-v1.xml b/protocols/virtual-keyboard-unstable-v1.xml
+new file mode 100644
+index 0000000..5095c91
+--- /dev/null
++++ b/protocols/virtual-keyboard-unstable-v1.xml
+@@ -0,0 +1,113 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="virtual_keyboard_unstable_v1">
++  <copyright>
++    Copyright © 2008-2011  Kristian Høgsberg
++    Copyright © 2010-2013  Intel Corporation
++    Copyright © 2012-2013  Collabora, Ltd.
++    Copyright © 2018       Purism SPC
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++
++  <interface name="zwp_virtual_keyboard_v1" version="1">
++    <description summary="virtual keyboard">
++      The virtual keyboard provides an application with requests which emulate
++      the behaviour of a physical keyboard.
++
++      This interface can be used by clients on its own to provide raw input
++      events, or it can accompany the input method protocol.
++    </description>
++
++    <request name="keymap">
++      <description summary="keyboard mapping">
++        Provide a file descriptor to the compositor which can be
++        memory-mapped to provide a keyboard mapping description.
++
++        Format carries a value from the keymap_format enumeration.
++      </description>
++      <arg name="format" type="uint" summary="keymap format"/>
++      <arg name="fd" type="fd" summary="keymap file descriptor"/>
++      <arg name="size" type="uint" summary="keymap size, in bytes"/>
++    </request>
++
++    <enum name="error">
++      <entry name="no_keymap" value="0" summary="No keymap was set"/>
++    </enum>
++
++    <request name="key">
++      <description summary="key event">
++        A key was pressed or released.
++        The time argument is a timestamp with millisecond granularity, with an
++        undefined base. All requests regarding a single object must share the
++        same clock.
++
++        Keymap must be set before issuing this request.
++
++        State carries a value from the key_state enumeration.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="key" type="uint" summary="key that produced the event"/>
++      <arg name="state" type="uint" summary="physical state of the key"/>
++    </request>
++
++    <request name="modifiers">
++      <description summary="modifier and group state">
++        Notifies the compositor that the modifier and/or group state has
++        changed, and it should update state.
++
++        The client should use wl_keyboard.modifiers event to synchronize its
++        internal state with seat state.
++
++        Keymap must be set before issuing this request.
++      </description>
++      <arg name="mods_depressed" type="uint" summary="depressed modifiers"/>
++      <arg name="mods_latched" type="uint" summary="latched modifiers"/>
++      <arg name="mods_locked" type="uint" summary="locked modifiers"/>
++      <arg name="group" type="uint" summary="keyboard layout"/>
++    </request>
++
++    <request name="destroy" type="destructor" since="1">
++      <description summary="destroy the virtual keyboard keyboard object"/>
++    </request>
++  </interface>
++
++  <interface name="zwp_virtual_keyboard_manager_v1" version="1">
++    <description summary="virtual keyboard manager">
++      A virtual keyboard manager allows an application to provide keyboard
++      input events as if they came from a physical keyboard.
++    </description>
++
++    <enum name="error">
++      <entry name="unauthorized" value="0" summary="client not authorized to use the interface"/>
++    </enum>
++
++    <request name="create_virtual_keyboard">
++      <description summary="Create a new virtual keyboard">
++        Creates a new virtual keyboard associated to a seat.
++
++        If the compositor enables a keyboard to perform arbitrary actions, it
++        should present an error when an untrusted client requests a new
++        keyboard.
++      </description>
++      <arg name="seat" type="object" interface="wl_seat"/>
++      <arg name="id" type="new_id" interface="zwp_virtual_keyboard_v1"/>
++    </request>
++  </interface>
++</protocol>
 diff --git a/protocols/wfde-overview-v1.xml b/protocols/wfde-overview-v1.xml
 new file mode 100644
 index 0000000..fb6a571
@@ -1539,8 +1758,166 @@ index 0000000..fb6a571
 +    </event>
 +  </interface>
 +</protocol>
+diff --git a/protocols/wlr-virtual-pointer-unstable-v1.xml b/protocols/wlr-virtual-pointer-unstable-v1.xml
+new file mode 100644
+index 0000000..ea243e7
+--- /dev/null
++++ b/protocols/wlr-virtual-pointer-unstable-v1.xml
+@@ -0,0 +1,152 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="wlr_virtual_pointer_unstable_v1">
++  <copyright>
++    Copyright © 2019 Josef Gajdusek
++
++    Permission is hereby granted, free of charge, to any person obtaining a
++    copy of this software and associated documentation files (the "Software"),
++    to deal in the Software without restriction, including without limitation
++    the rights to use, copy, modify, merge, publish, distribute, sublicense,
++    and/or sell copies of the Software, and to permit persons to whom the
++    Software is furnished to do so, subject to the following conditions:
++
++    The above copyright notice and this permission notice (including the next
++    paragraph) shall be included in all copies or substantial portions of the
++    Software.
++
++    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
++    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
++    DEALINGS IN THE SOFTWARE.
++  </copyright>
++
++  <interface name="zwlr_virtual_pointer_v1" version="2">
++    <description summary="virtual pointer">
++      This protocol allows clients to emulate a physical pointer device. The
++      requests are mostly mirror opposites of those specified in wl_pointer.
++    </description>
++
++    <enum name="error">
++      <entry name="invalid_axis" value="0"
++        summary="client sent invalid axis enumeration value" />
++      <entry name="invalid_axis_source" value="1"
++        summary="client sent invalid axis source enumeration value" />
++    </enum>
++
++    <request name="motion">
++      <description summary="pointer relative motion event">
++        The pointer has moved by a relative amount to the previous request.
++
++        Values are in the global compositor space.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="dx" type="fixed" summary="displacement on the x-axis"/>
++      <arg name="dy" type="fixed" summary="displacement on the y-axis"/>
++    </request>
++
++    <request name="motion_absolute">
++      <description summary="pointer absolute motion event">
++        The pointer has moved in an absolute coordinate frame.
++
++        Value of x can range from 0 to x_extent, value of y can range from 0
++        to y_extent.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="x" type="uint" summary="position on the x-axis"/>
++      <arg name="y" type="uint" summary="position on the y-axis"/>
++      <arg name="x_extent" type="uint" summary="extent of the x-axis"/>
++      <arg name="y_extent" type="uint" summary="extent of the y-axis"/>
++    </request>
++
++    <request name="button">
++      <description summary="button event">
++        A button was pressed or released.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="button" type="uint" summary="button that produced the event"/>
++      <arg name="state" type="uint" enum="wl_pointer.button_state" summary="physical state of the button"/>
++    </request>
++
++    <request name="axis">
++      <description summary="axis event">
++        Scroll and other axis requests.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="axis type"/>
++      <arg name="value" type="fixed" summary="length of vector in touchpad coordinates"/>
++    </request>
++
++    <request name="frame">
++      <description summary="end of a pointer event sequence">
++        Indicates the set of events that logically belong together.
++      </description>
++    </request>
++
++    <request name="axis_source">
++      <description summary="axis source event">
++        Source information for scroll and other axis.
++      </description>
++      <arg name="axis_source" type="uint" enum="wl_pointer.axis_source" summary="source of the axis event"/>
++    </request>
++
++    <request name="axis_stop">
++      <description summary="axis stop event">
++        Stop notification for scroll and other axes.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="the axis stopped with this event"/>
++    </request>
++
++    <request name="axis_discrete">
++      <description summary="axis click event">
++        Discrete step information for scroll and other axes.
++
++        This event allows the client to extend data normally sent using the axis
++        event with discrete value.
++      </description>
++      <arg name="time" type="uint" summary="timestamp with millisecond granularity"/>
++      <arg name="axis" type="uint" enum="wl_pointer.axis" summary="axis type"/>
++      <arg name="value" type="fixed" summary="length of vector in touchpad coordinates"/>
++      <arg name="discrete" type="int" summary="number of steps"/>
++    </request>
++
++    <request name="destroy" type="destructor" since="1">
++      <description summary="destroy the virtual pointer object"/>
++    </request>
++  </interface>
++
++  <interface name="zwlr_virtual_pointer_manager_v1" version="2">
++    <description summary="virtual pointer manager">
++      This object allows clients to create individual virtual pointer objects.
++    </description>
++
++    <request name="create_virtual_pointer">
++      <description summary="Create a new virtual pointer">
++        Creates a new virtual pointer. The optional seat is a suggestion to the
++        compositor.
++      </description>
++      <arg name="seat" type="object" interface="wl_seat" allow-null="true"/>
++      <arg name="id" type="new_id" interface="zwlr_virtual_pointer_v1"/>
++    </request>
++
++    <request name="destroy" type="destructor" since="1">
++      <description summary="destroy the virtual pointer manager"/>
++    </request>
++
++    <!-- Version 2 additions -->
++    <request name="create_virtual_pointer_with_output" since="2">
++      <description summary="Create a new virtual pointer">
++        Creates a new virtual pointer. The seat and the output arguments are
++        optional. If the seat argument is set, the compositor should assign the
++        input device to the requested seat. If the output argument is set, the
++        compositor should map the input device to the requested output.
++      </description>
++      <arg name="seat" type="object" interface="wl_seat" allow-null="true"/>
++      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
++      <arg name="id" type="new_id" interface="zwlr_virtual_pointer_v1"/>
++    </request>
++  </interface>
++</protocol>
 diff --git a/src/action.c b/src/action.c
-index 31a8fe5..b80b9e3 100644
+index 31a8fe5..d800b9c 100644
 --- a/src/action.c
 +++ b/src/action.c
 @@ -27,6 +27,7 @@
@@ -1572,6 +1949,15 @@ index 31a8fe5..b80b9e3 100644
  bool
  action_is_show_menu(struct action *action)
  {
+@@ -1089,7 +1097,7 @@ run_action(struct view *view, struct action *action,
+ 		break;
+ 	}
+ 	case ACTION_TYPE_EXIT:
+-		wl_display_terminate(server.wl_display);
++		server_terminate();
+ 		break;
+ 	case ACTION_TYPE_MOVE_TO_EDGE:
+ 		if (view) {
 @@ -1578,6 +1586,10 @@ run_action(struct view *view, struct action *action,
  	case ACTION_TYPE_TOGGLE_MAGNIFY:
  		magnifier_toggle();
@@ -1930,6 +2316,29 @@ index 6689d48..0aac9ec 100644
 +		}
  	}
  }
+diff --git a/src/common/scene-helpers.c b/src/common/scene-helpers.c
+index e9c80bb..eaf7490 100644
+--- a/src/common/scene-helpers.c
++++ b/src/common/scene-helpers.c
+@@ -97,7 +97,7 @@ scene_output_damage(struct wlr_scene_output *scene_output,
+  */
+ bool
+ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
+-		struct wlr_output_state *state)
++		struct wlr_output_state *state, struct wlr_scene_timer *timer)
+ {
+ 	assert(scene_output);
+ 	assert(state);
+@@ -115,7 +115,8 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
+ 		return true;
+ 	}
+ 
+-	if (!wlr_scene_output_build_state(scene_output, state, NULL)) {
++	if (!wlr_scene_output_build_state(scene_output, state,
++			timer ? &(struct wlr_scene_output_state_options){ .timer = timer } : NULL)) {
+ 		wlr_log(WLR_ERROR, "Failed to build output state for %s",
+ 			wlr_output->name);
+ 		return false;
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
 index b341e8e..ce4b4c9 100644
 --- a/src/config/rcxml.c
@@ -3522,8 +3931,41 @@ index dcea0c0..a234bfd 100644
  	}
  
  	if (rc.resize_indicator) {
+diff --git a/src/main.c b/src/main.c
+index 081bd62..030ea4b 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -13,6 +13,7 @@
+ #include "config/rcxml.h"
+ #include "config/session.h"
+ #include "labwc.h"
++#include "perf.h"
+ #include "theme.h"
+ #include "translate.h"
+ #include "menu/menu.h"
+@@ -154,7 +155,7 @@ idle_callback(void *data)
+ 		if (server.primary_client_pid < 0) {
+ 			wlr_log(WLR_ERROR, "fatal error starting primary client: %s",
+ 				ctx->primary_client);
+-			wl_display_terminate(server.wl_display);
++			server_terminate();
+ 			return;
+ 		}
+ 	}
+@@ -291,7 +292,10 @@ main(int argc, char *argv[])
+ 	};
+ 	wl_event_loop_add_idle(server.wl_event_loop, idle_callback, &idle_ctx);
+ 
+-	wl_display_run(server.wl_display);
++	perf_init();
++	server.running = true;
++	perf_run_loop();
++	perf_finish();
+ 
+ 	session_shutdown();
+ 
 diff --git a/src/meson.build b/src/meson.build
-index 05163cf..534e57c 100644
+index 05163cf..86df444 100644
 --- a/src/meson.build
 +++ b/src/meson.build
 @@ -1,6 +1,7 @@
@@ -3534,17 +3976,18 @@ index 05163cf..534e57c 100644
    'debug.c',
    'desktop.c',
    'dnd.c',
-@@ -15,6 +16,9 @@ labwc_sources = files(
+@@ -15,6 +16,10 @@ labwc_sources = files(
    'output-state.c',
    'output-virtual.c',
    'overlay.c',
 +  'overview.c',
++  'perf.c',
 +  'overview-control.c',
 +  'overview-layout.c',
    'placement.c',
    'regions.c',
    'resistance.c',
-@@ -30,6 +34,7 @@ labwc_sources = files(
+@@ -30,6 +35,7 @@ labwc_sources = files(
    'view.c',
    'view-impl-common.c',
    'window-rules.c',
@@ -3553,7 +3996,7 @@ index 05163cf..534e57c 100644
    'xdg.c',
    'xdg-popup.c',
 diff --git a/src/output.c b/src/output.c
-index 1308f56..c5982ed 100644
+index 1308f56..b035b91 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -11,6 +11,8 @@
@@ -3565,10 +4008,11 @@ index 1308f56..c5982ed 100644
  #include <strings.h>
  #include <wlr/backend/wayland.h>
  #include <wlr/config.h>
-@@ -34,9 +36,12 @@
+@@ -34,9 +36,13 @@
  #include "node.h"
  #include "output-state.h"
  #include "output-virtual.h"
++#include "perf.h"
 +#include "overview.h"
 +#include "overview-control.h"
  #include "regions.h"
@@ -3578,7 +4022,7 @@ index 1308f56..c5982ed 100644
  #include "xwayland.h"
  
  #if WLR_HAS_X11_BACKEND
-@@ -248,6 +253,197 @@ output_get_tearing_allowance(struct output *output)
+@@ -248,6 +254,208 @@ output_get_tearing_allowance(struct output *output)
  	return view->force_tearing == LAB_STATE_ENABLED;
  }
  
@@ -3619,9 +4063,19 @@ index 1308f56..c5982ed 100644
 +	output->pending.tearing_page_flip = output_get_tearing_allowance(output);
 +	window_animations_before_composite(output->wlr_output);
 +	uint32_t seq = output->wlr_output->commit_seq;
-+	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
-+	window_animations_after_composite(output->wlr_output,
-+		output->wlr_output->commit_seq != seq);
++	struct wlr_scene_timer *timer = perf_composite_timer(output);
++	struct timespec start = {0}, end = {0};
++	if (timer) {
++		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start);
++	}
++	lab_wlr_scene_output_commit(output->scene_output, &output->pending, timer);
++	bool committed = output->wlr_output->commit_seq != seq;
++	if (timer) {
++		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end);
++		perf_composite(output, (end.tv_sec - start.tv_sec) * 1000000000LL
++			+ (end.tv_nsec - start.tv_nsec), committed);
++	}
++	window_animations_after_composite(output->wlr_output, committed);
 +}
 +
 +static void
@@ -3761,6 +4215,7 @@ index 1308f56..c5982ed 100644
 +{
 +	struct output *output = wl_container_of(listener, output, repaint_present);
 +	const struct wlr_output_event_present *event = data;
++	perf_present(output, event);
 +	if (rc.compositor_render_budget > 0) {
 +		repaint_diag_present(&output->repaint_diag, event->commit_seq,
 +			event->presented, event->when);
@@ -3776,7 +4231,7 @@ index 1308f56..c5982ed 100644
  static void
  handle_output_frame(struct wl_listener *listener, void *data)
  {
-@@ -256,7 +452,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -256,7 +464,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * frame - which is typically at 60 Hz.
  	 */
  	struct output *output = wl_container_of(listener, output, frame);
@@ -3790,7 +4245,7 @@ index 1308f56..c5982ed 100644
  		return;
  	}
  
-@@ -265,20 +467,46 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -265,20 +479,46 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * skip painting the session when it exists but is not active.
  	 */
  	if (server.session && !server.session->active) {
@@ -3846,10 +4301,11 @@ index 1308f56..c5982ed 100644
  }
  
  static void
-@@ -286,6 +514,14 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -286,6 +526,15 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  {
  	struct output *output = wl_container_of(listener, output, destroy);
  	struct seat *seat = &server.seat;
++	perf_output_destroyed(output);
 +	if (output->repaint_timer) {
 +		wl_event_source_remove(output->repaint_timer);
 +	}
@@ -3861,7 +4317,7 @@ index 1308f56..c5982ed 100644
  	regions_evacuate_output(output);
  	regions_destroy(seat, &output->regions);
  	if (seat->overlay.active.output == output) {
-@@ -305,6 +541,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -305,6 +554,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  		wlr_scene_output_destroy(output->scene_output);
  		output->scene_output = NULL;
  	}
@@ -3871,7 +4327,7 @@ index 1308f56..c5982ed 100644
  
  	wl_list_remove(&output->link);
  	wl_list_remove(&output->frame.link);
-@@ -331,6 +570,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -331,6 +583,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  	}
  
  	wlr_output_state_finish(&output->pending);
@@ -3879,7 +4335,25 @@ index 1308f56..c5982ed 100644
  
  	/*
  	 * Ensure that we don't accidentally try to dereference
-@@ -705,6 +945,14 @@ handle_new_output(struct wl_listener *listener, void *data)
+@@ -350,7 +603,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+ 			|| wlr_output_is_x11(output->wlr_output)
+ #endif
+ 	)) {
+-		wl_display_terminate(server.wl_display);
++		server_terminate();
+ 	}
+ 
+ 	free(output);
+@@ -580,7 +833,7 @@ configure_new_output(struct output *output)
+ 	 * this commit must be called after the output is added to the
+ 	 * layout above.
+ 	 */
+-	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
++	lab_wlr_scene_output_commit(output->scene_output, &output->pending, NULL);
+ 
+ 	/*
+ 	 * Collect the effective resolution after the final commit.
+@@ -705,6 +958,14 @@ handle_new_output(struct wl_listener *listener, void *data)
  	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
  	output->frame.notify = handle_output_frame;
  	wl_signal_add(&wlr_output->events.frame, &output->frame);
@@ -3894,7 +4368,7 @@ index 1308f56..c5982ed 100644
  
  	output->request_state.notify = handle_output_request_state;
  	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
-@@ -1024,6 +1272,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
+@@ -1024,6 +1285,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
  	/* Re-set cursor image in case scale changed */
  	cursor_update_focus();
  	cursor_update_image(&server.seat);
@@ -3903,7 +4377,7 @@ index 1308f56..c5982ed 100644
  }
  
  /*
-@@ -1075,6 +1325,7 @@ do_output_layout_change(void)
+@@ -1075,6 +1338,7 @@ do_output_layout_change(void)
  		}
  		output_update_for_layout_change();
  		seat_output_layout_changed(&server.seat);
@@ -3911,7 +4385,7 @@ index 1308f56..c5982ed 100644
  	}
  }
  
-@@ -1143,7 +1394,7 @@ output_from_name(const char *name)
+@@ -1143,7 +1407,7 @@ output_from_name(const char *name)
  }
  
  struct output *
@@ -3920,7 +4394,7 @@ index 1308f56..c5982ed 100644
  {
  	double closest_x, closest_y;
  	wlr_output_layout_closest_point(server.output_layout, NULL, lx, ly,
-@@ -1255,6 +1506,7 @@ output_update_usable_area(struct output *output)
+@@ -1255,6 +1519,7 @@ output_update_usable_area(struct output *output)
  		xwayland_update_workarea();
  #endif
  		desktop_arrange_all_views();
@@ -6731,6 +7205,466 @@ index 0000000..28af386
 +		finalize(true);
 +	}
 +}
+diff --git a/src/perf.c b/src/perf.c
+new file mode 100644
+index 0000000..f11cc36
+--- /dev/null
++++ b/src/perf.c
+@@ -0,0 +1,454 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Performance trace, see include/perf.h and docs/performance.md.
++ *
++ * Main-loop passes are measured in thread CPU time, so time spent waiting
++ * for events does not count and a long pass means the compositor could not
++ * react (cursor stutter, late frames). Composite time is the CPU time of the
++ * scene commit plus, where the renderer has timer queries, its GPU time.
++ * Presentation timestamps give frame intervals; an interval of n refresh
++ * periods during continuous output counts n - 1 missed refreshes.
++ */
++#define _POSIX_C_SOURCE 200809L
++#include "perf.h"
++#include <signal.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/stat.h>
++#include <sys/sysmacros.h>
++#include <time.h>
++#include <unistd.h>
++#include <wlr/backend/drm.h>
++#include <wlr/backend/headless.h>
++#include <wlr/backend/wayland.h>
++#include <wlr/render/gles2.h>
++#include <wlr/render/pixman.h>
++#include <wlr/render/vulkan.h>
++#include <wlr/render/wlr_renderer.h>
++#include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_scene.h>
++#include <wlr/util/log.h>
++#include "common/mem.h"
++#include "config/rcxml.h"
++#include "labwc.h"
++#include "output.h"
++
++#define MAX_SAMPLES 1024        /* per output and second; 1 kHz outputs fit */
++#define STALL_EVENT_NS 8000000  /* passes over 8 ms are reported one by one */
++
++struct samples {
++	int64_t values[MAX_SAMPLES];
++	int count;
++};
++
++struct perf_output {
++	struct output *output;
++	struct wl_list link; /* state.outputs */
++	struct wlr_scene_timer timer;
++	bool timer_pending; /* a timed composite awaits its presentation */
++	struct timespec last_present;
++	bool have_present;
++	int64_t frames, missed;
++	struct samples composite_cpu, composite_gpu, intervals;
++};
++
++static struct {
++	FILE *file;
++	char *path;
++	struct wl_event_source *sigusr2, *summary_timer;
++	struct wl_list outputs; /* perf_output.link */
++	int64_t start_ns;
++	/* Current second */
++	int64_t passes, pass_cpu_total, pass_cpu_max, over4, over8, over16;
++	int64_t pass_composite_ns; /* composites within the running pass */
++} state;
++
++static int64_t
++clock_ns(clockid_t clock)
++{
++	struct timespec ts = {0};
++	clock_gettime(clock, &ts);
++	return (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
++}
++
++static double
++elapsed_s(void)
++{
++	return (clock_ns(CLOCK_MONOTONIC) - state.start_ns) / 1e9;
++}
++
++static void
++samples_add(struct samples *s, int64_t value)
++{
++	if (s->count < MAX_SAMPLES) {
++		s->values[s->count++] = value;
++	}
++}
++
++static int
++compare_i64(const void *a, const void *b)
++{
++	int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
++	return (x > y) - (x < y);
++}
++
++/* "name":{"n":..,"p50":..,"p95":..,"max":..} in milliseconds */
++static void
++samples_write(const char *name, struct samples *s)
++{
++	if (s->count == 0) {
++		fprintf(state.file, ",\"%s\":null", name);
++		return;
++	}
++	qsort(s->values, s->count, sizeof(s->values[0]), compare_i64);
++	fprintf(state.file, ",\"%s\":{\"n\":%d,\"p50\":%.3f,\"p95\":%.3f,\"max\":%.3f}",
++		name, s->count, s->values[(s->count - 1) / 2] / 1e6,
++		s->values[(int)((s->count - 1) * 0.95)] / 1e6,
++		s->values[s->count - 1] / 1e6);
++	s->count = 0;
++}
++
++/* Strings from outputs and drivers: escape what JSON needs */
++static void
++write_string(const char *text)
++{
++	fputc('"', state.file);
++	for (const char *c = text ? text : ""; *c; c++) {
++		if (*c == '"' || *c == '\\') {
++			fputc('\\', state.file);
++			fputc(*c, state.file);
++		} else if ((unsigned char)*c < 0x20) {
++			fprintf(state.file, "\\u%04x", *c);
++		} else {
++			fputc(*c, state.file);
++		}
++	}
++	fputc('"', state.file);
++}
++
++/* Kernel driver of the renderer's DRM device, e.g. "amdgpu" or "i915" */
++static void
++renderer_driver(char *out, size_t size)
++{
++	snprintf(out, size, "unknown");
++	int fd = wlr_renderer_get_drm_fd(server.renderer);
++	struct stat st;
++	if (fd < 0 || fstat(fd, &st) != 0) {
++		return;
++	}
++	char link[128], target[256];
++	snprintf(link, sizeof(link), "/sys/dev/char/%u:%u/device/driver",
++		major(st.st_rdev), minor(st.st_rdev));
++	ssize_t len = readlink(link, target, sizeof(target) - 1);
++	if (len > 0) {
++		target[len] = '\0';
++		const char *name = strrchr(target, '/');
++		snprintf(out, size, "%.63s", name ? name + 1 : target);
++	}
++}
++
++static const char *
++output_backend(struct wlr_output *wlr_output)
++{
++	if (wlr_output_is_drm(wlr_output)) {
++		return "drm";
++	} else if (wlr_output_is_headless(wlr_output)) {
++		return "headless";
++	} else if (wlr_output_is_wl(wlr_output)) {
++		return "wayland";
++	}
++	return "other";
++}
++
++static void
++write_header(void)
++{
++	const char *renderer = wlr_renderer_is_gles2(server.renderer) ? "gles2"
++		: wlr_renderer_is_vk(server.renderer) ? "vulkan"
++		: wlr_renderer_is_pixman(server.renderer) ? "pixman" : "other";
++	char driver[64];
++	renderer_driver(driver, sizeof(driver));
++	fprintf(state.file, "{\"type\":\"header\",\"version\":1,\"pid\":%d,\"renderer\":\"%s\","
++		"\"driver\":", getpid(), renderer);
++	write_string(driver);
++	fprintf(state.file, ",\"rounded\":%s,\"timeline\":%s,",
++		server.renderer->features.rounded ? "true" : "false",
++		server.renderer->features.timeline ? "true" : "false");
++	fprintf(state.file, "\"settings\":{\"compositor_render_budget\":%d,"
++		"\"client_render_budget\":%d,\"corner_radius\":%d,\"window_animations\":%s,"
++		"\"async_cursor\":%s,\"wlr_renderer\":",
++		rc.compositor_render_budget, rc.client_render_budget, rc.corner_radius,
++		rc.window_animations ? "true" : "false",
++		getenv("WLR_DRM_ASYNC_CURSOR") && !strcmp(getenv("WLR_DRM_ASYNC_CURSOR"), "1")
++			? "true" : "false");
++	write_string(getenv("WLR_RENDERER"));
++	fprintf(state.file, "},\"outputs\":[");
++	struct output *output;
++	bool first = true;
++	wl_list_for_each(output, &server.outputs, link) {
++		struct wlr_output *o = output->wlr_output;
++		fprintf(state.file, "%s{\"name\":", first ? "" : ",");
++		write_string(o->name);
++		fprintf(state.file, ",\"description\":");
++		write_string(o->description);
++		fprintf(state.file, ",\"backend\":\"%s\",\"enabled\":%s,\"width\":%d,"
++			"\"height\":%d,\"refresh_mhz\":%d,\"scale\":%.3f,\"adaptive_sync\":%s}",
++			output_backend(o), o->enabled ? "true" : "false", o->width, o->height,
++			o->refresh, o->scale,
++			o->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED
++				? "true" : "false");
++		first = false;
++	}
++	fprintf(state.file, "]}\n");
++	fflush(state.file);
++}
++
++static struct perf_output *
++perf_output_get(struct output *output, bool create)
++{
++	struct perf_output *po;
++	wl_list_for_each(po, &state.outputs, link) {
++		if (po->output == output) {
++			return po;
++		}
++	}
++	if (!create) {
++		return NULL;
++	}
++	po = znew(*po);
++	po->output = output;
++	wl_list_insert(&state.outputs, &po->link);
++	return po;
++}
++
++static void
++perf_output_free(struct perf_output *po)
++{
++	wlr_scene_timer_finish(&po->timer);
++	wl_list_remove(&po->link);
++	free(po);
++}
++
++static void
++write_summary(void)
++{
++	fprintf(state.file, "{\"type\":\"summary\",\"t\":%.3f,\"loop\":{\"passes\":%ld,"
++		"\"cpu_ms\":%.3f,\"max_ms\":%.3f,\"over4ms\":%ld,\"over8ms\":%ld,\"over16ms\":%ld},"
++		"\"outputs\":[", elapsed_s(), (long)state.passes, state.pass_cpu_total / 1e6,
++		state.pass_cpu_max / 1e6, (long)state.over4, (long)state.over8, (long)state.over16);
++	state.passes = state.pass_cpu_total = state.pass_cpu_max = 0;
++	state.over4 = state.over8 = state.over16 = 0;
++	struct perf_output *po;
++	bool first = true;
++	wl_list_for_each(po, &state.outputs, link) {
++		fprintf(state.file, "%s{\"name\":", first ? "" : ",");
++		write_string(po->output->wlr_output->name);
++		fprintf(state.file, ",\"frames\":%ld,\"missed\":%ld",
++			(long)po->frames, (long)po->missed);
++		samples_write("composite_cpu", &po->composite_cpu);
++		samples_write("composite_gpu", &po->composite_gpu);
++		samples_write("interval", &po->intervals);
++		fputc('}', state.file);
++		po->frames = po->missed = 0;
++		first = false;
++	}
++	fprintf(state.file, "]}\n");
++	fflush(state.file);
++}
++
++static int
++handle_summary_timer(void *data)
++{
++	if (state.file) {
++		write_summary();
++		wl_event_source_timer_update(state.summary_timer, 1000);
++	}
++	return 0;
++}
++
++static void
++perf_start(const char *path)
++{
++	state.file = fopen(path, "w");
++	if (!state.file) {
++		wlr_log_errno(WLR_ERROR, "perf: cannot open %s", path);
++		return;
++	}
++	state.path = xstrdup(path);
++	state.start_ns = clock_ns(CLOCK_MONOTONIC);
++	state.passes = state.pass_cpu_total = state.pass_cpu_max = 0;
++	state.over4 = state.over8 = state.over16 = 0;
++	wlr_log(WLR_INFO, "perf: tracing to %s", path);
++	write_header();
++	wl_event_source_timer_update(state.summary_timer, 1000);
++}
++
++static void
++perf_stop(void)
++{
++	if (!state.file) {
++		return;
++	}
++	write_summary();
++	fclose(state.file);
++	state.file = NULL;
++	wlr_log(WLR_INFO, "perf: trace written to %s", state.path);
++	zfree(state.path);
++	wl_event_source_timer_update(state.summary_timer, 0);
++	struct perf_output *po, *tmp;
++	wl_list_for_each_safe(po, tmp, &state.outputs, link) {
++		perf_output_free(po);
++	}
++}
++
++static int
++handle_sigusr2(int signal, void *data)
++{
++	if (state.file) {
++		perf_stop();
++		return 0;
++	}
++	const char *dir = getenv("XDG_RUNTIME_DIR");
++	char path[512];
++	snprintf(path, sizeof(path), "%s/labwc-perf-%d.jsonl", dir ? dir : "/tmp", getpid());
++	perf_start(path);
++	return 0;
++}
++
++void
++perf_init_signal(void)
++{
++	wl_list_init(&state.outputs);
++	state.summary_timer = wl_event_loop_add_timer(server.wl_event_loop,
++		handle_summary_timer, NULL);
++	state.sigusr2 = wl_event_loop_add_signal(server.wl_event_loop, SIGUSR2,
++		handle_sigusr2, NULL);
++}
++
++void
++perf_init(void)
++{
++	const char *path = getenv("LABWC_PERF");
++	if (path && *path) {
++		perf_start(path);
++	}
++}
++
++void
++perf_finish(void)
++{
++	perf_stop();
++	if (state.summary_timer) {
++		wl_event_source_remove(state.summary_timer);
++		state.summary_timer = NULL;
++	}
++	if (state.sigusr2) {
++		wl_event_source_remove(state.sigusr2);
++		state.sigusr2 = NULL;
++	}
++}
++
++void
++perf_run_loop(void)
++{
++	while (server.running) {
++		wl_display_flush_clients(server.wl_display);
++		if (!state.file) {
++			wl_event_loop_dispatch(server.wl_event_loop, -1);
++			continue;
++		}
++		state.pass_composite_ns = 0;
++		int64_t start = clock_ns(CLOCK_THREAD_CPUTIME_ID);
++		wl_event_loop_dispatch(server.wl_event_loop, -1);
++		int64_t cpu = clock_ns(CLOCK_THREAD_CPUTIME_ID) - start;
++		if (!state.file) {
++			continue; /* stopped during this pass */
++		}
++		state.passes++;
++		state.pass_cpu_total += cpu;
++		if (cpu > state.pass_cpu_max) {
++			state.pass_cpu_max = cpu;
++		}
++		state.over4 += cpu > 4000000;
++		state.over8 += cpu > 8000000;
++		state.over16 += cpu > 16000000;
++		if (cpu > STALL_EVENT_NS) {
++			fprintf(state.file, "{\"type\":\"stall\",\"t\":%.3f,\"cpu_ms\":%.3f,"
++				"\"composite_ms\":%.3f}\n", elapsed_s(), cpu / 1e6,
++				state.pass_composite_ns / 1e6);
++		}
++	}
++}
++
++struct wlr_scene_timer *
++perf_composite_timer(struct output *output)
++{
++	if (!state.file) {
++		return NULL;
++	}
++	struct perf_output *po = perf_output_get(output, true);
++	if (po->timer_pending) {
++		/* Not presented (yet): read before the timer is reused */
++		int64_t gpu = wlr_scene_timer_get_duration_ns(&po->timer);
++		if (gpu >= 0) {
++			samples_add(&po->composite_gpu, gpu);
++		}
++		po->timer_pending = false;
++	}
++	return &po->timer;
++}
++
++void
++perf_composite(struct output *output, int64_t cpu_ns, bool committed)
++{
++	if (!state.file) {
++		return;
++	}
++	struct perf_output *po = perf_output_get(output, true);
++	state.pass_composite_ns += cpu_ns;
++	if (committed) {
++		samples_add(&po->composite_cpu, cpu_ns);
++		po->frames++;
++		po->timer_pending = po->timer.render_timer != NULL;
++	}
++}
++
++void
++perf_present(struct output *output, const struct wlr_output_event_present *event)
++{
++	if (!state.file || !event->presented) {
++		return;
++	}
++	struct perf_output *po = perf_output_get(output, true);
++	if (po->timer_pending) {
++		int64_t gpu = wlr_scene_timer_get_duration_ns(&po->timer);
++		if (gpu >= 0) {
++			samples_add(&po->composite_gpu, gpu);
++			po->timer_pending = false;
++		}
++	}
++	if (po->have_present) {
++		int64_t interval = (event->when.tv_sec - po->last_present.tv_sec) * 1000000000LL
++			+ (event->when.tv_nsec - po->last_present.tv_nsec);
++		/* Gaps over 4 refreshes are idle time, not missed frames */
++		if (event->refresh > 0 && interval > 0 && interval < 4LL * event->refresh) {
++			samples_add(&po->intervals, interval);
++			int64_t periods = (interval + event->refresh / 2) / event->refresh;
++			if (periods > 1) {
++				po->missed += periods - 1;
++			}
++		}
++	}
++	po->last_present = event->when;
++	po->have_present = true;
++}
++
++void
++perf_output_destroyed(struct output *output)
++{
++	struct perf_output *po = perf_output_get(output, false);
++	if (po) {
++		perf_output_free(po);
++	}
++}
 diff --git a/src/resistance.c b/src/resistance.c
 index 6d34c40..54f46b4 100644
 --- a/src/resistance.c
@@ -7107,7 +8041,7 @@ index fe85dc2..346c7ec 100644
  
  	if (seat->focus_override.surface) {
 diff --git a/src/server.c b/src/server.c
-index e1a91ec..4519388 100644
+index e1a91ec..3e63d7b 100644
 --- a/src/server.c
 +++ b/src/server.c
 @@ -52,6 +52,7 @@
@@ -7118,11 +8052,12 @@ index e1a91ec..4519388 100644
  #include "common/macros.h"
  #include "common/mem.h"
  #include "common/nag.h"
-@@ -67,10 +68,13 @@
+@@ -67,10 +68,14 @@
  #include "magnifier.h"
  #include "menu/menu.h"
  #include "output.h"
 +#include "overview.h"
++#include "perf.h"
 +#include "overview-control.h"
  #include "output-virtual.h"
  #include "regions.h"
@@ -7132,7 +8067,7 @@ index e1a91ec..4519388 100644
  #include "session-lock.h"
  #include "ssd.h"
  #include "theme.h"
-@@ -86,7 +90,7 @@
+@@ -86,7 +91,7 @@
  #define LAB_WLR_PRESENTATION_TIME_VERSION 2
  
  static void
@@ -7141,7 +8076,7 @@ index e1a91ec..4519388 100644
  {
  	/* Avoid UAF when dialog client is used during reconfigure */
  	action_prompts_destroy();
-@@ -97,6 +101,19 @@ reload_config_and_theme(void)
+@@ -97,6 +102,19 @@ reload_config_and_theme(void)
  	 */
  	desktop_cancel_pending_auto_raise();
  
@@ -7161,7 +8096,7 @@ index e1a91ec..4519388 100644
  	scaled_buffer_invalidate_sharing();
  	rcxml_finish();
  	nag_reset();
-@@ -105,6 +122,7 @@ reload_config_and_theme(void)
+@@ -105,6 +123,7 @@ reload_config_and_theme(void)
  	theme_init(rc.theme, rc.theme_name);
  
  #if HAVE_LIBSFDO
@@ -7169,7 +8104,7 @@ index e1a91ec..4519388 100644
  	desktop_entry_finish();
  	desktop_entry_init();
  #endif
-@@ -121,6 +139,7 @@ reload_config_and_theme(void)
+@@ -121,6 +140,7 @@ reload_config_and_theme(void)
  	resize_indicator_reconfigure();
  	kde_server_decoration_update_default();
  	workspaces_reconfigure();
@@ -7177,7 +8112,7 @@ index e1a91ec..4519388 100644
  
  	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
  }
-@@ -130,7 +149,7 @@ handle_sighup(int signal, void *data)
+@@ -130,17 +150,22 @@ handle_sighup(int signal, void *data)
  {
  	keyboard_cancel_all_keybind_repeats(&server.seat);
  	session_environment_init();
@@ -7186,7 +8121,34 @@ index e1a91ec..4519388 100644
  	output_virtual_update_fallback();
  	return 0;
  }
-@@ -435,7 +454,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
+ 
++void
++server_terminate(void)
++{
++	server.running = false;
++	wl_display_terminate(server.wl_display);
++}
++
+ static int
+ handle_sigterm(int signal, void *data)
+ {
+-	struct wl_display *display = data;
+-
+-	wl_display_terminate(display);
++	server_terminate();
+ 	return 0;
+ }
+ 
+@@ -220,7 +245,7 @@ handle_sigchld(int signal, void *data)
+ 
+ 		if (info.si_pid == server.primary_client_pid) {
+ 			wlr_log(WLR_INFO, "primary client %ld exited", (long)info.si_pid);
+-			wl_display_terminate(server.wl_display);
++			server_terminate();
+ 		}
+ check_next:
+ 		/*
+@@ -435,7 +460,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
  			server.allocator, server.renderer);
  	}
  
@@ -7195,7 +8157,15 @@ index e1a91ec..4519388 100644
  
  	magnifier_reset();
  
-@@ -633,8 +652,11 @@ server_init(void)
+@@ -502,6 +527,7 @@ server_init(void)
+ 		server.wl_event_loop, SIGTERM, handle_sigterm, server.wl_display);
+ 	server.sigchld_source = wl_event_loop_add_signal(
+ 		server.wl_event_loop, SIGCHLD, handle_sigchld, NULL);
++	perf_init_signal();
+ 
+ 	/*
+ 	 * Prevent wayland clients that request the X11 clipboard but closing
+@@ -633,8 +659,11 @@ server_init(void)
  	 * | server.xdg_popup_tree             | xdg popups on xdg windows
  	 * | server.workspace_tree             |
  	 * | + workspace->tree                  |
@@ -7207,7 +8177,7 @@ index e1a91ec..4519388 100644
  	 * |   + workspace->view_trees[2]       | always-on-bottom xdg/X11 windows
  	 * | output->layer_tree[1]              | bottom layer surfaces
  	 * | output->layer_tree[0]              | background layer surfaces (e.g. swaybg)
-@@ -708,6 +730,7 @@ server_init(void)
+@@ -708,6 +737,7 @@ server_init(void)
  		wlr_log(WLR_ERROR, "unable to create the wlroots compositor");
  		exit(EXIT_FAILURE);
  	}
@@ -7215,7 +8185,7 @@ index e1a91ec..4519388 100644
  	wlr_subcompositor_create(server.wl_display);
  
  	struct wlr_data_device_manager *device_manager = NULL;
-@@ -799,6 +822,7 @@ server_init(void)
+@@ -799,6 +829,7 @@ server_init(void)
  	wlr_alpha_modifier_v1_create(server.wl_display);
  
  	session_lock_init();
@@ -7223,7 +8193,7 @@ index e1a91ec..4519388 100644
  
  #if WLR_HAS_DRM_BACKEND
  	server.drm_lease_manager = wlr_drm_lease_v1_manager_create(
-@@ -880,13 +904,17 @@ server_finish(void)
+@@ -880,13 +911,17 @@ server_finish(void)
  	xwayland_server_finish();
  #endif
  #if HAVE_LIBSFDO
@@ -12937,6 +13907,275 @@ index a027faa..6f971e3 100644
  static const struct zwp_pointer_gesture_swipe_v1_interface swipe_impl = {
  	.destroy = resource_handle_destroy,
  };
+diff --git a/t/labwc-wfde-input.c b/t/labwc-wfde-input.c
+new file mode 100644
+index 0000000..c4deb9c
+--- /dev/null
++++ b/t/labwc-wfde-input.c
+@@ -0,0 +1,263 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Synthetic input for scripted performance scenarios (wfde-perf), through
++ * the virtual keyboard and virtual pointer protocols:
++ *
++ *   labwc-wfde-input key [MODIFIER...] KEY      press and release a combo
++ *   labwc-wfde-input switcher ROUNDS HOLD_MS     Alt+Tab, holding Alt HOLD_MS
++ *   labwc-wfde-input move X Y                   absolute pointer position
++ *   labwc-wfde-input click X Y                  left click at X Y
++ *   labwc-wfde-input drag X1 Y1 X2 Y2 MS [alt|alt-right]
++ *                                               press, move in 4 ms steps, release;
++ *                                               alt: hold Alt (move a window anywhere),
++ *                                               alt-right: Alt + right button (resize)
++ *
++ * Coordinates are output-layout pixels of a single output whose size is
++ * given by WFDE_INPUT_SIZE=WxH (default 1920x1080). Keys are evdev names
++ * without the KEY_ prefix in lower case, e.g. "tab", "up", "leftmeta".
++ */
++#define _POSIX_C_SOURCE 200809L
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <sys/mman.h>
++#include <time.h>
++#include <unistd.h>
++#include <linux/input-event-codes.h>
++#include <wayland-client.h>
++#include <xkbcommon/xkbcommon.h>
++#include "virtual-keyboard-unstable-v1-client-protocol.h"
++#include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
++
++static struct wl_display *display;
++static struct wl_seat *seat;
++static struct zwp_virtual_keyboard_manager_v1 *keyboard_manager;
++static struct zwlr_virtual_pointer_manager_v1 *pointer_manager;
++static struct zwp_virtual_keyboard_v1 *keyboard;
++static struct zwlr_virtual_pointer_v1 *pointer;
++static struct xkb_keymap *keymap;
++static int width = 1920, height = 1080;
++
++static void
++handle_global(void *data, struct wl_registry *registry, uint32_t name,
++		const char *interface, uint32_t version)
++{
++	if (!strcmp(interface, wl_seat_interface.name)) {
++		seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
++	} else if (!strcmp(interface, zwp_virtual_keyboard_manager_v1_interface.name)) {
++		keyboard_manager = wl_registry_bind(registry, name,
++			&zwp_virtual_keyboard_manager_v1_interface, 1);
++	} else if (!strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name)) {
++		pointer_manager = wl_registry_bind(registry, name,
++			&zwlr_virtual_pointer_manager_v1_interface, 1);
++	}
++}
++
++static void
++handle_global_remove(void *data, struct wl_registry *registry, uint32_t name)
++{
++}
++
++static const struct wl_registry_listener registry_listener = {
++	.global = handle_global,
++	.global_remove = handle_global_remove,
++};
++
++static uint32_t
++now_ms(void)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static void
++sleep_ms(int ms)
++{
++	struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
++	nanosleep(&ts, NULL);
++}
++
++static const struct { const char *name; int code; } keys[] = {
++	{ "tab", KEY_TAB }, { "escape", KEY_ESC }, { "enter", KEY_ENTER },
++	{ "space", KEY_SPACE }, { "up", KEY_UP }, { "down", KEY_DOWN },
++	{ "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "w", KEY_W },
++	{ "f9", KEY_F9 }, { "f11", KEY_F11 }, { "leftmeta", KEY_LEFTMETA },
++	{ "leftalt", KEY_LEFTALT }, { "leftctrl", KEY_LEFTCTRL },
++	{ "leftshift", KEY_LEFTSHIFT },
++};
++
++static int
++key_code(const char *name)
++{
++	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
++		if (!strcasecmp(keys[i].name, name)) {
++			return keys[i].code;
++		}
++	}
++	fprintf(stderr, "unknown key: %s\n", name);
++	exit(2);
++}
++
++/* xkb modifier mask of a modifier key code, 0 for other keys */
++static uint32_t
++modifier_mask(int code)
++{
++	const char *name = code == KEY_LEFTMETA ? XKB_MOD_NAME_LOGO
++		: code == KEY_LEFTALT ? XKB_MOD_NAME_ALT
++		: code == KEY_LEFTCTRL ? XKB_MOD_NAME_CTRL
++		: code == KEY_LEFTSHIFT ? XKB_MOD_NAME_SHIFT : NULL;
++	return name ? 1u << xkb_keymap_mod_get_index(keymap, name) : 0;
++}
++
++static void
++setup_keyboard(void)
++{
++	keyboard = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(
++		keyboard_manager, seat);
++	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
++	struct xkb_rule_names names = { .layout = "us" };
++	keymap = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
++	char *text = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
++	size_t size = strlen(text) + 1;
++	FILE *file = tmpfile();
++	fwrite(text, 1, size, file);
++	fflush(file);
++	zwp_virtual_keyboard_v1_keymap(keyboard, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
++		fileno(file), size);
++	wl_display_roundtrip(display);
++	free(text);
++	sleep_ms(50);
++}
++
++static void
++key(int code, bool pressed, uint32_t *mods)
++{
++	zwp_virtual_keyboard_v1_key(keyboard, now_ms(), code,
++		pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
++	uint32_t mask = modifier_mask(code);
++	if (mask) {
++		*mods = pressed ? *mods | mask : *mods & ~mask;
++		zwp_virtual_keyboard_v1_modifiers(keyboard, *mods, 0, 0, 0);
++	}
++	wl_display_flush(display);
++}
++
++static void
++pointer_move(int x, int y)
++{
++	zwlr_virtual_pointer_v1_motion_absolute(pointer, now_ms(), x, y, width, height);
++	zwlr_virtual_pointer_v1_frame(pointer);
++	wl_display_flush(display);
++}
++
++static int button = BTN_LEFT;
++
++static void
++pointer_button(bool pressed)
++{
++	zwlr_virtual_pointer_v1_button(pointer, now_ms(), button,
++		pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
++	zwlr_virtual_pointer_v1_frame(pointer);
++	wl_display_flush(display);
++}
++
++static int
++usage(void)
++{
++	fprintf(stderr, "usage: labwc-wfde-input key [MOD...] KEY | switcher ROUNDS HOLD_MS"
++		" | move X Y | click X Y | drag X1 Y1 X2 Y2 MS [alt|alt-right]\n");
++	return 2;
++}
++
++int
++main(int argc, char **argv)
++{
++	if (argc < 2) {
++		return usage();
++	}
++	const char *size = getenv("WFDE_INPUT_SIZE");
++	if (size && sscanf(size, "%dx%d", &width, &height) != 2) {
++		return usage();
++	}
++	display = wl_display_connect(NULL);
++	if (!display) {
++		fprintf(stderr, "cannot connect to the Wayland display\n");
++		return 1;
++	}
++	struct wl_registry *registry = wl_display_get_registry(display);
++	wl_registry_add_listener(registry, &registry_listener, NULL);
++	wl_display_roundtrip(display);
++	if (!seat || !keyboard_manager || !pointer_manager) {
++		fprintf(stderr, "compositor lacks virtual keyboard/pointer support\n");
++		return 1;
++	}
++	const char *command = argv[1];
++	uint32_t mods = 0;
++	if (!strcmp(command, "key") && argc >= 3) {
++		setup_keyboard();
++		for (int i = 2; i < argc; i++) {
++			key(key_code(argv[i]), true, &mods);
++			sleep_ms(10);
++		}
++		for (int i = argc - 1; i >= 2; i--) {
++			key(key_code(argv[i]), false, &mods);
++			sleep_ms(10);
++		}
++	} else if (!strcmp(command, "switcher") && argc == 4) {
++		setup_keyboard();
++		int rounds = atoi(argv[2]), hold = atoi(argv[3]);
++		for (int i = 0; i < rounds; i++) {
++			key(KEY_LEFTALT, true, &mods);
++			key(KEY_TAB, true, &mods);
++			key(KEY_TAB, false, &mods);
++			sleep_ms(hold);
++			key(KEY_LEFTALT, false, &mods);
++			sleep_ms(hold);
++		}
++	} else if (argc >= 4 && (!strcmp(command, "move") || !strcmp(command, "click")
++			|| !strcmp(command, "drag"))) {
++		pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(
++			pointer_manager, seat);
++		int x = atoi(argv[2]), y = atoi(argv[3]);
++		pointer_move(x, y);
++		sleep_ms(30);
++		if (!strcmp(command, "click")) {
++			pointer_button(true);
++			sleep_ms(40);
++			pointer_button(false);
++		} else if (!strcmp(command, "drag") && (argc == 7 || argc == 8)) {
++			int x2 = atoi(argv[4]), y2 = atoi(argv[5]), ms = atoi(argv[6]);
++			bool alt = argc == 8;
++			if (alt) {
++				if (strcmp(argv[7], "alt") && strcmp(argv[7], "alt-right")) {
++					return usage();
++				}
++				button = strcmp(argv[7], "alt-right") ? BTN_LEFT : BTN_RIGHT;
++				setup_keyboard();
++				key(KEY_LEFTALT, true, &mods);
++				sleep_ms(20);
++			}
++			pointer_button(true);
++			int steps = ms / 4 > 0 ? ms / 4 : 1;
++			for (int i = 1; i <= steps; i++) {
++				pointer_move(x + (x2 - x) * i / steps, y + (y2 - y) * i / steps);
++				sleep_ms(4);
++			}
++			pointer_button(false);
++			if (alt) {
++				sleep_ms(20);
++				key(KEY_LEFTALT, false, &mods);
++			}
++		} else if (strcmp(command, "move")) {
++			return usage();
++		}
++	} else {
++		return usage();
++	}
++	wl_display_roundtrip(display);
++	sleep_ms(30);
++	wl_display_disconnect(display);
++	return 0;
++}
 diff --git a/t/wfde-fractional-scene.c b/t/wfde-fractional-scene.c
 new file mode 100644
 index 0000000..a0a0303

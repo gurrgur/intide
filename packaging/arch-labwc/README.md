@@ -1,5 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Performance trace (pkgrel 52)
+
+`LABWC_PERF=<file>` or `kill -USR2 $LABWC_PID` traces main-loop stalls,
+composite CPU/GPU time and missed refreshes; `labwc-wfde-input` (in /usr/lib)
+drives `wfde-perf bench` scenarios. See WFDE's docs/performance.md.
+
 ## Rounded workspace switcher, switcher hover (pkgrel 51)
 
 The workspace switcher popup follows `cornerRadius`; the Alt+Tab switcher
