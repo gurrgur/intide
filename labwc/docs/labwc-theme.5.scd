@@ -269,16 +269,19 @@ all are supported.
 	Default is 4.
 
 *menu.items.bg.color*
-	Background color of inactive menu items. Default is #fcfbfa.
+	Background color of inactive menu items. Default is
+	window.active.title.bg.color.
 
 *menu.items.text.color*
-	Text color of inactive menu item. Default is #000000.
+	Text color of inactive menu item. Default is
+	window.active.label.text.color.
 
 *menu.items.active.bg.color*
-	Background color of active menu items. Default is #e1dedb.
+	Background color of active menu items. Default is
+	window.button.hover.bg.color over menu.items.bg.color.
 
 *menu.items.active.text.color*
-	Text color of active menu item. Default is #000000.
+	Text color of active menu item. Default is menu.items.text.color.
 
 *menu.separator.width*
 	Line thickness of menu separators. Default is 1.
@@ -290,10 +293,11 @@ all are supported.
 	Space above and below each separator line. Default is 3.
 
 *menu.separator.color*
-	Menu separator color. Default is #888888.
+	Menu separator color. Default is menu.items.text.color at 15% over
+	menu.items.bg.color.
 
 *menu.title.bg.color*
-	Menu title color. Default is #589bda.
+	Menu title color. Default is menu.items.bg.color.
 	Note: A menu title is a separator with a label.
 
 *menu.title.text.justify*
@@ -301,7 +305,8 @@ all are supported.
 	Type justification. Default is Center.
 
 *menu.title.text.color*
-	Text color of separator label. Default is #ffffff.
+	Text color of separator label. Default is
+	window.inactive.label.text.color over menu.title.bg.color.
 
 *osd.bg.color*
 	Background color of on-screen-display. Inherits

@@ -70,18 +70,19 @@ menu.width.min: 20
 menu.width.max: 200
 menu.border.width: 1
 menu.border.color: #aaaaaa
-menu.items.bg.color: #fcfbfa
-menu.items.text.color: #000000
-menu.items.active.bg.color: #e1dedb
-menu.items.active.text.color: #000000
+# Unset menu colors follow the titlebar colors, see labwc-theme(5)
+#menu.items.bg.color: #fcfbfa
+#menu.items.text.color: #000000
+#menu.items.active.bg.color: #e1dedb
+#menu.items.active.text.color: #000000
 menu.items.padding.x: 7
 menu.items.padding.y: 4
 menu.separator.width: 1
 menu.separator.padding.width: 6
 menu.separator.padding.height: 3
-menu.separator.color: #888888
-menu.title.bg.color: #589bda
-menu.title.text.color: #ffffff
+#menu.separator.color: #888888
+#menu.title.bg.color: #589bda
+#menu.title.text.color: #ffffff
 menu.title.text.justify: Center
 
 # on screen display (window-cycle dialog)

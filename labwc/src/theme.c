@@ -591,19 +591,20 @@ theme_builtin(struct theme *theme)
 
 	theme->menu_items_padding_x = 7;
 	theme->menu_items_padding_y = 4;
-	parse_hexstr("#fcfbfa", theme->menu_items_bg_color);
-	parse_hexstr("#000000", theme->menu_items_text_color);
-	parse_hexstr("#e1dedb", theme->menu_items_active_bg_color);
-	parse_hexstr("#000000", theme->menu_items_active_text_color);
+	/* Unset menu colors follow the titlebar, see post_processing() */
+	theme->menu_items_bg_color[0] = FLT_MIN;
+	theme->menu_items_text_color[0] = FLT_MIN;
+	theme->menu_items_active_bg_color[0] = FLT_MIN;
+	theme->menu_items_active_text_color[0] = FLT_MIN;
 
 	theme->menu_separator_line_thickness = 1;
 	theme->menu_separator_padding_width = 6;
 	theme->menu_separator_padding_height = 3;
-	parse_hexstr("#888888", theme->menu_separator_color);
+	theme->menu_separator_color[0] = FLT_MIN;
 
-	parse_hexstr("#589bda", theme->menu_title_bg_color);
+	theme->menu_title_bg_color[0] = FLT_MIN;
 	theme->menu_title_text_justify = parse_justification("Center");
-	parse_hexstr("#ffffff", theme->menu_title_text_color);
+	theme->menu_title_text_color[0] = FLT_MIN;
 
 	theme->osd_window_switcher_classic.width = 600;
 	theme->osd_window_switcher_classic.width_is_percent = false;
@@ -1537,6 +1538,54 @@ blend_color_with_bg(float *dst, float *fg, float fg_a, float *bg)
 	dst[3] = new_fg[3] + bg[3] * (1.0f - new_fg[3]);
 }
 
+/* Premultiplied @fg over @bg */
+static void
+color_over(float *dst, const float *fg, const float *bg)
+{
+	for (int i = 0; i < 4; i++) {
+		dst[i] = fg[i] + bg[i] * (1.0f - fg[3]);
+	}
+}
+
+static void
+inherit_color(float *dst, const float *src)
+{
+	if (dst[0] == FLT_MIN) {
+		memcpy(dst, src, sizeof(float) * 4);
+	}
+}
+
+/*
+ * Menus look like part of the active window's frame: its titlebar
+ * background and label color, titlebar-button hover for the selected item
+ * and the dimmed inactive label for titles. Separators are a faint line in
+ * the label color.
+ */
+static void
+menu_colors_from_titlebar(struct theme *theme)
+{
+	struct theme_background *title_bg = &theme->window[SSD_ACTIVE].title_bg;
+	inherit_color(theme->menu_items_bg_color, title_bg->color);
+	inherit_color(theme->menu_items_text_color,
+		theme->window[SSD_ACTIVE].label_text_color);
+	if (theme->menu_items_active_bg_color[0] == FLT_MIN) {
+		color_over(theme->menu_items_active_bg_color,
+			theme->window_button_hover_bg_color, theme->menu_items_bg_color);
+	}
+	inherit_color(theme->menu_items_active_text_color, theme->menu_items_text_color);
+	if (theme->menu_separator_color[0] == FLT_MIN) {
+		blend_color_with_bg(theme->menu_separator_color,
+			theme->menu_items_text_color, 0.15, theme->menu_items_bg_color);
+	}
+	inherit_color(theme->menu_title_bg_color, theme->menu_items_bg_color);
+	if (theme->menu_title_text_color[0] == FLT_MIN) {
+		/* The inactive label may be translucent: show it on the menu */
+		color_over(theme->menu_title_text_color,
+			theme->window[SSD_INACTIVE].label_text_color,
+			theme->menu_title_bg_color);
+	}
+}
+
 static void
 post_processing(struct theme *theme)
 {
@@ -1597,6 +1646,8 @@ post_processing(struct theme *theme)
 			theme->window[SSD_ACTIVE].border_color,
 			sizeof(theme->menu_border_color));
 	}
+
+	menu_colors_from_titlebar(theme);
 
 	/* Inherit OSD settings if not set */
 	if (theme->osd_bg_color[0] == FLT_MIN) {
