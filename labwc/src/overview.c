@@ -1226,6 +1226,15 @@ settled(void)
 		&& !state.pos.running && !state.gesture.active && state.progress.value >= 1.0;
 }
 
+float
+overview_top_layer_reveal(struct output *output)
+{
+	if (!state.active || !state.stage || state.output != output) {
+		return -1;
+	}
+	return clampd(progress_value(), 0, 1);
+}
+
 static void
 apply(void)
 {
@@ -1510,6 +1519,8 @@ tick(void *data)
 	}
 	refresh(false);
 	apply();
+	/* Panels hidden by a fullscreen view follow the opening progress */
+	desktop_update_top_layer_visibility();
 	if (state.content_due && !motion_active()) {
 		send_frame_dones();
 	}
@@ -1558,6 +1569,8 @@ teardown(void)
 	}
 	state.tick_armed = false;
 	state.content_due = false;
+	/* The stage is gone: hide panels again behind a fullscreen view */
+	desktop_update_top_layer_visibility();
 	state.last_content_ms = 0;
 	state.live_until_ms = 0;
 	state.frame_phase_valid = false;

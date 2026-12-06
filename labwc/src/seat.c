@@ -896,11 +896,14 @@ seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
 	if (!layer) {
 		seat->focused_layer = NULL;
 		desktop_focus_topmost_view();
+		/* Panels may hide again behind a fullscreen view */
+		desktop_update_top_layer_visibility();
 		return;
 	}
 	seat_focus(seat, layer->surface, /*replace_exclusive_layer*/ true,
 		/*is_lock_surface*/ false);
 	seat->focused_layer = layer;
+	desktop_update_top_layer_visibility();
 }
 
 void

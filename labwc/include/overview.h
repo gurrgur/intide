@@ -47,6 +47,11 @@ void overview_close(void);
  * reconfigure, server shutdown). Idempotent. */
 void overview_cancel(void);
 bool overview_active(void);
+/*
+ * How far the overview on @output has opened (0..1), for fading in panels a
+ * fullscreen view hides; negative when no overview is shown there.
+ */
+float overview_top_layer_reveal(struct output *output);
 /* Active and meant to stay open (false while closing / plain desktop swipe). */
 bool overview_target_open(void);
 /* Output currently showing the overview, or NULL. */

@@ -15,6 +15,7 @@
 #include "layers.h"
 #include "node.h"
 #include "output.h"
+#include "overview.h"
 #include "show-desktop.h"
 #include "ssd.h"
 #include "view.h"
@@ -252,6 +253,15 @@ desktop_focus_output(struct output *output)
 	cursor_update_focus();
 }
 
+/* A top-layer surface on @output has keyboard focus, e.g. a start menu */
+static bool
+top_layer_focused(struct output *output)
+{
+	struct wlr_layer_surface_v1 *layer = server.seat.focused_layer;
+	return layer && layer->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP
+		&& layer->output == output->wlr_output;
+}
+
 void
 desktop_update_top_layer_visibility(void)
 {
@@ -265,11 +275,14 @@ desktop_update_top_layer_visibility(void)
 			continue;
 		}
 		wlr_scene_node_set_enabled(&output->layer_tree[top]->node, true);
+		wlr_scene_tree_set_opacity(output->layer_tree[top], 1);
 	}
 
 	/*
 	 * And disable them again when there is a fullscreen view without
-	 * any views above it
+	 * any views above it. They show over it anyway while one of their
+	 * surfaces has keyboard focus (pressing Super opens the start menu
+	 * and taskbar like on Windows), and fade in with an overview.
 	 */
 	uint64_t outputs_covered = 0;
 	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) {
@@ -280,8 +293,14 @@ desktop_update_top_layer_visibility(void)
 			continue;
 		}
 		if (view->fullscreen && !(view->outputs & outputs_covered)) {
-			wlr_scene_node_set_enabled(
-				&view->output->layer_tree[top]->node, false);
+			struct wlr_scene_tree *tree = view->output->layer_tree[top];
+			float reveal = top_layer_focused(view->output)
+				? 1 : overview_top_layer_reveal(view->output);
+			if (reveal > 0) {
+				wlr_scene_tree_set_opacity(tree, reveal);
+			} else {
+				wlr_scene_node_set_enabled(&tree->node, false);
+			}
 		}
 		outputs_covered |= view->outputs;
 	}
