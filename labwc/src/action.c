@@ -1097,7 +1097,7 @@ run_action(struct view *view, struct action *action,
 		break;
 	}
 	case ACTION_TYPE_EXIT:
-		wl_display_terminate(server.wl_display);
+		server_terminate();
 		break;
 	case ACTION_TYPE_MOVE_TO_EDGE:
 		if (view) {

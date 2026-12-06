@@ -69,6 +69,7 @@
 #include "menu/menu.h"
 #include "output.h"
 #include "overview.h"
+#include "perf.h"
 #include "overview-control.h"
 #include "output-virtual.h"
 #include "regions.h"
@@ -154,12 +155,17 @@ handle_sighup(int signal, void *data)
 	return 0;
 }
 
+void
+server_terminate(void)
+{
+	server.running = false;
+	wl_display_terminate(server.wl_display);
+}
+
 static int
 handle_sigterm(int signal, void *data)
 {
-	struct wl_display *display = data;
-
-	wl_display_terminate(display);
+	server_terminate();
 	return 0;
 }
 
@@ -239,7 +245,7 @@ handle_sigchld(int signal, void *data)
 
 		if (info.si_pid == server.primary_client_pid) {
 			wlr_log(WLR_INFO, "primary client %ld exited", (long)info.si_pid);
-			wl_display_terminate(server.wl_display);
+			server_terminate();
 		}
 check_next:
 		/*
@@ -521,6 +527,7 @@ server_init(void)
 		server.wl_event_loop, SIGTERM, handle_sigterm, server.wl_display);
 	server.sigchld_source = wl_event_loop_add_signal(
 		server.wl_event_loop, SIGCHLD, handle_sigchld, NULL);
+	perf_init_signal();
 
 	/*
 	 * Prevent wayland clients that request the X11 clipboard but closing

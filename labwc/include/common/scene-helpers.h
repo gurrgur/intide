@@ -8,6 +8,7 @@ struct wlr_buffer;
 struct wlr_scene_node;
 struct wlr_surface;
 struct wlr_scene_output;
+struct wlr_scene_timer;
 struct wlr_output_state;
 
 struct wlr_surface *lab_wlr_surface_from_node(struct wlr_scene_node *node);
@@ -28,6 +29,6 @@ struct wlr_scene_node *lab_wlr_scene_get_prev_node(struct wlr_scene_node *node);
 
 /* A variant of wlr_scene_output_commit() that respects wlr_output->pending */
 bool lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
-	struct wlr_output_state *state);
+	struct wlr_output_state *state, struct wlr_scene_timer *timer);
 
 #endif /* LABWC_SCENE_HELPERS_H */

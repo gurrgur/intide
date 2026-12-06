@@ -153,6 +153,7 @@ struct server {
 
 	struct wl_display *wl_display;
 	struct wl_event_loop *wl_event_loop;  /* Can be used for timer events */
+	bool running; /* the event loop runs until server_terminate() */
 
 	/* Pending auto-raise timer (used when rc.raise_on_focus_delay_ms > 0) */
 	struct view *pending_auto_raise_view;
@@ -384,6 +385,9 @@ void desktop_focus_output(struct output *output);
  * based on the existence of a fullscreen window on the current workspace.
  */
 void desktop_update_top_layer_visibility(void);
+
+/* Leave the event loop (and labwc) after the current pass */
+void server_terminate(void);
 
 /**
  * desktop_focus_topmost_view() - focus the topmost view on the current

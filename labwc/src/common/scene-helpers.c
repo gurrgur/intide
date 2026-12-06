@@ -97,7 +97,7 @@ scene_output_damage(struct wlr_scene_output *scene_output,
  */
 bool
 lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
-		struct wlr_output_state *state)
+		struct wlr_output_state *state, struct wlr_scene_timer *timer)
 {
 	assert(scene_output);
 	assert(state);
@@ -115,7 +115,8 @@ lab_wlr_scene_output_commit(struct wlr_scene_output *scene_output,
 		return true;
 	}
 
-	if (!wlr_scene_output_build_state(scene_output, state, NULL)) {
+	if (!wlr_scene_output_build_state(scene_output, state,
+			timer ? &(struct wlr_scene_output_state_options){ .timer = timer } : NULL)) {
 		wlr_log(WLR_ERROR, "Failed to build output state for %s",
 			wlr_output->name);
 		return false;

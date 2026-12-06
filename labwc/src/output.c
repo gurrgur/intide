@@ -36,6 +36,7 @@
 #include "node.h"
 #include "output-state.h"
 #include "output-virtual.h"
+#include "perf.h"
 #include "overview.h"
 #include "overview-control.h"
 #include "regions.h"
@@ -290,9 +291,19 @@ repaint_commit(void *data)
 	output->pending.tearing_page_flip = output_get_tearing_allowance(output);
 	window_animations_before_composite(output->wlr_output);
 	uint32_t seq = output->wlr_output->commit_seq;
-	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
-	window_animations_after_composite(output->wlr_output,
-		output->wlr_output->commit_seq != seq);
+	struct wlr_scene_timer *timer = perf_composite_timer(output);
+	struct timespec start = {0}, end = {0};
+	if (timer) {
+		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start);
+	}
+	lab_wlr_scene_output_commit(output->scene_output, &output->pending, timer);
+	bool committed = output->wlr_output->commit_seq != seq;
+	if (timer) {
+		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end);
+		perf_composite(output, (end.tv_sec - start.tv_sec) * 1000000000LL
+			+ (end.tv_nsec - start.tv_nsec), committed);
+	}
+	window_animations_after_composite(output->wlr_output, committed);
 }
 
 static void
@@ -432,6 +443,7 @@ handle_repaint_present(struct wl_listener *listener, void *data)
 {
 	struct output *output = wl_container_of(listener, output, repaint_present);
 	const struct wlr_output_event_present *event = data;
+	perf_present(output, event);
 	if (rc.compositor_render_budget > 0) {
 		repaint_diag_present(&output->repaint_diag, event->commit_seq,
 			event->presented, event->when);
@@ -514,6 +526,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 {
 	struct output *output = wl_container_of(listener, output, destroy);
 	struct seat *seat = &server.seat;
+	perf_output_destroyed(output);
 	if (output->repaint_timer) {
 		wl_event_source_remove(output->repaint_timer);
 	}
@@ -590,7 +603,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 			|| wlr_output_is_x11(output->wlr_output)
 #endif
 	)) {
-		wl_display_terminate(server.wl_display);
+		server_terminate();
 	}
 
 	free(output);
@@ -820,7 +833,7 @@ configure_new_output(struct output *output)
 	 * this commit must be called after the output is added to the
 	 * layout above.
 	 */
-	lab_wlr_scene_output_commit(output->scene_output, &output->pending);
+	lab_wlr_scene_output_commit(output->scene_output, &output->pending, NULL);
 
 	/*
 	 * Collect the effective resolution after the final commit.

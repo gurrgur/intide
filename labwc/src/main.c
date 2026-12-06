@@ -13,6 +13,7 @@
 #include "config/rcxml.h"
 #include "config/session.h"
 #include "labwc.h"
+#include "perf.h"
 #include "theme.h"
 #include "translate.h"
 #include "menu/menu.h"
@@ -154,7 +155,7 @@ idle_callback(void *data)
 		if (server.primary_client_pid < 0) {
 			wlr_log(WLR_ERROR, "fatal error starting primary client: %s",
 				ctx->primary_client);
-			wl_display_terminate(server.wl_display);
+			server_terminate();
 			return;
 		}
 	}
@@ -291,7 +292,10 @@ main(int argc, char *argv[])
 	};
 	wl_event_loop_add_idle(server.wl_event_loop, idle_callback, &idle_ctx);
 
-	wl_display_run(server.wl_display);
+	perf_init();
+	server.running = true;
+	perf_run_loop();
+	perf_finish();
 
 	session_shutdown();
 
