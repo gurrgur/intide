@@ -74,6 +74,7 @@
 #include "regions.h"
 #include "resize-indicator.h"
 #include "scaled-buffer/scaled-buffer.h"
+#include "scaled-buffer/scaled-icon-buffer.h"
 #include "session-lock.h"
 #include "ssd.h"
 #include "theme.h"
@@ -121,6 +122,7 @@ reload_config_and_theme(bool report_repaint)
 	theme_init(rc.theme, rc.theme_name);
 
 #if HAVE_LIBSFDO
+	scaled_icon_buffer_cache_finish();
 	desktop_entry_finish();
 	desktop_entry_init();
 #endif
@@ -899,6 +901,7 @@ server_finish(void)
 	xwayland_server_finish();
 #endif
 #if HAVE_LIBSFDO
+	scaled_icon_buffer_cache_finish();
 	desktop_entry_finish();
 #endif
 	buffer_ready_finish();

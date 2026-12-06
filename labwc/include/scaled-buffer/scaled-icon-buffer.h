@@ -46,4 +46,7 @@ void scaled_icon_buffer_set_view(struct scaled_icon_buffer *self,
 void scaled_icon_buffer_set_icon_name(struct scaled_icon_buffer *self,
 	const char *icon_name);
 
+/* Release the icons kept for reuse, e.g. when the icon theme may change */
+void scaled_icon_buffer_cache_finish(void);
+
 #endif /* LABWC_SCALED_ICON_BUFFER_H */

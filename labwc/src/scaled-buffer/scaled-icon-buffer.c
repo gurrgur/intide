@@ -52,6 +52,95 @@ img_to_buffer(struct lab_img *img, int width, int height, double scale)
 }
 
 /*
+ * Icons looked up by name or app_id, rendered. Theme lookup and SVG
+ * rasterization cost milliseconds per icon, and the window switcher
+ * creates its icons afresh every time it opens; scaled_buffer sharing
+ * cannot help because the previous switcher's buffers are gone by then.
+ * Failed lookups are cached too. Flushed with the desktop entry database.
+ */
+#define ICON_CACHE_SIZE 64
+
+struct icon_cache_entry {
+	char *key; /* "app:<app_id>" or "name:<icon name>"; NULL = unused */
+	int width, height;
+	double scale;
+	struct lab_data_buffer *buffer; /* locked; NULL = lookup failed */
+};
+
+/* Most recently used first */
+static struct icon_cache_entry icon_cache[ICON_CACHE_SIZE];
+
+static void
+icon_cache_entry_finish(struct icon_cache_entry *entry)
+{
+	if (entry->buffer) {
+		wlr_buffer_unlock(&entry->buffer->base);
+	}
+	free(entry->key);
+	*entry = (struct icon_cache_entry){0};
+}
+
+static bool
+icon_cache_entry_matches(const struct icon_cache_entry *entry, const char *key,
+		int width, int height, double scale)
+{
+	return entry->key && !strcmp(entry->key, key) && entry->width == width
+		&& entry->height == height && entry->scale == scale;
+}
+
+static struct lab_data_buffer *
+load_icon_cached(bool by_app_id, const char *id, int width, int height,
+		double scale)
+{
+	if (string_null_or_empty(id)) {
+		return NULL;
+	}
+	char *key = strdup_printf("%s:%s", by_app_id ? "app" : "name", id);
+
+	/* Stop at a match, the first unused slot or the least recently used */
+	int i = 0;
+	while (i < ICON_CACHE_SIZE - 1 && icon_cache[i].key
+			&& !icon_cache_entry_matches(&icon_cache[i], key, width, height, scale)) {
+		i++;
+	}
+	struct icon_cache_entry entry = icon_cache[i];
+	if (icon_cache_entry_matches(&entry, key, width, height, scale)) {
+		free(key);
+	} else {
+		icon_cache_entry_finish(&entry);
+		int icon_size = MIN(width, height);
+		struct lab_img *img = by_app_id
+			? desktop_entry_load_icon_from_app_id(id, icon_size, scale)
+			: desktop_entry_load_icon(id, icon_size, scale);
+		entry = (struct icon_cache_entry){
+			.key = key,
+			.width = width,
+			.height = height,
+			.scale = scale,
+			.buffer = img ? img_to_buffer(img, width, height, scale) : NULL,
+		};
+		if (entry.buffer) {
+			wlr_buffer_lock(&entry.buffer->base);
+		}
+	}
+	memmove(&icon_cache[1], &icon_cache[0], i * sizeof(icon_cache[0]));
+	icon_cache[0] = entry;
+	/*
+	 * The first scaled_buffer given the buffer drops it when done with
+	 * it; the cache's lock keeps it alive for later ones.
+	 */
+	return entry.buffer;
+}
+
+void
+scaled_icon_buffer_cache_finish(void)
+{
+	for (int i = 0; i < ICON_CACHE_SIZE; i++) {
+		icon_cache_entry_finish(&icon_cache[i]);
+	}
+}
+
+/*
  * Load an icon from application-supplied icon name or buffers.
  * Wayland apps can provide icon names and buffers via xdg-toplevel-icon protocol.
  * X11 apps can provide icon buffers via _NET_WM_ICON property.
@@ -59,10 +148,11 @@ img_to_buffer(struct lab_img *img, int width, int height, double scale)
 static struct lab_data_buffer *
 load_client_icon(struct scaled_icon_buffer *self, int icon_size, double scale)
 {
-	struct lab_img *img = desktop_entry_load_icon(self->view_icon_name, icon_size, scale);
-	if (img) {
+	struct lab_data_buffer *named = load_icon_cached(false,
+		self->view_icon_name, self->width, self->height, scale);
+	if (named) {
 		wlr_log(WLR_DEBUG, "loaded icon from client icon name");
-		return img_to_buffer(img, self->width, self->height, scale);
+		return named;
 	}
 
 	struct lab_data_buffer *buffer = choose_best_icon_buffer(self, icon_size, scale);
@@ -80,16 +170,14 @@ load_client_icon(struct scaled_icon_buffer *self, int icon_size, double scale)
  * based on the icon theme specified in rc.xml.
  */
 static struct lab_data_buffer *
-load_server_icon(struct scaled_icon_buffer *self, int icon_size, double scale)
+load_server_icon(struct scaled_icon_buffer *self, double scale)
 {
-	struct lab_img *img = desktop_entry_load_icon_from_app_id(
-		self->view_app_id, icon_size, scale);
-	if (img) {
+	struct lab_data_buffer *buffer = load_icon_cached(true,
+		self->view_app_id, self->width, self->height, scale);
+	if (buffer) {
 		wlr_log(WLR_DEBUG, "loaded icon by app_id");
-		return img_to_buffer(img, self->width, self->height, scale);
 	}
-
-	return NULL;
+	return buffer;
 }
 
 #endif /* HAVE_LIBSFDO */
@@ -100,47 +188,32 @@ _create_buffer(struct scaled_buffer *scaled_buffer, double scale)
 #if HAVE_LIBSFDO
 	struct scaled_icon_buffer *self = scaled_buffer->data;
 	int icon_size = MIN(self->width, self->height);
-	struct lab_img *img = NULL;
-	struct lab_data_buffer *buffer = NULL;
 
 	if (self->icon_name) {
 		/* generic icon (e.g. menu icons) */
-		img = desktop_entry_load_icon(self->icon_name,
-			icon_size, scale);
-		if (img) {
-			wlr_log(WLR_DEBUG, "loaded icon by icon name");
-			return img_to_buffer(img, self->width, self->height, scale);
-		}
-		return NULL;
+		return load_icon_cached(false, self->icon_name,
+			self->width, self->height, scale);
 	}
 
 	/* window icon */
+	struct lab_data_buffer *buffer;
 	if (self->view_icon_prefer_client) {
 		buffer = load_client_icon(self, icon_size, scale);
-		if (buffer) {
-			return buffer;
-		}
-		buffer = load_server_icon(self, icon_size, scale);
-		if (buffer) {
-			return buffer;
+		if (!buffer) {
+			buffer = load_server_icon(self, scale);
 		}
 	} else {
-		buffer = load_server_icon(self, icon_size, scale);
-		if (buffer) {
-			return buffer;
+		buffer = load_server_icon(self, scale);
+		if (!buffer) {
+			buffer = load_client_icon(self, icon_size, scale);
 		}
-		buffer = load_client_icon(self, icon_size, scale);
-		if (buffer) {
-			return buffer;
-		}
+	}
+	if (buffer) {
+		return buffer;
 	}
 	/* If both client and server icons are unavailable, use the fallback icon */
-	img = desktop_entry_load_icon(rc.fallback_app_icon_name,
-		icon_size, scale);
-	if (img) {
-		wlr_log(WLR_DEBUG, "loaded fallback icon");
-		return img_to_buffer(img, self->width, self->height, scale);
-	}
+	return load_icon_cached(false, rc.fallback_app_icon_name,
+		self->width, self->height, scale);
 #endif /* HAVE_LIBSFDO */
 	return NULL;
 }
