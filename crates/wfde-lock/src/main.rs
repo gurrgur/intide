@@ -394,6 +394,11 @@ pub fn lock_args(mut args: Vec<String>) -> Vec<String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // For tests: the GtkBuilder layout gtklock would get, without locking.
+    if args.first().map(String::as_str) == Some("--print-layout") {
+        print!("{}", layout(args.get(1).map(String::as_str).unwrap_or("User"), false));
+        return ExitCode::SUCCESS;
+    }
     if paths::which("gtklock").is_none() {
         eprintln!("wfde-lock: gtklock is not installed");
         return ExitCode::FAILURE;
