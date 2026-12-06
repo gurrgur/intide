@@ -5,12 +5,14 @@
 #include <assert.h>
 #include <ctype.h>
 #include <libxml/parser.h>
+#include <math.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+#include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_scene.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
@@ -537,6 +539,12 @@ menu_create_scene(struct menu *menu)
 
 	menu->scene_tree = lab_wlr_scene_tree_create(server.menu_tree);
 	wlr_scene_node_set_enabled(&menu->scene_tree->node, false);
+	/*
+	 * Items round to physical pixels relative to the menu, not on their
+	 * own: wherever the menu opens, they keep their pixel sizes and stay
+	 * sharp at fractional scales.
+	 */
+	menu->scene_tree->node.projection_anchor = true;
 	menu->items_tree = lab_wlr_scene_tree_create(menu->scene_tree);
 
 	/* Menu width is the maximum item width, capped by menu.width.{min,max} */
@@ -858,8 +866,8 @@ static struct wlr_box
 get_item_anchor_rect(struct theme *theme, struct menuitem *item)
 {
 	struct menu *menu = item->parent;
-	int menu_x = menu->scene_tree->node.x;
-	int menu_y = menu->scene_tree->node.y;
+	int menu_x = lround(menu->scene_tree->node.x);
+	int menu_y = lround(menu->scene_tree->node.y);
 	/* A submenu's first item lines up with @item */
 	int overlap_x = theme->menu_overlap_x + theme->menu_border_width;
 	int overlap_y = theme->menu_overlap_y - ITEMS_INSET;
@@ -914,7 +922,16 @@ menu_reposition(struct menu *menu, struct wlr_box anchor_rect)
 	struct wlr_box box;
 	wlr_xdg_positioner_rules_get_geometry(&rules, &box);
 	wlr_xdg_positioner_rules_unconstrain_box(&rules, &usable, &box);
-	wlr_scene_node_set_position(&menu->scene_tree->node, box.x, box.y);
+	/* On the output's physical pixel grid, so edges and text stay sharp */
+	struct wlr_box output_box;
+	wlr_output_layout_get_box(server.output_layout, output->wlr_output, &output_box);
+	double scale = output->wlr_output->scale;
+	double x = box.x, y = box.y;
+	if (scale > 0) {
+		x = output_box.x + round((box.x - output_box.x) * scale) / scale;
+		y = output_box.y + round((box.y - output_box.y) * scale) / scale;
+	}
+	wlr_scene_node_set_position(&menu->scene_tree->node, x, y);
 
 	menu->align_left = (box.x < anchor_rect.x);
 }
