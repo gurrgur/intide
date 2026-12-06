@@ -148,6 +148,60 @@ ssd_get_resizing_type(const struct ssd *ssd, struct wlr_cursor *cursor)
 	return LAB_NODE_NONE;
 }
 
+struct wlr_box
+ssd_frame_box(struct ssd *ssd)
+{
+	struct view *view = ssd->view;
+	int border = ssd->border.tree && ssd->border.tree->node.enabled
+		? rc.theme->border_width : 0;
+	int height = view_effective_height(view, /* use_pending */ false);
+	return (struct wlr_box){
+		.x = -border,
+		.y = -(ssd->titlebar.height + border),
+		.width = view->current.width + 2 * border,
+		.height = height + ssd->titlebar.height + 2 * border,
+	};
+}
+
+/* Clip @tree to @box (view scene-tree coordinates), or not at all */
+static void
+set_rounded_clip(struct view *view, struct wlr_scene_tree *tree,
+		const struct wlr_fbox *box, float radius)
+{
+	if (!box) {
+		wlr_scene_tree_set_rounded_clip(tree, NULL, 0);
+		return;
+	}
+	double x = 0, y = 0;
+	for (struct wlr_scene_node *node = &tree->node;
+			node && node != &view->scene_tree->node;
+			node = node->parent ? &node->parent->node : NULL) {
+		x += node->x;
+		y += node->y;
+	}
+	struct wlr_fbox local = { box->x - x, box->y - y, box->width, box->height };
+	wlr_scene_tree_set_rounded_clip(tree, &local, radius);
+}
+
+void
+ssd_update_rounding(struct ssd *ssd)
+{
+	struct view *view = ssd->view;
+	int border = ssd->border.tree->node.enabled ? rc.theme->border_width : 0;
+	struct wlr_box frame = ssd_frame_box(ssd);
+	int radius = MIN(view_frame_corner_radius(view),
+		MIN(frame.width, frame.height) / 2);
+	/* Titlebar and client content meet the inner edge of the border */
+	struct wlr_fbox inner = { frame.x + border, frame.y + border,
+		frame.width - 2 * border, frame.height - 2 * border };
+	int inner_radius = radius - border;
+	const struct wlr_fbox *clip = inner_radius > 0 ? &inner : NULL;
+	set_rounded_clip(view, ssd->titlebar.tree, clip, inner_radius);
+	if (view->content_tree) {
+		set_rounded_clip(view, view->content_tree, clip, inner_radius);
+	}
+}
+
 struct ssd *
 ssd_create(struct view *view, bool active)
 {
@@ -291,6 +345,10 @@ ssd_destroy(struct ssd *ssd)
 	if (server.hovered_button && node_view_from_node(
 			server.hovered_button->node) == view) {
 		server.hovered_button = NULL;
+	}
+
+	if (view->content_tree) {
+		wlr_scene_tree_set_rounded_clip(view->content_tree, NULL, 0);
 	}
 
 	/* Destroy subcomponents */

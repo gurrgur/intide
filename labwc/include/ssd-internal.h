@@ -119,6 +119,8 @@ struct ssd {
 		struct ssd_border_subtree {
 			struct wlr_scene_tree *tree;
 			struct wlr_scene_rect *top, *bottom, *left, *right;
+			/* Rounded: top-left, top-right, bottom-left, bottom-right */
+			struct wlr_scene_rect *corners[4];
 		} subtrees[2]; /* indexed by enum ssd_active_state */
 	} border;
 
@@ -126,8 +128,8 @@ struct ssd {
 		struct wlr_scene_tree *tree;
 		struct ssd_shadow_subtree {
 			struct wlr_scene_tree *tree;
-			struct wlr_scene_buffer *top, *bottom, *left, *right,
-				*top_left, *top_right, *bottom_left, *bottom_right;
+			/* Blurred rounded frame, cut out under the window */
+			struct wlr_scene_rect *rect;
 		} subtrees[2]; /* indexed by enum ssd_active_state */
 	} shadow;
 
@@ -183,6 +185,11 @@ bool ssd_should_be_squared(struct ssd *ssd);
 void ssd_border_create(struct ssd *ssd);
 void ssd_border_destroy(struct ssd *ssd);
 void ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node);
+
+/* Outer edge of the frame, border included, in view scene-tree coordinates */
+struct wlr_box ssd_frame_box(struct ssd *ssd);
+/* Round the corners of the titlebar and client content to the frame's */
+void ssd_update_rounding(struct ssd *ssd);
 
 void ssd_extents_create(struct ssd *ssd);
 void ssd_extents_update(struct ssd *ssd);

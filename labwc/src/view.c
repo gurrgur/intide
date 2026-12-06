@@ -1692,6 +1692,15 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
 {
 	assert(view);
 
+	bool outline = mode == LAB_SSD_MODE_NONE
+		&& window_rules_get_property(view, "outlineFrame") == LAB_PROP_TRUE;
+	if (outline) {
+		mode = LAB_SSD_MODE_BORDER;
+	}
+	if (!view->shaded && !view->fullscreen) {
+		view->outline_frame = outline;
+	}
+
 	if (view->shaded || view->fullscreen
 			|| mode == view->ssd_mode) {
 		return;
@@ -2395,6 +2404,13 @@ void
 view_reload_ssd(struct view *view)
 {
 	assert(view);
+	if (!view->fullscreen && !view->shaded) {
+		bool selected = window_rules_get_property(view, "outlineFrame") == LAB_PROP_TRUE;
+		if (view->outline_frame || (selected && view->ssd_mode == LAB_SSD_MODE_NONE)) {
+			view_set_ssd_mode(view, view_wants_decorations(view)
+				? LAB_SSD_MODE_FULL : LAB_SSD_MODE_NONE);
+		}
+	}
 	if (view->ssd_mode && !view->fullscreen) {
 		undecorate(view);
 		decorate(view);

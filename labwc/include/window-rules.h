@@ -34,6 +34,7 @@ struct window_rule {
 	struct wl_list actions;
 
 	enum property server_decoration;
+	enum property outline_frame;
 	enum property skip_taskbar;
 	enum property skip_window_switcher;
 	enum property ignore_focus_request;

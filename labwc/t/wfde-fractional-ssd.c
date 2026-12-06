@@ -356,10 +356,25 @@ int __wrap_main(void) {
 				assert(button->img_buffers[LAB_BS_DEFAULT] && button->hover_bg);
 			}
 			assert(b->tree->node.enabled);
-			/* Squared: full-length sides and top, no titlebar corner pieces. */
+			/* Rounded: edges stop short of corner pieces clipped by the renderer. */
+			int r = rc.corner_radius;
+			struct wlr_box frame = ssd_frame_box(ssd);
+			assert(frame.width == view.current.width + 2 * border);
+			assert(frame.height == view.current.height + ssd_titlebar_height(&view) + 2 * border);
 			assert(b->left->width == border && b->right->width == border);
-			assert(b->top->width == view.current.width + 2 * border);
-			assert(b->left->height == view.current.height + ssd_titlebar_height(&view));
+			assert(b->top->width == frame.width - 2 * r);
+			assert(b->left->height == frame.height - 2 * r);
+			for (int i = 0; i < 4; i++) {
+				struct wlr_scene_rect *corner = b->corners[i];
+				assert(corner->node.enabled && corner->width == r && corner->height == r);
+				assert(corner->rounded_clip.enabled && corner->rounded_clip.radius == r);
+				assert(corner->rounded_hole.enabled
+					&& corner->rounded_hole.radius == r - border);
+			}
+			/* Caption and client are clipped to the inner edge of the border. */
+			struct wlr_scene_rounded_rect *clip = &ssd->titlebar.tree->rounded_clip;
+			assert(clip->enabled && clip->radius == r - border);
+			assert(clip->box.width == view.current.width);
 			assert(!t->corner_left->node.enabled && !t->corner_right->node.enabled);
 			assert(t->bar->node.x == 0 && t->bar->dst_width == view.current.width);
 		}
@@ -370,6 +385,9 @@ int __wrap_main(void) {
 		view.maximized = VIEW_AXIS_BOTH;
 		ssd_update_margin(ssd); ssd_update_geometry(ssd);
 		assert(!ssd->border.tree->node.enabled);
+		/* Maximized frames are square: no corner pieces or clips. */
+		assert(!ssd->border.subtrees[SSD_ACTIVE].corners[0]->node.enabled);
+		assert(!ssd->titlebar.tree->rounded_clip.enabled);
 		view.maximized = VIEW_AXIS_NONE;
 		ssd_update_margin(ssd); ssd_update_geometry(ssd);
 		assert(ssd->border.tree->node.enabled);

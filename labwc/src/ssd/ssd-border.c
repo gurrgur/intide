@@ -53,6 +53,11 @@ ssd_border_create(struct ssd *ssd)
 		wlr_scene_node_set_position(&subtree->top->node,
 			theme->border_width + corner_width,
 			-(ssd->titlebar.height + theme->border_width));
+
+		for (int i = 0; i < 4; i++) {
+			subtree->corners[i] = lab_wlr_scene_rect_create(parent, 0, 0, color);
+			wlr_scene_node_set_enabled(&subtree->corners[i]->node, false);
+		}
 	}
 
 	/* Maximized and tiled windows have no border, as on Windows. */
@@ -93,14 +98,9 @@ ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node)
 	node->frame_caption = ssd->titlebar.height;
 }
 
-void
-ssd_border_update(struct ssd *ssd)
+static void
+border_update(struct ssd *ssd)
 {
-	if (!ssd) {
-		return;
-	}
-	assert(ssd->border.tree);
-
 	struct view *view = ssd->view;
 	ssd->state.was_tiled = view_is_tiled(view);
 	ssd->state.was_fullscreen = view->fullscreen;
@@ -187,6 +187,85 @@ ssd_border_update(struct ssd *ssd)
 		ssd_reference_client(ssd, &subtree->bottom->node);
 		ssd_reference_client(ssd, &subtree->top->node);
 	}
+}
+
+/*
+ * Rounded frames: shorten the straight edges by the corner radius and draw
+ * each corner as a small rect the renderer clips to the frame's outline and
+ * the inside of the frame. Only the corner squares use the rounded shader.
+ */
+static void
+update_corners(struct ssd *ssd)
+{
+	struct view *view = ssd->view;
+	int border = rc.theme->border_width;
+	struct wlr_box frame = ssd_frame_box(ssd);
+	int radius = MIN(view_frame_corner_radius(view),
+		MIN(frame.width, frame.height) / 2);
+	bool rounded = radius > 0 && ssd->border.tree->node.enabled;
+
+	/* Border-tree coordinates: the tree sits at (-border, 0) */
+	frame.x += border;
+	struct wlr_fbox outer = { 0, 0, frame.width, frame.height };
+	struct wlr_fbox inner = { border, border,
+		frame.width - 2 * border, frame.height - 2 * border };
+	int corner_x[4] = { frame.x, frame.x + frame.width - radius,
+		frame.x, frame.x + frame.width - radius };
+	int corner_y[4] = { frame.y, frame.y,
+		frame.y + frame.height - radius, frame.y + frame.height - radius };
+
+	enum ssd_active_state active;
+	FOR_EACH_ACTIVE_STATE(active) {
+		struct ssd_border_subtree *subtree = &ssd->border.subtrees[active];
+		for (int i = 0; i < 4; i++) {
+			wlr_scene_node_set_enabled(&subtree->corners[i]->node, rounded);
+		}
+		if (!rounded) {
+			continue;
+		}
+		/* Shorten each edge where it meets a corner */
+		struct wlr_scene_rect *sides[2] = { subtree->left, subtree->right };
+		for (int i = 0; i < 2; i++) {
+			struct wlr_scene_node *node = &sides[i]->node;
+			int y1 = MAX(node->y, frame.y + radius);
+			int y2 = MIN(node->y + sides[i]->height,
+				frame.y + frame.height - radius);
+			wlr_scene_node_set_position(node, node->x, y1);
+			wlr_scene_rect_set_size(sides[i], border, MAX(y2 - y1, 0));
+		}
+		struct wlr_scene_rect *ends[2] = { subtree->top, subtree->bottom };
+		for (int i = 0; i < 2; i++) {
+			struct wlr_scene_node *node = &ends[i]->node;
+			int x1 = MAX(node->x, frame.x + radius);
+			int x2 = MIN(node->x + ends[i]->width,
+				frame.x + frame.width - radius);
+			wlr_scene_node_set_position(node, x1, node->y);
+			wlr_scene_rect_set_size(ends[i], MAX(x2 - x1, 0), border);
+		}
+		for (int i = 0; i < 4; i++) {
+			struct wlr_scene_rect *corner = subtree->corners[i];
+			wlr_scene_node_set_position(&corner->node, corner_x[i], corner_y[i]);
+			wlr_scene_rect_set_size(corner, radius, radius);
+			int dx = frame.x - corner_x[i], dy = frame.y - corner_y[i];
+			struct wlr_fbox clip = outer, hole = inner;
+			clip.x += dx; clip.y += dy;
+			hole.x += dx; hole.y += dy;
+			wlr_scene_rect_set_rounded(corner, &clip, radius,
+				&hole, MAX(radius - border, 0));
+		}
+	}
+}
+
+void
+ssd_border_update(struct ssd *ssd)
+{
+	if (!ssd) {
+		return;
+	}
+	assert(ssd->border.tree);
+	border_update(ssd);
+	update_corners(ssd);
+	ssd_update_rounding(ssd);
 }
 
 void

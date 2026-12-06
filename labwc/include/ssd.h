@@ -19,7 +19,6 @@ struct wlr_cursor;
  * discussion on https://github.com/labwc/labwc/pull/1648.  This constant
  * specifies inset as a multiple of visible shadow size.
  */
-#define SSD_SHADOW_INSET 0.3
 
 /* Forward declare arguments */
 struct server;
