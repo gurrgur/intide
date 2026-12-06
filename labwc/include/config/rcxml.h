@@ -79,7 +79,8 @@ struct rcxml {
 	bool hide_maximized_window_titlebar;
 	int gap;
 	enum adaptive_sync_mode adaptive_sync;
-	/* Milliseconds before the predicted vblank at which compositing starts; 0 disables */
+	/* Milliseconds before the predicted vblank at which compositing starts;
+	 * REPAINT_BUDGET_AUTO measures it per output, 0 disables */
 	int compositor_render_budget;
 	/* Milliseconds before compositing starts at which frame callbacks go
 	 * out, up to a refresh; 0: right after the previous composite */

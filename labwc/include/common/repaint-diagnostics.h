@@ -116,33 +116,36 @@ repaint_diag_commit(struct repaint_diagnostics *diag, uint32_t seq, bool buffer)
 	}
 }
 
-static inline void
+/* Outcome of a tracked deferred frame: 1 on time, -1 missed, 0 not tracked. */
+static inline int
 repaint_diag_present(struct repaint_diagnostics *diag, uint32_t seq,
 		bool presented, struct timespec when)
 {
 	if (!diag->awaiting || seq != diag->submitted_seq) {
-		return;
+		return 0;
 	}
 	diag->awaiting = false;
 	if (!presented) {
 		++diag->discarded;
-		return;
+		return 0;
 	}
 	if (when.tv_sec < 0 || when.tv_nsec < 0 || when.tv_nsec >= 1000000000L) {
 		++diag->untracked;
-		return;
+		return 0;
 	}
 	struct timespec threshold;
 	if (!repaint_diag_add_ns(diag->submitted_target,
 			diag->submitted_refresh_ns / 2 + diag->submitted_refresh_ns % 2, &threshold)) {
 		++diag->untracked;
-		return;
+		return 0;
 	}
 	++diag->matched;
 	if (when.tv_sec > threshold.tv_sec
 			|| (when.tv_sec == threshold.tv_sec && when.tv_nsec >= threshold.tv_nsec)) {
 		++diag->missed;
+		return -1;
 	}
+	return 1;
 }
 
 #endif

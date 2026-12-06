@@ -31,8 +31,10 @@ void perf_finish(void);
 /* Run the event loop until server_terminate(); measures each pass. */
 void perf_run_loop(void);
 
-/* GPU timer for this output's next composite; NULL when not tracing. */
-struct wlr_scene_timer *perf_composite_timer(struct output *output);
+/* Tracing is on: composites should be timed (render timer per output) */
+bool perf_active(void);
+/* Render time of a presented composite (scene build + render pass to GPU done) */
+void perf_composite_gpu(struct output *output, int64_t ns);
 /* A composite took @cpu_ns on the main thread; @committed: a frame went out */
 void perf_composite(struct output *output, int64_t cpu_ns, bool committed);
 void perf_present(struct output *output, const struct wlr_output_event_present *event);

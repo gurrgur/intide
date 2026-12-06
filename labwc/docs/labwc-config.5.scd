@@ -173,7 +173,7 @@ this is for compatibility with Openbox.
   <decoration>server</decoration>
   <gap>0</gap>
   <adaptiveSync>no</adaptiveSync>
-  <compositorRenderBudget>0</compositorRenderBudget>
+  <compositorRenderBudget>auto</compositorRenderBudget>
   <clientRenderBudget>0</clientRenderBudget>
   <windowAnimations>yes</windowAnimations>
   <overview>
@@ -237,14 +237,25 @@ this is for compatibility with Openbox.
 	Desktop switching affects every output. Default yes. Disabling this does
 	not disable the native GoToDesktop action or keyboard bindings.
 
-*<core><compositorRenderBudget>* [0..1000]
-	Compositor render budget: integer milliseconds before the next predicted
-	presentation at which compositing starts, applied independently to every
-	output. Default 0 disables late repaint and preserves immediate rendering
-	and callback ordering. Positive values may delay rendering while sending
-	frame callbacks early, so the eventual commit can use newer client
-	content. This is a budget, not a delay: smaller values render later.
-	The deprecated name <maxRenderTime> is still accepted.
+*<core><compositorRenderBudget>* [auto|0..1000]
+	Compositor render budget: how long before the next predicted
+	presentation compositing starts, applied independently to every output.
+	Rendering late lets the frame use newer client content, so input reaches
+	the screen sooner. This is a budget, not a delay: smaller values render
+	later. The deprecated name <maxRenderTime> is still accepted.
+
+	*auto* (default) measures every composite's render latency: compositing
+	start until the frame is ready for scanout, i.e. the longer of the CPU
+	work and the renderer's timer (render pass start until the GPU is done).
+	The budget is the third-longest latency of about the last 128 frames
+	(single slow frames do not count) plus 1 ms for the display deadline,
+	and grows by 1 ms for every deferred frame that still missed its
+	refresh; that penalty decays over about 2 s of on-time frames. It is at least 1 ms and at most one refresh, which renders
+	immediately; so does the first handful of frames, until latencies are
+	known.
+
+	An integer sets a fixed budget in milliseconds. *0* disables late repaint
+	and preserves immediate rendering and callback ordering.
 
 	Only fresh, fixed-refresh DRM presentation timing is used. Unknown or
 	stale timing, adaptive sync, tearing and output reconfiguration fall back
@@ -255,15 +266,15 @@ this is for compatibility with Openbox.
 	of one refresh or more is rejected as implausible. This is a conservative
 	plausibility bound, not a hardware guarantee of maximum vblank lead.
 
-	Calibrate on the actual GPU, display and workload, leaving margin for GPU
-	completion and submission. Too small a budget can miss a refresh and
-	increase latency by a full frame; direct-scanout and callback-paced clients
-	may regress. There is no automatic estimator or guaranteed latency gain.
+	A fixed budget must be calibrated on the actual GPU, display and workload,
+	leaving margin for GPU completion and submission: too small a budget
+	misses refreshes and adds a full frame of latency each time (and can
+	settle at half the refresh rate). Prefer *auto*.
 
 	While enabled, bounded per-output diagnostic counters are collected without
 	per-frame logging. Explicit reconfigure (SIGHUP) prints one labwc-repaint
-	stderr summary per nonempty output interval and resets it. Default 0 is
-	silent. Fallback reasons use the first failed guard; skip_unusable and
+	stderr summary per nonempty output interval and resets it. A budget of 0
+	is silent. Fallback reasons use the first failed guard; skip_unusable and
 	skip_session are skipped frames, not immediate commits. Phase means
 	non-DRM/invalid timing (including an implausible future phase); deadline
 	means stale or insufficient remaining time. Future counts successful

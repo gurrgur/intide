@@ -45,8 +45,6 @@ struct samples {
 struct perf_output {
 	struct output *output;
 	struct wl_list link; /* state.outputs */
-	struct wlr_scene_timer timer;
-	bool timer_pending; /* a timed composite awaits its presentation */
 	struct timespec last_present;
 	bool have_present;
 	int64_t frames, missed;
@@ -225,7 +223,6 @@ perf_output_get(struct output *output, bool create)
 static void
 perf_output_free(struct perf_output *po)
 {
-	wlr_scene_timer_finish(&po->timer);
 	wl_list_remove(&po->link);
 	free(po);
 }
@@ -244,8 +241,9 @@ write_summary(void)
 	wl_list_for_each(po, &state.outputs, link) {
 		fprintf(state.file, "%s{\"name\":", first ? "" : ",");
 		write_string(po->output->wlr_output->name);
-		fprintf(state.file, ",\"frames\":%ld,\"missed\":%ld",
-			(long)po->frames, (long)po->missed);
+		fprintf(state.file, ",\"frames\":%ld,\"missed\":%ld,\"budget_ms\":%.3f",
+			(long)po->frames, (long)po->missed,
+			output_repaint_budget_ns(po->output) / 1e6);
 		samples_write("composite_cpu", &po->composite_cpu);
 		samples_write("composite_gpu", &po->composite_gpu);
 		samples_write("interval", &po->intervals);
@@ -381,22 +379,19 @@ perf_run_loop(void)
 	}
 }
 
-struct wlr_scene_timer *
-perf_composite_timer(struct output *output)
+bool
+perf_active(void)
+{
+	return state.file != NULL;
+}
+
+void
+perf_composite_gpu(struct output *output, int64_t ns)
 {
 	if (!state.file) {
-		return NULL;
+		return;
 	}
-	struct perf_output *po = perf_output_get(output, true);
-	if (po->timer_pending) {
-		/* Not presented (yet): read before the timer is reused */
-		int64_t gpu = wlr_scene_timer_get_duration_ns(&po->timer);
-		if (gpu >= 0) {
-			samples_add(&po->composite_gpu, gpu);
-		}
-		po->timer_pending = false;
-	}
-	return &po->timer;
+	samples_add(&perf_output_get(output, true)->composite_gpu, ns);
 }
 
 void
@@ -410,7 +405,6 @@ perf_composite(struct output *output, int64_t cpu_ns, bool committed)
 	if (committed) {
 		samples_add(&po->composite_cpu, cpu_ns);
 		po->frames++;
-		po->timer_pending = po->timer.render_timer != NULL;
 	}
 }
 
@@ -421,13 +415,6 @@ perf_present(struct output *output, const struct wlr_output_event_present *event
 		return;
 	}
 	struct perf_output *po = perf_output_get(output, true);
-	if (po->timer_pending) {
-		int64_t gpu = wlr_scene_timer_get_duration_ns(&po->timer);
-		if (gpu >= 0) {
-			samples_add(&po->composite_gpu, gpu);
-			po->timer_pending = false;
-		}
-	}
 	if (po->have_present) {
 		int64_t interval = (event->when.tv_sec - po->last_present.tv_sec) * 1000000000LL
 			+ (event->when.tv_nsec - po->last_present.tv_nsec);

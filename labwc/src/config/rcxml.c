@@ -22,6 +22,7 @@
 #include "common/parse-bool.h"
 #include "common/parse-double.h"
 #include "common/repaint.h"
+#include "common/repaint-budget.h"
 #include "common/string-helpers.h"
 #include "common/xml.h"
 #include "config/default-bindings.h"
@@ -1178,13 +1179,13 @@ entry(xmlNode *node, char *nodename, char *content)
 	} else if (!strcasecmp(nodename, "workspaceSwipe.overview.core")) {
 		set_bool(content, &rc.overview_workspace_swipe);
 	} else if (!strcasecmp(nodename, "compositorRenderBudget.core")) {
-		if (!repaint_parse_budget(content, &rc.compositor_render_budget)) {
-			wlr_log(WLR_ERROR, "Invalid compositorRenderBudget (expected integer 0..1000): %s", content);
+		if (!repaint_parse_compositor_budget(content, &rc.compositor_render_budget)) {
+			wlr_log(WLR_ERROR, "Invalid compositorRenderBudget (expected auto or integer 0..1000): %s", content);
 		}
 	} else if (!strcasecmp(nodename, "maxRenderTime.core")) {
 		wlr_log(WLR_ERROR, "<core><maxRenderTime> is deprecated, use <compositorRenderBudget>");
-		if (!repaint_parse_budget(content, &rc.compositor_render_budget)) {
-			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected integer 0..1000): %s", content);
+		if (!repaint_parse_compositor_budget(content, &rc.compositor_render_budget)) {
+			wlr_log(WLR_ERROR, "Invalid maxRenderTime (expected auto or integer 0..1000): %s", content);
 		}
 	} else if (!strcasecmp(nodename, "clientRenderBudget.core")) {
 		if (!repaint_parse_budget(content, &rc.client_render_budget)) {
@@ -1569,7 +1570,7 @@ rcxml_init(void)
 
 	rc.gap = 0;
 	rc.adaptive_sync = LAB_ADAPTIVE_SYNC_DISABLED;
-	rc.compositor_render_budget = 0;
+	rc.compositor_render_budget = REPAINT_BUDGET_AUTO;
 	rc.client_render_budget = 0;
 	rc.window_animations = true;
 	rc.overview_enabled = true;

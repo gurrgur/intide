@@ -4,7 +4,9 @@
 
 #include <wlr/types/wlr_output.h>
 #include "common/edge.h"
+#include <wlr/types/wlr_scene.h>
 #include "common/repaint.h"
+#include "common/repaint-budget.h"
 #include "common/repaint-diagnostics.h"
 
 #define LAB_NR_LAYERS (4)
@@ -34,6 +36,12 @@ struct output {
 	struct wl_event_source *repaint_callback_timer;
 	struct repaint repaint;
 	struct repaint_diagnostics repaint_diag;
+	/* Render latency for the automatic compositor budget (and the trace) */
+	struct repaint_estimator repaint_auto;
+	struct wlr_scene_timer render_timer;
+	bool render_timer_pending; /* a timed composite awaits its presentation */
+	bool render_timer_unsupported; /* renderer without timer queries */
+	int64_t composite_wall_ns; /* CPU path of that composite */
 
 	/*
 	 * Unique power-of-two ID used in bitsets such as view->outputs.
@@ -93,5 +101,8 @@ void output_state_setup_hdr(struct output *output, bool silent);
  */
 void output_set_has_fullscreen_view(struct output *output,
 	bool has_fullscreen_view);
+
+/* Effective compositor render budget of @output in ns (0: immediate) */
+int64_t output_repaint_budget_ns(struct output *output);
 
 #endif // LABWC_OUTPUT_H

@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <string.h>
 #include "common/repaint.h"
+#include "common/repaint-budget.h"
 #include "common/repaint-diagnostics.h"
 
 struct fake {
@@ -341,12 +342,68 @@ static void test_pipelined_callbacks(void)
 	assert(!strcmp(f.calls, "ADCDACD") && !r.callback_deferred);
 }
 
+static void test_auto_budget(void)
+{
+	int budget = 0;
+	assert(repaint_parse_compositor_budget("auto", &budget) && budget == REPAINT_BUDGET_AUTO);
+	assert(repaint_parse_compositor_budget("AUTO", &budget) && budget == REPAINT_BUDGET_AUTO);
+	assert(repaint_parse_compositor_budget("5", &budget) && budget == 5);
+	assert(!repaint_parse_compositor_budget("autox", &budget) && budget == 5);
+
+	const int refresh = 16666666;
+	struct repaint_estimator e = {0};
+	/* Warm-up: a whole refresh, i.e. immediate rendering. */
+	assert(repaint_estimator_budget_ns(&e, refresh) == refresh);
+	for (int i = 0; i < REPAINT_AUTO_WARMUP - 1; i++) {
+		repaint_estimator_sample(&e, 2000000);
+	}
+	assert(repaint_estimator_budget_ns(&e, refresh) == refresh);
+	repaint_estimator_sample(&e, 2000000);
+	assert(repaint_estimator_budget_ns(&e, refresh) == 3000000); /* + margin */
+	repaint_estimator_sample(&e, 0); /* ignored */
+	assert(repaint_estimator_budget_ns(&e, refresh) == 3000000);
+	/* Single spikes are ignored, recurring ones count ... */
+	repaint_estimator_sample(&e, 9000000);
+	repaint_estimator_sample(&e, 3400000);
+	assert(repaint_estimator_budget_ns(&e, refresh) == 3000000);
+	repaint_estimator_sample(&e, 3400000);
+	assert(repaint_estimator_budget_ns(&e, refresh) == 4400000);
+	/* ... until it leaves the window. */
+	for (int i = 0; i < REPAINT_AUTO_WINDOW; i++) {
+		repaint_estimator_sample(&e, 2000000);
+	}
+	assert(repaint_estimator_budget_ns(&e, refresh) == 3000000);
+	/* Misses add a step each, capped; on-time frames shed it slowly. */
+	repaint_estimator_outcome(&e, true, refresh);
+	repaint_estimator_outcome(&e, true, refresh);
+	assert(repaint_estimator_budget_ns(&e, refresh) == 5000000);
+	for (int i = 0; i < REPAINT_AUTO_DECAY_FRAMES; i++) {
+		repaint_estimator_outcome(&e, false, refresh);
+	}
+	assert(repaint_estimator_budget_ns(&e, refresh) > 3990000
+		&& repaint_estimator_budget_ns(&e, refresh) < 4010000);
+	for (int i = 0; i < 40; i++) {
+		repaint_estimator_outcome(&e, true, refresh);
+	}
+	assert(e.penalty_ns == refresh);
+	assert(repaint_estimator_budget_ns(&e, refresh) == refresh); /* immediate */
+	/* Floor: a tiny latency still leaves the minimum. */
+	repaint_estimator_reset(&e);
+	for (int i = 0; i < REPAINT_AUTO_WARMUP; i++) {
+		repaint_estimator_sample(&e, 1);
+	}
+	assert(repaint_estimator_budget_ns(&e, refresh) == REPAINT_AUTO_MARGIN_NS + 1);
+	assert(repaint_budget_ms(3000000) == 3 && repaint_budget_ms(3000001) == 4);
+	assert(repaint_budget_ms(refresh) == 17); /* >= the remaining time: immediate */
+}
+
 int main(void)
 {
 	test_diagnostics();
 	test_future_phase();
 	test_client_budget();
 	test_pipelined_callbacks();
+	test_auto_budget();
 	int budget = 7;
 	const char *bad[] = { "", "-1", "1001", "1ms", "1.5", "1 ",
 		"99999999999999999999999999999999" };

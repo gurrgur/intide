@@ -16,6 +16,7 @@
 #include <strings.h>
 #include <wlr/backend/wayland.h>
 #include <wlr/config.h>
+#include <wlr/render/pixman.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_ext_workspace_v1.h>
 #include <wlr/types/wlr_gamma_control_v1.h>
@@ -284,6 +285,49 @@ output_defer_guard(struct output *output)
 	}, true, 1);
 }
 
+int64_t
+output_repaint_budget_ns(struct output *output)
+{
+	if (rc.compositor_render_budget != REPAINT_BUDGET_AUTO) {
+		return (int64_t)rc.compositor_render_budget * 1000000;
+	}
+	/* Without a known refresh nothing is deferred anyway. */
+	int refresh_ns = output->repaint.refresh_ns > 0 ? output->repaint.refresh_ns : 16666667;
+	return repaint_estimator_budget_ns(&output->repaint_auto, refresh_ns);
+}
+
+static int
+output_repaint_budget_ms(struct output *output)
+{
+	return repaint_budget_ms(output_repaint_budget_ns(output));
+}
+
+static int64_t
+timespec_diff_ns(struct timespec a, struct timespec b)
+{
+	return (b.tv_sec - a.tv_sec) * 1000000000LL + (b.tv_nsec - a.tv_nsec);
+}
+
+/* A presented (DRM: the GPU is done) composite's render latency, for the
+ * budget and the trace */
+static void
+repaint_sample_latency(struct output *output)
+{
+	if (!output->render_timer_pending) {
+		return;
+	}
+	output->render_timer_pending = false;
+	/* Scene build plus render pass start until the GPU is done (scene
+	 * build only without timer queries) */
+	int64_t render = output->render_timer_unsupported ? -1
+		: wlr_scene_timer_get_duration_ns(&output->render_timer);
+	if (render >= 0 && output->render_timer.render_timer) {
+		perf_composite_gpu(output, render);
+	}
+	int64_t latency = render > output->composite_wall_ns ? render : output->composite_wall_ns;
+	repaint_estimator_sample(&output->repaint_auto, latency);
+}
+
 static void
 repaint_commit(void *data)
 {
@@ -291,20 +335,38 @@ repaint_commit(void *data)
 	output->pending.tearing_page_flip = output_get_tearing_allowance(output);
 	window_animations_before_composite(output->wlr_output);
 	uint32_t seq = output->wlr_output->commit_seq;
-	struct wlr_scene_timer *timer = perf_composite_timer(output);
-	struct timespec start = {0}, end = {0};
-	if (timer) {
+	/* Late repaint needs DRM timing: only there does auto need latencies. */
+	bool timed = perf_active() || (rc.compositor_render_budget == REPAINT_BUDGET_AUTO
+		&& wlr_output_is_drm(output->wlr_output));
+	/* Not read at presentation (none yet, or not DRM): before reuse. */
+	repaint_sample_latency(output);
+	struct timespec start = {0}, end = {0}, wall_start = {0}, wall_end = {0};
+	if (timed) {
 		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &start);
+		clock_gettime(CLOCK_MONOTONIC, &wall_start);
 	}
-	lab_wlr_scene_output_commit(output->scene_output, &output->pending, timer);
+	/* Without timer queries wlroots would log an error per frame: after the
+	 * first miss, latency is the CPU wall time alone. */
+	bool render_timed = timed && !output->render_timer_unsupported;
+	lab_wlr_scene_output_commit(output->scene_output, &output->pending,
+		render_timed ? &output->render_timer : NULL);
 	bool committed = output->wlr_output->commit_seq != seq;
-	if (timer) {
+	if (render_timed && committed && !output->render_timer.render_timer
+			&& !wlr_renderer_is_pixman(server.renderer)) {
+		output->render_timer_unsupported = true;
+	}
+	if (timed) {
 		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end);
-		perf_composite(output, (end.tv_sec - start.tv_sec) * 1000000000LL
-			+ (end.tv_nsec - start.tv_nsec), committed);
+		clock_gettime(CLOCK_MONOTONIC, &wall_end);
+		perf_composite(output, timespec_diff_ns(start, end), committed);
+		if (committed) {
+			output->composite_wall_ns = timespec_diff_ns(wall_start, wall_end);
+			output->render_timer_pending = true;
+		}
 	}
 	window_animations_after_composite(output->wlr_output, committed);
 }
+
 
 static void
 repaint_frame_done(void *data)
@@ -321,7 +383,7 @@ repaint_arm(void *data, int delay_ms)
 	struct output *output = data;
 	bool armed = output->repaint_timer
 		&& wl_event_source_timer_update(output->repaint_timer, delay_ms) == 0;
-	if (rc.compositor_render_budget > 0 && !armed) {
+	if (rc.compositor_render_budget != 0 && !armed) {
 		++output->repaint_diag.armfail;
 	}
 	return armed;
@@ -353,9 +415,9 @@ handle_repaint_timer(void *data)
 {
 	struct output *output = data;
 	bool pending = output->repaint.deferred;
-	bool allowed = rc.compositor_render_budget > 0 && output->repaint.valid
+	bool allowed = rc.compositor_render_budget != 0 && output->repaint.valid
 		&& output_defer_guard(output) == REPAINT_READY;
-	if (rc.compositor_render_budget > 0) {
+	if (rc.compositor_render_budget != 0) {
 		++output->repaint_diag.timerfired;
 		if (pending && !allowed) {
 			++output->repaint_diag.timerblocked;
@@ -383,7 +445,7 @@ void
 output_repaint_report(struct output *output)
 {
 	struct repaint_diagnostics *d = &output->repaint_diag;
-	if (rc.compositor_render_budget > 0
+	if (rc.compositor_render_budget != 0
 			&& (d->frames || d->commits || d->timerfired || d->matched || d->discarded)) {
 		fprintf(stderr, "labwc-repaint output=%s compositor_budget_ms=%d"
 			" client_budget_ms=%d heldcallbacks=%"PRIu64
@@ -396,7 +458,7 @@ output_repaint_report(struct output *output)
 			" commits=%"PRIu64" buffers=%"PRIu64" deferredbuffers=%"PRIu64
 			" matched=%"PRIu64" missed=%"PRIu64" discarded=%"PRIu64
 			" untracked=%"PRIu64" awaiting=%d\n",
-			output->wlr_output->name, rc.compositor_render_budget,
+			output->wlr_output->name, output_repaint_budget_ms(output),
 			rc.client_render_budget, d->heldcallbacks,
 			d->frames, d->coalesced, d->deferred, d->future, d->maxahead_ns, d->immediate,
 			d->fallback[REPAINT_UNUSABLE], d->fallback[REPAINT_SESSION],
@@ -429,7 +491,7 @@ handle_repaint_commit(struct wl_listener *listener, void *data)
 {
 	struct output *output = wl_container_of(listener, output, repaint_commit);
 	const struct wlr_output_event_commit *event = data;
-	if (rc.compositor_render_budget > 0) {
+	if (rc.compositor_render_budget != 0) {
 		repaint_diag_commit(&output->repaint_diag, output->wlr_output->commit_seq,
 			event->state->committed & WLR_OUTPUT_STATE_BUFFER);
 	}
@@ -443,10 +505,17 @@ handle_repaint_present(struct wl_listener *listener, void *data)
 {
 	struct output *output = wl_container_of(listener, output, repaint_present);
 	const struct wlr_output_event_present *event = data;
+	if (wlr_output_is_drm(output->wlr_output)) {
+		repaint_sample_latency(output);
+	}
 	perf_present(output, event);
-	if (rc.compositor_render_budget > 0) {
-		repaint_diag_present(&output->repaint_diag, event->commit_seq,
+	if (rc.compositor_render_budget != 0) {
+		int outcome = repaint_diag_present(&output->repaint_diag, event->commit_seq,
 			event->presented, event->when);
+		if (outcome) {
+			repaint_estimator_outcome(&output->repaint_auto, outcome < 0,
+				event->refresh);
+		}
 	}
 	/* Pinned DRM requires monotonic timestamps; other backends stay immediate. */
 	output->repaint.valid = wlr_output_is_drm(output->wlr_output)
@@ -464,11 +533,11 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	 * frame - which is typically at 60 Hz.
 	 */
 	struct output *output = wl_container_of(listener, output, frame);
-	if (rc.compositor_render_budget > 0) {
+	if (rc.compositor_render_budget != 0) {
 		++output->repaint_diag.frames;
 	}
 	if (!output_is_usable(output)) {
-		if (rc.compositor_render_budget > 0) {
+		if (rc.compositor_render_budget != 0) {
 			++output->repaint_diag.fallback[REPAINT_UNUSABLE];
 		}
 		return;
@@ -479,7 +548,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
 	 * skip painting the session when it exists but is not active.
 	 */
 	if (server.session && !server.session->active) {
-		if (rc.compositor_render_budget > 0) {
+		if (rc.compositor_render_budget != 0) {
 			++output->repaint_diag.fallback[REPAINT_SESSION];
 		}
 		return;
@@ -491,6 +560,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
 		repaint_frame_done(output);
 		return;
 	}
+	int budget = output_repaint_budget_ms(output);
 	struct timespec now = { 0 };
 	bool have_time = clock_gettime(CLOCK_MONOTONIC, &now) == 0;
 	enum repaint_reason reason = have_time ? output_defer_guard(output) : REPAINT_PHASE;
@@ -502,7 +572,7 @@ handle_output_frame(struct wl_listener *listener, void *data)
 		if (reason == REPAINT_READY) {
 			if (!repaint_diag_phase_valid(&output->repaint, now)) {
 				reason = REPAINT_PHASE;
-			} else if (!repaint_delay(&output->repaint, rc.compositor_render_budget, &now)) {
+			} else if (!repaint_delay(&output->repaint, budget, &now)) {
 				reason = REPAINT_DEADLINE;
 			}
 		}
@@ -510,8 +580,8 @@ handle_output_frame(struct wl_listener *listener, void *data)
 			++output->repaint_diag.fallback[reason];
 		}
 	}
-	repaint_frame(&output->repaint, rc.compositor_render_budget,
-		rc.client_render_budget, &now, can_defer, &repaint_ops, output);
+	repaint_frame(&output->repaint, budget, rc.client_render_budget, &now, can_defer,
+		&repaint_ops, output);
 	if (!coalesced) {
 		if (output->repaint.deferred) {
 			repaint_diag_armed(&output->repaint_diag, &output->repaint, now);
@@ -527,6 +597,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
 	struct output *output = wl_container_of(listener, output, destroy);
 	struct seat *seat = &server.seat;
 	perf_output_destroyed(output);
+	wlr_scene_timer_finish(&output->render_timer);
 	if (output->repaint_timer) {
 		wl_event_source_remove(output->repaint_timer);
 	}
