@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-# Work in progress, does not build yet.
-exclude = ["crates/wfde-settings"]
 
 [workspace.package]
 version = "0.1.0"
