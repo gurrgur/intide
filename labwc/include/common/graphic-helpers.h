@@ -30,6 +30,13 @@ bool is_pattern_opaque(cairo_pattern_t *pattern);
 /* Draws a border with a specified line width */
 void draw_cairo_border(cairo_t *cairo, struct wlr_fbox fbox, double line_width);
 
+/* Adds a rectangle path with corners rounded by @radius (clamped) */
+void cairo_rounded_rectangle(cairo_t *cairo, struct wlr_fbox fbox, double radius);
+
+/* Draws a border with rounded corners; @radius is that of its outer edge */
+void draw_cairo_rounded_border(cairo_t *cairo, struct wlr_fbox fbox,
+	double line_width, double radius);
+
 /* Converts X11 color name to ARGB32 (with alpha = 255) */
 bool lookup_named_color(const char *name, uint32_t *argb);
 

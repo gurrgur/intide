@@ -98,18 +98,19 @@ _osd_update(void)
 
 		cairo = cairo_create(buffer->surface);
 
-		/* Background */
-		set_cairo_color(cairo, theme->osd_bg_color);
-		cairo_rectangle(cairo, 0, 0, width, height);
-		cairo_fill(cairo);
-
-		/* Border */
-		set_cairo_color(cairo, theme->osd_border_color);
+		/* Background, rounded like window frames (corners stay clear) */
 		struct wlr_fbox border_fbox = {
 			.width = width,
 			.height = height,
 		};
-		draw_cairo_border(cairo, border_fbox, theme->osd_border_width);
+		set_cairo_color(cairo, theme->osd_bg_color);
+		cairo_rounded_rectangle(cairo, border_fbox, rc.corner_radius);
+		cairo_fill(cairo);
+
+		/* Border */
+		set_cairo_color(cairo, theme->osd_border_color);
+		draw_cairo_rounded_border(cairo, border_fbox, theme->osd_border_width,
+			rc.corner_radius);
 
 		/* Boxes */
 		uint16_t x;
@@ -124,11 +125,13 @@ _osd_update(void)
 					.width = rect_width,
 					.height = rect_height,
 				};
-				draw_cairo_border(cairo, fbox,
-					theme->osd_workspace_switcher_boxes_border_width);
+				/* Desktop boxes: half the radius, nested in the panel */
+				double box_radius = rc.corner_radius / 2.0;
+				draw_cairo_rounded_border(cairo, fbox,
+					theme->osd_workspace_switcher_boxes_border_width,
+					box_radius);
 				if (active) {
-					cairo_rectangle(cairo, x, margin,
-						rect_width, rect_height);
+					cairo_rounded_rectangle(cairo, fbox, box_radius);
 					cairo_fill(cairo);
 				}
 				x += rect_width + padding;

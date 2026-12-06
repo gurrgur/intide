@@ -2,7 +2,8 @@
 
 #include "common/graphic-helpers.h"
 #include <cairo.h>
-#include <glib.h> /* g_ascii_strcasecmp */
+#include <glib.h> /* g_ascii_strcasecmp, G_PI */
+#include <math.h>
 #include <wlr/util/box.h>
 #include "common/macros.h"
 #include "xcolor-table.h"
@@ -22,6 +23,39 @@ draw_cairo_border(cairo_t *cairo, struct wlr_fbox fbox, double line_width)
 	cairo_rectangle(cairo, fbox.x, fbox.y, fbox.width, fbox.height);
 	cairo_stroke(cairo);
 
+	cairo_restore(cairo);
+}
+
+void
+cairo_rounded_rectangle(cairo_t *cairo, struct wlr_fbox fbox, double radius)
+{
+	radius = fmax(0, fmin(radius, fmin(fbox.width, fbox.height) / 2));
+	if (radius <= 0) {
+		cairo_rectangle(cairo, fbox.x, fbox.y, fbox.width, fbox.height);
+		return;
+	}
+	double x = fbox.x, y = fbox.y, w = fbox.width, h = fbox.height;
+	cairo_new_sub_path(cairo);
+	cairo_arc(cairo, x + w - radius, y + radius, radius, -G_PI / 2, 0);
+	cairo_arc(cairo, x + w - radius, y + h - radius, radius, 0, G_PI / 2);
+	cairo_arc(cairo, x + radius, y + h - radius, radius, G_PI / 2, G_PI);
+	cairo_arc(cairo, x + radius, y + radius, radius, G_PI, 3 * G_PI / 2);
+	cairo_close_path(cairo);
+}
+
+void
+draw_cairo_rounded_border(cairo_t *cairo, struct wlr_fbox fbox,
+		double line_width, double radius)
+{
+	cairo_save(cairo);
+	/* The stroke is centered on the path: inset it by half the width */
+	fbox.x += line_width / 2.0;
+	fbox.y += line_width / 2.0;
+	fbox.width -= line_width;
+	fbox.height -= line_width;
+	cairo_set_line_width(cairo, line_width);
+	cairo_rounded_rectangle(cairo, fbox, radius - line_width / 2.0);
+	cairo_stroke(cairo);
 	cairo_restore(cairo);
 }
 
