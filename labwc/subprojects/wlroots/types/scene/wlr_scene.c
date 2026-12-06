@@ -335,17 +335,26 @@ static float scene_node_tree_opacity(struct wlr_scene_node *node) {
 	return opacity;
 }
 
-/* The nearest ancestor tree's rounded clip, and that tree's layout position */
-static const struct wlr_scene_rounded_rect *scene_node_inherited_rounded_clip(
-		struct wlr_scene_node *node, double *tree_x, double *tree_y) {
+/* The nearest ancestor tree with a rounded clip */
+static struct wlr_scene_tree *scene_node_rounded_clip_tree(struct wlr_scene_node *node) {
 	for (struct wlr_scene_tree *tree = node->parent; tree;
 			tree = tree->node.parent) {
 		if (tree->rounded_clip.enabled) {
-			wlr_scene_node_coords_f(&tree->node, tree_x, tree_y);
-			return &tree->rounded_clip;
+			return tree;
 		}
 	}
 	return NULL;
+}
+
+/* The nearest ancestor tree's rounded clip, and that tree's layout position */
+static const struct wlr_scene_rounded_rect *scene_node_inherited_rounded_clip(
+		struct wlr_scene_node *node, double *tree_x, double *tree_y) {
+	struct wlr_scene_tree *tree = scene_node_rounded_clip_tree(node);
+	if (!tree) {
+		return NULL;
+	}
+	wlr_scene_node_coords_f(&tree->node, tree_x, tree_y);
+	return &tree->rounded_clip;
 }
 
 /* Logical pixels fully inside @shape at @x/@y: without the corner squares */
@@ -1758,6 +1767,32 @@ static struct wlr_render_rounded_rect project_rounded_rect(
 }
 
 /*
+ * A tree's rounded clip that follows a client (rounded_clip_reference),
+ * projected like decoration edges: content cut to a border's inner edge
+ * meets that edge exactly, with neither a gap nor an overlap, wherever a
+ * native-size client buffer rounds differently from logical coordinates.
+ */
+static void project_tree_clip_frame(struct wlr_scene_tree *tree, double lx, double ly,
+		const struct render_data *data, struct wlr_render_rounded_rect *clip) {
+	struct frame_projection frame;
+	if (!tree->rounded_clip_reference || !frame_projection_for(tree->rounded_clip_reference,
+			tree->rounded_clip_client, tree->rounded_clip_caption, &tree->node,
+			lx - data->logical.x, ly - data->logical.y, data->scale, &frame)) {
+		return;
+	}
+	const struct wlr_scene_rounded_rect *shape = &tree->rounded_clip;
+	struct wlr_box box = frame_project_box(&frame, (struct wlr_fbox){
+		lx - data->logical.x + shape->box.x, ly - data->logical.y + shape->box.y,
+		shape->box.width, shape->box.height});
+	struct wlr_fbox fbox = {box.x, box.y, box.width, box.height};
+	wlr_fbox_transform(&fbox, &fbox, wlr_output_transform_invert(data->transform),
+		data->trans_width, data->trans_height);
+	fbox.x -= data->tile_x;
+	fbox.y -= data->tile_y;
+	clip->box = fbox;
+}
+
+/*
  * A decoration rect's own shapes, projected like its edges: rounded border
  * corners meet the floored straight edges, and a hole concentric with the
  * clip keeps a ring exactly as thick as those edges.
@@ -1815,12 +1850,17 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 	logical_to_buffer_coords(&opaque, data, false);
 	pixman_region32_subtract(&opaque, render_region, &opaque);
 
-	double tree_x, tree_y;
-	const struct wlr_scene_rounded_rect *inherited =
-		scene_node_inherited_rounded_clip(node, &tree_x, &tree_y);
-	struct wlr_render_rounded_rect rounded_clip = inherited ?
-		project_rounded_rect(inherited, tree_x, tree_y, data) :
+	double tree_x = 0, tree_y = 0;
+	struct wlr_scene_tree *clip_tree = scene_node_rounded_clip_tree(node);
+	if (clip_tree) {
+		wlr_scene_node_coords_f(&clip_tree->node, &tree_x, &tree_y);
+	}
+	struct wlr_render_rounded_rect rounded_clip = clip_tree ?
+		project_rounded_rect(&clip_tree->rounded_clip, tree_x, tree_y, data) :
 		(struct wlr_render_rounded_rect){0};
+	if (clip_tree) {
+		project_tree_clip_frame(clip_tree, tree_x, tree_y, data, &rounded_clip);
+	}
 	float fade = scene_node_tree_opacity(node);
 
 	switch (node->type) {

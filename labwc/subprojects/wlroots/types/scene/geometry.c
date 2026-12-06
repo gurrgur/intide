@@ -118,21 +118,29 @@ struct frame_projection {
 	double caption, scale;
 };
 
+/* @node (at output-local logical @x/@y) follows client @client (relative
+ * to @node, with @caption above it) of @reference here. */
+static bool frame_projection_for(struct wlr_scene_tree *reference, struct wlr_fbox client,
+		double caption, struct wlr_scene_node *node, double x, double y,
+		double scale, struct frame_projection *frame) {
+	double nx, ny;
+	wlr_scene_node_coords_f(node, &nx, &ny);
+	client.x += nx; client.y += ny;
+	if (!scene_project_reference(&reference->node, client, nx - x, ny - y,
+			scale, &frame->projected)) return false;
+	client.x -= nx - x; client.y -= ny - y;
+	frame->client = client;
+	frame->caption = caption;
+	frame->scale = scale;
+	return true;
+}
+
 /* @node (at output-local logical @x/@y) follows its frame reference here. */
 static bool scene_frame_projection(struct wlr_scene_node *node, double x, double y,
 		double scale, struct frame_projection *frame) {
 	if (!node->frame_reference || node->type == WLR_SCENE_NODE_TREE) return false;
-	double nx, ny;
-	wlr_scene_node_coords_f(node, &nx, &ny);
-	struct wlr_fbox client = node->frame_client;
-	client.x += nx; client.y += ny;
-	if (!scene_project_reference(&node->frame_reference->node, client, nx - x, ny - y,
-			scale, &frame->projected)) return false;
-	client.x -= nx - x; client.y -= ny - y;
-	frame->client = client;
-	frame->caption = node->frame_caption;
-	frame->scale = scale;
-	return true;
+	return frame_projection_for(node->frame_reference, node->frame_client,
+		node->frame_caption, node, x, y, scale, frame);
 }
 
 /* Any output-local logical box of a decoration, projected like its edges:

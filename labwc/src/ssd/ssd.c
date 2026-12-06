@@ -165,11 +165,13 @@ ssd_frame_box(struct ssd *ssd)
 
 /* Clip @tree to @box (view scene-tree coordinates), or not at all */
 static void
-set_rounded_clip(struct view *view, struct wlr_scene_tree *tree,
+set_rounded_clip(struct ssd *ssd, struct wlr_scene_tree *tree,
 		const struct wlr_fbox *box, float radius)
 {
+	struct view *view = ssd->view;
 	if (!box) {
 		wlr_scene_tree_set_rounded_clip(tree, NULL, 0);
+		tree->rounded_clip_reference = NULL;
 		return;
 	}
 	double x = 0, y = 0;
@@ -180,6 +182,15 @@ set_rounded_clip(struct view *view, struct wlr_scene_tree *tree,
 		y += node->y;
 	}
 	struct wlr_fbox local = { box->x - x, box->y - y, box->width, box->height };
+	/*
+	 * Projected like the border's edges (see ssd_reference_client), so
+	 * the clip meets the border's inner edge at fractional scales.
+	 */
+	view->scene_tree->node.frame_reference_root = true;
+	tree->rounded_clip_reference = view->scene_tree;
+	tree->rounded_clip_client = (struct wlr_fbox){ -x, -y, view->current.width,
+		view_effective_height(view, /* use_pending */ false) };
+	tree->rounded_clip_caption = ssd->titlebar.height;
 	wlr_scene_tree_set_rounded_clip(tree, &local, radius);
 }
 
@@ -196,9 +207,9 @@ ssd_update_rounding(struct ssd *ssd)
 		frame.width - 2 * border, frame.height - 2 * border };
 	int inner_radius = radius - border;
 	const struct wlr_fbox *clip = inner_radius > 0 ? &inner : NULL;
-	set_rounded_clip(view, ssd->titlebar.tree, clip, inner_radius);
+	set_rounded_clip(ssd, ssd->titlebar.tree, clip, inner_radius);
 	if (view->content_tree) {
-		set_rounded_clip(view, view->content_tree, clip, inner_radius);
+		set_rounded_clip(ssd, view->content_tree, clip, inner_radius);
 	}
 }
 
@@ -350,6 +361,7 @@ ssd_destroy(struct ssd *ssd)
 
 	if (view->content_tree) {
 		wlr_scene_tree_set_rounded_clip(view->content_tree, NULL, 0);
+		view->content_tree->rounded_clip_reference = NULL;
 	}
 
 	/* Destroy subcomponents */

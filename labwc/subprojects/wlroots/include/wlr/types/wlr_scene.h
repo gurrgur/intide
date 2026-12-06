@@ -117,6 +117,12 @@ struct wlr_scene_tree {
 
 	// private: descendants are drawn only inside; the nearest such tree wins
 	struct wlr_scene_rounded_rect rounded_clip;
+	// private: project rounded_clip like decoration edges following this
+	// client (see wlr_scene_node.frame_reference), e.g. a window's content
+	// cut to its border's inner edge; client bounds relative to this tree
+	struct wlr_scene_tree *rounded_clip_reference;
+	struct wlr_fbox rounded_clip_client;
+	double rounded_clip_caption;
 	// private: multiplies the alpha of every descendant; 1 by default
 	float opacity;
 };
