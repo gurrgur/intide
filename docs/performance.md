@@ -33,7 +33,7 @@ on a running session with `kill -USR2 $LABWC_PID` (written to
   2560x1440. It doesn't touch the running desktop. Scenarios:
   `idle`, `churn` (open/close with animations), `drag` and `resize` (Alt+drag),
   `switcher` (Alt+Tab), `overview`, `maximize` (crossfade), `capture`
-  (screencopy readback with `grim`), `stress` (16 windows, 4 redrawing
+  (screencast-like shm readback into one reused buffer), `stress` (16 windows, 4 redrawing
   constantly, while dragging). Input comes from `labwc-wfde-input`, installed
   with labwc-wfde; windows are terminal windows (foot, alacritty, kitty or
   weston-terminal).

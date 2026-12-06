@@ -240,8 +240,9 @@ def scenarios(term, w, h):
         "switcher": f"{opened(6)} sleep 1; MARK; $IN switcher 8 300",
         "overview": f"{opened(5)} sleep 1; MARK; " + "$IN key leftmeta w; sleep 0.8; " * 8,
         "maximize": f"{opened(2)} sleep 1; MARK; " + "$IN key leftmeta up; sleep 0.7; " * 8,
-        "capture": f"{opened(3)} {busy} sleep 1; MARK; "
-                   "end=$(($(date +%s)+4)); while [ $(date +%s) -lt $end ]; do grim -t ppm - >/dev/null; done",
+        # Screencast-like: one reused shm buffer (fresh buffers per frame would
+        # mostly measure page faults in the client's memory).
+        "capture": f"{opened(3)} {busy} sleep 1; MARK; $IN capture 4",
         "stress": f"{opened(16)} {busy * 4} sleep 1.5; MARK; " + "".join(
             f"$IN drag {cx} {cy} {cx + 300} {cy + 150} 700 alt; $IN drag {cx + 300} {cy + 150} {cx} {cy} 700 alt; "
             for _ in range(2)),
