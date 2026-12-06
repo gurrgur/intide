@@ -3,9 +3,14 @@ Section: x11
 Priority: optional
 Maintainer: gurrgur <marcus.gursch@gmail.com>
 Build-Depends:
+ cargo,
  debhelper-compat (= 13),
  cmake,
  dh-python,
+ libadwaita-1-dev,
+ libgtk-4-dev,
+ libgtk4-layer-shell-dev,
+ libwireplumber-0.5-dev,
  gsettings-desktop-schemas,
  libjson-c-dev,
  libkf6config-dev,
@@ -18,6 +23,7 @@ Build-Depends:
  python3-gi,
  qt6-base-dev,
  qt6-base-private-dev,
+ rustc,
 Standards-Version: 4.7.2
 Rules-Requires-Root: no
 
@@ -65,10 +71,8 @@ Depends:
  ${shlibs:Depends},
 Recommends:
  gammastep,
- gir1.2-playerctl-2.0,
  gnome-keyring,
  network-manager-gnome,
- playerctl,
  power-profiles-daemon,
  qtwayland5,
 Suggests:

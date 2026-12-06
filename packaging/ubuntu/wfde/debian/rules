@@ -14,4 +14,4 @@ override_dh_auto_configure:
 # Run headless unit/native checks; GTK UI and nested compositor checks stay opt-in.
 override_dh_auto_test:
 	dh_auto_test -- labwc_backend labwc_config labwc_overview session_env \
-		labwc_session session_lifetime caffeine display_backend display_native labwc_frames
+		labwc_session session_lifetime display_backend display_native labwc_frames
