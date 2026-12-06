@@ -176,7 +176,7 @@ void wlr_scene_node_destroy(struct wlr_scene_node *node) {
 
 static void scene_tree_init(struct wlr_scene_tree *tree,
 		struct wlr_scene_tree *parent) {
-	*tree = (struct wlr_scene_tree){0};
+	*tree = (struct wlr_scene_tree){ .opacity = 1 };
 	scene_node_init(&tree->node, WLR_SCENE_NODE_TREE, parent);
 	wl_list_init(&tree->children);
 }
@@ -326,6 +326,15 @@ static bool scene_rect_shaped(const struct wlr_scene_rect *rect) {
 	return rect->rounded_clip.enabled || rect->rounded_hole.enabled || rect->shadow.enabled;
 }
 
+/* Product of the opacities of @node's ancestor trees */
+static float scene_node_tree_opacity(struct wlr_scene_node *node) {
+	float opacity = 1;
+	for (struct wlr_scene_tree *tree = node->parent; tree; tree = tree->node.parent) {
+		opacity *= tree->opacity;
+	}
+	return opacity;
+}
+
 /* The nearest ancestor tree's rounded clip, and that tree's layout position */
 static const struct wlr_scene_rounded_rect *scene_node_inherited_rounded_clip(
 		struct wlr_scene_node *node, double *tree_x, double *tree_y) {
@@ -399,7 +408,8 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, double x, doub
 		pixman_region32_clear(opaque);
 		return;
 	}
-	if (node->type == WLR_SCENE_NODE_RECT && scene_rect_shaped(wlr_scene_rect_from_node(node))) {
+	if ((node->type == WLR_SCENE_NODE_RECT && scene_rect_shaped(wlr_scene_rect_from_node(node)))
+			|| scene_node_tree_opacity(node) < 1) {
 		pixman_region32_clear(opaque);
 		return;
 	}
@@ -978,6 +988,14 @@ static bool rounded_rect_set(struct wlr_scene_rounded_rect *shape,
 void wlr_scene_tree_set_rounded_clip(struct wlr_scene_tree *tree,
 		const struct wlr_fbox *box, float radius) {
 	if (rounded_rect_set(&tree->rounded_clip, box, radius)) {
+		scene_node_update(&tree->node, NULL);
+	}
+}
+
+void wlr_scene_tree_set_opacity(struct wlr_scene_tree *tree, float opacity) {
+	opacity = isfinite(opacity) ? fminf(fmaxf(opacity, 0), 1) : 1;
+	if (tree->opacity != opacity) {
+		tree->opacity = opacity;
 		scene_node_update(&tree->node, NULL);
 	}
 }
@@ -1763,6 +1781,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 	struct wlr_render_rounded_rect rounded_clip = inherited ?
 		project_rounded_rect(inherited, tree_x, tree_y, data) :
 		(struct wlr_render_rounded_rect){0};
+	float fade = scene_node_tree_opacity(node);
 
 	switch (node->type) {
 	case WLR_SCENE_NODE_TREE:
@@ -1782,10 +1801,10 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
 			.box = dst_box,
 			.color = {
-				.r = scene_rect->color[0],
-				.g = scene_rect->color[1],
-				.b = scene_rect->color[2],
-				.a = scene_rect->color[3],
+				.r = scene_rect->color[0] * fade,
+				.g = scene_rect->color[1] * fade,
+				.b = scene_rect->color[2] * fade,
+				.a = scene_rect->color[3] * fade,
 			},
 			.clip = render_region,
 			.rounded_clip = rounded_clip,
@@ -1800,14 +1819,15 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 
 		if (scene_buffer->is_single_pixel_buffer) {
 			// Render the buffer as a rect, this is likely to be more efficient
+			float spb_opacity = scene_buffer->opacity * fade;
 			wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
 				.box = dst_box,
 				.color = {
-					.r = (float)scene_buffer->single_pixel_buffer_color[0] / (float)UINT32_MAX * scene_buffer->opacity,
-					.g = (float)scene_buffer->single_pixel_buffer_color[1] / (float)UINT32_MAX * scene_buffer->opacity,
-					.b = (float)scene_buffer->single_pixel_buffer_color[2] / (float)UINT32_MAX * scene_buffer->opacity,
+					.r = (float)scene_buffer->single_pixel_buffer_color[0] / (float)UINT32_MAX * spb_opacity,
+					.g = (float)scene_buffer->single_pixel_buffer_color[1] / (float)UINT32_MAX * spb_opacity,
+					.b = (float)scene_buffer->single_pixel_buffer_color[2] / (float)UINT32_MAX * spb_opacity,
 					.a = (float)scene_buffer->single_pixel_buffer_color[3] /
-						(float)UINT32_MAX * scene_buffer->opacity,
+						(float)UINT32_MAX * spb_opacity,
 				},
 				.clip = render_region,
 				.rounded_clip = rounded_clip,
@@ -1838,7 +1858,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 			WLR_COLOR_TRANSFER_FUNCTION_SRGB, &srgb_lum);
 		float luminance_multiplier = get_luminance_multiplier(&src_lum, &srgb_lum);
 
-		float opacity = scene_buffer->opacity;
+		float opacity = scene_buffer->opacity * fade;
 		wlr_render_pass_add_texture(data->render_pass, &(struct wlr_render_texture_options) {
 			.texture = texture,
 			.src_box = scene_buffer->src_box,
@@ -1848,7 +1868,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 			.alpha = &opacity,
 			.filter_mode = scene_buffer->filter_mode,
 			/* Clamp-to-edge preserves alpha one, even outside conservative coverage. */
-			.blend_mode = scene_buffer->buffer_is_opaque && scene_buffer->opacity == 1 ?
+			.blend_mode = scene_buffer->buffer_is_opaque && opacity == 1 ?
 				WLR_RENDER_BLEND_MODE_NONE :
 				data->snapshot || !data->output->scene->calculate_visibility ||
 					!pixman_region32_empty(&opaque) ?
@@ -2262,6 +2282,7 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 	// into issues regarding damage region expansion).
 	if (node->type == WLR_SCENE_NODE_RECT && data->calculate_visibility &&
 			!scene_rect_shaped(wlr_scene_rect_from_node(node)) &&
+			scene_node_tree_opacity(node) == 1 &&
 			(!data->fractional_scale || data->render_list->size == 0)) {
 		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
 		float *black = (float[4]){ 0.f, 0.f, 0.f, 1.f };
@@ -2276,7 +2297,7 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
 			(!data->fractional_scale || data->render_list->size == 0)) {
 		struct wlr_scene_buffer *scene_buffer = wlr_scene_buffer_from_node(node);
 
-		if (scene_buffer_is_black_opaque(scene_buffer)) {
+		if (scene_buffer_is_black_opaque(scene_buffer) && scene_node_tree_opacity(node) == 1) {
 			return false;
 		}
 	}
@@ -2389,7 +2410,8 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
 
 	double tree_x, tree_y;
 	if (!scene_output->scene->direct_scanout || node->animation_snapshot ||
-			scene_node_inherited_rounded_clip(node, &tree_x, &tree_y)) {
+			scene_node_inherited_rounded_clip(node, &tree_x, &tree_y) ||
+			scene_node_tree_opacity(node) < 1) {
 		return SCANOUT_INELIGIBLE;
 	}
 	for (struct wlr_scene_node *ancestor = node; ancestor;

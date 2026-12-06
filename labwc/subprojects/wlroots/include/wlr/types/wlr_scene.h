@@ -117,6 +117,8 @@ struct wlr_scene_tree {
 
 	// private: descendants are drawn only inside; the nearest such tree wins
 	struct wlr_scene_rounded_rect rounded_clip;
+	// private: multiplies the alpha of every descendant; 1 by default
+	float opacity;
 };
 
 /** The root scene-graph node. */
@@ -456,6 +458,10 @@ struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
  */
 void wlr_scene_tree_set_rounded_clip(struct wlr_scene_tree *tree,
 	const struct wlr_fbox *box, float radius);
+/* Fade every buffer and rect below @tree by @opacity (0..1). Each is drawn
+ * with its alpha scaled, not composited as a group; nothing below a tree with
+ * opacity < 1 is opaque or scanned out. */
+void wlr_scene_tree_set_opacity(struct wlr_scene_tree *tree, float opacity);
 /* Draw @rect only inside @clip and outside @hole. Hidden without renderer support. */
 void wlr_scene_rect_set_rounded(struct wlr_scene_rect *rect,
 	const struct wlr_fbox *clip, float clip_radius,
