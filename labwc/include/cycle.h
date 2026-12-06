@@ -53,6 +53,7 @@ struct cycle_filter {
 
 struct cycle_state {
 	struct view *selected_view;
+	struct view *hovered_view; /* item under the pointer, if any */
 	struct wl_list views;
 	struct wl_list osd_outputs; /* struct cycle_osd_output.link */
 	bool preview_was_shaded;
@@ -109,6 +110,12 @@ void cycle_immediate(enum lab_cycle_dir direction,
 
 /* Focus the clicked window and close OSD */
 void cycle_on_cursor_release(struct wlr_scene_node *node);
+
+/* Highlight the item of @node (an OSD item node) under the pointer, or none */
+void cycle_on_cursor_motion(struct wlr_scene_node *node);
+
+/* Hover highlight color: the selection's tint at half strength */
+void cycle_osd_hover_color(float out[4]);
 
 /* Used by osd.c internally to render window switcher fields */
 void cycle_osd_field_get_content(struct cycle_osd_field *field,

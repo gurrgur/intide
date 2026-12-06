@@ -23,7 +23,9 @@ struct cycle_osd_thumbnail_item {
 	struct cycle_osd_item base;
 	struct scaled_font_buffer *normal_label;
 	struct scaled_font_buffer *active_label;
+	struct scaled_font_buffer *hover_label;
 	struct lab_scene_rect *active_bg;
+	struct lab_scene_rect *hover_bg;
 };
 
 /*
@@ -114,6 +116,17 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
 	item->base.tree = tree;
 	item->base.view = view;
 
+	/* background for the item under the pointer */
+	float hover_color[4];
+	cycle_osd_hover_color(hover_color);
+	item->hover_bg = lab_scene_rect_create(tree, &(struct lab_scene_rect_options){
+		.bg_color = hover_color,
+		.width = switcher_theme->item_width,
+		.height = switcher_theme->item_height,
+		.corner_radius = rc.corner_radius,
+	});
+	wlr_scene_node_set_enabled(&item->hover_bg->tree->node, false);
+
 	/* background for selected item */
 	struct lab_scene_rect_options opts = {
 		.border_colors = (float *[1]) { switcher_theme->item_active_border_color },
@@ -158,6 +171,8 @@ create_item_scene(struct wlr_scene_tree *parent, struct view *view,
 	item->active_label = create_label(tree, view,
 		switcher_theme, theme->osd_label_text_color,
 		switcher_theme->item_active_bg_color, title_y);
+	item->hover_label = create_label(tree, view,
+		switcher_theme, theme->osd_label_text_color, hover_color, title_y);
 
 	/* icon */
 	int icon_size = switcher_theme->item_icon_size;
@@ -284,11 +299,15 @@ cycle_osd_thumbnail_update(struct cycle_osd_output *osd_output)
 	struct cycle_osd_thumbnail_item *item;
 	wl_list_for_each(item, &osd_output->items, base.link) {
 		bool active = (item->base.view == server.cycle.selected_view);
+		bool hover = !active && item->base.view == server.cycle.hovered_view;
 		wlr_scene_node_set_enabled(&item->active_bg->tree->node, active);
+		wlr_scene_node_set_enabled(&item->hover_bg->tree->node, hover);
 		wlr_scene_node_set_enabled(
 			&item->active_label->scene_buffer->node, active);
 		wlr_scene_node_set_enabled(
-			&item->normal_label->scene_buffer->node, !active);
+			&item->hover_label->scene_buffer->node, hover);
+		wlr_scene_node_set_enabled(
+			&item->normal_label->scene_buffer->node, !active && !hover);
 	}
 }
 

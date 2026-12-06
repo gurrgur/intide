@@ -24,7 +24,7 @@
 
 struct cycle_osd_classic_item {
 	struct cycle_osd_item base;
-	struct wlr_scene_tree *normal_tree, *active_tree;
+	struct wlr_scene_tree *normal_tree, *active_tree, *hover_tree;
 };
 
 static void
@@ -193,7 +193,21 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
 			+ switcher_theme->item_padding_x;
 		item->normal_tree = lab_wlr_scene_tree_create(item->base.tree);
 		item->active_tree = lab_wlr_scene_tree_create(item->base.tree);
+		item->hover_tree = lab_wlr_scene_tree_create(item->base.tree);
 		wlr_scene_node_set_enabled(&item->active_tree->node, false);
+		wlr_scene_node_set_enabled(&item->hover_tree->node, false);
+
+		/* Softer highlight under the pointer */
+		float hover_color[4];
+		cycle_osd_hover_color(hover_color);
+		struct lab_scene_rect *hover_rect = lab_scene_rect_create(item->hover_tree,
+			&(struct lab_scene_rect_options){
+				.bg_color = hover_color,
+				.width = w - 2 * padding,
+				.height = switcher_theme->item_height,
+				.corner_radius = rc.corner_radius / 2,
+			});
+		wlr_scene_node_set_position(&hover_rect->tree->node, padding, y);
 
 		/* Highlight around selected window's item */
 		struct lab_scene_rect_options highlight_opts = {
@@ -219,6 +233,8 @@ cycle_osd_classic_init(struct cycle_osd_output *osd_output)
 			text_color, bg_color, field_widths_sum, x, y);
 		create_fields_scene(view, item->active_tree,
 			text_color, active_bg_color, field_widths_sum, x, y);
+		create_fields_scene(view, item->hover_tree,
+			text_color, hover_color, field_widths_sum, x, y);
 
 		y += switcher_theme->item_height;
 	}
@@ -249,8 +265,10 @@ cycle_osd_classic_update(struct cycle_osd_output *osd_output)
 	struct cycle_osd_classic_item *item;
 	wl_list_for_each(item, &osd_output->items, base.link) {
 		bool active = item->base.view == server.cycle.selected_view;
-		wlr_scene_node_set_enabled(&item->normal_tree->node, !active);
+		bool hover = !active && item->base.view == server.cycle.hovered_view;
+		wlr_scene_node_set_enabled(&item->normal_tree->node, !active && !hover);
 		wlr_scene_node_set_enabled(&item->active_tree->node, active);
+		wlr_scene_node_set_enabled(&item->hover_tree->node, hover);
 	}
 }
 

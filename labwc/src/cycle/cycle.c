@@ -82,6 +82,36 @@ get_first_view(struct wl_list *views)
 	return view;
 }
 
+static struct cycle_osd_impl *get_osd_impl(void);
+
+void
+cycle_osd_hover_color(float out[4])
+{
+	/* Premultiplied: scaling every channel halves the tint */
+	const float *active = rc.theme->osd_window_switcher_thumbnail.item_active_bg_color;
+	if (rc.window_switcher.osd.style == CYCLE_OSD_STYLE_CLASSIC) {
+		active = rc.theme->osd_window_switcher_classic.item_active_bg_color;
+	}
+	for (int i = 0; i < 4; i++) {
+		out[i] = active[i] / 2;
+	}
+}
+
+void
+cycle_on_cursor_motion(struct wlr_scene_node *node)
+{
+	assert(server.input_mode == LAB_INPUT_STATE_CYCLE);
+	struct view *view = node ? node_cycle_osd_item_from_node(node)->view : NULL;
+	if (view == server.cycle.hovered_view) {
+		return;
+	}
+	server.cycle.hovered_view = view;
+	struct cycle_osd_output *osd_output;
+	wl_list_for_each(osd_output, &server.cycle.osd_outputs, link) {
+		get_osd_impl()->update(osd_output);
+	}
+}
+
 void
 cycle_reinitialize(void)
 {

@@ -703,6 +703,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
 	struct cursor_context ctx = get_cursor_context();
 	struct seat *seat = &server.seat;
 
+	if (server.input_mode == LAB_INPUT_STATE_CYCLE) {
+		cycle_on_cursor_motion(ctx.type == LAB_NODE_CYCLE_OSD_ITEM ? ctx.node : NULL);
+	}
+
 	if (ctx.type == LAB_NODE_MENUITEM) {
 		menu_process_cursor_motion(ctx.node);
 		cursor_set(&server.seat, LAB_CURSOR_DEFAULT);
