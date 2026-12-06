@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from wfde.common.labwc_config import LabwcConfig
+from wfde.common.labwc_config import LabwcConfig, DEFAULT_OUTLINE_PATTERNS
 from wfde.common import theme, view_rules
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,38 +43,12 @@ class FrameConfigTest(unittest.TestCase):
         self.assertIsNotNone(root.find("mouse/default"))
         self.assertEqual(root.find("windowRules/windowRule").get("serverDecoration"), "no")
         self.assertIn("user comment", self.path.read_text())
-        # Square frames; no outline-only rules are installed.
-        self.assertEqual(root.findtext("theme/cornerRadius"), "0")
-        self.assertIsNone(root.find("windowRules/windowRule[@outlineFrame]"))
+        self.assertEqual(ini.outline_rules(), [(value, True) for value in DEFAULT_OUTLINE_PATTERNS])
+        ini.set_outline_rules([])
+        ini.save(reload_compositor=False)
+        ini.initialize_preferences()
+        self.assertEqual(ini.outline_rules(), [])  # Never resurrect removed defaults.
         self.reload.assert_not_called()
-
-    def test_retire_managed_outline_block_keep_custom_rules(self):
-        self.path.write_text('<labwc_config><theme><cornerRadius>8</cornerRadius></theme><windowRules>'
-            '<windowRule identifier="custom*" serverDecoration="no"/>'
-            '<!--wfde:outline:start--><windowRule identifier="chromium" outlineFrame="yes"/>'
-            '<windowRule identifier="code" outlineFrame="no"/><!--wfde:outline:end-->'
-            '</windowRules></labwc_config>')
-        ini = LabwcConfig()
-        ini.initialize_preferences()
-        ini.save(reload_compositor=False)
-        text = self.path.read_text()
-        self.assertNotIn("wfde:outline", text)
-        self.assertNotIn("outlineFrame", text)
-        root = ET.parse(self.path).getroot()
-        self.assertEqual(root.find("windowRules/windowRule").attrib,
-                         {"identifier": "custom*", "serverDecoration": "no"})
-        self.assertEqual(root.findtext("theme/cornerRadius"), "0")
-
-    def test_managed_block_with_custom_content_is_left_alone(self):
-        original = ('<labwc_config><windowRules><!--wfde:outline:start-->'
-            '<windowRule identifier="app" outlineFrame="yes" title="custom"/>'
-            '<!--wfde:outline:end--></windowRules></labwc_config>')
-        self.path.write_text(original)
-        ini = LabwcConfig()
-        ini.initialize_preferences()
-        ini.save(reload_compositor=False)
-        self.assertIn('title="custom"', self.path.read_text())
-        self.assertIn("wfde:outline:start", self.path.read_text())
 
     def test_existing_switcher_font_theme_and_external_outlines_preserved(self):
         self.path.write_text('<labwc_config><theme><name>Custom</name><dropShadows>no</dropShadows>'
@@ -91,7 +65,43 @@ class FrameConfigTest(unittest.TestCase):
         self.assertEqual(ini.get("labwc", "switcher_style"), "classic")
         self.assertEqual(ini.root.find("windowRules/windowRule").attrib,
                          {"identifier": "custom*", "outlineFrame": "yes"})
+        self.assertEqual(ini.outline_rules(), [])
         self.assertFalse((self.directory / "themerc-override").exists())
+
+    def test_native_outline_toggles_opt_out_last_and_leave_custom_rule(self):
+        ini = LabwcConfig()
+        exact = view_rules.labwc_exact('org.Example[1]?*\\app&"')
+        ini.set_outline_rules([(exact, False), ("org.Example*", True)])
+        ini.save()
+        root = ET.parse(self.path).getroot()
+        rules = root.findall("windowRules/windowRule")
+        self.assertEqual(rules[0].attrib, {"identifier": "custom*", "serverDecoration": "no"})
+        self.assertEqual(rules[1].attrib, {"identifier": "org.Example*", "outlineFrame": "yes"})
+        self.assertEqual(rules[2].attrib, {"identifier": exact, "outlineFrame": "no"})
+        self.assertNotIn("serverDecoration", rules[1].attrib)
+        self.assertEqual(LabwcConfig().outline_rules(), [("org.Example*", True), (exact, False)])
+        ini.set_outline_rules([])
+        ini.save()
+        self.assertEqual(len(ET.parse(self.path).findall("windowRules/windowRule")), 1)
+        self.assertEqual(self.reload.call_count, 2)
+
+    def test_malformed_managed_block_and_invalid_patterns_fail_closed(self):
+        ini = LabwcConfig()
+        for pattern in ("", "bad\napp", "app[abc", "app\\"):
+            with self.assertRaises(ValueError):
+                ini.set_outline_rules([(pattern, True)])
+        ini.set_outline_rules([("app", True)])
+        ini.save(reload_compositor=False)
+        text = self.path.read_text().replace('outlineFrame="yes"', 'outlineFrame="yes" title="custom"')
+        self.path.write_text(text)
+        with self.assertRaisesRegex(ValueError, "Custom content"):
+            LabwcConfig().set_outline_rules([])
+        self.assertEqual(self.path.read_text(), text)
+        for content in ('<!--wfde:outline:start-->',
+                        '<!--wfde:outline:start--><!--wfde:outline:start--><!--wfde:outline:end-->'):
+            self.path.write_text('<labwc_config><windowRules>' + content + '</windowRules></labwc_config>')
+            with self.assertRaises(ValueError):
+                LabwcConfig().set_outline_rules([])
 
     def test_exact_patterns_match_literals_with_native_fnmatch_engine(self):
         fnmatch = ctypes.CDLL(None).fnmatch

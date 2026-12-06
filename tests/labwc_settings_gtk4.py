@@ -13,7 +13,7 @@ from gi.repository import Adw, Gtk
 from wfde.common.ini import set_options
 from wfde.common import theme
 from wfde.settings import widgets as W
-from wfde.settings.pages import devices, display, personalization, system
+from wfde.settings.pages import devices, display, outline, personalization, system
 
 
 def descendants(widget):
@@ -96,16 +96,13 @@ class LabwcSettingsTest(unittest.TestCase):
         self.assertEqual((Path(self.directory.name) / "themerc-override").read_text(), "border.width:3\n")
         self.kill.assert_not_called()
 
-    def test_multitasking_does_not_use_picker(self):
-        with patch("wfde.common.ipc.Wayfire.get", side_effect=AssertionError("no picker IPC")):
-            page = system.multitasking()
-            self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow, Adw.EntryRow))
-                                for w in descendants(page)))
+    def test_outline_and_multitasking_do_not_use_picker(self):
+        with patch.object(outline.Wayfire, "get", side_effect=AssertionError("no picker IPC")):
+            for builder in (outline.build, system.multitasking):
+                page = builder()
+                self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow, Adw.EntryRow))
+                                    for w in descendants(page)))
         self.kill.assert_not_called()
-
-    def test_outline_apps_hidden_from_search(self):
-        from wfde.settings.registry import search_pages
-        self.assertNotIn("outline-apps", [pid for pid, _, _ in search_pages("outline")])
 
     def test_overview_controls_follow_runtime_capability(self):
         callbacks = []

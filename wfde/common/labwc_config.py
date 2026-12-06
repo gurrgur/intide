@@ -16,6 +16,11 @@ import xml.etree.ElementTree as ET
 _PALETTE_ENTRY = "# wfde:palette "
 _OUTLINE_START = "wfde:outline:start"
 _OUTLINE_END = "wfde:outline:end"
+DEFAULT_OUTLINE_PATTERNS = (
+    "chromium", "google-chrome", "google-chrome-beta", "google-chrome-unstable",
+    "code", "com.microsoft.VSCode", "obsidian", "md.obsidian.Obsidian", "Zotero",
+    "*chrome-*", "*msedge-*", "*brave-*",
+)
 
 _ENV = {
     "xkb_layout": "XKB_DEFAULT_LAYOUT", "xkb_variant": "XKB_DEFAULT_VARIANT",
@@ -167,27 +172,64 @@ class LabwcConfig:
                 (section == "input" and (key in _ENV or key in _DEVICE)) or
                 (section == "labwc" and key in _THEME))
 
-    def _retire_outline_block(self):
-        """Remove the rules older WFDE releases managed between outline markers.
-
-        labwc-wfde no longer draws outline-only frames: client-decorated windows
-        are shown as they draw themselves. Hand-written rules outside the
-        markers are left alone (labwc ignores the retired property)."""
+    def _outline_block(self):
         for parent in self.root.findall("windowRules"):
-            nodes = list(parent)
-            marks = [i for i, node in enumerate(nodes) if node.tag is ET.Comment
-                     and node.text.strip() in (_OUTLINE_START, _OUTLINE_END)]
-            if len(marks) != 2 or nodes[marks[0]].text.strip() != _OUTLINE_START:
-                continue
-            block = nodes[marks[0]:marks[1] + 1]
-            if any(node.tag is not ET.Comment and (node.tag != "windowRule" or len(node) or
-                    set(node.attrib) != {"identifier", "outlineFrame"}) for node in block):
-                continue  # Custom content inside: never guess.
-            for node in block:
+            start = end = None
+            for index, node in enumerate(parent):
+                if node.tag is ET.Comment and node.text.strip() == _OUTLINE_START:
+                    if start is not None:
+                        raise ValueError("Duplicate WFDE outline rule markers; repair rc.xml before editing")
+                    start = index
+                if node.tag is ET.Comment and node.text.strip() == _OUTLINE_END:
+                    if end is not None:
+                        raise ValueError("Duplicate WFDE outline rule markers; repair rc.xml before editing")
+                    end = index
+            if start is not None or end is not None:
+                if start is None or end is None or end <= start:
+                    raise ValueError("Invalid WFDE outline rule markers; repair rc.xml before editing")
+                for node in list(parent)[start + 1:end]:
+                    if (node.tag != "windowRule" or set(node.attrib) != {"identifier", "outlineFrame"}
+                            or node.get("outlineFrame") not in ("yes", "no") or len(node)):
+                        raise ValueError("Custom content inside WFDE outline block; move it outside before editing")
+                return parent, start, end
+        return None
+
+    def outline_rules(self):
+        """Ordered (native glob, enabled) pairs; unrelated user rules are never edited."""
+        block = self._outline_block()
+        if block is None:
+            return []
+        parent, start, end = block
+        return [(node.get("identifier"), node.get("outlineFrame") == "yes")
+                for node in list(parent)[start + 1:end]]
+
+    def set_outline_rules(self, rules):
+        from wfde.common.view_rules import validate_labwc_glob
+        rules = list(rules)
+        seen = set()
+        for pattern, enabled in rules:
+            validate_labwc_glob(pattern)
+            if type(enabled) is not bool or pattern.casefold() in seen:
+                raise ValueError("Outline rules need unique patterns and boolean enabled values")
+            seen.add(pattern.casefold())
+        block = self._outline_block()
+        if block is None:
+            parent = self.root.find("windowRules")
+            if parent is None:
+                parent = ET.SubElement(self.root, "windowRules")
+            start = len(parent)
+        else:
+            parent, start, end = block
+            for node in list(parent)[start:end + 1]:
                 parent.remove(node)
-            if not len(parent):
-                self.root.remove(parent)
-            self.dirty.add("rc.xml")
+        nodes = [ET.Comment(_OUTLINE_START)]
+        # Opt-outs follow broad enabled patterns, preserving per-app exclusions.
+        nodes += [ET.Element("windowRule", identifier=pattern, outlineFrame="yes" if enabled else "no")
+                  for pattern, enabled in sorted(rules, key=lambda item: not item[1])]
+        nodes.append(ET.Comment(_OUTLINE_END))
+        for offset, node in enumerate(nodes):
+            parent.insert(start + offset, node)
+        self.dirty.add("rc.xml")
 
     def initialize_preferences(self):
         """Fill WFDE defaults and retire obsolete defaults, preserving custom configuration."""
@@ -217,10 +259,9 @@ class LabwcConfig:
                 '<osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T"/>'
                 '</windowSwitcher>'))
             self.dirty.add("rc.xml")
-        self._retire_outline_block()
-        # WFDE frames are square (Windows 10 shape) in every state.
-        if self.get("labwc", "corner_radius") != "0":
-            self.set("labwc", "corner_radius", "0")
+        if self._outline_block() is None:
+            external = self.root.findall("windowRules/windowRule[@outlineFrame]")
+            self.set_outline_rules([] if external else [(p, True) for p in DEFAULT_OUTLINE_PATTERNS])
 
     def initialize_overview(self):
         """Install defaults once after runtime negotiation, preserving later user edits."""
