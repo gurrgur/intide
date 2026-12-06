@@ -50,6 +50,7 @@ DEFAULTS = {
         "suspend_after": 0,
         "suspend_after_battery": 900,
         "lock_on_suspend": True,
+        "caffeine": False,            # keep the screen awake; restored at login
     },
     "night_light": {
         "enabled": False,

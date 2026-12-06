@@ -10,7 +10,7 @@ from wfde.services.caffeine import Caffeine
 from wfde.services import caffeine
 
 
-class CaffeineTest(unittest.TestCase):
+class CaffeineFixture(unittest.TestCase):
     def setUp(self):
         p = patch.dict(os.environ, {"WFDE_COMPOSITOR": "wayfire"})
         p.start()
@@ -61,6 +61,7 @@ class CaffeineTest(unittest.TestCase):
         with self.assertRaises(OSError):
             os.fstat(self.write_fd)
 
+class CaffeineTest(CaffeineFixture):
     def test_enable_disable_and_idempotency(self):
         self.service.set_enabled(True)
         self.assertTrue(self.service.enabled)
@@ -178,6 +179,104 @@ class CaffeineTest(unittest.TestCase):
         self.service.close()
         self.assert_released()
         self.assertIsNone(self.service.error)
+
+
+class FakeConfig:
+    def __init__(self, caffeine=False):
+        self.values = {caffeine_pref(): caffeine}
+
+    def lookup(self, key, default=None):
+        return self.values.get(key, default)
+
+    def set(self, key, value):
+        self.values[key] = value
+
+
+def caffeine_pref():
+    return caffeine.PREFERENCE
+
+
+class CaffeinePersistenceTest(CaffeineFixture):
+    """The choice survives session restarts through the shell config."""
+
+    def setUp(self):
+        super().setUp()
+        self.service._labwc = True
+        self.config = FakeConfig()
+        self.service._config = self.config
+        self.timers = []
+        p = patch.object(caffeine.GLib, "timeout_add_seconds",
+                         side_effect=lambda delay, cb: self.timers.append(cb) or len(self.timers))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_toggle_is_saved(self):
+        self.service.set_enabled(True)
+        self.assertTrue(self.config.values[caffeine_pref()])
+        self.service.set_enabled(False)
+        self.assertFalse(self.config.values[caffeine_pref()])
+
+    def test_failed_enable_is_not_saved(self):
+        self.bus.call_with_unix_fd_list_sync.side_effect = GLib.Error("denied")
+        self.service.set_enabled(True)
+        self.assertFalse(self.config.values[caffeine_pref()])
+
+    def test_shutdown_keeps_the_choice(self):
+        self.service.set_enabled(True)
+        self.service.close()
+        self.assertTrue(self.config.values[caffeine_pref()])
+
+    def test_restore_only_when_left_on(self):
+        self.service.restore()
+        self.assertFalse(self.service.enabled)
+        self.bus.call_with_unix_fd_list_sync.assert_not_called()
+        self.config.values[caffeine_pref()] = True
+        self.service.restore()
+        self.assertTrue(self.service.enabled)
+        self.assertEqual(self.timers, [])
+
+    def test_restore_retries_until_the_session_is_ready(self):
+        self.config.values[caffeine_pref()] = True
+        reply = self.bus.call_with_unix_fd_list_sync.return_value
+        self.bus.call_with_unix_fd_list_sync.side_effect = [GLib.Error("not yet"), reply]
+        self.service.restore()
+        self.assertFalse(self.service.enabled)
+        self.assertEqual(len(self.timers), 1)
+        self.timers.pop()()
+        self.assertTrue(self.service.enabled)
+        self.assertIsNone(self.service.error)
+        self.assertEqual(self.timers, [])
+
+    def test_restore_gives_up(self):
+        self.config.values[caffeine_pref()] = True
+        self.bus.call_with_unix_fd_list_sync.side_effect = GLib.Error("denied")
+        self.service.restore()
+        while self.timers:
+            self.timers.pop()()
+        self.assertEqual(self.bus.call_with_unix_fd_list_sync.call_count, caffeine.RESTORE_ATTEMPTS)
+        self.assertIn("denied", self.service.error)
+        self.assertTrue(self.config.values[caffeine_pref()])
+
+    def test_turning_off_cancels_a_pending_restore(self):
+        self.config.values[caffeine_pref()] = True
+        self.bus.call_with_unix_fd_list_sync.side_effect = GLib.Error("not yet")
+        self.service.restore()
+        self.assertEqual(len(self.timers), 1)
+        self.service.set_enabled(False)
+        self.assertFalse(self.config.values[caffeine_pref()])
+        self.timers.pop()()  # a timer that already fired finds nothing to do
+        self.assertEqual(self.bus.call_with_unix_fd_list_sync.call_count, 1)
+
+    def test_lost_inhibitor_is_reacquired(self):
+        self.service.set_enabled(True)
+        self.assertFalse(self.service._lost())
+        self.assertFalse(self.service.enabled)
+        self.assertEqual(len(self.timers), 1)
+        self.read_fd2, self.write_fd = os.pipe()
+        self.addCleanup(os.close, self.read_fd2)
+        self.bus.call_with_unix_fd_list_sync.return_value[1].get.return_value = self.write_fd
+        self.timers.pop()()
+        self.assertTrue(self.service.enabled)
 
 
 if __name__ == "__main__":

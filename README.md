@@ -14,7 +14,8 @@ remains in the shell. Applications are not bundled.
 
 **Caffeine** pauses automatic lock, screen-off and idle suspend through swayidle's
 logind idle-inhibitor support. Manual locking, sleep and lid-close policy stay
-unchanged. It requires swayidle 1.9.1+ and does not cancel commands already dispatched.
+unchanged. It stays on across session restarts and reboots until turned off. It
+requires swayidle 1.9.1+ and does not cancel commands already dispatched.
 
 Window control uses labwc's native foreign-toplevel Wayland protocol rather than
 Wayfire's IPC. Taskbar windows can be grouped, activated, minimized and closed.

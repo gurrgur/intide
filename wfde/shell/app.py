@@ -50,7 +50,7 @@ class Shell:
         from wfde.shell.quicksettings import QuickSettings
         from wfde.shell.startmenu import StartMenu
         from wfde.services.caffeine import Caffeine
-        self.caffeine = Caffeine()
+        self.caffeine = Caffeine(self.cfg)
         app.connect("shutdown", self._shutdown)
         self.start = StartMenu(app, (self._is_taskbar_pinned, self._pin_taskbar))
         self.quick = QuickSettings(app, self.caffeine)
@@ -60,6 +60,7 @@ class Shell:
         self.banners = Banners(app)
         self.banners.suppress = self._fullscreen_focused
         self.osd = OSD(app)
+        self.caffeine.restore()
 
         display = Gdk.Display.get_default()
         self.monitors = display.get_monitors()

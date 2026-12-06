@@ -233,6 +233,12 @@ screen, or unconditionally wake an already powered-off display. Manual sleep
 and lid-close policy are unchanged. Logind failure leaves Caffeine off with an
 error.
 
+The choice persists in `~/.config/wfde/shell.json` (`power.caffeine`): the shell
+re-acquires the inhibitor at login, retrying five times two seconds apart while
+logind or the compositor are not ready, and again after a lost inhibitor. A
+failed enable is not remembered; exiting the shell releases the inhibitor but
+keeps the choice.
+
 Automatic screen power-off uses swayidle plus `wlopm`. Logout requires a verified
 inherited labwc PID/session identity; ad-hoc launches without `XDG_SESSION_ID`
 should exit their disposable compositor directly. The kernel's ` (deleted)`
