@@ -141,12 +141,20 @@ pub const APP_RULE_FIELDS: &[(&str, &[(&str, &[(&str, &str)])])] = &[
     ("vrr", &[("default", &[]), ("never", &[("adaptiveSync", "no")])]),
 ];
 
-/// One rule of the WFDE block: an app ID or glob and a value per [`APP_RULE_FIELDS`] field.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Window rule attribute for [`AppRule::touchpad_scroll`].
+pub const TOUCHPAD_SCROLL_ATTR: &str = "touchpadScrollFactor";
+/// Largest touchpad scroll factor labwc-wfde accepts (and greater than 0).
+pub const TOUCHPAD_SCROLL_MAX: f64 = 10.0;
+
+/// One rule of the WFDE block: an app ID or glob, a value per
+/// [`APP_RULE_FIELDS`] field and a touchpad scroll factor.
+#[derive(Clone, Debug, PartialEq)]
 pub struct AppRule {
     pub identifier: String,
     /// (field, value) for every field, in [`APP_RULE_FIELDS`] order.
     pub values: Vec<(String, String)>,
+    /// Scales touchpad scrolling over the app's windows; 1.0 writes nothing.
+    pub touchpad_scroll: f64,
 }
 
 impl AppRule {
@@ -155,6 +163,7 @@ impl AppRule {
         AppRule {
             identifier: identifier.to_owned(),
             values: APP_RULE_FIELDS.iter().map(|(f, _)| (f.to_string(), "default".to_owned())).collect(),
+            touchpad_scroll: 1.0,
         }
     }
 
@@ -170,15 +179,18 @@ impl AppRule {
     }
 
     fn is_empty(&self) -> bool {
-        self.values.iter().all(|(_, v)| v == "default")
+        self.values.iter().all(|(_, v)| v == "default") && self.touchpad_scroll == 1.0
     }
 
-    fn attributes(&self) -> Vec<(&'static str, &'static str)> {
+    fn attributes(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for (field, values) in APP_RULE_FIELDS {
             if let Some((_, attrs)) = values.iter().find(|(v, _)| *v == self.get(field)) {
-                out.extend(attrs.iter().copied());
+                out.extend(attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())));
             }
+        }
+        if self.touchpad_scroll != 1.0 {
+            out.push((TOUCHPAD_SCROLL_ATTR.to_owned(), format_factor(self.touchpad_scroll)));
         }
         out
     }
@@ -191,10 +203,13 @@ impl AppRule {
         }
         let identifier = e.attr("identifier")?;
         let known: HashSet<&str> = APP_RULE_FIELDS.iter().flat_map(|(_, vs)| vs.iter().flat_map(|(_, a)| a.iter().map(|(n, _)| *n))).collect();
-        if e.attrs.iter().any(|(k, _)| k != "identifier" && !known.contains(k.as_str())) {
+        if e.attrs.iter().any(|(k, _)| k != "identifier" && k != TOUCHPAD_SCROLL_ATTR && !known.contains(k.as_str())) {
             return None;
         }
         let mut rule = AppRule::new(identifier);
+        if let Some(raw) = e.attr(TOUCHPAD_SCROLL_ATTR) {
+            rule.touchpad_scroll = raw.trim().parse().ok().filter(|f| valid_factor(*f))?;
+        }
         for (field, values) in APP_RULE_FIELDS {
             let names: HashSet<&str> = values.iter().flat_map(|(_, a)| a.iter().map(|(n, _)| *n)).collect();
             let mut mine: Vec<(&str, &str)> = e.attrs.iter().filter(|(k, _)| names.contains(k.as_str())).map(|(k, v)| (k.as_str(), v.as_str())).collect();
@@ -208,6 +223,16 @@ impl AppRule {
         }
         Some(rule)
     }
+}
+
+pub fn valid_factor(factor: f64) -> bool {
+    factor.is_finite() && factor > 0.0 && factor <= TOUCHPAD_SCROLL_MAX
+}
+
+/// Shortest decimal for a factor, rounded to hundredths ("0.5", "2").
+fn format_factor(factor: f64) -> String {
+    let text = format!("{:.2}", factor);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 /// Whether a labwc identifier is a pattern (unescaped `*` or `?`).
@@ -506,6 +531,12 @@ impl LabwcConfig {
                     return invalid(format!("Invalid {field} for {}: {value}", rule.identifier));
                 }
             }
+            if !valid_factor(rule.touchpad_scroll) {
+                return invalid(format!(
+                    "Touchpad scroll speed for {} must be above 0 and at most {TOUCHPAD_SCROLL_MAX}",
+                    rule.identifier
+                ));
+            }
         }
         // Later rules win in labwc: specific app IDs follow broad patterns.
         let mut ordered: Vec<&AppRule> = rules.iter().collect();
@@ -513,8 +544,9 @@ impl LabwcConfig {
         let nodes: Vec<Node> = ordered
             .into_iter()
             .map(|r| {
+                let owned = r.attributes();
                 let mut attrs: Vec<(&str, &str)> = vec![("identifier", r.identifier.as_str())];
-                attrs.extend(r.attributes());
+                attrs.extend(owned.iter().map(|(k, v)| (k.as_str(), v.as_str())));
                 Node::Element(Element::with_attrs("windowRule", &attrs))
             })
             .collect();
@@ -1278,6 +1310,36 @@ mod tests {
         assert!(c.set_app_rules(&[AppRule::new("x"), AppRule::new("X")]).is_err());
         // Foreign attributes in the block are custom content.
         let text = c.root.to_string_fragment().replace("titlebarTheme=\"dark\"", "titlebarTheme=\"dark\" title=\"x\"");
+        c.root = Element::parse(text.as_bytes()).unwrap();
+        assert!(c.app_rules().is_err());
+    }
+
+    #[test]
+    fn touchpad_scroll_factor() {
+        let (_d, mut c) = profile("<labwc_config/>");
+        let mut foot = rule("foot", &[("titlebar", "dark")]);
+        foot.touchpad_scroll = 0.5;
+        let mut fast = AppRule::new("fast");
+        fast.touchpad_scroll = 2.0;
+        c.set_app_rules(&[foot.clone(), fast.clone(), AppRule::new("plain")]).unwrap();
+        let rules = c.root.find_all("windowRules/windowRule");
+        assert_eq!(rules[0].attr(TOUCHPAD_SCROLL_ATTR), Some("0.5"));
+        assert_eq!(rules[1].attr(TOUCHPAD_SCROLL_ATTR), Some("2"));
+        assert_eq!(rules[2].attr(TOUCHPAD_SCROLL_ATTR), None); // 1.0 writes nothing
+        assert_eq!(c.app_rules().unwrap(), vec![foot.clone(), fast, AppRule::new("plain")]);
+        // A rule with only a scroll factor survives losing its frame.
+        let mut only = AppRule::new("only");
+        only.touchpad_scroll = 0.25;
+        only.set("frame", "outline");
+        c.set_app_rules(&[only]).unwrap();
+        c.set_outline_rules(&[]).unwrap();
+        assert_eq!(c.app_rules().unwrap()[0].touchpad_scroll, 0.25);
+        for bad in [0.0, -1.0, 10.5, f64::NAN] {
+            foot.touchpad_scroll = bad;
+            assert!(c.set_app_rules(&[foot.clone()]).is_err());
+        }
+        // An unparsable factor in the block is custom content.
+        let text = c.root.to_string_fragment().replace("0.25", "fast");
         c.root = Element::parse(text.as_bytes()).unwrap();
         assert!(c.app_rules().is_err());
     }

@@ -12,7 +12,7 @@ of their windows.
 import os
 import random
 
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gio, GLib, Gtk
 
 from wfde.common import view_rules as R
 from wfde.common.apps import Apps, icon_for
@@ -235,6 +235,9 @@ APP_RULE_ROWS = (
 def _rule_summary(rule):
     parts = [label for field, _, _, options in APP_RULE_ROWS for value, label in options
              if rule[field] == value and value != "default"]
+    factor = rule.get("touchpad_scroll", 1.0)
+    if factor != 1.0:
+        parts.append(f"Touchpad scroll ×{factor:g}")
     return " · ".join(parts) or "No changes"
 
 
@@ -433,6 +436,37 @@ def _build_labwc():
         row.add_row(match)
         row.add_row(entry)
 
+    def scroll_row(row, rule):
+        """Touchpad scroll speed; saved once typing or clicking pauses, as each
+        save reloads labwc."""
+        spin = Adw.SpinRow.new_with_range(0.1, 10.0, 0.1)
+        spin.set_use_markup(False)
+        spin.set_title("Touchpad scroll speed")
+        spin.set_subtitle("1.0 is the device's speed; lower scrolls slower, higher faster")
+        spin.set_digits(2)
+        spin.set_value(rule.get("touchpad_scroll", 1.0))
+        pending = [0]
+
+        def commit():
+            pending[0] = 0
+            value = round(spin.get_value(), 2)
+            if value != rule.get("touchpad_scroll", 1.0):
+                update(row, rule, "touchpad_scroll", value)
+            return False
+
+        def changed(*_):
+            if pending[0]:
+                GLib.source_remove(pending[0])
+            pending[0] = GLib.timeout_add(400, commit)
+
+        def flush(*_):
+            if pending[0]:
+                GLib.source_remove(pending[0])
+                commit()
+        spin.connect("notify::value", changed)
+        spin.connect("unrealize", flush)
+        return spin
+
     def rule_row(rule):
         identifier = rule["identifier"]
         title, icon = _rule_title(identifier)
@@ -451,6 +485,7 @@ def _build_labwc():
             combo.connect("notify::selected", lambda c, _, f=field, o=options:
                           o[c.get_selected()][0] != rule[f] and update(row, rule, f, o[c.get_selected()][0]))
             row.add_row(combo)
+        row.add_row(scroll_row(row, rule))
         row.set_expanded(identifier in expanded)
         row.connect("notify::expanded", lambda r, _: (expanded.add if r.get_expanded()
                                                        else expanded.discard)(identifier))

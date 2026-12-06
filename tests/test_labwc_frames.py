@@ -52,8 +52,8 @@ class FrameConfigTest(unittest.TestCase):
     def test_app_rules_round_trip_and_keep_settings(self):
         ini = LabwcConfig()
         ini.set_app_rules([
-            {"identifier": "foot", "frame": "no-titlebar", "titlebar": "dark", "vrr": "default"},
-            {"identifier": "*chrome-*", "frame": "outline", "vrr": "never"},
+            {"identifier": "foot", "frame": "no-titlebar", "titlebar": "dark", "vrr": "default", "touchpad_scroll": 1.0},
+            {"identifier": "*chrome-*", "frame": "outline", "vrr": "never", "touchpad_scroll": 1.0},
             {"identifier": "code"},
         ])
         ini.save(reload_compositor=False)
@@ -67,17 +67,35 @@ class FrameConfigTest(unittest.TestCase):
         ini = LabwcConfig()
         self.assertEqual([rule["identifier"] for rule in ini.app_rules()], ["*chrome-*", "foot", "code"])
         self.assertEqual(ini.app_rules()[1], {"identifier": "foot", "frame": "no-titlebar",
-                                              "titlebar": "dark", "vrr": "default"})
+                                              "titlebar": "dark", "vrr": "default", "touchpad_scroll": 1.0})
         # The outline editor keeps a rule's other settings, also when its frame goes.
         ini.set_outline_rules([("foot", False)])
         self.assertEqual(ini.app_rules(), [
-            {"identifier": "*chrome-*", "frame": "default", "titlebar": "default", "vrr": "never"},
-            {"identifier": "foot", "frame": "normal", "titlebar": "dark", "vrr": "default"}])
+            {"identifier": "*chrome-*", "frame": "default", "titlebar": "default", "vrr": "never", "touchpad_scroll": 1.0},
+            {"identifier": "foot", "frame": "normal", "titlebar": "dark", "vrr": "default", "touchpad_scroll": 1.0}])
         for bad in ({"identifier": "x", "titlebar": "blue"}, {"identifier": "x", "frame": "none"}):
             with self.assertRaises(ValueError):
                 ini.set_app_rules([bad])
         with self.assertRaises(ValueError):
             ini.set_app_rules([{"identifier": "x"}, {"identifier": "X"}])
+
+    def test_touchpad_scroll_factor_round_trip(self):
+        ini = LabwcConfig()
+        ini.set_app_rules([{"identifier": "foot", "touchpad_scroll": 0.5},
+                           {"identifier": "code", "frame": "outline"}])
+        ini.save(reload_compositor=False)
+        rules = ET.parse(self.path).getroot().findall("windowRules/windowRule")
+        self.assertEqual(rules[1].attrib, {"identifier": "foot", "touchpadScrollFactor": "0.5"})
+        self.assertNotIn("touchpadScrollFactor", rules[2].attrib)
+        ini = LabwcConfig()
+        self.assertEqual(ini.app_rules()[0]["touchpad_scroll"], 0.5)
+        self.assertEqual(ini.app_rules()[1]["touchpad_scroll"], 1.0)
+        # Dropping the frames keeps a rule that only changes scrolling.
+        ini.set_outline_rules([])
+        self.assertEqual([r["identifier"] for r in ini.app_rules()], ["foot"])
+        for bad in (0, 11, "fast", True):
+            with self.assertRaises(ValueError):
+                ini.set_app_rules([{"identifier": "foot", "touchpad_scroll": bad}])
 
     def test_malformed_managed_block_and_invalid_patterns_fail_closed(self):
         ini = LabwcConfig()

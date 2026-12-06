@@ -8,7 +8,7 @@ from unittest.mock import patch
 import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, GLib, Gtk
 
 import subprocess
 
@@ -72,7 +72,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         entry.emit('apply')
         pattern = labwc_exact(identifier)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'default',
-                                              'titlebar': 'default', 'vrr': 'default'})
+                                              'titlebar': 'default', 'vrr': 'default', 'touchpad_scroll': 1.0})
         row = self.rule_row(page, pattern)
         self.assertTrue(row.get_expanded())
         self.combo(row, 'Window frame').set_selected(2)
@@ -82,7 +82,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         row = self.rule_row(page, pattern)
         self.combo(row, 'Variable refresh rate in fullscreen').set_selected(1)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'no-titlebar',
-                                              'titlebar': 'dark', 'vrr': 'never'})
+                                              'titlebar': 'dark', 'vrr': 'never', 'touchpad_scroll': 1.0})
         match.set_selected(1)
         entry.set_text('my.webapp-*')
         entry.emit('apply')
@@ -92,6 +92,26 @@ class NativeFrameSettingsTest(unittest.TestCase):
         remove.emit('clicked')
         self.assertNotIn(pattern, [r['identifier'] for r in LabwcConfig().app_rules()])
         self.assertEqual(self.labwc.hups(), 6)
+
+    def test_touchpad_scroll_speed_saves_after_pause(self):
+        page = outline.build()
+        entry, _ = self.add_controls(page)
+        entry.set_text('slow.app')
+        entry.emit('apply')
+        row = self.rule_row(page, 'slow.app')
+        spin = next(w for w in descendants(row) if isinstance(w, Adw.SpinRow))
+        self.assertEqual(spin.get_value(), 1.0)
+        hups = self.labwc.hups()
+        spin.set_value(0.9)
+        spin.set_value(0.5)
+        self.assertEqual(self.rule('slow.app')['touchpad_scroll'], 1.0)  # not yet
+        context = GLib.MainContext.default()
+        deadline = GLib.get_monotonic_time() + 2_000_000
+        while self.rule('slow.app')['touchpad_scroll'] != 0.5 and GLib.get_monotonic_time() < deadline:
+            context.iteration(False)
+        self.assertEqual(self.rule('slow.app')['touchpad_scroll'], 0.5)
+        self.assertEqual(self.labwc.hups(), hups + 1)  # one save for both steps
+        self.assertIn('Touchpad scroll ×0.5', row.get_subtitle())
 
     def choose(self, page, views, trigger):
         """Open the window chooser with fake windows and pick the first app."""
@@ -147,7 +167,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         edit.emit('apply')
         exact = labwc_exact('new.app?x')
         self.assertEqual(self.rule(exact), {'identifier': exact, 'frame': 'default',
-                                            'titlebar': 'dark', 'vrr': 'default'})
+                                            'titlebar': 'dark', 'vrr': 'default', 'touchpad_scroll': 1.0})
         self.assertNotIn('old.app', [r['identifier'] for r in LabwcConfig().app_rules()])
         # Switching to a pattern reinterprets the same text.
         row = self.rule_row(page, exact)

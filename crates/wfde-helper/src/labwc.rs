@@ -6,12 +6,13 @@
 //!     → {"revision": "...", "options": {"section/key": "value" | null, ...},
 //!        "supported": ["section/key", ...],
 //!        "outline_rules": [["pattern", true], ...],
-//!        "app_rules": [{"identifier": "...", "frame": "...", "titlebar": "...", "vrr": "..."}, ...]}
+//!        "app_rules": [{"identifier": "...", "frame": "...", "titlebar": "...", "vrr": "...",
+//!                       "touchpad_scroll": 1.0}, ...]}
 //! wfde-helper labwc apply [--dir DIR] [--overview yes|no] [--no-reload] [--dry-run]
 //!     stdin: {"revision": "...", "set": [["section/key", "value"], ...],
 //!             "remove": ["section/key", ...], "outline_rules": [["pattern", true], ...],
 //!             "app_rules": [{"identifier": "...", "frame": "outline", ...}, ...]}
-//!     (missing app rule settings are "default")
+//!     (missing app rule settings are "default", a missing touchpad_scroll 1.0)
 //!     → {"result": "ok"} or
 //!       {"result": "error", "kind": "invalid|unsupported|missing|io", "error": "..."}
 //!
@@ -98,6 +99,7 @@ fn query(o: &Options) -> Result<Value, Error> {
             for (f, v) in &r.values {
                 m.insert(f.clone(), Value::String(v.clone()));
             }
+            m.insert("touchpad_scroll".into(), json!(r.touchpad_scroll));
             Value::Object(m)
         })
         .collect();
@@ -157,6 +159,10 @@ fn apply(o: &Options, request: &Value) -> Result<(), Error> {
             let mut rule = AppRule::new(id);
             for (k, v) in obj {
                 if k == "identifier" {
+                    continue;
+                }
+                if k == "touchpad_scroll" {
+                    rule.touchpad_scroll = v.as_f64().ok_or_else(|| invalid("app_rules: touchpad_scroll must be a number"))?;
                     continue;
                 }
                 let v = v.as_str().ok_or_else(|| invalid("app_rules: settings must be strings"))?;

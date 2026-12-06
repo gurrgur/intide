@@ -14,7 +14,8 @@ import shutil
 import subprocess
 
 
-# Per-app rule settings and their values ("default" writes nothing).
+# Per-app rule settings and their values ("default" writes nothing). Rules
+# also carry "touchpad_scroll", a factor for touchpad scrolling (1.0: none).
 APP_RULE_FIELDS = {
     "frame": ("default", "outline", "no-titlebar", "normal"),
     "titlebar": ("default", "light", "dark"),
@@ -132,9 +133,15 @@ class LabwcConfig:
 
     def set_app_rules(self, rules):
         rules = [{"identifier": rule.get("identifier"),
-                  **{field: rule.get(field, "default") for field in APP_RULE_FIELDS}} for rule in rules]
+                  **{field: rule.get(field, "default") for field in APP_RULE_FIELDS},
+                  "touchpad_scroll": rule.get("touchpad_scroll", 1.0)} for rule in rules]
         if any(not isinstance(rule["identifier"], str) for rule in rules):
             raise ValueError("Every app rule needs an app ID or pattern")
+        for rule in rules:
+            factor = rule["touchpad_scroll"]
+            if isinstance(factor, bool) or not isinstance(factor, (int, float)):
+                raise ValueError(f"Touchpad scroll speed for {rule['identifier']} must be a number")
+            rule["touchpad_scroll"] = float(factor)
         self._check({"app_rules": rules})
         # The editor orders them as labwc applies them: patterns first.
         self._new_rules = sorted(rules, key=lambda rule: not _is_glob(rule["identifier"]))
@@ -160,7 +167,8 @@ class LabwcConfig:
         for pattern, rule in existing.items():
             if pattern not in named:
                 rule = dict(rule, frame="default")
-                if any(rule[field] != "default" for field in APP_RULE_FIELDS):
+                if any(rule[field] != "default" for field in APP_RULE_FIELDS) \
+                        or rule.get("touchpad_scroll", 1.0) != 1.0:
                     result.append(rule)
         self.set_app_rules(result)
 
