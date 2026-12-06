@@ -14,6 +14,7 @@ resolve from other hints (such as a dark GTK theme name).
 """
 
 import os
+import sys
 
 from gi.repository import Gio, GLib
 
@@ -90,6 +91,39 @@ def accent():
     return "blue"
 
 
+def title_font():
+    """Pango font string for title bars: the interface font unless the user
+    chose a custom one (Settings -> Themes & fonts -> Window frames)."""
+    from wfde.common.config import Config
+    cfg = Config.get()
+    custom = cfg.lookup("appearance.title_font", "")
+    if not cfg.lookup("appearance.title_font_follow", True) and custom:
+        return custom
+    return _settings().get_string("font-name") or "Segoe UI 9"
+
+
+_PANGO_WEIGHTS = ((100, "thin"), (200, "ultralight"), (300, "light"), (350, "semilight"),
+                  (380, "book"), (400, "normal"), (500, "medium"), (600, "semibold"),
+                  (700, "bold"), (800, "ultrabold"), (900, "heavy"), (1000, "ultraheavy"))
+
+
+def font_fields(description):
+    """(family, size in points, labwc weight, labwc slant) of a Pango font string."""
+    import gi
+    gi.require_version("Pango", "1.0")
+    from gi.repository import Pango
+    desc = Pango.FontDescription.from_string(description or "")
+    family = desc.get_family() or "Sans"
+    size = desc.get_size() / Pango.SCALE if desc.get_size() else 9.0
+    if desc.get_size_is_absolute():
+        size = size * 72 / 96  # device pixels at 96 dpi to points
+    weight = int(desc.get_weight())
+    name = min(_PANGO_WEIGHTS, key=lambda item: abs(item[0] - weight))[1]
+    slant = {Pango.Style.ITALIC: "italic", Pango.Style.OBLIQUE: "oblique"}.get(
+        desc.get_style(), "normal")
+    return family, min(72.0, max(1.0, round(size, 1))), name, slant
+
+
 def _sync_labwc(dark, *, reload_compositor=True):
     from wfde.common.ini import is_labwc
     from wfde.common.labwc_config import LabwcConfig
@@ -102,7 +136,31 @@ def _sync_labwc(dark, *, reload_compositor=True):
         ini.sync_palette(labwc_palette(dark, accent()))
     else:
         ini.sync_palette({})
+    ini.set_title_font(*font_fields(title_font()))
     ini.save(reload_compositor=reload_compositor)
+
+
+class TitleFontSync:
+    """Runs in the shell on labwc: title bars follow the interface font, or
+    the custom one, whichever process changes them."""
+
+    def __init__(self, cfg):
+        self._settings = _settings()
+        self._pending = 0
+        self._settings.connect("changed::font-name", lambda *_: self.queue())
+        cfg.connect("changed", lambda c, k: k.startswith("appearance.title_font") and self.queue())
+
+    def queue(self):
+        if not self._pending:
+            self._pending = GLib.timeout_add(150, self._run)
+
+    def _run(self):
+        self._pending = 0
+        try:
+            _sync_labwc(is_dark())
+        except (OSError, ValueError) as e:
+            print(f"wfde: cannot update title bar font: {e}", file=sys.stderr)
+        return False
 
 
 def labwc_palette(dark, accent_name="blue"):

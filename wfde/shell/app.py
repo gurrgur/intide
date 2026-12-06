@@ -74,6 +74,10 @@ class Shell:
             NightLight.get().apply()
         except Exception:
             logging.getLogger(__name__).exception("wfde: night light startup failed")
+        from wfde.common.ini import is_labwc
+        if is_labwc():
+            from wfde.common.theme import TitleFontSync
+            self.title_font = TitleFontSync(self.cfg)
         from wfde.shell.idle import Idle
         self.idle = Idle()
         from wfde.services.bluetooth import Bluetooth

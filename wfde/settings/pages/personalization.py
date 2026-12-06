@@ -261,6 +261,42 @@ def _title_font_row(g):
     g.add(r)
 
 
+def _labwc_title_font_rows(g):
+    """Title bars follow the interface font unless a custom font is chosen."""
+    from gi.repository import Pango
+    follow = ConfigKey("appearance.title_font_follow")
+    custom = ConfigKey("appearance.title_font")
+    font = W.row(Adw.ActionRow, "Title bar font", subtitle="Family, style and size")
+    btn = Gtk.FontDialogButton(dialog=Gtk.FontDialog(), valign=Gtk.Align.CENTER,
+                               level=Gtk.FontLevel.FONT, use_font=True, use_size=True)
+    font.add_suffix(btn)
+    busy = [False]
+
+    def refresh():
+        busy[0] = True
+        btn.set_font_desc(Pango.FontDescription.from_string(theme.title_font()))
+        font.set_sensitive(not follow.get())
+        busy[0] = False
+
+    def chosen(b, _):
+        if busy[0] or follow.get() or not b.get_font_desc():
+            return
+        custom.set(b.get_font_desc().to_string())
+
+    def follow_changed(on):
+        if not on and not custom.get():
+            # Start the custom font from what the title bars use now.
+            custom.set(theme.title_font())
+        refresh()
+
+    W.switch_row(g, "Use interface font for title bars", follow, on_change=follow_changed)
+    btn.connect("notify::font-desc", chosen)
+    follow.watch(refresh)
+    custom.watch(refresh)
+    refresh()
+    g.add(font)
+
+
 def themes():
     p = W.page()
     iface = "org.gnome.desktop.interface"
@@ -302,6 +338,7 @@ def themes():
         frames.set_description("Windows 11 native frames. Colors follow Personalization → Colors with the WFDE theme. "
                                "Selected client-decorated apps can use outline-only frames; window picking is unavailable.")
         W.spin_row(frames, "Corner radius (px)", IniKey("labwc/corner_radius", int, 8), 0, 16, 1)
+        _labwc_title_font_rows(frames)
         W.nav_row(frames, "Outline-only apps", "Choose client-decorated apps and app-ID patterns",
                   None, lambda: p.get_root().push("outline-apps"))
     else:

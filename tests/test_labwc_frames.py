@@ -243,5 +243,62 @@ class ThemeAssetTest(unittest.TestCase):
             self.assertEqual(len(list(directory.glob('*.svg'))), 16)
 
 
+class TitleFontTest(unittest.TestCase):
+    """Title bars follow the interface font unless a custom font is chosen."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name)
+        self.path = self.directory / "rc.xml"
+        self.path.write_text('<labwc_config><theme><font name="sans" size="9"/>'
+                             '</theme></labwc_config>')
+        patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc",
+                                "WFDE_LABWC_CONFIG": str(self.directory)}).start()
+        patch("wfde.common.labwc_config.reconfigure").start()
+        self.addCleanup(patch.stopall)
+
+    def fonts(self):
+        return [(f.get("place"), f.findtext("name"), f.findtext("size"), f.findtext("weight"),
+                 f.findtext("slant")) for f in ET.parse(self.path).getroot().findall("theme/font")]
+
+    def test_title_font_follows_generic_font_and_is_idempotent(self):
+        ini = LabwcConfig()
+        ini.set_title_font("Roboto", 9.5, "semibold", "italic")
+        ini.save(reload_compositor=False)
+        self.assertEqual(self.fonts(), [
+            (None, None, None, None, None),  # the generic attribute font stays first
+            ("ActiveWindow", "Roboto", "9.5", "semibold", "italic"),
+            ("InactiveWindow", "Roboto", "9.5", "semibold", "italic")])
+        ini = LabwcConfig()
+        ini.set_title_font("Roboto", 9.5, "semibold", "italic")
+        self.assertEqual(ini.dirty, set())
+
+    def test_title_font_rejects_invalid_values(self):
+        ini = LabwcConfig()
+        for args in (("", 9), ("A", 0), ("A", 9, "fat"), ("A", 9, "normal", "upright")):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                ini.set_title_font(*args)
+
+    def test_font_fields_from_pango_strings(self):
+        self.assertEqual(theme.font_fields("Roboto 9"), ("Roboto", 9.0, "normal", "normal"))
+        self.assertEqual(theme.font_fields("Segoe UI Semi-Bold Italic 10.5"),
+                         ("Segoe UI", 10.5, "semibold", "italic"))
+        self.assertEqual(theme.font_fields("Inter Heavy Oblique 12"),
+                         ("Inter", 12.0, "heavy", "oblique"))
+
+    def test_title_font_follows_interface_unless_custom(self):
+        cfg = {"appearance.title_font_follow": True, "appearance.title_font": "Inter Bold 11"}
+        fake = type("Cfg", (), {"lookup": lambda self, k, d=None: cfg.get(k, d)})()
+        settings = type("S", (), {"get_string": lambda self, k: "Roboto 9"})()
+        with patch("wfde.common.config.Config.get", return_value=fake), \
+                patch.object(theme, "_settings", return_value=settings):
+            self.assertEqual(theme.title_font(), "Roboto 9")
+            cfg["appearance.title_font_follow"] = False
+            self.assertEqual(theme.title_font(), "Inter Bold 11")
+            cfg["appearance.title_font"] = ""
+            self.assertEqual(theme.title_font(), "Roboto 9")
+
+
 if __name__ == '__main__':
     unittest.main()

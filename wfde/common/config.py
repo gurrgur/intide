@@ -70,6 +70,8 @@ DEFAULTS = {
         "qt_light_scheme": "WFDELight",  # KDE color scheme ids (.colors file names) for Qt apps
         "qt_dark_scheme": "WFDEDark",
         "qt_accent": True,            # recolor selection/focus in Qt apps with the accent color
+        "title_font_follow": True,    # title bars use the interface font (labwc)
+        "title_font": "",             # Pango font string when not following, e.g. "Segoe UI Bold 10"
         "start_logo": "wfde",         # wfde | distro (from os-release LOGO=)           # taskbar, Start and flyouts stay dark in light mode
     },
     "commands": {

@@ -447,6 +447,47 @@ class LabwcConfig:
                         break
                 self.dirty.add("rc.xml")
 
+    TITLE_FONT_PLACES = ("ActiveWindow", "InactiveWindow")
+    FONT_WEIGHTS = ("thin", "ultralight", "light", "semilight", "book", "normal", "medium",
+                    "semibold", "bold", "ultrabold", "heavy", "ultraheavy")
+    FONT_SLANTS = ("normal", "italic", "oblique")
+
+    def set_title_font(self, family, size, weight="normal", slant="normal"):
+        """Title bar font for both active states. Written after any generic
+        <font> so it wins: labwc applies font elements in document order."""
+        family = str(family).strip()
+        if not family or any(c in family for c in "\n\r\x00"):
+            raise ValueError("Invalid font family")
+        size = float(size)
+        if not 1 <= size <= 72:
+            raise ValueError("Invalid font size")
+        if weight not in self.FONT_WEIGHTS or slant not in self.FONT_SLANTS:
+            raise ValueError("Invalid font weight or slant")
+        size_text = f"{size:g}"
+        theme = self.root.find("theme")
+        if theme is None:
+            theme = ET.SubElement(self.root, "theme")
+        wanted = [(place, family, size_text, weight, slant) for place in self.TITLE_FONT_PLACES]
+        current = []
+        for node in theme.findall("font"):
+            if node.get("place") in self.TITLE_FONT_PLACES:
+                current.append((node.get("place"), node.findtext("name"), node.findtext("size"),
+                                node.findtext("weight", "normal"), node.findtext("slant", "normal")))
+        fonts = list(theme.findall("font"))
+        trailing = fonts[-len(self.TITLE_FONT_PLACES):] if len(fonts) >= len(self.TITLE_FONT_PLACES) else []
+        in_place = [n.get("place") for n in trailing] == list(self.TITLE_FONT_PLACES)
+        if current == wanted and in_place:
+            return
+        for node in fonts:
+            if node.get("place") in self.TITLE_FONT_PLACES:
+                theme.remove(node)
+        for place in self.TITLE_FONT_PLACES:
+            font = ET.SubElement(theme, "font", place=place)
+            for tag, text in (("name", family), ("size", size_text),
+                              ("weight", weight), ("slant", slant)):
+                ET.SubElement(font, tag).text = text
+        self.dirty.add("rc.xml")
+
     def sync_palette(self, palette):
         """Replace only marked, unchanged WFDE colors; unmarked overrides belong to users."""
         desired = {}

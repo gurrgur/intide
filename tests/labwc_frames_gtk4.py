@@ -111,6 +111,43 @@ class NativeFrameSettingsTest(unittest.TestCase):
         for title in ('Border width (px)', 'Window shadows'):
             self.assertNotIn(title, titles)
 
+    def test_title_font_follows_interface_or_custom(self):
+        class FakeConfig:
+            def __init__(self):
+                self.values = {'appearance.title_font_follow': True, 'appearance.title_font': ''}
+                self.watchers = []
+
+            def lookup(self, key, default=None):
+                return self.values.get(key, default)
+
+            def set(self, key, value):
+                self.values[key] = value
+                for cb in list(self.watchers):
+                    cb(self, key)
+
+            def connect(self, signal, cb):
+                self.watchers.append(cb)
+
+        cfg = FakeConfig()
+        with patch('wfde.settings.widgets.Config.get', return_value=cfg), \
+                patch('wfde.common.config.Config.get', return_value=cfg), \
+                patch.object(personalization.theme, '_settings') as settings:
+            settings.return_value.get_string.return_value = 'Roboto 9'
+            frames = personalization.themes()
+            rows = {w.get_title(): w for w in descendants(frames) if isinstance(w, Adw.ActionRow)}
+            follow, font = rows['Use interface font for title bars'], rows['Title bar font']
+            self.assertTrue(follow.get_active())
+            self.assertFalse(font.get_sensitive())
+            button = next(w for w in descendants(font) if isinstance(w, Gtk.FontDialogButton))
+            self.assertEqual(button.get_font_desc().to_string(), 'Roboto 9')
+            follow.set_active(False)
+            self.assertFalse(cfg.values['appearance.title_font_follow'])
+            self.assertEqual(cfg.values['appearance.title_font'], 'Roboto 9')
+            self.assertTrue(font.get_sensitive())
+            from gi.repository import Pango
+            button.set_font_desc(Pango.FontDescription.from_string('Inter Bold Italic 11'))
+            self.assertEqual(cfg.values['appearance.title_font'], 'Inter Bold Italic 11')
+
     def test_existing_switcher_without_style_shows_native_classic_default(self):
         (self.directory / 'rc.xml').write_text('<labwc_config><windowSwitcher/></labwc_config>')
         page = system.multitasking()
