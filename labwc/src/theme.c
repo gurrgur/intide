@@ -134,6 +134,11 @@ round_right_corner_button(cairo_t *cairo, int w, int h)
  * path of the found button file to @buf. An empty string is set if a button
  * file is not found.
  */
+/* The theme being loaded by theme_load(): its buttons come from its folder */
+static const char *loading_theme_name;
+/* Loading a variant: themerc-override colors belong to the main theme */
+static bool skipping_override_colors;
+
 static void
 get_button_filename(char *buf, size_t len, const char *name, const char *postfix)
 {
@@ -143,7 +148,7 @@ get_button_filename(char *buf, size_t len, const char *name, const char *postfix
 	snprintf(filename, sizeof(filename), "%s%s", name, postfix);
 
 	struct wl_list paths;
-	paths_theme_create(&paths, rc.theme_name, filename);
+	paths_theme_create(&paths, loading_theme_name, filename);
 
 	/*
 	 * You can't really merge buttons, so let's just iterate forwards
@@ -1180,6 +1185,9 @@ process_line(struct theme *theme, char *line)
 	}
 	char *key = NULL, *value = NULL;
 	parse_config_line(line, &key, &value);
+	if (skipping_override_colors && g_str_has_suffix(key, ".color")) {
+		return;
+	}
 	entry(theme, key, value);
 }
 
@@ -1752,9 +1760,10 @@ post_processing(struct theme *theme)
 	}
 }
 
-void
-theme_init(struct theme *theme, const char *theme_name)
+static void
+theme_load(struct theme *theme, const char *theme_name, bool override_colors)
 {
+	loading_theme_name = theme_name;
 	/*
 	 * Set some default values. This is particularly important on
 	 * reconfigure as not all themes set all options
@@ -1775,14 +1784,110 @@ theme_init(struct theme *theme, const char *theme_name)
 	}
 
 	/* Read <config-dir>/labwc/themerc-override */
+	skipping_override_colors = !override_colors;
 	paths_config_create(&paths, "themerc-override");
 	theme_read(theme, &paths);
 	paths_destroy(&paths);
+	skipping_override_colors = false;
 
 	post_processing(theme);
 	create_backgrounds(theme);
 	create_corners(theme);
 	load_buttons(theme);
+	loading_theme_name = NULL;
+}
+
+void
+theme_init(struct theme *theme, const char *theme_name)
+{
+	theme_load(theme, theme_name, /*override_colors*/ true);
+}
+
+/* Light and dark variants of rc.theme, loaded on first use */
+static struct {
+	struct theme theme;
+	bool loaded, usable;
+} variants[2];
+
+/* Whether a theme named @name is installed */
+static bool
+theme_exists(const char *name)
+{
+	struct wl_list paths;
+	paths_theme_create(&paths, name, "themerc");
+	bool found = false;
+	struct path *path;
+	wl_list_for_each(path, &paths, link) {
+		if (access(path->string, R_OK) == 0) {
+			found = true;
+			break;
+		}
+	}
+	paths_destroy(&paths);
+	return found;
+}
+
+/* Window geometry follows rc.theme: a variant may only differ in looks */
+static bool
+same_frame(const struct theme *a, const struct theme *b)
+{
+	return a->border_width == b->border_width
+		&& a->titlebar_height == b->titlebar_height
+		&& a->titlebar_height_maximized == b->titlebar_height_maximized
+		&& a->window_titlebar_padding_width == b->window_titlebar_padding_width
+		&& a->window_titlebar_padding_height == b->window_titlebar_padding_height
+		&& a->window_button_width == b->window_button_width
+		&& a->window_button_height == b->window_button_height
+		&& a->window_button_spacing == b->window_button_spacing
+		&& a->window_button_icon_size == b->window_button_icon_size;
+}
+
+struct theme *
+theme_variant(enum theme_variant variant)
+{
+	if (variant == THEME_VARIANT_DEFAULT || !rc.theme_name) {
+		return rc.theme;
+	}
+	/* WFDE / WFDE-Dark: the dark variant is the light one's name + "-Dark" */
+	const char *name = rc.theme_name;
+	size_t len = strlen(name);
+	bool dark = len > 5 && !strcasecmp(name + len - 5, "-dark");
+	bool want_dark = variant == THEME_VARIANT_DARK;
+	if (dark == want_dark) {
+		return rc.theme;
+	}
+	int i = want_dark;
+	if (!variants[i].loaded) {
+		variants[i].loaded = true;
+		char *variant_name = want_dark
+			? strdup_printf("%s-Dark", name) : xstrdup(name);
+		if (!want_dark) {
+			variant_name[len - 5] = '\0';
+		}
+		if (theme_exists(variant_name)) {
+			theme_load(&variants[i].theme, variant_name,
+				/*override_colors*/ false);
+			variants[i].usable = same_frame(&variants[i].theme, rc.theme);
+			if (!variants[i].usable) {
+				wlr_log(WLR_ERROR, "theme %s differs from %s in frame "
+					"metrics, not using it", variant_name, name);
+				theme_finish(&variants[i].theme);
+			}
+		}
+		free(variant_name);
+	}
+	return variants[i].usable ? &variants[i].theme : rc.theme;
+}
+
+void
+theme_variants_finish(void)
+{
+	for (size_t i = 0; i < ARRAY_SIZE(variants); i++) {
+		if (variants[i].usable) {
+			theme_finish(&variants[i].theme);
+		}
+		variants[i].loaded = variants[i].usable = false;
+	}
 }
 
 static void destroy_img(struct lab_img **img)

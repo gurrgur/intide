@@ -235,4 +235,20 @@ void theme_init(struct theme *theme, const char *theme_name);
  */
 void theme_finish(struct theme *theme);
 
+enum theme_variant {
+	THEME_VARIANT_DEFAULT = 0,
+	THEME_VARIANT_LIGHT,
+	THEME_VARIANT_DARK,
+};
+
+/*
+ * theme_variant - rc.theme, or its light or dark variant: for theme "Foo"
+ * or "Foo-Dark", "Foo" is light and "Foo-Dark" dark. A variant takes the
+ * themerc-override except its colors, and is rc.theme if missing or
+ * different in frame metrics.
+ */
+struct theme *theme_variant(enum theme_variant variant);
+/* Free the variants, e.g. when rc.theme is reloaded */
+void theme_variants_finish(void);
+
 #endif /* LABWC_THEME_H */

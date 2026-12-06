@@ -1563,6 +1563,14 @@ situation.
 	for apps that redraw irregularly, like web browsers and editors, where
 	a varying refresh rate shows as flicker.
 
+*<windowRules><windowRule titlebarTheme="">* [light|dark|default]
+	*titlebarTheme* draws the window's frame (titlebar, buttons, border
+	and shadow) with the light or dark variant of the theme: for a theme
+	named "Foo" or "Foo-Dark", "Foo" is light and "Foo-Dark" dark. The
+	variant takes the themerc-override except its colors. A variant that
+	is not installed, or differs from the theme in frame metrics such as
+	titlebar height, is not used.
+
 *<windowRules><windowRule fixedPosition="">* [yes|no|default]
 	*fixedPosition* disallows interactive move/resize and prevents
 	re-positioning in response to changes in reserved output space, which

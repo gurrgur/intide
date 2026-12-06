@@ -209,6 +209,7 @@ ssd_create(struct view *view, bool active)
 	struct ssd *ssd = znew(*ssd);
 
 	ssd->view = view;
+	ssd->theme = view_theme(view);
 	ssd->tree = lab_wlr_scene_tree_create(view->scene_tree);
 
 	/*
@@ -361,6 +362,12 @@ ssd_destroy(struct ssd *ssd)
 	free(ssd);
 }
 
+struct theme *
+ssd_theme(struct ssd *ssd)
+{
+	return ssd->theme;
+}
+
 enum lab_ssd_mode
 ssd_mode_parse(const char *mode)
 {
@@ -420,8 +427,8 @@ ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable)
 	}
 
 	float *color = enable
-		? rc.theme->window_toggled_keybinds_color
-		: rc.theme->window[SSD_ACTIVE].border_color;
+		? ssd->theme->window_toggled_keybinds_color
+		: ssd->theme->window[SSD_ACTIVE].border_color;
 	wlr_scene_rect_set_color(ssd->border.subtrees[SSD_ACTIVE].top, color);
 }
 

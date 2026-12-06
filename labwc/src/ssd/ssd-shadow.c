@@ -18,7 +18,7 @@
 static void
 set_shadow_geometry(struct ssd *ssd)
 {
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 	struct wlr_box frame = ssd_frame_box(ssd);
 	float radius = view_frame_corner_radius(ssd->view);
 
@@ -49,7 +49,7 @@ ssd_shadow_create(struct ssd *ssd)
 
 	ssd->shadow.tree = lab_wlr_scene_tree_create(ssd->tree);
 
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 
 	enum ssd_active_state active;
 	FOR_EACH_ACTIVE_STATE(active) {
@@ -81,7 +81,7 @@ ssd_shadow_update(struct ssd *ssd)
 	assert(ssd->shadow.tree);
 
 	struct view *view = ssd->view;
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 	bool maximized = view->maximized == VIEW_AXIS_BOTH;
 	bool tiled_shadows = false;
 	if (rc.shadows_on_tiled) {

@@ -54,6 +54,8 @@ struct ssd_state_title_width {
 struct ssd {
 	struct view *view;
 	struct wlr_scene_tree *tree;
+	/* Colors and button images; frame metrics are rc.theme's */
+	struct theme *theme;
 
 	/*
 	 * Cache for current values.
@@ -144,6 +146,7 @@ struct ssd {
 struct ssd_button {
 	struct wlr_scene_node *node;
 	enum lab_node_type type;
+	struct theme *theme; /* of its ssd, for hover colors */
 
 	/*
 	 * Bitmap of lab_button_state that represents a combination of

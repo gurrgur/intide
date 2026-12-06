@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <wayland-util.h>
 #include "config/types.h"
+#include "theme.h"
 
 enum window_rule_event {
 	LAB_WINDOW_RULE_EVENT_ON_FIRST_MAP = 0,
@@ -43,6 +44,7 @@ struct window_rule {
 	enum property icon_prefer_client;
 	enum property allow_always_on_top;
 	enum property adaptive_sync;
+	enum theme_variant titlebar_theme; /* DEFAULT: unspecified */
 
 	struct wl_list link; /* struct rcxml.window_rules */
 };
@@ -51,5 +53,7 @@ struct view;
 
 void window_rules_apply(struct view *view, enum window_rule_event event);
 enum property window_rules_get_property(struct view *view, const char *property);
+/* The titlebarTheme of the last matching rule that sets one */
+enum theme_variant window_rules_get_titlebar_theme(struct view *view);
 
 #endif /* LABWC_WINDOW_RULES_H */

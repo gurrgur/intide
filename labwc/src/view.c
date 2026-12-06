@@ -1685,6 +1685,12 @@ undecorate(struct view *view)
 	view->ssd = NULL;
 }
 
+struct theme *
+view_theme(struct view *view)
+{
+	return theme_variant(window_rules_get_titlebar_theme(view));
+}
+
 bool
 view_titlebar_visible(struct view *view)
 {
@@ -2405,6 +2411,10 @@ view_set_app_id(struct view *view, const char *app_id)
 	}
 	xstrdup_replace(view->app_id, app_id);
 
+	if (view->ssd && ssd_theme(view->ssd) != view_theme(view)) {
+		/* A titlebarTheme rule matches the new app_id */
+		view_reload_ssd(view);
+	}
 	wl_signal_emit_mutable(&view->events.new_app_id, NULL);
 }
 

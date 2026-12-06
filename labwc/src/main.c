@@ -300,6 +300,7 @@ main(int argc, char *argv[])
 	session_shutdown();
 
 	menu_finish();
+	theme_variants_finish();
 	theme_finish(&theme);
 	rcxml_finish();
 	font_finish();

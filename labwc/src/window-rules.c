@@ -58,6 +58,18 @@ window_rules_apply(struct view *view, enum window_rule_event event)
 	}
 }
 
+enum theme_variant
+window_rules_get_titlebar_theme(struct view *view)
+{
+	struct window_rule *rule;
+	wl_list_for_each_reverse(rule, &rc.window_rules, link) {
+		if (rule->titlebar_theme && view_matches_rule(rule, view)) {
+			return rule->titlebar_theme;
+		}
+	}
+	return THEME_VARIANT_DEFAULT;
+}
+
 enum property
 window_rules_get_property(struct view *view, const char *property)
 {

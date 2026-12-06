@@ -119,6 +119,7 @@ reload_config_and_theme(bool report_repaint)
 	rcxml_finish();
 	nag_reset();
 	rcxml_read(rc.config_file);
+	theme_variants_finish();
 	theme_finish(rc.theme);
 	theme_init(rc.theme, rc.theme_name);
 

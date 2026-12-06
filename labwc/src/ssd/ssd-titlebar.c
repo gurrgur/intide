@@ -27,7 +27,7 @@ void
 ssd_titlebar_create(struct ssd *ssd)
 {
 	struct view *view = ssd->view;
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 	int width = view->current.width;
 	int corner_width = ssd_get_corner_width();
 
@@ -149,11 +149,11 @@ update_button_state(struct ssd_button *button, enum lab_button_state state,
 			button->state_set & LAB_BS_HOVERED);
 		float *color = button->pressed
 			? (button->type == LAB_NODE_BUTTON_CLOSE
-				? rc.theme->window_button_close_pressed_bg_color
-				: rc.theme->window_button_pressed_bg_color)
+				? button->theme->window_button_close_pressed_bg_color
+				: button->theme->window_button_pressed_bg_color)
 			: (button->type == LAB_NODE_BUTTON_CLOSE
-				? rc.theme->window_button_close_hover_bg_color
-				: rc.theme->window_button_hover_bg_color);
+				? button->theme->window_button_close_hover_bg_color
+				: button->theme->window_button_hover_bg_color);
 		wlr_scene_rect_set_color(button->hover_bg, color);
 	}
 	uint8_t displayed = rc.theme->window_button_icon_size
@@ -252,7 +252,7 @@ static void
 update_visible_buttons(struct ssd *ssd)
 {
 	struct view *view = ssd->view;
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 	int width = MAX(view->current.width - 2 * theme->window_titlebar_padding_width, 0);
 	int button_count_left = rc.nr_title_buttons_left;
 	int button_count_right = rc.nr_title_buttons_right;
@@ -303,7 +303,7 @@ ssd_titlebar_update(struct ssd *ssd)
 	struct view *view = ssd->view;
 	int width = view->current.width;
 	int corner_width = ssd_get_corner_width();
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 
 	bool maximized = view->maximized == VIEW_AXIS_BOTH;
 	bool squared = ssd_should_be_squared(ssd);
@@ -403,7 +403,7 @@ static void
 ssd_update_title_positions(struct ssd *ssd, int offset_left, int offset_right)
 {
 	struct view *view = ssd->view;
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 	int width = view->current.width;
 	int title_bg_width = width - offset_left - offset_right;
 
@@ -480,7 +480,7 @@ ssd_update_title(struct ssd *ssd)
 	/* view->title is never NULL (instead it can be an empty string) */
 	assert(view->title);
 
-	struct theme *theme = rc.theme;
+	struct theme *theme = ssd->theme;
 	struct ssd_state_title *state = &ssd->state.title;
 	bool title_unchanged = state->text && !strcmp(view->title, state->text);
 

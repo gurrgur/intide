@@ -12,6 +12,7 @@
 #include "scaled-buffer/scaled-img-buffer.h"
 #include "ssd.h"
 #include "ssd-internal.h"
+#include "view.h"
 
 /* Internal API */
 
@@ -52,6 +53,7 @@ attach_ssd_button(struct wl_list *button_parts, enum lab_node_type type,
 	struct ssd_button *button = znew(*button);
 	button->node = &root->node;
 	button->type = type;
+	button->theme = view_theme(view);
 	wl_list_append(button_parts, &button->link);
 
 	int button_width = ssd_button_width(type);
@@ -88,7 +90,7 @@ attach_ssd_button(struct wl_list *button_parts, enum lab_node_type type,
 	lab_wlr_scene_rect_create(root, button_width, button_height, invisible);
 	if (rc.theme->window_button_icon_size) {
 		button->hover_bg = lab_wlr_scene_rect_create(root,
-			button_width, button_height, rc.theme->window_button_hover_bg_color);
+			button_width, button_height, button->theme->window_button_hover_bg_color);
 		wlr_scene_node_set_enabled(&button->hover_bg->node, false);
 	}
 
