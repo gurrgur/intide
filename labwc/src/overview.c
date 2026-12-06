@@ -45,6 +45,7 @@
 #include "overview.h"
 #include "scaled-buffer/scaled-buffer.h"
 #include "scaled-buffer/scaled-font-buffer.h"
+#include "scaled-buffer/scaled-icon-buffer.h"
 #include "session-lock.h"
 #include "ssd.h"
 #include "theme.h"
@@ -65,6 +66,11 @@
 #define CLOSE_INSET 7.0
 #define CLOSE_GLYPH 10.0
 #define CLOSE_STROKE 1.5
+/* App icon centred on the bottom edge of each window (GNOME style), half of
+ * it below; hidden on windows narrower than ICON_MIN_WINDOW. */
+#define ICON_SIZE 48
+#define ICON_MIN_WINDOW 96.0
+#define ICON_LABEL_GAP 4.0
 #define MINIMIZED_ALPHA 0.5
 #define DURATION_MS 300.0
 #define MAX_GESTURE_MS 400.0
@@ -104,6 +110,7 @@ struct item {
 	struct wlr_scene_snapshot_image image;
 	struct wlr_scene_buffer *proxy;
 	struct wlr_scene_rect *placeholder; /* only when no pixels exist */
+	struct scaled_icon_buffer *icon;    /* roots only, in state.icons_tree */
 	struct rect box;   /* captured logical extent, layout coords */
 	struct rect frame; /* view frame (incl. SSD) at capture, layout coords */
 	uint64_t revision;
@@ -153,6 +160,7 @@ static struct {
 	struct wlr_scene_tree *highlight;         /* positioned at the frame origin */
 	struct wlr_scene_rect *highlight_edges[4]; /* square accent edges */
 	struct wlr_scene_rect *highlight_ring; /* rounded accent ring */
+	struct wlr_scene_tree *icons_tree; /* above windows, below top_tree */
 	struct wlr_scene_tree *top_tree;
 	struct scaled_font_buffer *label;
 	/* Close button of the selected window: [0] idle, [1] hovered */
@@ -623,6 +631,9 @@ static void
 item_destroy(struct item *item)
 {
 	item_drop_pixels(item);
+	if (item->icon) {
+		wlr_scene_node_destroy(&item->icon->scene_buffer->node);
+	}
 	wl_list_remove(&item->link);
 	free(item);
 }
@@ -1160,6 +1171,29 @@ root_display(struct item *item, double p, double pos)
 	return on_card(workspace_index(item->workspace), item->current, p, pos);
 }
 
+/* App icon of root @item on the bottom edge of its @display rect (output-local) */
+static void
+update_icon(struct item *item, struct rect display, double alpha, bool shown)
+{
+	shown = shown && alpha > 0.001 && display.width >= ICON_MIN_WINDOW;
+	if (!shown) {
+		if (item->icon) {
+			wlr_scene_node_set_enabled(&item->icon->scene_buffer->node, false);
+		}
+		return;
+	}
+	if (!item->icon) {
+		item->icon = scaled_icon_buffer_create(state.icons_tree, ICON_SIZE, ICON_SIZE);
+		scaled_icon_buffer_set_view(item->icon, item->view);
+	}
+	struct wlr_scene_buffer *buffer = item->icon->scene_buffer;
+	wlr_scene_node_set_enabled(&buffer->node, true);
+	wlr_scene_buffer_set_opacity(buffer, (float)alpha);
+	wlr_scene_node_set_position(&buffer->node,
+		state.layout_box.x + (int)round(display.x + (display.width - ICON_SIZE) / 2.0),
+		state.layout_box.y + (int)round(display.y + display.height - ICON_SIZE / 2.0));
+}
+
 static void
 update_label(struct rect rect)
 {
@@ -1182,7 +1216,10 @@ update_label(struct rect rect)
 	}
 	struct rect full = full_rect();
 	double x = rect.x + (rect.width - state.label->width) / 2.0;
-	double y = rect.y + rect.height - state.label->height / 2.0;
+	/* Below the app icon when the window shows one, else on the edge */
+	double y = rect.width >= ICON_MIN_WINDOW
+		? rect.y + rect.height + ICON_SIZE / 2.0 + ICON_LABEL_GAP
+		: rect.y + rect.height - state.label->height / 2.0;
 	x = clampd(x, 0, fmax(0, full.width - state.label->width));
 	y = clampd(y, 0, fmax(0, full.height - state.label->height));
 	wlr_scene_node_set_enabled(&state.label->scene_buffer->node, true);
@@ -1460,6 +1497,10 @@ apply(void)
 				rc.theme->osd_bg_color[2] * (float)alpha, (float)alpha };
 			wlr_scene_rect_set_color(item->placeholder, color);
 		}
+		if (!item->root) {
+			bool dragged = state.drag.view == item->view && drag_shown();
+			update_icon(item, display, fmin(alpha, pc), !dragged);
+		}
 		if (!item->root && root->view == state.selected && !drag_shown()) {
 			selected_item = item;
 			selected_rect = (struct rect){ state.layout_box.x + display.x,
@@ -1686,7 +1727,7 @@ teardown(void)
 	}
 	state.stage = NULL;
 	state.base = NULL;
-	state.cards_tree = state.windows_tree = state.top_tree = NULL;
+	state.cards_tree = state.windows_tree = state.icons_tree = state.top_tree = NULL;
 	state.highlight = NULL;
 	state.highlight_ring = NULL;
 	state.label = NULL;
@@ -1841,6 +1882,7 @@ start(struct output *output)
 	}
 	state.highlight_ring = lab_wlr_scene_rect_create(state.highlight, 1, 1, clear);
 	wlr_scene_node_set_enabled(&state.highlight->node, false);
+	state.icons_tree = lab_wlr_scene_tree_create(state.stage);
 	state.top_tree = lab_wlr_scene_tree_create(state.stage);
 	read_output_geometry(); /* applies the stage clip */
 	/* Scene allocations use labwc's fail-fast wrappers (OOM aborts). */
@@ -2124,7 +2166,13 @@ view_at(double x, double y)
 		if (item->root || !item->has_target) {
 			continue;
 		}
-		if (rect_contains(root_display(item, p, pos), x, y)) {
+		struct rect display = root_display(item, p, pos);
+		/* The app icon below the window belongs to it */
+		struct rect icon = { display.x + (display.width - ICON_SIZE) / 2.0,
+			display.y + display.height - ICON_SIZE / 2.0, ICON_SIZE, ICON_SIZE };
+		if (rect_contains(display, x, y) || (display.width >= ICON_MIN_WINDOW
+				&& item->icon && item->icon->scene_buffer->node.enabled
+				&& rect_contains(icon, x, y))) {
 			return item->view;
 		}
 	}
