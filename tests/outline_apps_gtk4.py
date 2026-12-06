@@ -82,7 +82,9 @@ class OutlineAppsTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "wayfire.ini"
         self.path.write_text('# keep\n[windeco]\noutline_views = app_id is "code" | title contains "x|y"\n')
-        env = patch.dict(os.environ, WFDE_WAYFIRE_CONFIG=str(self.path))
+        # The Wayfire page: never the session's labwc config
+        env = patch.dict(os.environ, WFDE_WAYFIRE_CONFIG=str(self.path), WFDE_COMPOSITOR="wayfire",
+                         WFDE_LABWC_CONFIG=str(Path(directory.name) / "labwc"))
         env.start()
         self.addCleanup(env.stop)
         FakeWayfire._shared = FakeWayfire()
