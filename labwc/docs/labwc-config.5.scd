@@ -210,8 +210,10 @@ this is for compatibility with Openbox.
 	disables these effects when its schema is installed. Disabling either setting
 	restores normal rendering and removes active visual tails. Default yes.
 
-	Menus fade like Windows 10 popups: in from 20% and out from 80% opacity,
-	200 ms each with an ease-out curve.
+	Menus and client popups (context and menubar menus, combo boxes,
+	tooltips; Wayland, layer-shell and X11 override-redirect windows) fade
+	like Windows 10 popups: in from 20% and out from 80% opacity, 200 ms each
+	with an ease-out curve.
 
 *<core><overview><enabled>* [yes|no]
 	Enable the private WFDE window overview and its ToggleOverview action.

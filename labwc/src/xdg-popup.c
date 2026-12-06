@@ -13,6 +13,7 @@
 #include "common/macros.h"
 #include "common/mem.h"
 #include "labwc.h"
+#include "menu/menu-animation.h"
 #include "node.h"
 #include "output.h"
 #include "view.h"
@@ -167,6 +168,7 @@ xdg_popup_create(struct view *view, struct wlr_xdg_popup *wlr_popup)
 	wlr_popup->base->surface->data =
 		wlr_scene_xdg_surface_create(parent_tree, wlr_popup->base);
 	die_if_null(wlr_popup->base->surface->data);
+	menu_animation_track_popup(wlr_popup->base->surface);
 
 	node_descriptor_create(wlr_popup->base->surface->data,
 		LAB_NODE_XDG_POPUP, view, /*data*/ NULL);

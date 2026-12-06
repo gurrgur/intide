@@ -371,7 +371,9 @@ get_cursor_context(void)
 #if HAVE_XWAYLAND
 	/* TODO: attach LAB_NODE_UNMANAGED node-descriptor to unmanaged surfaces */
 	if (node->type == WLR_SCENE_NODE_BUFFER) {
-		if (node->parent == server.unmanaged_tree) {
+		/* Each in a tree of its own in server.unmanaged_tree */
+		struct wlr_scene_tree *parent = node->parent;
+		if (parent && parent->node.parent == server.unmanaged_tree) {
 			ret.type = LAB_NODE_UNMANAGED;
 			return ret;
 		}

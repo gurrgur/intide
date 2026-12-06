@@ -7,7 +7,9 @@
 #include "common/list.h"
 #include "common/macros.h"
 #include "common/mem.h"
+#include "common/scene-helpers.h"
 #include "labwc.h"
+#include "menu/menu-animation.h"
 #include "xwayland.h"
 
 static void
@@ -50,6 +52,24 @@ handle_set_geometry(struct wl_listener *listener, void *data)
 	}
 }
 
+/*
+ * Xwayland maps a window with an empty buffer; its client draws only
+ * afterwards. Fade in from when the content arrives.
+ */
+static void
+handle_first_content(struct wl_listener *listener, void *data)
+{
+	struct xwayland_unmanaged *unmanaged =
+		wl_container_of(listener, unmanaged, first_content);
+	struct wlr_surface *surface = data;
+	if (!pixman_region32_not_empty(&surface->buffer_damage)) {
+		return;
+	}
+	wl_list_remove(&unmanaged->first_content.link);
+	wl_list_init(&unmanaged->first_content.link);
+	menu_animation_restart(wlr_scene_tree_from_node(unmanaged->node));
+}
+
 static void
 handle_map(struct wl_listener *listener, void *data)
 {
@@ -68,12 +88,18 @@ handle_map(struct wl_listener *listener, void *data)
 		seat_focus_surface(&server.seat, xsurface->surface);
 	}
 
+	/* In a tree of its own, so it can fade like popups */
+	struct wlr_scene_tree *tree = lab_wlr_scene_tree_create(server.unmanaged_tree);
 	struct wlr_scene_surface *scene_surface = wlr_scene_surface_create(
-		server.unmanaged_tree, xsurface->surface);
+		tree, xsurface->surface);
 	die_if_null(scene_surface);
-	unmanaged->node = &scene_surface->buffer->node;
+	unmanaged->node = &tree->node;
 
 	wlr_scene_node_set_position(unmanaged->node, xsurface->x, xsurface->y);
+
+	menu_animation_open(tree);
+	unmanaged->first_content.notify = handle_first_content;
+	wl_signal_add(&xsurface->surface->events.commit, &unmanaged->first_content);
 	cursor_update_focus();
 }
 
@@ -129,12 +155,14 @@ handle_unmap(struct wl_listener *listener, void *data)
 
 	wl_list_remove(&unmanaged->link);
 	wl_list_remove(&unmanaged->set_geometry.link);
+	wl_list_remove(&unmanaged->first_content.link);
 
 	/*
 	 * Destroy the scene node. It would get destroyed later when
 	 * the wlr_surface is destroyed, but if the unmanaged surface
 	 * gets converted to a managed surface, that may be a while.
 	 */
+	menu_animation_close_tree(wlr_scene_tree_from_node(unmanaged->node));
 	wlr_scene_node_destroy(unmanaged->node);
 	unmanaged->node = NULL;
 

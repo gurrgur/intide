@@ -21,6 +21,7 @@
 #include "common/mem.h"
 #include "config/rcxml.h"
 #include "labwc.h"
+#include "menu/menu-animation.h"
 #include "node.h"
 #include "output.h"
 
@@ -561,6 +562,7 @@ create_popup(struct wlr_xdg_popup *wlr_popup,
 
 	/* In support of IME popup */
 	wlr_popup->base->surface->data = popup->scene_tree;
+	menu_animation_track_popup(wlr_popup->base->surface);
 
 	node_descriptor_create(&popup->scene_tree->node,
 		LAB_NODE_LAYER_POPUP, /*view*/ NULL, popup);
