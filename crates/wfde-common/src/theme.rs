@@ -181,20 +181,26 @@ pub fn labwc_palette(dark: bool, accent_name: &str) -> Vec<(&'static str, String
     ]
 }
 
-/// Bring the labwc profile in line with mode, accent and title font.
-pub fn sync_labwc(dark: bool, reload_compositor: bool) -> Result<(), labwc_config::Error> {
-    let mut config = LabwcConfig::open()?;
+/// Theme name, palette and title font for `dark`, `accent` and a Pango
+/// title font string, applied to an open profile (not saved).
+pub fn apply_theme(config: &mut LabwcConfig, dark: bool, accent: &str, title_font: &str) -> Result<(), labwc_config::Error> {
     config.initialize_preferences()?;
     if matches!(config.get("labwc", "theme_name").as_deref(), Some("WFDE" | "WFDE-Dark")) {
         config.set("labwc", "theme_name", if dark { "WFDE-Dark" } else { "WFDE" })?;
-        let palette = labwc_palette(dark, &accent());
+        let palette = labwc_palette(dark, accent);
         let pairs: Vec<(&str, &str)> = palette.iter().map(|(k, v)| (*k, v.as_str())).collect();
         config.sync_palette(&pairs)?;
     } else {
         config.sync_palette(&[])?;
     }
-    let (family, size, weight, slant) = font_fields(&title_font());
-    config.set_title_font(&family, size, weight, slant)?;
+    let (family, size, weight, slant) = font_fields(title_font);
+    config.set_title_font(&family, size, weight, slant)
+}
+
+/// Bring the labwc profile in line with mode, accent and title font.
+pub fn sync_labwc(dark: bool, reload_compositor: bool) -> Result<(), labwc_config::Error> {
+    let mut config = LabwcConfig::open()?;
+    apply_theme(&mut config, dark, &accent(), &title_font())?;
     config.save_with(reload_compositor)
 }
 
@@ -250,6 +256,179 @@ use glib::translate::IntoGlib;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::fs;
+    use std::path::Path;
+
+    const USER: &str = "<labwc_config><!-- user comment --><keyboard><keybind key=\"W-x\"><action name=\"Execute\" command=\"user-command\"/></keybind></keyboard><mouse><default/></mouse><windowRules><windowRule identifier=\"custom*\" serverDecoration=\"no\"/></windowRules></labwc_config>";
+
+    fn profile(rc: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("rc.xml"), rc).unwrap();
+        let path = dir.path().to_owned();
+        (dir, path)
+    }
+
+    fn sync(dir: &Path, dark: bool, accent: &str) {
+        let mut c = LabwcConfig::open_at(dir, Some(false)).unwrap();
+        apply_theme(&mut c, dark, accent, "Segoe UI 9").unwrap();
+        c.save_with(false).unwrap();
+    }
+
+    fn get(dir: &Path, key: &str) -> Option<String> {
+        LabwcConfig::open_at(dir, Some(false)).unwrap().get("labwc", key)
+    }
+
+    fn set(dir: &Path, key: &str, value: &str) {
+        let mut c = LabwcConfig::open_at(dir, Some(false)).unwrap();
+        c.set("labwc", key, value).unwrap();
+        c.save_with(false).unwrap();
+    }
+
+    #[test]
+    fn defaults_and_user_data_survive() {
+        let (_d, dir) = profile(USER);
+        sync(&dir, false, "blue");
+        let c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        let r = &c.root;
+        assert_eq!(r.find_text("theme/name").as_deref(), Some("WFDE"));
+        assert_eq!(r.find_text("theme/dropShadows").as_deref(), Some("yes"));
+        assert_eq!(r.find_text("theme/font[@place='OnScreenDisplay']/size").as_deref(), Some("10"));
+        assert_eq!(r.find("windowSwitcher/osd").unwrap().attr("style"), Some("thumbnail"));
+        assert_eq!(r.find("keyboard/keybind/action").unwrap().attr("command"), Some("user-command"));
+        assert!(r.find("mouse/default").is_some());
+        assert_eq!(r.find("windowRules/windowRule").unwrap().attr("serverDecoration"), Some("no"));
+        assert!(fs::read_to_string(dir.join("rc.xml")).unwrap().contains("user comment"));
+        assert_eq!(c.outline_rules().unwrap().len(), labwc_config::DEFAULT_OUTLINE_PATTERNS.len());
+        // Removed defaults are never resurrected.
+        let mut c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        c.set_outline_rules(&[]).unwrap();
+        c.save_with(false).unwrap();
+        sync(&dir, false, "blue");
+        assert!(LabwcConfig::open_at(&dir, Some(false)).unwrap().outline_rules().unwrap().is_empty());
+    }
+
+    #[test]
+    fn custom_theme_switcher_font_and_external_outlines_preserved() {
+        let (_d, dir) = profile("<labwc_config><theme><name>Custom</name><dropShadows>no</dropShadows><font><name>My Font</name><size>14</size></font></theme><windowSwitcher preview=\"yes\"><osd style=\"classic\" output=\"all\"/></windowSwitcher><windowRules><windowRule identifier=\"custom*\" outlineFrame=\"yes\"/></windowRules></labwc_config>");
+        sync(&dir, true, "red");
+        let c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        assert_eq!(c.get("labwc", "theme_name").as_deref(), Some("Custom"));
+        assert_eq!(c.get("windeco", "shadows").as_deref(), Some("false"));
+        assert_eq!(c.root.find_text("theme/font/name").as_deref(), Some("My Font"));
+        assert_eq!(c.root.find("windowSwitcher").unwrap().attr("preview"), Some("yes"));
+        assert_eq!(c.get("labwc", "switcher_style").as_deref(), Some("classic"));
+        assert_eq!(c.root.find("windowRules/windowRule").unwrap().attrs.len(), 2);
+        assert!(c.outline_rules().unwrap().is_empty());
+        assert!(!dir.join("themerc-override").exists());
+    }
+
+    #[test]
+    fn custom_theme_removes_only_owned_palette() {
+        let (_d, dir) = profile(USER);
+        let user = "# user override\nmenu.border.width:7\nwindow.active.title.bg.color:#abcdef\n";
+        let over = dir.join("themerc-override");
+        fs::write(&over, user).unwrap();
+        sync(&dir, true, "red");
+        assert_eq!(get(&dir, "active_title_color").as_deref(), Some("#abcdef"));
+        assert!(fs::read_to_string(&over).unwrap().contains("# wfde:palette "));
+        set(&dir, "theme_name", "Custom");
+        // A user-edited owned entry and an unmarked duplicate both survive cleanup.
+        let mut text = fs::read_to_string(&over).unwrap().replace("\nosd.bg.color:#2b2b2b\n", "\nosd.bg.color:#123456\n");
+        text.push_str("window.inactive.border.color: #112233\n");
+        fs::write(&over, text).unwrap();
+        sync(&dir, false, "red");
+        let expected = format!("{user}osd.bg.color:#123456\nwindow.inactive.border.color: #112233\n");
+        assert_eq!(fs::read_to_string(&over).unwrap(), expected);
+        assert_eq!(get(&dir, "theme_name").as_deref(), Some("Custom"));
+        sync(&dir, true, "red");
+        assert_eq!(fs::read_to_string(&over).unwrap(), expected);
+    }
+
+    #[test]
+    fn unmarked_legacy_palette_is_not_claimed_or_deleted() {
+        let (_d, dir) = profile(USER);
+        let mut c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        for (k, v) in labwc_palette(true, "red") {
+            c.set("labwc", k, v).unwrap(); // earlier ports wrote these without markers
+        }
+        c.save_with(false).unwrap();
+        let over = dir.join("themerc-override");
+        let legacy = fs::read_to_string(&over).unwrap();
+        sync(&dir, false, "purple");
+        assert_eq!(fs::read_to_string(&over).unwrap(), legacy);
+        set(&dir, "theme_name", "Custom");
+        sync(&dir, false, "purple");
+        assert_eq!(fs::read_to_string(&over).unwrap(), legacy);
+        assert_eq!(get(&dir, "theme_name").as_deref(), Some("Custom"));
+    }
+
+    #[test]
+    fn same_value_override_relinquishes_ownership() {
+        let (_d, dir) = profile(USER);
+        sync(&dir, true, "red");
+        let key = "classic_selection_background_color"; // last generated entry
+        let value = get(&dir, key).unwrap();
+        let mut c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        c.set("labwc", key, &value).unwrap();
+        c.set("labwc", "theme_name", "Custom").unwrap();
+        c.save_with(false).unwrap();
+        sync(&dir, false, "red");
+        assert_eq!(fs::read_to_string(dir.join("themerc-override")).unwrap(),
+            format!("osd.window-switcher.style-classic.item.active.bg.color:{value}\n"));
+    }
+
+    #[test]
+    fn edited_generated_value_becomes_user_override() {
+        let (_d, dir) = profile(USER);
+        sync(&dir, true, "red");
+        let over = dir.join("themerc-override");
+        let text = fs::read_to_string(&over).unwrap().replace("\nwindow.active.title.bg.color:#202020\n", "\nwindow.active.title.bg.color:#123456\n");
+        fs::write(&over, text).unwrap();
+        sync(&dir, false, "purple");
+        assert_eq!(get(&dir, "active_title_color").as_deref(), Some("#123456"));
+        assert_eq!(get(&dir, "inactive_title_color").as_deref(), Some("#f3f3f3"));
+        assert_eq!(get(&dir, "switcher_selection_color").as_deref(), Some(accent_hex("purple")));
+        let text = fs::read_to_string(&over).unwrap();
+        assert!(!text.contains("# wfde:palette window.active.title.bg.color:"));
+        assert_eq!(text.matches("window.active.title.bg.color:").count(), 1);
+    }
+
+    #[test]
+    fn palette_modes() {
+        for (dark, name, bg, inactive, border, fg) in [
+            (false, "WFDE", "#ffffff", "#f3f3f3", "#2626265c", "#000000"),
+            (true, "WFDE-Dark", "#202020", "#2b2b2b", "#5a5a5ac0", "#ffffff"),
+        ] {
+            let (_d, dir) = profile(USER);
+            sync(&dir, dark, "purple");
+            assert_eq!(get(&dir, "theme_name").as_deref(), Some(name));
+            assert_eq!(get(&dir, "active_title_color").as_deref(), Some(bg));
+            assert_eq!(get(&dir, "inactive_title_color").as_deref(), Some(inactive));
+            assert_eq!(get(&dir, "active_border_color").as_deref(), Some(border));
+            assert_eq!(get(&dir, "inactive_text_color"), Some(format!("{fg}66")));
+            assert_eq!(get(&dir, "switcher_selection_color").as_deref(), Some(accent_hex("purple")));
+        }
+    }
+
+    #[test]
+    fn title_font_follows_generic_font_and_is_idempotent() {
+        let (_d, dir) = profile("<labwc_config><theme><font name=\"sans\" size=\"9\"/></theme></labwc_config>");
+        let mut c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        c.set_title_font("Roboto", 9.5, "semibold", "italic").unwrap();
+        c.save_with(false).unwrap();
+        let c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        let fonts = c.root.find_all("theme/font");
+        assert_eq!(fonts.len(), 3);
+        assert_eq!(fonts[0].attr("place"), None); // the generic attribute font stays first
+        assert_eq!(fonts[1].find_text("size").as_deref(), Some("9.5"));
+        let mut c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        c.set_title_font("Roboto", 9.5, "semibold", "italic").unwrap();
+        assert!(!c.is_dirty());
+        for (family, size, weight, slant) in [("", 9.0, "normal", "normal"), ("A", 0.0, "normal", "normal"), ("A", 9.0, "fat", "normal"), ("A", 9.0, "normal", "upright")] {
+            assert!(c.set_title_font(family, size, weight, slant).is_err());
+        }
+    }
 
     #[test]
     fn fonts() {

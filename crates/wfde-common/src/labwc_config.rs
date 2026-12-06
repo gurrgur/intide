@@ -171,13 +171,15 @@ pub enum Error {
     Invalid(String),
     /// The option does not exist with labwc.
     Unsupported(String),
+    /// The profile has not been created (no rc.xml).
+    Missing(String),
     Io(String),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Invalid(m) | Error::Unsupported(m) | Error::Io(m) => f.write_str(m),
+            Error::Invalid(m) | Error::Unsupported(m) | Error::Missing(m) | Error::Io(m) => f.write_str(m),
         }
     }
 }
@@ -188,6 +190,15 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 fn invalid<T>(message: impl Into<String>) -> Result<T> {
     Err(Error::Invalid(message.into()))
+}
+
+fn read_error(e: std::io::Error) -> Error {
+    // Symlinked files belong to another tool: an invalid profile, not an I/O failure.
+    if e.kind() == std::io::ErrorKind::Other && e.to_string().contains("symlink") {
+        Error::Invalid(e.to_string())
+    } else {
+        Error::Io(e.to_string())
+    }
 }
 
 /// Never signal every compositor or report hardware acceptance.
@@ -244,11 +255,11 @@ impl LabwcConfig {
     pub fn reload(&mut self) -> Result<()> {
         let mut original = HashMap::new();
         for name in FILES {
-            let data = read_no_symlink(&self.directory.join(name)).map_err(|e| Error::Io(e.to_string()))?;
+            let data = read_no_symlink(&self.directory.join(name)).map_err(read_error)?;
             original.insert(*name, data);
         }
         let Some(rc) = original["rc.xml"].clone() else {
-            return Err(Error::Io(format!("Labwc profile not initialized: {}", self.path().display())));
+            return Err(Error::Missing(format!("Labwc profile not initialized: {}", self.path().display())));
         };
         let root = Element::parse(&rc).map_err(|e| Error::Invalid(format!("Invalid labwc rc.xml: {e}")))?;
         if root.name != "labwc_config" {
@@ -264,6 +275,34 @@ impl LabwcConfig {
         self.lines = lines;
         self.dirty.clear();
         Ok(())
+    }
+
+    /// Every option this editor knows, as (section, key), whether or not it is
+    /// supported right now (overview options depend on the compositor).
+    pub fn option_keys() -> Vec<(&'static str, &'static str)> {
+        let mut keys: Vec<(&'static str, &'static str)> = XML.iter().map(|(sk, _)| *sk).collect();
+        keys.extend(OVERVIEW_FIELDS.iter().map(|(k, _)| ("overview", *k)));
+        keys.extend(ENV.iter().map(|(k, _)| ("input", *k)));
+        keys.extend(DEVICE.iter().map(|(k, _)| ("input", *k)));
+        keys.extend(THEME.iter().map(|(k, _)| ("labwc", *k)));
+        keys
+    }
+
+    /// Fingerprint of the profile as read; changes when any file changes.
+    pub fn revision(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let mut h = Sha256::new();
+        for name in FILES {
+            match &self.original[name] {
+                Some(data) => {
+                    h.update([1u8]);
+                    h.update((data.len() as u64).to_le_bytes());
+                    h.update(data);
+                }
+                None => h.update([0u8]),
+            }
+        }
+        h.finalize().iter().map(|b| format!("{b:02x}")).collect()
     }
 
     pub fn is_dirty(&self) -> bool {
@@ -879,7 +918,7 @@ lines.retain(|l| l.split(delimiter).next().map(str::trim) != Some(field));
         }
         // Check every source before writing, avoiding stale editors clobbering settings.
         for name in FILES {
-            let current = read_no_symlink(&self.directory.join(name)).map_err(|e| Error::Io(e.to_string()))?;
+            let current = read_no_symlink(&self.directory.join(name)).map_err(read_error)?;
             if current != self.original[name] {
                 return Err(Error::Io("Labwc configuration changed; reopen Settings and retry".into()));
             }
@@ -1015,6 +1054,37 @@ mod tests {
         let before = c.root.clone();
         c.initialize_overview();
         assert_eq!(before, c.root);
+    }
+
+    #[test]
+    fn overview_defaults_need_negotiation_and_respect_edits() {
+        let rc = "<labwc_config><keyboard><keybind key=\"A-Tab\"><action name=\"NextWindow\"/></keybind></keyboard><windowSwitcher preview=\"yes\"/></labwc_config>";
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("rc.xml"), rc).unwrap();
+        // Not negotiated: nothing is written.
+        let mut c = LabwcConfig::open_at(dir.path(), Some(false)).unwrap();
+        c.initialize_overview();
+        assert!(!c.is_dirty());
+        let mut c = LabwcConfig::open_at(dir.path(), Some(true)).unwrap();
+        c.initialize_overview();
+        c.save_with(false).unwrap();
+        let keys: Vec<&str> = c.root.find_all("keyboard/keybind").iter().map(|b| b.attr("key").unwrap()).collect();
+        assert_eq!(keys, ["A-Tab", "W-w", "W-Tab"]);
+        assert_eq!(c.root.find("windowSwitcher").unwrap().attr("preview"), Some("yes"));
+        // Behavior defaults belong to the compositor.
+        assert!(c.root.find("core/overview").is_none());
+        // A binding removed after initialization stays removed.
+        let text = fs::read_to_string(dir.path().join("rc.xml")).unwrap().replace("<keybind key=\"W-w\"><action name=\"ToggleOverview\" /></keybind>", "");
+        fs::write(dir.path().join("rc.xml"), &text).unwrap();
+        let mut c = LabwcConfig::open_at(dir.path(), Some(true)).unwrap();
+        c.initialize_overview();
+        assert!(!c.is_dirty());
+        // An existing overview shortcut is deliberate: no competing defaults.
+        fs::write(dir.path().join("rc.xml"), "<labwc_config><core><overview><fingers>5</fingers></overview></core><keyboard><keybind key=\"C-o\"><action name=\"ToggleOverview\"/></keybind></keyboard></labwc_config>").unwrap();
+        let mut c = LabwcConfig::open_at(dir.path(), Some(true)).unwrap();
+        c.initialize_overview();
+        assert_eq!(c.root.find_all("keyboard/keybind").len(), 1);
+        assert_eq!(c.get("overview", "fingers").as_deref(), Some("5"));
     }
 
     #[test]

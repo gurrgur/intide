@@ -4,7 +4,9 @@
 //! ```text
 //! wfde-helper session-env FILE              print export statements
 //! wfde-helper qt-has-platformtheme          exit 0 if the Qt plugin is installed
-//! wfde-helper theme-init-labwc              labwc palette/font from GSettings
+//! wfde-helper theme-init-labwc              labwc palette/font from GSettings (no reload)
+//! wfde-helper theme-sync-labwc              the same, then reconfigure labwc
+//! wfde-helper labwc query|apply ...         read/edit the labwc profile (see labwc.rs)
 //! wfde-helper session-styles enable DATADIR | disable
 //! wfde-helper display-init                  create the session's kanshi profiles
 //! wfde-helper run-kanshi                    display profile supervisor
@@ -13,6 +15,7 @@
 //! wfde-helper session-register              (autostart) register with the launcher
 //! ```
 
+mod labwc;
 mod lifetime;
 
 use std::collections::HashMap;
@@ -23,7 +26,8 @@ use wfde_common::{display, qt_theme, session_env, session_styles, theme};
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: wfde-helper session-env FILE | qt-has-platformtheme | theme-init-labwc |\n\
+        "usage: wfde-helper session-env FILE | qt-has-platformtheme | theme-init-labwc | theme-sync-labwc |\n\
+         \x20      labwc query|apply [--dir DIR] [--overview yes|no] [--no-reload] |\n\
          \x20      session-styles enable DATADIR | session-styles disable |\n\
          \x20      display-init | run-kanshi | display-worker |\n\
          \x20      session-lifetime COMMAND... | session-register"
@@ -77,6 +81,14 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        ["theme-sync-labwc"] => match theme::sync_labwc(theme::is_dark(), true) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("WFDE labwc theme sync failed: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["labwc", rest @ ..] => labwc::run(rest),
         ["session-styles", "enable", datadir] => {
             if !Path::new(datadir).is_dir() {
                 return errors_to_code(vec![format!("{datadir} not found")]);
