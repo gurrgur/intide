@@ -177,6 +177,11 @@ def parse_trace(path):
             "composite_gpu_ms": stat("composite_gpu"),
             "interval_ms": stat("interval"),
         }
+        budgets = [r["budget_ms"] for r in rows if r.get("budget_ms") is not None]
+        if budgets:
+            result["outputs"][name]["budget_ms"] = {
+                "p50": round(statistics.median(budgets), 3),
+                "min": round(min(budgets), 3), "max": round(max(budgets), 3)}
     return result
 
 
@@ -410,9 +415,10 @@ def cmd_live(args):
     result = parse_trace(trace)
     print(f"   live      {summary_line(result)}")
     for name, o in (result or {}).get("outputs", {}).items():
-        iv = o.get("interval_ms")
+        iv, budget = o.get("interval_ms"), o.get("budget_ms")
         print(f"   {name}: {o['frames']} frames, {o['missed']} missed refreshes"
-              + (f", interval p50 {iv['p50']} p95 {iv['p95']} ms" if iv else ""))
+              + (f", interval p50 {iv['p50']} p95 {iv['p95']} ms" if iv else "")
+              + (f", render budget {budget['min']}-{budget['max']} ms" if budget else ""))
     for problem in findings(result):
         print(f"   ! {problem}")
     report = {"tool_version": VERSION, "created": datetime.datetime.now().isoformat(timespec="seconds"),
