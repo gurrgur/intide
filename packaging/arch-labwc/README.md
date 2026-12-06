@@ -1,5 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Panels over fullscreen windows (pkgrel 48)
+
+Pressing Super over a fullscreen window shows the start menu together with the
+taskbar, like Windows; the overview fades the taskbar in as it opens. Otherwise a
+fullscreen window still hides the top layer.
+
 ## Rounded frames and animations again (pkgrel 47)
 
 Rounded corners, the outline and drop-shadows are drawn from analytic

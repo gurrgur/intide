@@ -921,10 +921,10 @@ index 0000000..5d9d9e9
 +#endif /* LABWC_OVERVIEW_CONTROL_H */
 diff --git a/include/overview.h b/include/overview.h
 new file mode 100644
-index 0000000..c1a8938
+index 0000000..2557683
 --- /dev/null
 +++ b/include/overview.h
-@@ -0,0 +1,132 @@
+@@ -0,0 +1,137 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +#ifndef LABWC_OVERVIEW_H
 +#define LABWC_OVERVIEW_H
@@ -974,6 +974,11 @@ index 0000000..c1a8938
 + * reconfigure, server shutdown). Idempotent. */
 +void overview_cancel(void);
 +bool overview_active(void);
++/*
++ * How far the overview on @output has opened (0..1), for fading in panels a
++ * fullscreen view hides; negative when no overview is shown there.
++ */
++float overview_top_layer_reveal(struct output *output);
 +/* Active and meant to stay open (false while closing / plain desktop swipe). */
 +bool overview_target_open(void);
 +/* Output currently showing the overview, or NULL. */
@@ -1966,6 +1971,67 @@ index defedf0..c28c83c 100644
  	}
  
  	/* title */
+diff --git a/src/desktop.c b/src/desktop.c
+index 57ef9e3..f6bc030 100644
+--- a/src/desktop.c
++++ b/src/desktop.c
+@@ -15,6 +15,7 @@
+ #include "layers.h"
+ #include "node.h"
+ #include "output.h"
++#include "overview.h"
+ #include "show-desktop.h"
+ #include "ssd.h"
+ #include "view.h"
+@@ -252,6 +253,15 @@ desktop_focus_output(struct output *output)
+ 	cursor_update_focus();
+ }
+ 
++/* A top-layer surface on @output has keyboard focus, e.g. a start menu */
++static bool
++top_layer_focused(struct output *output)
++{
++	struct wlr_layer_surface_v1 *layer = server.seat.focused_layer;
++	return layer && layer->current.layer == ZWLR_LAYER_SHELL_V1_LAYER_TOP
++		&& layer->output == output->wlr_output;
++}
++
+ void
+ desktop_update_top_layer_visibility(void)
+ {
+@@ -265,11 +275,14 @@ desktop_update_top_layer_visibility(void)
+ 			continue;
+ 		}
+ 		wlr_scene_node_set_enabled(&output->layer_tree[top]->node, true);
++		wlr_scene_tree_set_opacity(output->layer_tree[top], 1);
+ 	}
+ 
+ 	/*
+ 	 * And disable them again when there is a fullscreen view without
+-	 * any views above it
++	 * any views above it. They show over it anyway while one of their
++	 * surfaces has keyboard focus (pressing Super opens the start menu
++	 * and taskbar like on Windows), and fade in with an overview.
+ 	 */
+ 	uint64_t outputs_covered = 0;
+ 	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) {
+@@ -280,8 +293,14 @@ desktop_update_top_layer_visibility(void)
+ 			continue;
+ 		}
+ 		if (view->fullscreen && !(view->outputs & outputs_covered)) {
+-			wlr_scene_node_set_enabled(
+-				&view->output->layer_tree[top]->node, false);
++			struct wlr_scene_tree *tree = view->output->layer_tree[top];
++			float reveal = top_layer_focused(view->output)
++				? 1 : overview_top_layer_reveal(view->output);
++			if (reveal > 0) {
++				wlr_scene_tree_set_opacity(tree, reveal);
++			} else {
++				wlr_scene_node_set_enabled(&tree->node, false);
++			}
+ 		}
+ 		outputs_covered |= view->outputs;
+ 	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
 index e8ac7d9..d96a5c2 100644
 --- a/src/input/cursor.c
@@ -3609,10 +3675,10 @@ index 0000000..86b5e10
 +}
 diff --git a/src/overview.c b/src/overview.c
 new file mode 100644
-index 0000000..85ada8e
+index 0000000..28af386
 --- /dev/null
 +++ b/src/overview.c
-@@ -0,0 +1,2522 @@
+@@ -0,0 +1,2535 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Compositor-side window overview (port of the Wayfire overview plugin).
@@ -4841,6 +4907,15 @@ index 0000000..85ada8e
 +		&& !state.pos.running && !state.gesture.active && state.progress.value >= 1.0;
 +}
 +
++float
++overview_top_layer_reveal(struct output *output)
++{
++	if (!state.active || !state.stage || state.output != output) {
++		return -1;
++	}
++	return clampd(progress_value(), 0, 1);
++}
++
 +static void
 +apply(void)
 +{
@@ -5125,6 +5200,8 @@ index 0000000..85ada8e
 +	}
 +	refresh(false);
 +	apply();
++	/* Panels hidden by a fullscreen view follow the opening progress */
++	desktop_update_top_layer_visibility();
 +	if (state.content_due && !motion_active()) {
 +		send_frame_dones();
 +	}
@@ -5173,6 +5250,8 @@ index 0000000..85ada8e
 +	}
 +	state.tick_armed = false;
 +	state.content_due = false;
++	/* The stage is gone: hide panels again behind a fullscreen view */
++	desktop_update_top_layer_visibility();
 +	state.last_content_ms = 0;
 +	state.live_until_ms = 0;
 +	state.frame_phase_valid = false;
@@ -6400,7 +6479,7 @@ index f4cfb14..e1077bc 100644
  	return NULL;
  }
 diff --git a/src/seat.c b/src/seat.c
-index fe85dc2..de01a89 100644
+index fe85dc2..346c7ec 100644
 --- a/src/seat.c
 +++ b/src/seat.c
 @@ -25,6 +25,8 @@
@@ -6442,7 +6521,22 @@ index fe85dc2..de01a89 100644
  void
  seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface)
  {
-@@ -916,17 +941,33 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
+@@ -871,11 +896,14 @@ seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
+ 	if (!layer) {
+ 		seat->focused_layer = NULL;
+ 		desktop_focus_topmost_view();
++		/* Panels may hide again behind a fullscreen view */
++		desktop_update_top_layer_visibility();
+ 		return;
+ 	}
+ 	seat_focus(seat, layer->surface, /*replace_exclusive_layer*/ true,
+ 		/*is_lock_surface*/ false);
+ 	seat->focused_layer = layer;
++	desktop_update_top_layer_visibility();
+ }
+ 
+ void
+@@ -916,17 +944,33 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
  	assert(server.input_mode == LAB_INPUT_STATE_PASSTHROUGH);
  
  	server.input_mode = input_mode;
@@ -6485,7 +6579,7 @@ index fe85dc2..de01a89 100644
  	wlr_seat_pointer_clear_focus(seat->wlr_seat);
  	cursor_set(seat, cursor_shape);
  }
-@@ -934,6 +975,9 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
+@@ -934,6 +978,9 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
  void
  seat_focus_override_end(struct seat *seat, bool restore_focus)
  {
