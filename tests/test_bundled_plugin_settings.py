@@ -17,7 +17,10 @@ class BundledPluginSettingsTest(unittest.TestCase):
             env = {**os.environ, "PYTHONPATH": str(root),
                    "XDG_RUNTIME_DIR": str(runtime), "XDG_CONFIG_HOME": directory,
                    "GDK_BACKEND": "broadway", "BROADWAY_DISPLAY": ":5",
-                   "GSETTINGS_BACKEND": "memory"}
+                   "GSETTINGS_BACKEND": "memory",
+                   # The Wayfire pages: never the session's labwc config
+                   "WFDE_COMPOSITOR": "wayfire",
+                   "WFDE_LABWC_CONFIG": str(Path(directory) / "labwc")}
             with tempfile.TemporaryFile() as log:
                 server = subprocess.Popen(
                     ["gtk4-broadwayd", "--port=0", "--address=127.0.0.1", ":5"],
