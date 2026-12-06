@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _POSIX_C_SOURCE 200809L
 #include "menu/menu.h"
-#include "menu/menu-animation.h"
 #include <assert.h>
 #include <ctype.h>
 #include <libxml/parser.h>
@@ -1363,7 +1362,6 @@ open_menu(struct menu *menu, struct wlr_box anchor_rect)
 	}
 	menu_reposition(menu, anchor_rect);
 	wlr_scene_node_set_enabled(&menu->scene_tree->node, true);
-	menu_animation_open(menu->scene_tree);
 }
 
 static void open_pipemenu_async(struct menu *pipemenu, struct wlr_box anchor_rect);
@@ -1769,7 +1767,6 @@ menu_close_root(void)
 	assert(server.input_mode == LAB_INPUT_STATE_MENU);
 	assert(server.menu_current);
 
-	menu_animation_close();
 	menu_close(server.menu_current);
 	server.menu_current = NULL;
 	reset_pipemenus();
