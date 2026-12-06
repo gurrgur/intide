@@ -1,5 +1,16 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Rounded frames and animations again (pkgrel 47)
+
+Rounded corners, the outline and drop-shadows are drawn from analytic
+rounded-rect shapes by one GLES2 shader in the normal output pass; only corner
+squares and the outline/shadow ring are shaded, so a rounded window costs what a
+square one does (wfde-move-bench; resize about 5x faster than release 30's
+rounded frames). `outlineFrame` window rules are back. Window animations return,
+advanced once per repaint; opening windows animate live without snapshots and
+the maximize crossfade renders nothing offscreen. Without GLES2 frames are square
+and shadowless. pkgrel 45 and 46 were used by another branch.
+
 ## Faster window switcher (pkgrel 44)
 
 Alt+Tab no longer stalls the main loop (and with it the cursor). With eight
