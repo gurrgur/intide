@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <drm_fourcc.h>
 #include <wayland-server-core.h>
@@ -35,9 +36,11 @@ static struct wlr_allocator *allocator;
 static const float background[4] = {.2, .3, .4, 1};
 static const float border[4] = {.5, .5, .5, 1};
 enum motion { TRANSLATE, RESIZE, SPARSE_OUTSIDE, SPARSE_INTERIOR };
+static bool rounded; /* WFDE_BENCH_ROUNDED=1: rounded frames (SDF shapes) */
+#define RADIUS 8
 struct window {
 	struct wlr_scene_tree *tree, *shadow, *frame, *content;
-	struct wlr_scene_rect *edges[4], *shade;
+	struct wlr_scene_rect *edges[4], *corners[4], *shade;
 	struct wlr_scene_buffer *client;
 	int width, height;
 };
@@ -82,12 +85,33 @@ static struct wlr_buffer *texture_create(int width, int height) {
 static void window_size(struct window *w, int width) {
 	wlr_scene_buffer_set_dest_size(w->client, width, w->height);
 	wlr_scene_rect_set_size(w->shade, width + 60, w->height + 60);
-	const struct wlr_box edges[4] = {{-1, -1, width + 2, 1}, {-1, w->height, width + 2, 1},
-		{-1, 0, 1, w->height}, {width, 0, 1, w->height}};
+	int r = rounded ? RADIUS : 0;
+	/* Edges are shortened by the corner radius when rounded */
+	const struct wlr_box edges[4] = {{-1 + r, -1, width + 2 - 2 * r, 1},
+		{-1 + r, w->height, width + 2 - 2 * r, 1},
+		{-1, r ? -1 + r : 0, 1, r ? w->height + 2 - 2 * r : w->height},
+		{width, r ? -1 + r : 0, 1, r ? w->height + 2 - 2 * r : w->height}};
 	for (int i = 0; i < 4; i++) {
 		wlr_scene_rect_set_size(w->edges[i], edges[i].width, edges[i].height);
 		wlr_scene_node_set_position(&w->edges[i]->node, edges[i].x, edges[i].y);
 		w->edges[i]->node.frame_client = (struct wlr_fbox){-edges[i].x, -edges[i].y, width, w->height};
+	}
+	if (!rounded) {
+		return;
+	}
+	struct wlr_fbox shape = {29, 29, width + 2, w->height + 2};
+	wlr_scene_rect_set_shadow(w->shade, &shape, RADIUS, 10);
+	wlr_scene_rect_set_rounded(w->shade, NULL, 0, &shape, RADIUS);
+	wlr_scene_tree_set_rounded_clip(w->content, &(struct wlr_fbox){0, 0, width, w->height},
+		RADIUS - 1);
+	const int cx[4] = {-1, width + 1 - RADIUS, -1, width + 1 - RADIUS};
+	const int cy[4] = {-1, -1, w->height + 1 - RADIUS, w->height + 1 - RADIUS};
+	for (int i = 0; i < 4; i++) {
+		wlr_scene_rect_set_size(w->corners[i], RADIUS, RADIUS);
+		wlr_scene_node_set_position(&w->corners[i]->node, cx[i], cy[i]);
+		struct wlr_fbox clip = {-1 - cx[i], -1 - cy[i], width + 2, w->height + 2};
+		struct wlr_fbox hole = {-cx[i], -cy[i], width, w->height};
+		wlr_scene_rect_set_rounded(w->corners[i], &clip, RADIUS, &hole, RADIUS - 1);
 	}
 }
 
@@ -106,6 +130,9 @@ static struct window window_create(struct wlr_scene *scene, struct wlr_buffer *b
 		w.edges[i] = wlr_scene_rect_create(w.frame, 1, 1, border);
 		assert(w.edges[i]);
 		w.edges[i]->node.frame_reference = w.tree;
+		w.corners[i] = wlr_scene_rect_create(w.frame, 0, 0, border);
+		assert(w.corners[i]);
+		wlr_scene_node_set_enabled(&w.corners[i]->node, rounded);
 	}
 	w.tree->node.frame_reference_root = true;
 	w.client = wlr_scene_buffer_create(w.content, buffer);
@@ -227,9 +254,9 @@ static void bench(bool shadow, enum motion motion, double scale, int frames) {
 	}
 	qsort(ms, frames, sizeof(*ms), compare_ms);
 	const char *motions[] = {"translation", "resize", "static/synthetic-cursor-outside", "static/interior-damage"};
-	printf("square-SSD shadow=%d %-31s windows=%d scale=%.2f rendered=%d/%d "
+	printf("%s-SSD shadow=%d %-31s windows=%d scale=%.2f rendered=%d/%d "
 		"median=%.3f p95=%.3f max=%.3f ms\n",
-		shadow, motions[motion], sparse ? WINDOWS : 1, scale, frames, frames,
+		rounded ? "rounded" : "square", shadow, motions[motion], sparse ? WINDOWS : 1, scale, frames, frames,
 		(ms[(frames - 1) / 2] + ms[frames / 2]) / 2, ms[(int)ceil(.95 * frames) - 1],
 		ms[frames - 1]);
 	fflush(stdout);
@@ -256,6 +283,8 @@ int main(int argc, char **argv) {
 		}
 		frames = n;
 	}
+	const char *env = getenv("WFDE_BENCH_ROUNDED");
+	rounded = env && !strcmp(env, "1");
 	struct wl_display *display = wl_display_create();
 	assert(display);
 	backend = wlr_headless_backend_create(wl_display_get_event_loop(display));
