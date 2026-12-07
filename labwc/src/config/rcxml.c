@@ -683,6 +683,66 @@ fill_mouse_context(xmlNode *node)
 }
 
 static void
+fill_tablet_area(xmlNode *node, struct wlr_fbox *box)
+{
+	xmlNode *child;
+	char *key, *content;
+	LAB_XML_FOR_EACH(node, child, key, content) {
+		if (!strcasecmp(key, "left")) {
+			box->x = tablet_get_dbl_if_positive(content, "left");
+		} else if (!strcasecmp(key, "top")) {
+			box->y = tablet_get_dbl_if_positive(content, "top");
+		} else if (!strcasecmp(key, "width")) {
+			box->width = tablet_get_dbl_if_positive(content, "width");
+		} else if (!strcasecmp(key, "height")) {
+			box->height = tablet_get_dbl_if_positive(content, "height");
+		}
+	}
+}
+
+/* <tablet><device name="Wacom Movink 13 Pen" mapToOutput="..." /></tablet> */
+static void
+fill_tablet_device(xmlNode *node)
+{
+	struct tablet_device_config *entry = tablet_device_config_create();
+
+	xmlNode *child;
+	char *key, *content;
+	LAB_XML_FOR_EACH(node, child, key, content) {
+		if (!strcasecmp(key, "area")) {
+			fill_tablet_area(child, &entry->tablet.box);
+		} else if (!strcasecmp(key, "name")) {
+			xstrdup_replace(entry->device_name, content);
+		} else if (!strcasecmp(key, "mapToOutput")) {
+			xstrdup_replace(entry->tablet.output_name, content);
+		} else if (!strcasecmp(key, "mouseEmulation")) {
+			set_bool(content, &entry->tablet.force_mouse_emulation);
+		} else if (!strcasecmp(key, "rotate")) {
+			entry->tablet.rotation = tablet_parse_rotation(atoi(content));
+		} else if (!strcasecmp(key, "motion")) {
+			entry->tool.motion = tablet_parse_motion(content);
+		} else if (!strcasecmp(key, "relativeMotionSensitivity")) {
+			entry->tool.relative_motion_sensitivity =
+				tablet_get_dbl_if_positive(content, "relativeMotionSensitivity");
+		} else if (!strcasecmp(key, "minPressure")) {
+			entry->tool.min_pressure = tablet_get_dbl_if_positive(content, "minPressure");
+		} else if (!strcasecmp(key, "maxPressure")) {
+			entry->tool.max_pressure = tablet_get_dbl_if_positive(content, "maxPressure");
+		} else {
+			wlr_log(WLR_ERROR, "Unexpected data in tablet device parser: %s=\"%s\"",
+				key, content);
+		}
+	}
+	if (string_null_or_empty(entry->device_name)) {
+		wlr_log(WLR_ERROR, "<tablet><device> needs a name");
+		wl_list_remove(&entry->link);
+		zfree(entry->device_name);
+		zfree(entry->tablet.output_name);
+		zfree(entry);
+	}
+}
+
+static void
 fill_touch(xmlNode *node)
 {
 	struct touch_config_entry *touch_config = znew(*touch_config);
@@ -1148,6 +1208,8 @@ entry(xmlNode *node, char *nodename, char *content)
 		fill_font(node);
 	} else if (!strcasecmp(nodename, "map.tablet")) {
 		fill_tablet_button_map(node);
+	} else if (!strcasecmp(nodename, "device.tablet")) {
+		fill_tablet_device(node);
 
 	/* handle nodes without content, e.g. <keyboard><default /> */
 	} else if (!strcmp(nodename, "default.keyboard")) {
@@ -1572,6 +1634,7 @@ rcxml_init(void)
 		wl_list_init(&rc.window_switcher.osd.fields);
 		wl_list_init(&rc.window_rules);
 		wl_list_init(&rc.touch_configs);
+		wl_list_init(&rc.tablet_devices);
 	}
 	has_run = true;
 
@@ -1620,15 +1683,9 @@ rcxml_init(void)
 
 	rc.doubleclick_time = 500;
 
-	rc.tablet.force_mouse_emulation = false;
-	rc.tablet.output_name = NULL;
-	rc.tablet.rotation = LAB_ROTATE_NONE;
-	rc.tablet.box = (struct wlr_fbox){0};
+	tablet_config_init(&rc.tablet);
 	tablet_load_default_button_mappings();
-	rc.tablet_tool.motion = LAB_MOTION_ABSOLUTE;
-	rc.tablet_tool.relative_motion_sensitivity = 1.0;
-	rc.tablet_tool.min_pressure = 0.0;
-	rc.tablet_tool.max_pressure = 1.0;
+	tablet_tool_config_init(&rc.tablet_tool);
 
 	rc.repeat_rate = 25;
 	rc.repeat_delay = 600;
@@ -2139,6 +2196,7 @@ rcxml_finish(void)
 	zfree(rc.workspace_config.prefix);
 	zfree(rc.workspace_config.initial_workspace_name);
 	zfree(rc.tablet.output_name);
+	tablet_device_configs_free();
 	zfree(rc.window_switcher.osd.thumbnail_label_format);
 
 	clear_title_layout();

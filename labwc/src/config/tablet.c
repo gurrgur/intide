@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <strings.h>
 #include <wlr/util/log.h>
+#include "common/list.h"
+#include "common/mem.h"
 #include "common/parse-double.h"
 #include "config/rcxml.h"
 #include "input/tablet-pad.h"
@@ -149,4 +151,73 @@ tablet_get_mapped_button(uint32_t src_button)
 	}
 	wlr_log(WLR_DEBUG, "no button map target for 0x%x", src_button);
 	return 0;
+}
+
+void
+tablet_config_init(struct tablet_config *tablet)
+{
+	tablet->force_mouse_emulation = false;
+	tablet->output_name = NULL;
+	tablet->rotation = LAB_ROTATE_NONE;
+	tablet->box = (struct wlr_fbox){0};
+}
+
+void
+tablet_tool_config_init(struct tablet_tool_config *tool)
+{
+	tool->motion = LAB_MOTION_ABSOLUTE;
+	tool->relative_motion_sensitivity = 1.0;
+	tool->min_pressure = 0.0;
+	tool->max_pressure = 1.0;
+}
+
+struct tablet_device_config *
+tablet_device_config_create(void)
+{
+	struct tablet_device_config *entry = znew(*entry);
+	tablet_config_init(&entry->tablet);
+	tablet_tool_config_init(&entry->tool);
+	wl_list_append(&rc.tablet_devices, &entry->link);
+	return entry;
+}
+
+void
+tablet_device_configs_free(void)
+{
+	struct tablet_device_config *entry, *tmp;
+	wl_list_for_each_safe(entry, tmp, &rc.tablet_devices, link) {
+		wl_list_remove(&entry->link);
+		zfree(entry->device_name);
+		zfree(entry->tablet.output_name);
+		zfree(entry);
+	}
+}
+
+static struct tablet_device_config *
+find_device_config(const char *device_name)
+{
+	if (!device_name) {
+		return NULL;
+	}
+	struct tablet_device_config *entry;
+	wl_list_for_each(entry, &rc.tablet_devices, link) {
+		if (entry->device_name && !strcasecmp(entry->device_name, device_name)) {
+			return entry;
+		}
+	}
+	return NULL;
+}
+
+const struct tablet_config *
+tablet_config_for_device(const char *device_name)
+{
+	struct tablet_device_config *entry = find_device_config(device_name);
+	return entry ? &entry->tablet : &rc.tablet;
+}
+
+const struct tablet_tool_config *
+tablet_tool_config_for_device(const char *device_name)
+{
+	struct tablet_device_config *entry = find_device_config(device_name);
+	return entry ? &entry->tool : &rc.tablet_tool;
 }

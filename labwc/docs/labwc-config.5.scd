@@ -1267,6 +1267,27 @@ Note: To rotate touch events with output rotation, use the libinput
 
 	See mouse section above for all supported mouse buttons.
 
+*<tablet><device name="" />*
+	Settings for one tablet, matched by its libinput device name (see
+	*libinput list-devices*), for example:
+
+```
+<tablet>
+  <device name="Wacom Movink 13 Pen" mapToOutput="Wacom Tech Wacom DTH135 0123456789"
+          rotate="0" mouseEmulation="no" motion="absolute"
+          relativeMotionSensitivity="1.0" minPressure="0.0" maxPressure="1.0">
+    <area top="0" left="0" width="0" height="0" />
+  </device>
+</tablet>
+```
+
+	A device entry takes *mapToOutput*, *rotate*, *mouseEmulation* and
+	*<area>* from *<tablet>* and *motion*, *relativeMotionSensitivity*,
+	*minPressure* and *maxPressure* from *<tabletTool>*. Attributes it
+	leaves out keep their defaults, not the global values. Button
+	mappings stay global. Tablets without an entry use the global
+	settings.
+
 ## TABLET TOOL
 
 ```

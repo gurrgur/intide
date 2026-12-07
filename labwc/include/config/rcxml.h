@@ -171,6 +171,8 @@ struct rcxml {
 		double min_pressure;
 		double max_pressure;
 	} tablet_tool;
+	/* per-device overrides, see <tablet><device name=""> */
+	struct wl_list tablet_devices; /* struct tablet_device_config.link */
 
 	/* libinput */
 	struct wl_list libinput_categories;

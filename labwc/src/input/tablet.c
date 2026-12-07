@@ -100,6 +100,18 @@ tablet_tool_create(struct seat *seat,
 	return tool;
 }
 
+static const struct tablet_config *
+tablet_config(struct drawing_tablet *tablet)
+{
+	return tablet_config_for_device(tablet->wlr_input_device->name);
+}
+
+static const struct tablet_tool_config *
+tool_config(struct drawing_tablet *tablet)
+{
+	return tablet_tool_config_for_device(tablet->wlr_input_device->name);
+}
+
 static enum lab_motion
 tool_motion_mode(enum lab_motion motion, struct wlr_tablet_tool *tool)
 {
@@ -207,18 +219,19 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
 	*y = tool->y;
 	*dx = tool->dx;
 	*dy = tool->dy;
-	adjust_for_rotation(rc.tablet.rotation, x, y);
+	const struct tablet_config *config = tablet_config(tablet);
+	adjust_for_rotation(config->rotation, x, y);
 	adjust_for_tablet_area(tablet->tablet->width_mm, tablet->tablet->height_mm,
-		rc.tablet.box, x, y);
-	adjust_for_rotation_relative(rc.tablet.rotation, dx, dy);
-	adjust_for_motion_sensitivity(rc.tablet_tool.relative_motion_sensitivity, dx, dy);
+		config->box, x, y);
+	adjust_for_rotation_relative(config->rotation, dx, dy);
+	adjust_for_motion_sensitivity(tool_config(tablet)->relative_motion_sensitivity, dx, dy);
 
 	/*
 	 * Do not return a surface when mouse emulation is enforced. Not
 	 * having a surface will trigger the fallback to mouse emulation
 	 * in the tablet signal handlers.
 	 */
-	if (rc.tablet.force_mouse_emulation || tool->force_mouse_emulation
+	if (config->force_mouse_emulation || tool->force_mouse_emulation
 			|| !tablet->tablet_v2) {
 		return NULL;
 	}
@@ -355,15 +368,16 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
 	 * here and second one until it is effectively applied, probably because of
 	 * how lininput applies pressure range changes internally.
 	 */
+	const struct tablet_tool_config *tool_cfg = tool_config(tablet);
 	if (libinput_tablet_tool_config_pressure_range_is_available(libinput_tool) > 0
-			&& rc.tablet_tool.min_pressure >= 0.0
-			&& rc.tablet_tool.max_pressure <= 1.0) {
+			&& tool_cfg->min_pressure >= 0.0
+			&& tool_cfg->max_pressure <= 1.0) {
 		double min = libinput_tablet_tool_config_pressure_range_get_minimum(libinput_tool);
 		double max = libinput_tablet_tool_config_pressure_range_get_maximum(libinput_tool);
-		if (min != rc.tablet_tool.min_pressure || max != rc.tablet_tool.max_pressure) {
+		if (min != tool_cfg->min_pressure || max != tool_cfg->max_pressure) {
 			wlr_log(WLR_INFO, "tablet tool pressure range configured");
 			libinput_tablet_tool_config_pressure_range_set(libinput_tool,
-				rc.tablet_tool.min_pressure, rc.tablet_tool.max_pressure);
+				tool_cfg->min_pressure, tool_cfg->max_pressure);
 		}
 	}
 #endif
@@ -375,7 +389,7 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
 	 * specific axis like pressure or distance.
 	 */
 	tool->force_mouse_emulation = ev->tool->type == WLR_TABLET_TOOL_TYPE_MOUSE;
-	tool->motion_mode = tool_motion_mode(rc.tablet_tool.motion, tool->tool_v2->wlr_tool);
+	tool->motion_mode = tool_motion_mode(tool_config(tablet)->motion, tool->tool_v2->wlr_tool);
 
 	/*
 	 * Reset relative coordinates and axis, we don't want to move the
@@ -510,7 +524,8 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
 			 */
 			double tilt_x = tool->tilt_x;
 			double tilt_y = tool->tilt_y;
-			adjust_for_rotation_relative(rc.tablet.rotation, &tilt_x, &tilt_y);
+			adjust_for_rotation_relative(tablet_config(tablet)->rotation,
+				&tilt_x, &tilt_y);
 
 			wlr_tablet_v2_tablet_tool_notify_tilt(tool->tool_v2,
 				tilt_x, tilt_y);

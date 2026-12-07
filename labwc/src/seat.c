@@ -20,6 +20,7 @@
 #include "common/mem.h"
 #include "config/libinput.h"
 #include "config/rcxml.h"
+#include "config/tablet.h"
 #include "config/touch.h"
 #include "input/ime.h"
 #include "input/tablet.h"
@@ -509,6 +510,15 @@ new_touch(struct seat *seat, struct wlr_input_device *dev)
 	return input;
 }
 
+static void
+map_tablet_to_output(struct seat *seat, struct wlr_input_device *dev)
+{
+	char *output_name = tablet_config_for_device(dev->name)->output_name;
+	wlr_log(WLR_INFO, "map tablet %s to output %s", dev->name,
+		output_name ? output_name : "(all)");
+	map_input_to_output(seat, dev, output_name);
+}
+
 static struct input *
 new_tablet(struct seat *seat, struct wlr_input_device *dev)
 {
@@ -516,8 +526,7 @@ new_tablet(struct seat *seat, struct wlr_input_device *dev)
 	input->wlr_input_device = dev;
 	tablet_create(seat, dev);
 	wlr_cursor_attach_input_device(seat->cursor, dev);
-	wlr_log(WLR_INFO, "map tablet to output %s", rc.tablet.output_name);
-	map_input_to_output(seat, dev, rc.tablet.output_name);
+	map_tablet_to_output(seat, dev);
 
 	return input;
 }
@@ -788,7 +797,7 @@ seat_reconfigure(void)
 			map_touch_to_output(seat, input->wlr_input_device);
 			break;
 		case WLR_INPUT_DEVICE_TABLET:
-			map_input_to_output(seat, input->wlr_input_device, rc.tablet.output_name);
+			map_tablet_to_output(seat, input->wlr_input_device);
 			break;
 		default:
 			break;
@@ -937,7 +946,7 @@ seat_output_layout_changed(struct seat *seat)
 			map_touch_to_output(seat, input->wlr_input_device);
 			break;
 		case WLR_INPUT_DEVICE_TABLET:
-			map_input_to_output(seat, input->wlr_input_device, rc.tablet.output_name);
+			map_tablet_to_output(seat, input->wlr_input_device);
 			break;
 		default:
 			break;
