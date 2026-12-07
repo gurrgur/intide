@@ -54,7 +54,7 @@ class FrameConfigTest(unittest.TestCase):
         ini.set_app_rules([
             {"identifier": "foot", "frame": "no-titlebar", "titlebar": "dark", "vrr": "default", "touchpad_scroll": 1.0},
             {"identifier": "*chrome-*", "frame": "outline", "vrr": "never", "touchpad_scroll": 1.0},
-            {"identifier": "code"},
+            {"identifier": "code", "tearing": "no"},
         ])
         ini.save(reload_compositor=False)
         root = ET.parse(self.path).getroot()
@@ -63,16 +63,21 @@ class FrameConfigTest(unittest.TestCase):
                                            "adaptiveSync": "no"})
         self.assertEqual(rules[2].attrib, {"identifier": "foot", "serverDecoration": "no",
                                            "outlineFrame": "yes", "titlebarTheme": "dark"})
-        self.assertEqual(rules[3].attrib, {"identifier": "code"})
+        self.assertEqual(rules[3].attrib, {"identifier": "code", "allowTearing": "no"})
         ini = LabwcConfig()
         self.assertEqual([rule["identifier"] for rule in ini.app_rules()], ["*chrome-*", "foot", "code"])
         self.assertEqual(ini.app_rules()[1], {"identifier": "foot", "frame": "no-titlebar",
-                                              "titlebar": "dark", "vrr": "default", "touchpad_scroll": 1.0})
+                                              "titlebar": "dark", "vrr": "default", "tearing": "default",
+                                              "touchpad_scroll": 1.0})
         # The outline editor keeps a rule's other settings, also when its frame goes.
         ini.set_outline_rules([("foot", False)])
         self.assertEqual(ini.app_rules(), [
-            {"identifier": "*chrome-*", "frame": "default", "titlebar": "default", "vrr": "never", "touchpad_scroll": 1.0},
-            {"identifier": "foot", "frame": "normal", "titlebar": "dark", "vrr": "default", "touchpad_scroll": 1.0}])
+            {"identifier": "*chrome-*", "frame": "default", "titlebar": "default", "vrr": "never",
+             "tearing": "default", "touchpad_scroll": 1.0},
+            {"identifier": "foot", "frame": "normal", "titlebar": "dark", "vrr": "default",
+             "tearing": "default", "touchpad_scroll": 1.0},
+            {"identifier": "code", "frame": "default", "titlebar": "default", "vrr": "default",
+             "tearing": "no", "touchpad_scroll": 1.0}])
         for bad in ({"identifier": "x", "titlebar": "blue"}, {"identifier": "x", "frame": "none"}):
             with self.assertRaises(ValueError):
                 ini.set_app_rules([bad])

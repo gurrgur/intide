@@ -1,6 +1,7 @@
 """Personalization → Themes & fonts → App rules (labwc) / Outline-only apps (Wayfire).
 
-labwc: per-app window rules (frame, title bar color, fullscreen VRR) in rc.xml.
+labwc: per-app window rules (frame, title bar color, fullscreen VRR, screen
+tearing) in rc.xml.
 A rule is added for an app ID, a pattern, or an app chosen from the open
 windows; what a rule matches is editable like its settings.
 
@@ -229,6 +230,10 @@ APP_RULE_ROWS = (
     ("vrr", "Variable refresh rate in fullscreen",
      "Off avoids flicker in apps that redraw irregularly, like browsers and editors",
      [("default", "Default"), ("never", "Off")]),
+    ("tearing", "Allow tearing",
+     "Yes tears in fullscreen for less input lag, even if the app does not ask and tearing "
+     "is off for the display; No never tears",
+     [("default", "Default"), ("yes", "Yes"), ("no", "No")]),
 )
 
 

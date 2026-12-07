@@ -72,7 +72,8 @@ class NativeFrameSettingsTest(unittest.TestCase):
         entry.emit('apply')
         pattern = labwc_exact(identifier)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'default',
-                                              'titlebar': 'default', 'vrr': 'default', 'touchpad_scroll': 1.0})
+                                              'titlebar': 'default', 'vrr': 'default', 'tearing': 'default',
+                                              'touchpad_scroll': 1.0})
         row = self.rule_row(page, pattern)
         self.assertTrue(row.get_expanded())
         self.combo(row, 'Window frame').set_selected(2)
@@ -81,8 +82,11 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.combo(row, 'Title bar color').set_selected(2)
         row = self.rule_row(page, pattern)
         self.combo(row, 'Variable refresh rate in fullscreen').set_selected(1)
+        row = self.rule_row(page, pattern)
+        self.combo(row, 'Allow tearing').set_selected(1)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'no-titlebar',
-                                              'titlebar': 'dark', 'vrr': 'never', 'touchpad_scroll': 1.0})
+                                              'titlebar': 'dark', 'vrr': 'never', 'tearing': 'yes',
+                                              'touchpad_scroll': 1.0})
         match.set_selected(1)
         entry.set_text('my.webapp-*')
         entry.emit('apply')
@@ -91,7 +95,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         remove = next(w for w in descendants(row) if isinstance(w, Gtk.Button) and w.get_tooltip_text() == 'Remove rule')
         remove.emit('clicked')
         self.assertNotIn(pattern, [r['identifier'] for r in LabwcConfig().app_rules()])
-        self.assertEqual(self.labwc.hups(), 6)
+        self.assertEqual(self.labwc.hups(), 7)
 
     def test_touchpad_scroll_speed_saves_after_pause(self):
         page = outline.build()
@@ -167,7 +171,8 @@ class NativeFrameSettingsTest(unittest.TestCase):
         edit.emit('apply')
         exact = labwc_exact('new.app?x')
         self.assertEqual(self.rule(exact), {'identifier': exact, 'frame': 'default',
-                                            'titlebar': 'dark', 'vrr': 'default', 'touchpad_scroll': 1.0})
+                                            'titlebar': 'dark', 'vrr': 'default', 'tearing': 'default',
+                                            'touchpad_scroll': 1.0})
         self.assertNotIn('old.app', [r['identifier'] for r in LabwcConfig().app_rules()])
         # Switching to a pattern reinterprets the same text.
         row = self.rule_row(page, exact)

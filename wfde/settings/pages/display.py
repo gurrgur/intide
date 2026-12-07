@@ -465,6 +465,7 @@ class DisplayPage(Adw.PreferencesPage):
         ag.add(self.vrr)
         if is_labwc():
             ag.add(vrr_mode_row(self))
+            ag.add(tearing_mode_row(self))
         self.hdr = W.row(Adw.SwitchRow, "High dynamic range",
                          subtitle="10-bit output for HDR video; other apps are tone-mapped to it")
         self.hdr.connect("notify::active", lambda *_: self._set("hdr", self.hdr.get_active()))
@@ -731,6 +732,38 @@ def vrr_mode_row(page):
         try:
             config = LabwcConfig()
             config.set("display", "vrr_mode", VRR_MODES[row.get_selected()][0])
+            config.save()
+        except (OSError, ValueError) as error:
+            W.toast(page, str(error))
+    row.connect("notify::selected", changed)
+    return row
+
+
+# labwc's <core><allowTearing> values as they are.
+TEARING_MODES = (("no", "No"), ("yes", "Yes"), ("fullscreen", "Fullscreen"),
+                 ("fullscreenForced", "Fullscreen (forced)"))
+
+
+def tearing_mode_row(page):
+    """When the active window may tear; one labwc setting for all displays,
+    with per-app overrides in App rules."""
+    from wfde.common.labwc_config import LabwcConfig
+    row = W.row(Adw.ComboRow, "Allow tearing",
+                subtitle="Less input lag, visible tear lines. Yes: when the active app asks. "
+                         "Fullscreen: when it asks in fullscreen. Forced: every fullscreen app. "
+                         "App rules can override it per app.")
+    row.set_model(Gtk.StringList.new([label for _, label in TEARING_MODES]))
+    try:
+        mode = LabwcConfig().get("display", "tearing_mode") or "no"
+    except (OSError, ValueError):
+        row.set_sensitive(False)
+        return row
+    row.set_selected(next((i for i, (m, _) in enumerate(TEARING_MODES) if m == mode), 0))
+
+    def changed(*_):
+        try:
+            config = LabwcConfig()
+            config.set("display", "tearing_mode", TEARING_MODES[row.get_selected()][0])
             config.save()
         except (OSError, ValueError) as error:
             W.toast(page, str(error))

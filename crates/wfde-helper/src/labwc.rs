@@ -6,7 +6,7 @@
 //!     → {"revision": "...", "options": {"section/key": "value" | null, ...},
 //!        "supported": ["section/key", ...],
 //!        "outline_rules": [["pattern", true], ...],
-//!        "app_rules": [{"identifier": "...", "frame": "...", "titlebar": "...", "vrr": "...",
+//!        "app_rules": [{"identifier": "...", "frame": "...", "titlebar": "...", "vrr": "...", "tearing": "...",
 //!                       "touchpad_scroll": 1.0}, ...],
 //!        "tablets": [{"name": "...", "output": "", "rotate": 0, "mouse_emulation": false,
 //!                     "relative": false, "sensitivity": 1.0, "min_pressure": 0.0,

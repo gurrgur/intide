@@ -63,6 +63,7 @@ const XML: &[((&str, &str), &str)] = &[
     (("labwc", "switcher_style"), "windowSwitcher/osd/@style"),
     (("display", "vrr_mode"), "core/adaptiveSync"),
     (("input", "return_pointer"), "core/returnPointer"),
+    (("display", "tearing_mode"), "core/allowTearing"),
 ];
 
 const DEVICE: &[(&str, (&str, &str))] = &[
@@ -94,6 +95,13 @@ const ENUM: &[(&str, &[(&str, Option<&str>)])] = &[
     ("scroll_method", &[("default", None), ("two-finger", Some("twofinger")), ("edge", Some("edge")), ("none", Some("none"))]),
     // labwc-wfde defaults to fullscreen; "always" keeps VRR on where a display allows it.
     ("vrr_mode", &[("fullscreen", None), ("always", Some("yes"))]),
+    // labwc's own <core><allowTearing> values; "no" is labwc's default.
+    ("tearing_mode", &[
+        ("no", None),
+        ("yes", Some("yes")),
+        ("fullscreen", Some("fullscreen")),
+        ("fullscreenForced", Some("fullscreenForced")),
+    ]),
     ("3fg_drag", &[
         ("default", None),
         ("3fg-drag-enabled-3fg", Some("3")),
@@ -141,6 +149,7 @@ pub const APP_RULE_FIELDS: &[(&str, &[(&str, &[(&str, &str)])])] = &[
     ]),
     ("titlebar", &[("default", &[]), ("light", &[("titlebarTheme", "light")]), ("dark", &[("titlebarTheme", "dark")])]),
     ("vrr", &[("default", &[]), ("never", &[("adaptiveSync", "no")])]),
+    ("tearing", &[("default", &[]), ("yes", &[("allowTearing", "yes")]), ("no", &[("allowTearing", "no")])]),
 ];
 
 /// Window rule attribute for [`AppRule::touchpad_scroll`].
@@ -1040,6 +1049,16 @@ impl LabwcConfig {
         }
         let raw = node?.text()?;
         let raw = raw.trim();
+        if key == "tearing_mode" {
+            // labwc reads any true boolean as "yes" and everything unknown as "no".
+            let lower = raw.to_lowercase();
+            return Some(match lower.as_str() {
+                "fullscreen" => "fullscreen",
+                "fullscreenforced" => "fullscreenForced",
+                "yes" | "true" | "on" => "yes",
+                _ => "no",
+            }.into());
+        }
         if key == "vrr_mode" {
             // "no" leaves VRR on wherever a display allows it, like "yes".
             return Some(if raw.eq_ignore_ascii_case("fullscreen") { "fullscreen" } else { "always" }.into());
@@ -1608,6 +1627,28 @@ mod tests {
         assert_eq!(c.root.find_all("touch").len(), 1, "the global <touch> stays");
         c.set_touch_output("Never mapped", "").unwrap();
         assert_eq!(c.root.find_all("touch").len(), 1);
+    }
+
+    #[test]
+    fn tearing_mode() {
+        let (_dir, mut c) = profile("<labwc_config />");
+        assert_eq!(c.get("display", "tearing_mode"), None);
+        c.set("display", "tearing_mode", "fullscreenForced").unwrap();
+        assert_eq!(c.root.find_text("core/allowTearing").as_deref(), Some("fullscreenForced"));
+        assert_eq!(c.get("display", "tearing_mode").as_deref(), Some("fullscreenForced"));
+        c.root.find_mut("core/allowTearing").unwrap().set_text("True");
+        assert_eq!(c.get("display", "tearing_mode").as_deref(), Some("yes"));
+        c.set("display", "tearing_mode", "no").unwrap();
+        assert!(c.root.find("core/allowTearing").is_none());
+        assert!(c.set("display", "tearing_mode", "sometimes").is_err());
+    }
+
+    #[test]
+    fn app_rule_tearing() {
+        let (_dir, mut c) = profile("<labwc_config />");
+        c.set_app_rules(&[rule("steam_app_*", &[("tearing", "yes")]), rule("chromium", &[("tearing", "no")])]).unwrap();
+        c.save_with(false).unwrap();
+        assert_eq!(c.app_rules().unwrap(), vec![rule("steam_app_*", &[("tearing", "yes")]), rule("chromium", &[("tearing", "no")])]);
     }
 
     #[test]
