@@ -36,6 +36,7 @@ void seat_pointer_end_grab(struct seat *seat, struct wlr_surface *surface) { (vo
 void actions_run(struct view *view, struct wl_list *actions, struct cursor_context *ctx)
 { (void)view; (void)actions; (void)ctx; assert(!"modal touch ran an action"); }
 void ssd_update_hovered_button(struct wlr_scene_node *button) { (void)button; }
+void cursor_pointer_displace(struct seat *seat) { (void)seat; }
 void cursor_emulate_move_absolute(struct seat *seat, struct wlr_input_device *d,
 	double x, double y, uint32_t t)
 { (void)seat; (void)d; (void)x; (void)y; (void)t; ++client_touch_events; }

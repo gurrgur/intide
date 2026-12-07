@@ -1,5 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Return the pointer after pen and touch (pkgrel 60)
+
+`<core><returnPointer>` (default yes): after a pen or touchscreen moved the
+cursor, the next mouse or touchpad input puts it back where that device left
+it (Settings → Bluetooth & devices → Pen & tablet → Pointer).
+
 ## Outline flush with window edges (pkgrel 59)
 
 At 1.25x the outline frame around Chromium/Electron windows left a one-pixel

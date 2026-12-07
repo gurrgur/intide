@@ -20,16 +20,17 @@ index 3414247..3226fd4 100644
  	Minimize all windows in the current workspace so that the desktop
  	becomes visible. On calling the action again the hidden windows are
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
-index cf142cf..4204d75 100644
+index cf142cf..67cfd44 100644
 --- a/docs/labwc-config.5.scd
 +++ b/docs/labwc-config.5.scd
-@@ -173,6 +173,17 @@ this is for compatibility with Openbox.
+@@ -173,6 +173,18 @@ this is for compatibility with Openbox.
    <decoration>server</decoration>
    <gap>0</gap>
    <adaptiveSync>no</adaptiveSync>
 +  <compositorRenderBudget>auto</compositorRenderBudget>
 +  <clientRenderBudget>0</clientRenderBudget>
 +  <windowAnimations>yes</windowAnimations>
++  <returnPointer>yes</returnPointer>
 +  <overview>
 +    <enabled>yes</enabled>
 +    <includeMinimized>yes</includeMinimized>
@@ -41,10 +42,18 @@ index cf142cf..4204d75 100644
    <allowTearing>no</allowTearing>
    <autoEnableOutputs>yes</autoEnableOutputs>
    <hdr>no</hdr>
-@@ -193,11 +204,127 @@ this is for compatibility with Openbox.
+@@ -193,11 +205,135 @@ this is for compatibility with Openbox.
  	The distance in pixels between windows and output edges when using
  	movement actions, for example MoveToEdge. Default is 0.
  
++*<core><returnPointer>* [yes|no]
++	When a pen or touchscreen has moved the cursor, the next mouse or
++	touchpad input first puts the cursor back where that mouse or touchpad
++	left it, so it does not continue from the pen tip or finger (for
++	example on a pen display next to a laptop screen). Not while a button
++	is held, a window is moved or resized, or the pointer is locked. A
++	pen in relative motion mode moves the cursor like a mouse. Default yes.
++
 +*<core><windowAnimations>* [yes|no]
 +	Enable focused translate/fade window animations, without resizing/scaling.
 +	The desktop org.gnome.desktop.interface enable-animations preference also
@@ -172,7 +181,7 @@ index cf142cf..4204d75 100644
  
  *<core><allowTearing>* [yes|no|fullscreen|fullscreenForced]
  	Allow tearing to reduce input lag. Default is no.
-@@ -496,7 +623,8 @@ this is for compatibility with Openbox.
+@@ -496,7 +632,8 @@ this is for compatibility with Openbox.
  
  	A strength of zero disables the corresponding resistance effect.
  
@@ -182,7 +191,7 @@ index cf142cf..4204d75 100644
  
  *<resistance><unSnapThreshold>*
  	Sets the movement of cursor in pixel required for a tiled or maximized
-@@ -639,7 +767,9 @@ extending outward from the snapped edge.
+@@ -639,7 +776,9 @@ extending outward from the snapped edge.
  *<theme><titlebar><layout>*
  	Selection and order of buttons in a window's titlebar.
  	The following identifiers can be used, each only once:
@@ -193,7 +202,7 @@ index cf142cf..4204d75 100644
  	- 'menu': window menu
  	- 'iconify': iconify
  	- 'max': maximize toggle
-@@ -920,7 +1050,7 @@ input-devices by the Wayland protocol.
+@@ -920,7 +1059,7 @@ input-devices by the Wayland protocol.
  	  buttons and the window title are shown.
  	- Title: The area of the titlebar (including blank space) between
  	  the window buttons, where the window title is displayed.
@@ -202,7 +211,7 @@ index cf142cf..4204d75 100644
  	- WindowMenu: A button that, by default, displays a window menu.
  	- Iconify: A button that, by default, iconifies a window.
  	- Maximize: A button that, by default, toggles maximization of a window.
-@@ -1056,7 +1186,11 @@ Note: To rotate touch events with output rotation, use the libinput
+@@ -1056,7 +1195,11 @@ Note: To rotate touch events with output rotation, use the libinput
  *<tablet mapToOutput="" />*
  	The tablet cursor movement can be restricted to a single output.
  	If the output name is left empty or the output does not exists, the
@@ -215,7 +224,7 @@ index cf142cf..4204d75 100644
  
  	The tablet cursor automatically applies the orientation/rotation of
  	a mapped output for absolute motion.
-@@ -1134,6 +1268,27 @@ Note: To rotate touch events with output rotation, use the libinput
+@@ -1134,6 +1277,27 @@ Note: To rotate touch events with output rotation, use the libinput
  
  	See mouse section above for all supported mouse buttons.
  
@@ -243,7 +252,7 @@ index cf142cf..4204d75 100644
  ## TABLET TOOL
  
  ```
-@@ -1427,6 +1582,27 @@ situation.
+@@ -1427,6 +1591,27 @@ situation.
  	Note: X11 window always-on-top requests are disallowed by default.
  	This window rule offers a means of allowing it.
  
@@ -368,10 +377,10 @@ index dce48bd..ccb3d81 100644
  *osd.bg.color*
  	Background color of on-screen-display. Inherits
 diff --git a/docs/rc.xml.all b/docs/rc.xml.all
-index 8e08432..4a5b3f4 100644
+index 8e08432..d158ee3 100644
 --- a/docs/rc.xml.all
 +++ b/docs/rc.xml.all
-@@ -10,7 +10,21 @@
+@@ -10,7 +10,22 @@
    <core>
      <decoration>server</decoration>
      <gap>0</gap>
@@ -382,6 +391,7 @@ index 8e08432..4a5b3f4 100644
 +    <!-- ms before compositing that frame callbacks go out, up to a refresh; 0 = right after the previous composite -->
 +    <clientRenderBudget>0</clientRenderBudget>
 +    <windowAnimations>yes</windowAnimations>
++    <returnPointer>yes</returnPointer>
 +    <!-- WFDE fork: modal overview; unsupported renderers refuse entry. -->
 +    <overview>
 +      <enabled>yes</enabled>
@@ -394,7 +404,7 @@ index 8e08432..4a5b3f4 100644
      <allowTearing>no</allowTearing>
      <autoEnableOutputs>yes</autoEnableOutputs>
      <hdr>no</hdr>
-@@ -133,7 +147,7 @@
+@@ -133,7 +148,7 @@
    <!-- edge strength is in pixels -->
    <resistance>
      <screenEdgeStrength>20</screenEdgeStrength>
@@ -403,7 +413,7 @@ index 8e08432..4a5b3f4 100644
      <!-- resistance for maximized/tiled windows -->
      <unSnapThreshold>20</unSnapThreshold>
      <!-- resistance for vertically/horizontally maximized windows -->
-@@ -451,6 +465,7 @@
+@@ -451,6 +466,7 @@
        </mousebind>
      </context>
  
@@ -1077,10 +1087,10 @@ index 0000000..48be943
 +}
 +#endif
 diff --git a/include/config/rcxml.h b/include/config/rcxml.h
-index 320fbdd..8857450 100644
+index 320fbdd..7b028a4 100644
 --- a/include/config/rcxml.h
 +++ b/include/config/rcxml.h
-@@ -79,6 +79,20 @@ struct rcxml {
+@@ -79,6 +79,21 @@ struct rcxml {
  	bool hide_maximized_window_titlebar;
  	int gap;
  	enum adaptive_sync_mode adaptive_sync;
@@ -1091,6 +1101,7 @@ index 320fbdd..8857450 100644
 +	 * out, up to a refresh; 0: right after the previous composite */
 +	int client_render_budget;
 +	bool window_animations; /* false: compositor reduced-motion path */
++	bool return_pointer; /* mouse/touchpad resume where they left the cursor */
 +	/* <core><overview>: behavior only, appearance is theme-derived */
 +	bool overview_enabled;
 +	bool overview_include_minimized;
@@ -1101,7 +1112,7 @@ index 320fbdd..8857450 100644
  	enum tearing_mode allow_tearing;
  	enum render_bit_depth target_render_depth;
  	bool auto_enable_outputs;
-@@ -157,6 +171,8 @@ struct rcxml {
+@@ -157,6 +172,8 @@ struct rcxml {
  		double min_pressure;
  		double max_pressure;
  	} tablet_tool;
@@ -1175,10 +1186,30 @@ index 440b938..ecbdf74 100644
  void cycle_osd_field_get_content(struct cycle_osd_field *field,
  	struct buf *buf, struct view *view);
 diff --git a/include/input/cursor.h b/include/input/cursor.h
-index 3d7aa71..6e54c11 100644
+index 3d7aa71..f7582a3 100644
 --- a/include/input/cursor.h
 +++ b/include/input/cursor.h
-@@ -115,6 +115,12 @@ enum lab_cursors cursor_get_from_edge(enum lab_edge resize_edges);
+@@ -73,6 +73,19 @@ void cursor_set(struct seat *seat, enum lab_cursors cursor);
+ 
+ void cursor_set_visible(struct seat *seat, bool visible);
+ 
++/**
++ * cursor_pointer_displace - a pen or touch is about to move the cursor;
++ * remember where the mouse or touchpad left it (first displacement only).
++ */
++void cursor_pointer_displace(struct seat *seat);
++
++/**
++ * cursor_pointer_return - a mouse or touchpad is used again: put the cursor
++ * back where it left it, so it does not continue from the pen or finger.
++ * Returns true if the cursor moved.
++ */
++bool cursor_pointer_return(struct seat *seat, struct wlr_input_device *device);
++
+ /*
+  * Safely store a cursor context to saved_ctx. saved_ctx is cleared when either
+  * of its node, surface and view is destroyed.
+@@ -115,6 +128,12 @@ enum lab_cursors cursor_get_from_edge(enum lab_edge resize_edges);
   */
  void cursor_update_focus(void);
  
@@ -1436,7 +1467,7 @@ index 27e6a26..144daf8 100644
  void touch_finish(struct seat *seat);
  
 diff --git a/include/labwc.h b/include/labwc.h
-index 87a4219..6ef1da1 100644
+index 87a4219..4e84ab5 100644
 --- a/include/labwc.h
 +++ b/include/labwc.h
 @@ -20,6 +20,7 @@ enum input_mode {
@@ -1447,7 +1478,23 @@ index 87a4219..6ef1da1 100644
  };
  
  struct seat {
-@@ -152,6 +153,7 @@ struct server {
+@@ -36,6 +37,15 @@ struct seat {
+ 	enum lab_cursors server_cursor;
+ 	bool cursor_visible;
+ 	struct wlr_cursor *cursor;
++	/*
++	 * Where a mouse or touchpad last left the cursor, while a pen or touch
++	 * has moved it elsewhere (<core><returnPointer>); see
++	 * cursor_pointer_displace() and cursor_pointer_return().
++	 */
++	struct {
++		bool displaced;
++		double x, y;
++	} pointer_return;
+ 	struct wlr_xcursor_manager *xcursor_manager;
+ 	struct accumulated_scroll {
+ 		double delta;
+@@ -152,6 +162,7 @@ struct server {
  
  	struct wl_display *wl_display;
  	struct wl_event_loop *wl_event_loop;  /* Can be used for timer events */
@@ -1455,7 +1502,7 @@ index 87a4219..6ef1da1 100644
  
  	/* Pending auto-raise timer (used when rc.raise_on_focus_delay_ms > 0) */
  	struct view *pending_auto_raise_view;
-@@ -216,6 +218,7 @@ struct server {
+@@ -216,6 +227,7 @@ struct server {
  	struct view *grabbed_view;
  	/* Cursor position when interactive move/resize is requested */
  	double grab_x, grab_y;
@@ -1463,7 +1510,7 @@ index 87a4219..6ef1da1 100644
  	/* View geometry when interactive move/resize is requested */
  	struct wlr_box grab_box;
  	enum lab_edge resize_edges;
-@@ -330,6 +333,7 @@ struct server {
+@@ -330,6 +342,7 @@ struct server {
  extern struct server server;
  
  void xdg_popup_create(struct view *view, struct wlr_xdg_popup *wlr_popup);
@@ -1471,7 +1518,7 @@ index 87a4219..6ef1da1 100644
  void xdg_shell_init(void);
  void xdg_shell_finish(void);
  
-@@ -382,6 +386,9 @@ void desktop_focus_output(struct output *output);
+@@ -382,6 +395,9 @@ void desktop_focus_output(struct output *output);
   */
  void desktop_update_top_layer_visibility(void);
  
@@ -1481,7 +1528,7 @@ index 87a4219..6ef1da1 100644
  /**
   * desktop_focus_topmost_view() - focus the topmost view on the current
   * workspace, skipping views that claim not to want focus (those can
-@@ -397,6 +404,8 @@ void seat_finish(void);
+@@ -397,6 +413,8 @@ void seat_finish(void);
  void seat_reconfigure(void);
  void seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface);
  void seat_focus_surface(struct seat *seat, struct wlr_surface *surface);
@@ -1490,7 +1537,7 @@ index 87a4219..6ef1da1 100644
  
  void seat_pointer_end_grab(struct seat *seat, struct wlr_surface *surface);
  
-@@ -432,7 +441,7 @@ void seat_focus_override_end(struct seat *seat, bool restore_focus);
+@@ -432,7 +450,7 @@ void seat_focus_override_end(struct seat *seat, bool restore_focus);
   * geo->{width,height} are provided by the caller.
   * geo->{x,y} are computed by this function.
   */
@@ -2876,7 +2923,7 @@ index 0000000..ea243e7
 +  </interface>
 +</protocol>
 diff --git a/src/action.c b/src/action.c
-index 31a8fe5..d800b9c 100644
+index 31a8fe5..fea621b 100644
 --- a/src/action.c
 +++ b/src/action.c
 @@ -27,6 +27,7 @@
@@ -2908,7 +2955,16 @@ index 31a8fe5..d800b9c 100644
  bool
  action_is_show_menu(struct action *action)
  {
-@@ -1089,7 +1097,7 @@ run_action(struct view *view, struct action *action,
+@@ -1052,6 +1060,8 @@ warp_cursor(struct view *view, const char *to, const char *x, const char *y)
+ 	}
+ 
+ 	wlr_cursor_warp(server.seat.cursor, NULL, goto_x, goto_y);
++	/* A deliberate warp is where the mouse continues from */
++	server.seat.pointer_return.displaced = false;
+ 	cursor_update_focus();
+ }
+ 
+@@ -1089,7 +1099,7 @@ run_action(struct view *view, struct action *action,
  		break;
  	}
  	case ACTION_TYPE_EXIT:
@@ -2917,7 +2973,7 @@ index 31a8fe5..d800b9c 100644
  		break;
  	case ACTION_TYPE_MOVE_TO_EDGE:
  		if (view) {
-@@ -1578,6 +1586,10 @@ run_action(struct view *view, struct action *action,
+@@ -1578,6 +1588,10 @@ run_action(struct view *view, struct action *action,
  	case ACTION_TYPE_TOGGLE_MAGNIFY:
  		magnifier_toggle();
  		break;
@@ -3299,7 +3355,7 @@ index e9c80bb..eaf7490 100644
  			wlr_output->name);
  		return false;
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
-index b341e8e..766bbb8 100644
+index b341e8e..c2c8226 100644
 --- a/src/config/rcxml.c
 +++ b/src/config/rcxml.c
 @@ -21,6 +21,8 @@
@@ -3431,12 +3487,14 @@ index b341e8e..766bbb8 100644
  
  	/* handle nodes without content, e.g. <keyboard><default /> */
  	} else if (!strcmp(nodename, "default.keyboard")) {
-@@ -1153,6 +1240,39 @@ entry(xmlNode *node, char *nodename, char *content)
+@@ -1153,6 +1240,41 @@ entry(xmlNode *node, char *nodename, char *content)
  		rc.gap = atoi(content);
  	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
  		set_adaptive_sync_mode(content, &rc.adaptive_sync);
 +	} else if (!strcasecmp(nodename, "windowAnimations.core")) {
 +		set_bool(content, &rc.window_animations);
++	} else if (!strcasecmp(nodename, "returnPointer.core")) {
++		set_bool(content, &rc.return_pointer);
 +	} else if (!strcasecmp(nodename, "enabled.overview.core")) {
 +		set_bool(content, &rc.overview_enabled);
 +	} else if (!strcasecmp(nodename, "includeMinimized.overview.core")) {
@@ -3471,7 +3529,7 @@ index b341e8e..766bbb8 100644
  	} else if (!strcasecmp(nodename, "allowTearing.core")) {
  		set_tearing_mode(content, &rc.allow_tearing);
  	} else if (!strcasecmp(nodename, "Hdr.core")) {
-@@ -1514,6 +1634,7 @@ rcxml_init(void)
+@@ -1514,6 +1636,7 @@ rcxml_init(void)
  		wl_list_init(&rc.window_switcher.osd.fields);
  		wl_list_init(&rc.window_rules);
  		wl_list_init(&rc.touch_configs);
@@ -3479,7 +3537,7 @@ index b341e8e..766bbb8 100644
  	}
  	has_run = true;
  
-@@ -1531,7 +1652,16 @@ rcxml_init(void)
+@@ -1531,7 +1654,17 @@ rcxml_init(void)
  	rc.shadows_on_tiled = false;
  
  	rc.gap = 0;
@@ -3488,6 +3546,7 @@ index b341e8e..766bbb8 100644
 +	rc.compositor_render_budget = REPAINT_BUDGET_AUTO;
 +	rc.client_render_budget = 0;
 +	rc.window_animations = true;
++	rc.return_pointer = true;
 +	rc.overview_enabled = true;
 +	rc.overview_include_minimized = true;
 +	rc.overview_middle_click_close = true;
@@ -3497,7 +3556,7 @@ index b341e8e..766bbb8 100644
  	rc.allow_tearing = LAB_TEARING_DISABLED;
  	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
  	rc.auto_enable_outputs = true;
-@@ -1553,22 +1683,17 @@ rcxml_init(void)
+@@ -1553,22 +1686,17 @@ rcxml_init(void)
  
  	rc.doubleclick_time = 500;
  
@@ -3524,7 +3583,7 @@ index b341e8e..766bbb8 100644
  	rc.unsnap_threshold = 20;
  	rc.unmaximize_threshold = 150;
  
-@@ -2071,6 +2196,7 @@ rcxml_finish(void)
+@@ -2071,6 +2199,7 @@ rcxml_finish(void)
  	zfree(rc.workspace_config.prefix);
  	zfree(rc.workspace_config.initial_workspace_name);
  	zfree(rc.tablet.output_name);
@@ -3969,7 +4028,7 @@ index defedf0..7c52c5a 100644
  }
  
 diff --git a/src/desktop.c b/src/desktop.c
-index 57ef9e3..c11a4c0 100644
+index 57ef9e3..9757c47 100644
 --- a/src/desktop.c
 +++ b/src/desktop.c
 @@ -15,6 +15,7 @@
@@ -4015,7 +4074,16 @@ index 57ef9e3..c11a4c0 100644
  	} else {
  		/*
  		 * Defocus previous focused surface/view if no longer
-@@ -252,6 +269,25 @@ desktop_focus_output(struct output *output)
+@@ -231,6 +248,8 @@ desktop_focus_output(struct output *output)
+ 			!= LAB_INPUT_STATE_PASSTHROUGH) {
+ 		return;
+ 	}
++	/* A deliberate warp is where the mouse continues from */
++	server.seat.pointer_return.displaced = false;
+ 	struct view *view;
+ 	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) {
+ 		if (view->outputs & output->id_bit) {
+@@ -252,6 +271,25 @@ desktop_focus_output(struct output *output)
  	cursor_update_focus();
  }
  
@@ -4041,7 +4109,7 @@ index 57ef9e3..c11a4c0 100644
  void
  desktop_update_top_layer_visibility(void)
  {
-@@ -265,11 +301,15 @@ desktop_update_top_layer_visibility(void)
+@@ -265,11 +303,15 @@ desktop_update_top_layer_visibility(void)
  			continue;
  		}
  		wlr_scene_node_set_enabled(&output->layer_tree[top]->node, true);
@@ -4058,7 +4126,7 @@ index 57ef9e3..c11a4c0 100644
  	 */
  	uint64_t outputs_covered = 0;
  	for_each_view(view, &server.views, LAB_VIEW_CRITERIA_CURRENT_WORKSPACE) {
-@@ -280,8 +320,14 @@ desktop_update_top_layer_visibility(void)
+@@ -280,8 +322,14 @@ desktop_update_top_layer_visibility(void)
  			continue;
  		}
  		if (view->fullscreen && !(view->outputs & outputs_covered)) {
@@ -4076,7 +4144,7 @@ index 57ef9e3..c11a4c0 100644
  		outputs_covered |= view->outputs;
  	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index e8ac7d9..fdc9298 100644
+index e8ac7d9..8c920b0 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -2,6 +2,8 @@
@@ -4189,7 +4257,50 @@ index e8ac7d9..fdc9298 100644
  	} else {
  		resize_outlines_update(view, new_view_geo);
  	}
-@@ -566,8 +583,8 @@ cursor_update_common(const struct cursor_context *ctx,
+@@ -405,6 +422,42 @@ cursor_set_visible(struct seat *seat, bool visible)
+ 	cursor_update_image(seat);
+ }
+ 
++void
++cursor_pointer_displace(struct seat *seat)
++{
++	if (!rc.return_pointer || seat->pointer_return.displaced) {
++		return;
++	}
++	seat->pointer_return.displaced = true;
++	seat->pointer_return.x = seat->cursor->x;
++	seat->pointer_return.y = seat->cursor->y;
++}
++
++bool
++cursor_pointer_return(struct seat *seat, struct wlr_input_device *device)
++{
++	if (!seat->pointer_return.displaced
++			|| device->type != WLR_INPUT_DEVICE_POINTER) {
++		return false;
++	}
++	seat->pointer_return.displaced = false;
++	/*
++	 * Not in the middle of something that follows the cursor: a held
++	 * button, an interactive move/resize or a locked/confined pointer
++	 * continue from where the pen or finger left it.
++	 */
++	if (!rc.return_pointer || seat->current_constraint
++			|| seat->wlr_seat->pointer_state.button_count > 0
++			|| (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH
++				&& server.input_mode != LAB_INPUT_STATE_OVERVIEW)) {
++		return false;
++	}
++	/* The closest point if its output has gone since */
++	wlr_cursor_warp_closest(seat->cursor, NULL,
++		seat->pointer_return.x, seat->pointer_return.y);
++	return true;
++}
++
+ void
+ cursor_update_image(struct seat *seat)
+ {
+@@ -566,8 +619,8 @@ cursor_update_common(const struct cursor_context *ctx,
  			 * we can keep scrolling or selecting text even
  			 * if the cursor moves outside of the surface.
  			 */
@@ -4200,7 +4311,7 @@ index e8ac7d9..fdc9298 100644
  			*notified_ctx = seat->pressed.ctx;
  			notified_ctx->sx = server.seat.cursor->x - lx;
  			notified_ctx->sy = server.seat.cursor->y - ly;
-@@ -623,9 +640,76 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
+@@ -623,9 +676,76 @@ cursor_get_resize_edges(struct wlr_cursor *cursor, const struct cursor_context *
  	return resize_edges;
  }
  
@@ -4277,7 +4388,7 @@ index e8ac7d9..fdc9298 100644
  	/* If the mode is non-passthrough, delegate to those functions. */
  	if (server.input_mode == LAB_INPUT_STATE_MOVE) {
  		process_cursor_move(time);
-@@ -639,6 +723,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
+@@ -639,6 +759,10 @@ cursor_process_motion(uint32_t time, double *sx, double *sy)
  	struct cursor_context ctx = get_cursor_context();
  	struct seat *seat = &server.seat;
  
@@ -4288,7 +4399,7 @@ index e8ac7d9..fdc9298 100644
  	if (ctx.type == LAB_NODE_MENUITEM) {
  		menu_process_cursor_motion(ctx.node);
  		cursor_set(&server.seat, LAB_CURSOR_DEFAULT);
-@@ -879,6 +967,14 @@ static void
+@@ -879,6 +1003,14 @@ static void
  preprocess_cursor_motion(struct seat *seat, struct wlr_pointer *pointer,
  		uint32_t time_msec, double dx, double dy)
  {
@@ -4303,13 +4414,14 @@ index e8ac7d9..fdc9298 100644
  	if (cursor_locked(seat, pointer)) {
  		return;
  	}
-@@ -923,9 +1019,15 @@ handle_motion(struct wl_listener *listener, void *data)
+@@ -923,9 +1055,16 @@ handle_motion(struct wl_listener *listener, void *data)
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.motion);
  	struct wlr_pointer_motion_event *event = data;
 +	perf_input(event->time_msec);
  	idle_manager_notify_activity(seat->wlr_seat);
  	cursor_set_visible(seat, /* visible */ true);
++	cursor_pointer_return(seat, &event->pointer->base);
  
 +	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 +		preprocess_cursor_motion(seat, event->pointer,
@@ -4319,7 +4431,16 @@ index e8ac7d9..fdc9298 100644
  	if (seat->cursor_scroll_wheel_emulation) {
  		enum wl_pointer_axis orientation;
  		double delta;
-@@ -1135,12 +1237,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
+@@ -979,6 +1118,8 @@ handle_motion_absolute(struct wl_listener *listener, void *data)
+ 	struct wlr_pointer_motion_absolute_event *event = data;
+ 	idle_manager_notify_activity(seat->wlr_seat);
+ 	cursor_set_visible(seat, /* visible */ true);
++	/* An absolute pointer puts the cursor where it is pointing anyway */
++	seat->pointer_return.displaced = false;
+ 
+ 	double lx, ly;
+ 	wlr_cursor_absolute_to_layout_coords(seat->cursor,
+@@ -1135,12 +1276,31 @@ get_root_layer(struct wlr_surface *wlr_surface)
  }
  
  static uint32_t press_msec;
@@ -4351,7 +4472,7 @@ index e8ac7d9..fdc9298 100644
  	/* Used on next button release to check if it can close menu or select menu item */
  	press_msec = time_msec;
  
-@@ -1210,8 +1331,30 @@ bool
+@@ -1210,8 +1370,30 @@ bool
  cursor_process_button_release(struct seat *seat, uint32_t button,
  		uint32_t time_msec)
  {
@@ -4382,15 +4503,22 @@ index e8ac7d9..fdc9298 100644
  
  	/* Always notify button release event when it's not bound */
  	const bool notify = !lab_set_contains(&seat->bound_buttons, button);
-@@ -1292,6 +1435,7 @@ handle_button(struct wl_listener *listener, void *data)
+@@ -1292,8 +1474,14 @@ handle_button(struct wl_listener *listener, void *data)
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.button);
  	struct wlr_pointer_button_event *event = data;
 +	perf_input(event->time_msec);
  	idle_manager_notify_activity(seat->wlr_seat);
  	cursor_set_visible(seat, /* visible */ true);
++	if (event->state == WL_POINTER_BUTTON_STATE_PRESSED
++			&& cursor_pointer_return(seat, &event->pointer->base)) {
++		/* Click where the touchpad's cursor is, not at the pen */
++		cursor_update_focus();
++	}
  
-@@ -1370,6 +1514,17 @@ static bool
+ 	bool notify;
+ 	switch (event->state) {
+@@ -1370,6 +1558,17 @@ static bool
  process_cursor_axis(enum wl_pointer_axis orientation,
  		double delta, double delta_discrete)
  {
@@ -4408,7 +4536,17 @@ index e8ac7d9..fdc9298 100644
  	struct cursor_context ctx = get_cursor_context();
  	uint32_t modifiers = keyboard_get_all_modifiers(&server.seat);
  
-@@ -1450,6 +1605,15 @@ handle_axis(struct wl_listener *listener, void *data)
+@@ -1440,6 +1639,9 @@ handle_axis(struct wl_listener *listener, void *data)
+ 	struct wlr_pointer_axis_event *event = data;
+ 	idle_manager_notify_activity(seat->wlr_seat);
+ 	cursor_set_visible(seat, /* visible */ true);
++	if (cursor_pointer_return(seat, &event->pointer->base)) {
++		cursor_update_focus();
++	}
+ 
+ 	/* input->scroll_factor is set for pointer/touch devices */
+ 	assert(event->pointer->base.type == WLR_INPUT_DEVICE_POINTER
+@@ -1450,6 +1652,15 @@ handle_axis(struct wl_listener *listener, void *data)
  	bool notify = process_cursor_axis(event->orientation,
  		event->delta, event->delta_discrete);
  
@@ -4424,7 +4562,7 @@ index e8ac7d9..fdc9298 100644
  	if (notify) {
  		/* Notify the client with pointer focus of the axis event. */
  		wlr_seat_pointer_notify_axis(seat->wlr_seat, event->time_msec,
-@@ -1470,6 +1634,9 @@ handle_frame(struct wl_listener *listener, void *data)
+@@ -1470,6 +1681,9 @@ handle_frame(struct wl_listener *listener, void *data)
  	 * between.
  	 */
  	struct seat *seat = wl_container_of(listener, seat, on_cursor.frame);
@@ -4434,7 +4572,7 @@ index e8ac7d9..fdc9298 100644
  	/* Notify the client with pointer focus of the frame event. */
  	wlr_seat_pointer_notify_frame(seat->wlr_seat);
  }
-@@ -1508,10 +1675,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
+@@ -1508,10 +1722,12 @@ cursor_emulate_move(struct seat *seat, struct wlr_input_device *device,
  		return;
  	}
  
@@ -4918,7 +5056,7 @@ index 7c52278..e65261a 100644
  	if (!rc.tablet.force_mouse_emulation
  			&& pad->pad_v2 && pad->current_surface) {
 diff --git a/src/input/tablet.c b/src/input/tablet.c
-index 139b456..1307c0f 100644
+index 139b456..187fa8b 100644
 --- a/src/input/tablet.c
 +++ b/src/input/tablet.c
 @@ -100,6 +100,18 @@ tablet_tool_create(struct seat *seat,
@@ -4965,7 +5103,15 @@ index 139b456..1307c0f 100644
  			|| !tablet->tablet_v2) {
  		return NULL;
  	}
-@@ -330,6 +343,9 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -271,6 +284,7 @@ notify_motion(struct drawing_tablet *tablet, struct drawing_tablet_tool *tool,
+ 
+ 	switch (tool->motion_mode) {
+ 	case LAB_MOTION_ABSOLUTE:
++		cursor_pointer_displace(tablet->seat);
+ 		wlr_cursor_warp_absolute(tablet->seat->cursor,
+ 			tablet->wlr_input_device, x, y);
+ 		break;
+@@ -330,6 +344,9 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool proximity event before tablet create");
  		return;
  	}
@@ -4975,7 +5121,7 @@ index 139b456..1307c0f 100644
  
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -352,15 +368,16 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -352,15 +369,16 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  	 * here and second one until it is effectively applied, probably because of
  	 * how lininput applies pressure range changes internally.
  	 */
@@ -4996,7 +5142,7 @@ index 139b456..1307c0f 100644
  		}
  	}
  #endif
-@@ -372,7 +389,7 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -372,7 +390,7 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  	 * specific axis like pressure or distance.
  	 */
  	tool->force_mouse_emulation = ev->tool->type == WLR_TABLET_TOOL_TYPE_MOUSE;
@@ -5005,7 +5151,7 @@ index 139b456..1307c0f 100644
  
  	/*
  	 * Reset relative coordinates and axis, we don't want to move the
-@@ -421,6 +438,9 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+@@ -421,6 +439,9 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool axis event before tablet create");
  		return;
  	}
@@ -5015,7 +5161,7 @@ index 139b456..1307c0f 100644
  
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -504,7 +524,8 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+@@ -504,7 +525,8 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  			 */
  			double tilt_x = tool->tilt_x;
  			double tilt_y = tool->tilt_y;
@@ -5025,7 +5171,15 @@ index 139b456..1307c0f 100644
  
  			wlr_tablet_v2_tablet_tool_notify_tilt(tool->tool_v2,
  				tilt_x, tilt_y);
-@@ -591,6 +612,9 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
+@@ -530,6 +552,7 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+ 
+ 			switch (tool->motion_mode) {
+ 			case LAB_MOTION_ABSOLUTE:
++				cursor_pointer_displace(tablet->seat);
+ 				cursor_emulate_move_absolute(tablet->seat,
+ 					&ev->tablet->base,
+ 					x, y, ev->time_msec);
+@@ -591,6 +614,9 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool tip event before tablet create");
  		return;
  	}
@@ -5035,7 +5189,7 @@ index 139b456..1307c0f 100644
  
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -670,6 +694,9 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
+@@ -670,6 +696,9 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool button event before tablet create");
  		return;
  	}
@@ -5045,7 +5199,7 @@ index 139b456..1307c0f 100644
  
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -758,6 +785,18 @@ tablet_create(struct seat *seat, struct wlr_input_device *wlr_device)
+@@ -758,6 +787,18 @@ tablet_create(struct seat *seat, struct wlr_input_device *wlr_device)
  	tablet_pad_attach_tablet(tablet->seat);
  }
  
@@ -5065,18 +5219,20 @@ index 139b456..1307c0f 100644
  tablet_init(struct seat *seat)
  {
 diff --git a/src/input/touch.c b/src/input/touch.c
-index 31a3ea4..8c024ad 100644
+index 31a3ea4..ad22a5d 100644
 --- a/src/input/touch.c
 +++ b/src/input/touch.c
-@@ -15,6 +15,7 @@
+@@ -14,7 +14,9 @@
+ #include "config/rcxml.h"
  #include "config/touch.h"
  #include "idle.h"
++#include "input/cursor.h"
  #include "labwc.h"
 +#include "overview.h"
  #include "ssd.h"
  #include "view.h"
  
-@@ -24,9 +25,26 @@ struct touch_point {
+@@ -24,9 +26,26 @@ struct touch_point {
  	uint32_t x_offset;
  	uint32_t y_offset;
  	struct wlr_surface *surface;
@@ -5103,7 +5259,7 @@ index 31a3ea4..8c024ad 100644
  static struct wlr_surface *
  touch_get_coords(struct seat *seat, struct wlr_touch *touch, double x, double y,
  		double *x_offset, double *y_offset)
-@@ -91,6 +109,16 @@ handle_touch_motion(struct wl_listener *listener, void *data)
+@@ -91,6 +110,16 @@ handle_touch_motion(struct wl_listener *listener, void *data)
  	struct touch_point *touch_point;
  	wl_list_for_each(touch_point, &seat->touch_points, link) {
  		if (touch_point->touch_id == event->touch_id) {
@@ -5120,7 +5276,23 @@ index 31a3ea4..8c024ad 100644
  			if (touch_point->surface) {
  				/* Convert coordinates: first [0, 1] => layout */
  				double lx, ly;
-@@ -123,7 +151,9 @@ handle_touch_frame(struct wl_listener *listener, void *data)
+@@ -102,6 +131,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
+ 				double sy = ly - touch_point->y_offset;
+ 
+ 				if (touch_point_count == 1) {
++					cursor_pointer_displace(seat);
+ 					wlr_cursor_warp_absolute(seat->cursor, &event->touch->base,
+ 						event->x, event->y);
+ 				}
+@@ -109,6 +139,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
+ 					event->touch_id, sx, sy);
+ 			} else {
+ 				if (touch_point_count == 1) {
++					cursor_pointer_displace(seat);
+ 					cursor_emulate_move_absolute(seat, &event->touch->base,
+ 						event->x, event->y, event->time_msec);
+ 				}
+@@ -123,7 +154,9 @@ handle_touch_frame(struct wl_listener *listener, void *data)
  {
  	struct seat *seat = wl_container_of(listener, seat, touch_frame);
  
@@ -5131,7 +5303,7 @@ index 31a3ea4..8c024ad 100644
  }
  
  static void
-@@ -137,8 +167,11 @@ handle_touch_down(struct wl_listener *listener, void *data)
+@@ -137,8 +170,11 @@ handle_touch_down(struct wl_listener *listener, void *data)
  	/* Compute layout => surface offset and save for this touch point */
  	struct touch_point *touch_point = znew(*touch_point);
  	double x_offset = 0.0, y_offset = 0.0;
@@ -5145,7 +5317,7 @@ index 31a3ea4..8c024ad 100644
  	touch_point->touch_id = event->touch_id;
  	touch_point->x_offset = x_offset;
  	touch_point->y_offset = y_offset;
-@@ -146,6 +179,14 @@ handle_touch_down(struct wl_listener *listener, void *data)
+@@ -146,6 +182,14 @@ handle_touch_down(struct wl_listener *listener, void *data)
  	wl_list_insert(&seat->touch_points, &touch_point->link);
  	int touch_point_count = wl_list_length(&seat->touch_points);
  
@@ -5160,7 +5332,23 @@ index 31a3ea4..8c024ad 100644
  	/* hide the cursor when starting touch input */
  	cursor_set_visible(seat, /* visible */ false);
  
-@@ -201,7 +242,11 @@ handle_touch_up(struct wl_listener *listener, void *data)
+@@ -174,6 +218,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
+ 		}
+ 
+ 		if (touch_point_count == 1) {
++			cursor_pointer_displace(seat);
+ 			wlr_cursor_warp_absolute(seat->cursor, &event->touch->base,
+ 				event->x, event->y);
+ 		}
+@@ -181,6 +226,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
+ 			event->time_msec, event->touch_id, sx, sy);
+ 	} else {
+ 		if (touch_point_count == 1) {
++			cursor_pointer_displace(seat);
+ 			cursor_emulate_move_absolute(seat, &event->touch->base,
+ 				event->x, event->y, event->time_msec);
+ 		}
+@@ -201,7 +247,11 @@ handle_touch_up(struct wl_listener *listener, void *data)
  	struct touch_point *touch_point, *tmp;
  	wl_list_for_each_safe(touch_point, tmp, &seat->touch_points, link) {
  		if (touch_point->touch_id == event->touch_id) {
@@ -5173,7 +5361,7 @@ index 31a3ea4..8c024ad 100644
  				wlr_seat_touch_notify_up(seat->wlr_seat, event->time_msec,
  					event->touch_id);
  			} else {
-@@ -216,6 +261,47 @@ handle_touch_up(struct wl_listener *listener, void *data)
+@@ -216,6 +266,47 @@ handle_touch_up(struct wl_listener *listener, void *data)
  	}
  }
  
@@ -5221,7 +5409,7 @@ index 31a3ea4..8c024ad 100644
  void
  touch_init(struct seat *seat)
  {
-@@ -223,6 +309,8 @@ touch_init(struct seat *seat)
+@@ -223,6 +314,8 @@ touch_init(struct seat *seat)
  	CONNECT_SIGNAL(seat->cursor, seat, touch_up);
  	CONNECT_SIGNAL(seat->cursor, seat, touch_motion);
  	CONNECT_SIGNAL(seat->cursor, seat, touch_frame);
@@ -5230,7 +5418,7 @@ index 31a3ea4..8c024ad 100644
  }
  
  void
-@@ -232,4 +320,5 @@ touch_finish(struct seat *seat)
+@@ -232,4 +325,5 @@ touch_finish(struct seat *seat)
  	wl_list_remove(&seat->touch_up.link);
  	wl_list_remove(&seat->touch_motion.link);
  	wl_list_remove(&seat->touch_frame.link);
