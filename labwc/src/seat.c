@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <assert.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <strings.h>
 #include <wlr/config.h>
 #include <wlr/types/wlr_cursor.h>
@@ -370,6 +371,18 @@ configure_libinput(struct wlr_input_device *wlr_input_device)
 #endif
 }
 
+/* "make model serial" as kanshi spells it; stays put when a port changes */
+static bool
+output_matches_identity(struct wlr_output *output, const char *identity)
+{
+	char buf[256];
+	snprintf(buf, sizeof(buf), "%s %s %s",
+		output->make ? output->make : "Unknown",
+		output->model ? output->model : "Unknown",
+		output->serial ? output->serial : "Unknown");
+	return !strcasecmp(buf, identity);
+}
+
 static struct wlr_output *
 output_by_name(const char *name)
 {
@@ -377,6 +390,11 @@ output_by_name(const char *name)
 	struct output *output;
 	wl_list_for_each(output, &server.outputs, link) {
 		if (!strcasecmp(output->wlr_output->name, name)) {
+			return output->wlr_output;
+		}
+	}
+	wl_list_for_each(output, &server.outputs, link) {
+		if (output_matches_identity(output->wlr_output, name)) {
 			return output->wlr_output;
 		}
 	}
