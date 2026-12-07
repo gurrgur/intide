@@ -1,5 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Outline flush with window edges (pkgrel 59)
+
+At 1.25x the outline frame around Chromium/Electron windows left a one-pixel
+gap at the left and top edges: the window geometry inset was scaled by the
+buffer's pixel ratio instead of the output scale the client drew at.
+
 ## Sharp fractional scales (pkgrel 58)
 
 Output scales are snapped to the 1/120 steps of wp_fractional_scale_v1, so
