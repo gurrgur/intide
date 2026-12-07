@@ -17,7 +17,7 @@ from wfde.settings.registry import PAGES  # noqa: E402
 CATEGORIES = [
     ("system", "System", "computer-symbolic",
      ["display", "sound", "notifications", "power", "multitasking", "about"]),
-    ("devices", "Bluetooth & devices", "bluetooth-symbolic", ["bluetooth", "mouse", "touchpad", "keyboard"]),
+    ("devices", "Bluetooth & devices", "bluetooth-symbolic", ["bluetooth", "mouse", "touchpad", "tablet", "keyboard"]),
     ("net", "Network & internet", "network-wireless-symbolic", ["wifi", "network"]),
     ("personalization", "Personalization", "applications-graphics-symbolic",
      ["background", "colors", "themes", "taskbar", "start"]),
@@ -34,7 +34,7 @@ HOME = ("home", "Home", "go-home-symbolic")
 # Home page tiles, like Windows 10 Settings.
 CATEGORY_SUBTITLES = {
     "system": "Display, sound, notifications, power",
-    "devices": "Bluetooth, mouse, touchpad, keyboard",
+    "devices": "Bluetooth, mouse, touchpad, pen, keyboard",
     "net": "Wi-Fi, Ethernet, airplane mode, VPN",
     "personalization": "Background, colors, themes, taskbar, Start",
     "apps": "Default apps, startup",
@@ -56,6 +56,7 @@ SUBTITLES = {
     "bluetooth": "Devices, pairing",
     "mouse": "Buttons, pointer speed, scrolling",
     "touchpad": "Taps, gestures, scrolling, zooming",
+    "tablet": "Graphics tablets, pen displays, pressure",
     "keyboard": "Layouts, key repeat, shortcuts",
     "wifi": "Connect, manage known networks",
     "network": "Status, Ethernet, airplane mode, VPN",
@@ -75,11 +76,12 @@ SUBTITLES = {
 
 def build_page(pid):
     from wfde.settings.pages import (accessibility, apps, devices, display, network, outline, personalization,
-                                     shortcuts, system, timelang)
+                                     shortcuts, system, tablets, timelang)
     builders = {
         "display": display.build, "sound": system.sound, "notifications": system.notifications,
         "power": system.power, "multitasking": system.multitasking, "about": system.about,
         "bluetooth": devices.bluetooth, "mouse": devices.mouse, "touchpad": devices.touchpad,
+        "tablet": tablets.build,
         "keyboard": devices.keyboard, "shortcuts": shortcuts.build, "wifi": network.wifi, "network": network.overview,
         "background": personalization.background, "colors": personalization.colors,
         "themes": personalization.themes, "outline-apps": outline.build,
