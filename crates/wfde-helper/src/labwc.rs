@@ -7,12 +7,20 @@
 //!        "supported": ["section/key", ...],
 //!        "outline_rules": [["pattern", true], ...],
 //!        "app_rules": [{"identifier": "...", "frame": "...", "titlebar": "...", "vrr": "...",
-//!                       "touchpad_scroll": 1.0}, ...]}
+//!                       "touchpad_scroll": 1.0}, ...],
+//!        "tablets": [{"name": "...", "output": "", "rotate": 0, "mouse_emulation": false,
+//!                     "relative": false, "sensitivity": 1.0, "min_pressure": 0.0,
+//!                     "max_pressure": 1.0}, ...],
+//!        "touch_outputs": [["touch device", "output"], ...]}
 //! wfde-helper labwc apply [--dir DIR] [--overview yes|no] [--no-reload] [--dry-run]
 //!     stdin: {"revision": "...", "set": [["section/key", "value"], ...],
 //!             "remove": ["section/key", ...], "outline_rules": [["pattern", true], ...],
 //!             "app_rules": [{"identifier": "...", "frame": "outline", ...}, ...]}
-//!     (missing app rule settings are "default", a missing touchpad_scroll 1.0)
+//!             "tablets": [{"name": "...", ...}, ...],
+//!             "touch_outputs": [["touch device", "output or \"\""], ...]}
+//!     (missing app rule settings are "default", a missing touchpad_scroll 1.0;
+//!      "tablets" replaces every per-device entry, missing fields are defaults;
+//!      an empty touch output clears the mapping)
 //!     → {"result": "ok"} or
 //!       {"result": "error", "kind": "invalid|unsupported|missing|io", "error": "..."}
 //!
@@ -28,7 +36,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use wfde_common::labwc_config::{self, AppRule, Error, LabwcConfig};
+use wfde_common::labwc_config::{self, AppRule, Error, LabwcConfig, TabletDevice};
 
 struct Options {
     dir: Option<PathBuf>,
@@ -103,7 +111,18 @@ fn query(o: &Options) -> Result<Value, Error> {
             Value::Object(m)
         })
         .collect();
-    Ok(json!({"revision": c.revision(), "options": options, "supported": supported, "outline_rules": rules, "app_rules": app_rules}))
+    let tablets: Vec<Value> = c
+        .tablets()
+        .into_iter()
+        .map(|d| {
+            json!({"name": d.name, "output": d.output, "rotate": d.rotate, "mouse_emulation": d.mouse_emulation,
+                   "relative": d.relative, "sensitivity": d.sensitivity, "min_pressure": d.min_pressure,
+                   "max_pressure": d.max_pressure})
+        })
+        .collect();
+    let touch: Vec<Value> = c.touch_outputs().into_iter().map(|(d, o)| json!([d, o])).collect();
+    Ok(json!({"revision": c.revision(), "options": options, "supported": supported, "outline_rules": rules,
+              "app_rules": app_rules, "tablets": tablets, "touch_outputs": touch}))
 }
 
 fn split(name: &str) -> Result<(&str, &str), Error> {
@@ -172,10 +191,51 @@ fn apply(o: &Options, request: &Value) -> Result<(), Error> {
         }
         c.set_app_rules(&parsed)?;
     }
+    if let Some(tablets) = request.get("tablets") {
+        let parsed = tablets
+            .as_array()
+            .ok_or_else(|| invalid("tablets: expected a list"))?
+            .iter()
+            .map(parse_tablet)
+            .collect::<Result<Vec<_>, _>>()?;
+        c.set_tablets(&parsed)?;
+    }
+    if let Some(touch) = request.get("touch_outputs") {
+        for item in touch.as_array().ok_or_else(|| invalid("touch_outputs: expected a list"))? {
+            match (item.get(0).and_then(Value::as_str), item.get(1).and_then(Value::as_str)) {
+                (Some(device), Some(output)) => c.set_touch_output(device, output)?,
+                _ => return Err(invalid("touch_outputs: expected [\"device\", \"output\"] pairs")),
+            }
+        }
+    }
     if o.dry_run {
         return Ok(());
     }
     c.save_with(o.reload)
+}
+
+fn parse_tablet(v: &Value) -> Result<TabletDevice, Error> {
+    let invalid = |m: String| Error::Invalid(m);
+    let obj = v.as_object().ok_or_else(|| invalid("tablets: expected objects".into()))?;
+    let name = obj.get("name").and_then(Value::as_str).ok_or_else(|| invalid("tablets: every tablet needs a name".into()))?;
+    let mut d = TabletDevice::new(name);
+    for (k, v) in obj {
+        let wrong = |kind: &str| invalid(format!("tablets: {k} must be {kind}"));
+        match k.as_str() {
+            "name" => {}
+            "output" => d.output = v.as_str().ok_or_else(|| wrong("a string"))?.to_owned(),
+            "rotate" => {
+                d.rotate = v.as_u64().and_then(|r| u16::try_from(r).ok()).ok_or_else(|| wrong("0, 90, 180 or 270"))?
+            }
+            "mouse_emulation" => d.mouse_emulation = v.as_bool().ok_or_else(|| wrong("a boolean"))?,
+            "relative" => d.relative = v.as_bool().ok_or_else(|| wrong("a boolean"))?,
+            "sensitivity" => d.sensitivity = v.as_f64().ok_or_else(|| wrong("a number"))?,
+            "min_pressure" => d.min_pressure = v.as_f64().ok_or_else(|| wrong("a number"))?,
+            "max_pressure" => d.max_pressure = v.as_f64().ok_or_else(|| wrong("a number"))?,
+            _ => return Err(invalid(format!("tablets: unknown setting {k}"))),
+        }
+    }
+    Ok(d)
 }
 
 pub fn run(args: &[&str]) -> ExitCode {
@@ -253,5 +313,30 @@ mod tests {
         let e = apply(&o, &json!({"set": [["labwc/corner_radius", 3], ["core/nope", 1]]}));
         assert!(e.is_err());
         assert!(query(&o).unwrap()["options"]["labwc/corner_radius"].is_null());
+    }
+
+    #[test]
+    fn tablets_and_touch_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("rc.xml"), "<labwc_config/>").unwrap();
+        let o = Options { dir: Some(dir.path().to_owned()), overview: Some(false), reload: false, dry_run: false };
+        apply(&o, &json!({"tablets": [{"name": "Pen", "output": "DP-2", "rotate": 90, "max_pressure": 0.75}],
+                          "touch_outputs": [["Finger", "DP-2"]]}))
+        .unwrap();
+        let q = query(&o).unwrap();
+        assert_eq!(q["tablets"][0]["name"], "Pen");
+        assert_eq!(q["tablets"][0]["output"], "DP-2");
+        assert_eq!(q["tablets"][0]["rotate"], 90);
+        assert_eq!(q["tablets"][0]["max_pressure"], 0.75);
+        assert_eq!(q["tablets"][0]["min_pressure"], 0.0);
+        assert_eq!(q["touch_outputs"], json!([["Finger", "DP-2"]]));
+        for bad in [json!({"tablets": [{"name": "Pen", "rotate": 45}]}), json!({"tablets": [{"name": "Pen", "bogus": 1}]}),
+                    json!({"tablets": [{"rotate": 0}]}), json!({"touch_outputs": [["Finger"]]})] {
+            assert_eq!(error_json(&apply(&o, &bad).unwrap_err())["kind"], "invalid");
+        }
+        apply(&o, &json!({"tablets": [], "touch_outputs": [["Finger", ""]]})).unwrap();
+        let q = query(&o).unwrap();
+        assert_eq!(q["tablets"], json!([]));
+        assert_eq!(q["touch_outputs"], json!([]));
     }
 }

@@ -235,6 +235,128 @@ fn format_factor(factor: f64) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+pub const TABLET_ROTATIONS: &[u16] = &[0, 90, 180, 270];
+pub const TABLET_SENSITIVITY_MAX: f64 = 10.0;
+
+/// One `<tablet><device name="...">` entry of the labwc fork: settings for a
+/// single graphics tablet or pen display, matched by its libinput name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabletDevice {
+    pub name: String,
+    /// Output name or "make model serial"; empty spans every display.
+    pub output: String,
+    pub rotate: u16,
+    pub mouse_emulation: bool,
+    /// Relative (mouse-like) pen motion instead of absolute.
+    pub relative: bool,
+    /// Relative motion speed.
+    pub sensitivity: f64,
+    pub min_pressure: f64,
+    pub max_pressure: f64,
+}
+
+impl TabletDevice {
+    /// A device entry with labwc's defaults.
+    pub fn new(name: &str) -> TabletDevice {
+        TabletDevice {
+            name: name.to_owned(),
+            output: String::new(),
+            rotate: 0,
+            mouse_emulation: false,
+            relative: false,
+            sensitivity: 1.0,
+            min_pressure: 0.0,
+            max_pressure: 1.0,
+        }
+    }
+
+    fn from_element(e: &Element) -> Option<TabletDevice> {
+        let name = setting(e, "name")?;
+        let mut d = TabletDevice::new(name.trim());
+        if let Some(v) = setting(e, "mapToOutput") {
+            d.output = v.trim().to_owned();
+        }
+        if let Some(v) = setting(e, "rotate").and_then(|v| v.trim().parse().ok()) {
+            d.rotate = v;
+        }
+        if let Some(v) = setting(e, "mouseEmulation") {
+            d.mouse_emulation = matches!(v.trim().to_lowercase().as_str(), "yes" | "true" | "on");
+        }
+        if let Some(v) = setting(e, "motion") {
+            d.relative = v.trim().eq_ignore_ascii_case("relative");
+        }
+        let number = |key: &str| setting(e, key).and_then(|v| v.trim().parse::<f64>().ok());
+        if let Some(v) = number("relativeMotionSensitivity") {
+            d.sensitivity = v;
+        }
+        if let Some(v) = number("minPressure") {
+            d.min_pressure = v;
+        }
+        if let Some(v) = number("maxPressure") {
+            d.max_pressure = v;
+        }
+        Some(d)
+    }
+
+    fn validate(&self) -> Result<()> {
+        if self.name.trim().is_empty() {
+            return invalid("Every tablet needs a device name");
+        }
+        if !TABLET_ROTATIONS.contains(&self.rotate) {
+            return invalid(format!("Rotation for {} must be 0, 90, 180 or 270", self.name));
+        }
+        if !(self.sensitivity.is_finite() && self.sensitivity > 0.0 && self.sensitivity <= TABLET_SENSITIVITY_MAX) {
+            return invalid(format!("Pen speed for {} must be above 0 and at most {TABLET_SENSITIVITY_MAX}", self.name));
+        }
+        let pressure = |p: f64| p.is_finite() && (0.0..=1.0).contains(&p);
+        if !pressure(self.min_pressure) || !pressure(self.max_pressure) || self.min_pressure >= self.max_pressure {
+            return invalid(format!("Pressure range for {} must satisfy 0 <= minimum < maximum <= 1", self.name));
+        }
+        Ok(())
+    }
+
+    /// (attribute, value or None to drop it) for every setting.
+    fn attributes(&self) -> Vec<(&'static str, Option<String>)> {
+        let unless = |default: bool, value: String| (!default).then_some(value);
+        vec![
+            ("mapToOutput", unless(self.output.is_empty(), self.output.clone())),
+            ("rotate", unless(self.rotate == 0, self.rotate.to_string())),
+            ("mouseEmulation", unless(!self.mouse_emulation, "yes".into())),
+            ("motion", unless(!self.relative, "relative".into())),
+            ("relativeMotionSensitivity", unless(self.sensitivity == 1.0, format_factor(self.sensitivity))),
+            ("minPressure", unless(self.min_pressure == 0.0, format_factor(self.min_pressure))),
+            ("maxPressure", unless(self.max_pressure == 1.0, format_factor(self.max_pressure))),
+        ]
+    }
+}
+
+/// A labwc setting given either as attribute or as child element.
+fn setting(e: &Element, key: &str) -> Option<String> {
+    let lower = key.to_lowercase();
+    e.attrs
+        .iter()
+        .find(|(k, _)| k.to_lowercase() == lower)
+        .map(|(_, v)| v.clone())
+        .or_else(|| e.elements().find(|c| c.name.to_lowercase() == lower).map(|c| c.text().unwrap_or_default()))
+}
+
+/// Write a setting as attribute, dropping any child-element spelling of it.
+fn put_setting(e: &mut Element, key: &str, value: Option<&str>) {
+    let lower = key.to_lowercase();
+    e.remove_where(|c| c.name.to_lowercase() == lower);
+    let spelled: Vec<String> = e.attrs.iter().filter(|(k, _)| k.to_lowercase() == lower).map(|(k, _)| k.clone()).collect();
+    for k in spelled {
+        e.remove_attr(&k);
+    }
+    if let Some(value) = value {
+        e.set_attr(key, value);
+    }
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
 /// Whether a labwc identifier is a pattern (unescaped `*` or `?`).
 pub fn is_glob(pattern: &str) -> bool {
     let mut escaped = false;
@@ -595,6 +717,85 @@ impl LabwcConfig {
             }
         }
         self.set_app_rules(&result)
+    }
+
+    /// Per-device tablet settings (`<tablet><device>`), in file order.
+    pub fn tablets(&self) -> Vec<TabletDevice> {
+        self.root.find_all("tablet/device").into_iter().filter_map(TabletDevice::from_element).collect()
+    }
+
+    /// Replace the per-device tablet entries. Existing entries keep what WFDE
+    /// does not edit (an `<area>`); entries not listed are removed.
+    pub fn set_tablets(&mut self, devices: &[TabletDevice]) -> Result<()> {
+        let mut seen = HashSet::new();
+        for d in devices {
+            d.validate()?;
+            if !seen.insert(d.name.trim().to_lowercase()) {
+                return invalid(format!("{} is listed twice", d.name));
+            }
+        }
+        if devices.is_empty() && self.root.find("tablet/device").is_none() {
+            return Ok(());
+        }
+        let tablet = self.root.child_or_insert("tablet");
+        tablet.remove_where(|e| {
+            e.name == "device" && !setting(e, "name").is_some_and(|n| devices.iter().any(|d| same_name(&d.name, &n)))
+        });
+        for d in devices {
+            let existing = tablet.children.iter().position(|n| {
+                matches!(n, Node::Element(e) if e.name == "device" && setting(e, "name").is_some_and(|n| same_name(&n, &d.name)))
+            });
+            let entry = match existing {
+                Some(i) => match &mut tablet.children[i] {
+                    Node::Element(e) => e,
+                    _ => unreachable!(),
+                },
+                None => tablet.push(Element::new("device")),
+            };
+            put_setting(entry, "name", Some(d.name.trim()));
+            for (key, value) in d.attributes() {
+                put_setting(entry, key, value.as_deref());
+            }
+        }
+        self.dirty.insert("rc.xml");
+        Ok(())
+    }
+
+    /// (touch device name, output) for `<touch deviceName mapToOutput>` entries.
+    pub fn touch_outputs(&self) -> Vec<(String, String)> {
+        self.root
+            .find_all("touch")
+            .into_iter()
+            .filter_map(|e| Some((setting(e, "deviceName")?.trim().to_owned(), setting(e, "mapToOutput")?.trim().to_owned())))
+            .filter(|(d, o)| !d.is_empty() && !o.is_empty())
+            .collect()
+    }
+
+    /// Map one touchscreen to an output; an empty output spans every display.
+    /// An entry left with nothing but its device name is removed.
+    pub fn set_touch_output(&mut self, device: &str, output: &str) -> Result<()> {
+        if device.trim().is_empty() {
+            return invalid("A touch device needs a name");
+        }
+        let matches = |e: &Element| e.name == "touch" && setting(e, "deviceName").is_some_and(|n| same_name(&n, device));
+        let index = self.root.children.iter().rposition(|n| matches!(n, Node::Element(e) if matches(e)));
+        let output = output.trim();
+        let index = match index {
+            Some(i) => i,
+            None if output.is_empty() => return Ok(()),
+            None => {
+                self.root.push(Element::with_attrs("touch", &[("deviceName", device.trim())]));
+                self.root.children.len() - 1
+            }
+        };
+        let Node::Element(entry) = &mut self.root.children[index] else { unreachable!() };
+        put_setting(entry, "mapToOutput", (!output.is_empty()).then_some(output));
+        let bare = entry.elements().next().is_none() && entry.attrs.iter().all(|(k, _)| k.eq_ignore_ascii_case("deviceName"));
+        if bare {
+            self.root.children.remove(index);
+        }
+        self.dirty.insert("rc.xml");
+        Ok(())
     }
 
     fn replace_rule_block(&mut self, rules: Vec<Node>) -> Result<()> {
@@ -1342,6 +1543,66 @@ mod tests {
         let text = c.root.to_string_fragment().replace("0.25", "fast");
         c.root = Element::parse(text.as_bytes()).unwrap();
         assert!(c.app_rules().is_err());
+    }
+
+    #[test]
+    fn tablet_devices() {
+        let (_d, mut c) = profile(
+            "<labwc_config><tablet rotate=\"0\"><map button=\"Tip\" to=\"Left\"/>\
+             <device><name>Old Pen</name><rotate>90</rotate></device>\
+             <device name=\"Wacom Movink 13 Pen\" maptooutput=\"DP-2\"><area top=\"5\"/></device>\
+             </tablet></labwc_config>",
+        );
+        let mut movink = TabletDevice::new("Wacom Movink 13 Pen");
+        movink.output = "DP-2".into();
+        let mut old = TabletDevice::new("Old Pen");
+        old.rotate = 90;
+        assert_eq!(c.tablets(), vec![old, movink.clone()]);
+
+        movink.output = "Wacom Tech Wacom DTH135 4EH01H1000229".into();
+        movink.rotate = 180;
+        movink.max_pressure = 0.8;
+        c.set_tablets(&[movink.clone()]).unwrap();
+        assert_eq!(c.tablets(), vec![movink.clone()]);
+        let device = c.root.find("tablet/device").unwrap();
+        assert_eq!(device.attr("mapToOutput"), Some("Wacom Tech Wacom DTH135 4EH01H1000229"));
+        assert_eq!(device.attr("maptooutput"), None);
+        assert_eq!(device.attr("rotate"), Some("180"));
+        assert_eq!(device.attr("maxPressure"), Some("0.8"));
+        assert_eq!(device.attr("minPressure"), None); // defaults write nothing
+        assert!(device.find("area").is_some(), "keeps what Settings does not edit");
+        assert!(c.root.find("tablet/map").is_some(), "keeps global button maps");
+
+        // Back to defaults keeps a bare entry; dropping it removes it.
+        c.set_tablets(&[TabletDevice::new("Wacom Movink 13 Pen")]).unwrap();
+        assert_eq!(c.root.find("tablet/device").unwrap().attrs.len(), 1);
+        c.set_tablets(&[]).unwrap();
+        assert!(c.root.find("tablet/device").is_none());
+
+        for bad in [
+            TabletDevice { rotate: 45, ..TabletDevice::new("x") },
+            TabletDevice { min_pressure: 0.5, max_pressure: 0.5, ..TabletDevice::new("x") },
+            TabletDevice { sensitivity: 0.0, ..TabletDevice::new("x") },
+            TabletDevice::new(" "),
+        ] {
+            assert!(c.set_tablets(&[bad]).is_err());
+        }
+        assert!(c.set_tablets(&[TabletDevice::new("a"), TabletDevice::new("A")]).is_err());
+    }
+
+    #[test]
+    fn touch_outputs() {
+        let (_d, mut c) = profile("<labwc_config><touch><mouseEmulation>no</mouseEmulation></touch></labwc_config>");
+        c.set_touch_output("Wacom Movink 13 Finger", "DP-2").unwrap();
+        assert_eq!(c.touch_outputs(), vec![("Wacom Movink 13 Finger".into(), "DP-2".into())]);
+        c.set_touch_output("wacom movink 13 finger", "eDP-1").unwrap();
+        assert_eq!(c.root.find_all("touch").len(), 2);
+        assert_eq!(c.touch_outputs(), vec![("Wacom Movink 13 Finger".into(), "eDP-1".into())]);
+        c.set_touch_output("Wacom Movink 13 Finger", "").unwrap();
+        assert!(c.touch_outputs().is_empty());
+        assert_eq!(c.root.find_all("touch").len(), 1, "the global <touch> stays");
+        c.set_touch_output("Never mapped", "").unwrap();
+        assert_eq!(c.root.find_all("touch").len(), 1);
     }
 
     #[test]
