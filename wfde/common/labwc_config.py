@@ -98,9 +98,13 @@ class LabwcConfig:
         self._options = state["options"]
         self._supported = set(state["supported"])
         self._rules = [dict(rule) for rule in state["app_rules"]]
+        self._tablets = [dict(t) for t in state.get("tablets", [])]
+        self._touch = [tuple(item) for item in state.get("touch_outputs", [])]
         self._set = []
         self._remove = []
         self._new_rules = None
+        self._new_tablets = None
+        self._new_touch = []
 
     def supports(self, section, key):
         return f"{section}/{key}" in self._supported
@@ -172,9 +176,37 @@ class LabwcConfig:
                     result.append(rule)
         self.set_app_rules(result)
 
+    def tablets(self):
+        """Per-device tablet settings: dicts of name, output, rotate,
+        mouse_emulation, relative, sensitivity, min_pressure, max_pressure."""
+        tablets = self._tablets if self._new_tablets is None else self._new_tablets
+        return [dict(t) for t in tablets]
+
+    def set_tablets(self, tablets):
+        """Replace every per-device tablet entry; missing fields are defaults."""
+        tablets = [dict(t) for t in tablets]
+        self._check({"tablets": tablets})
+        self._new_tablets = tablets
+
+    def touch_outputs(self):
+        """{touch device name: output} for mapped touchscreens."""
+        mapping = dict(self._touch)
+        for device, output in self._new_touch:
+            mapping.pop(next((d for d in mapping if d.lower() == device.lower()), device), None)
+            if output:
+                mapping[device] = output
+        return mapping
+
+    def set_touch_output(self, device, output):
+        """Map a touchscreen to one output; "" spans every display."""
+        item = [device, output or ""]
+        self._check({"touch_outputs": [item]})
+        self._new_touch.append(item)
+
     @property
     def dirty(self):
-        return bool(self._set or self._remove or self._new_rules is not None)
+        return bool(self._set or self._remove or self._new_rules is not None
+                    or self._new_tablets is not None or self._new_touch)
 
     def save(self, *, reload_compositor=True):
         if not self.dirty:
@@ -182,6 +214,10 @@ class LabwcConfig:
         request = {"revision": self._revision, "set": self._set, "remove": self._remove}
         if self._new_rules is not None:
             request["app_rules"] = self._new_rules
+        if self._new_tablets is not None:
+            request["tablets"] = self._new_tablets
+        if self._new_touch:
+            request["touch_outputs"] = self._new_touch
         args = list(self._args) + ([] if reload_compositor else ["--no-reload"])
         _run(["apply", *args], request)
         self.reload()
