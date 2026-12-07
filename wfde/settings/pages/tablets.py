@@ -9,6 +9,7 @@ from gi.repository import Adw, GLib, Gtk
 from wfde.common import tablets as T
 from wfde.common.ini import is_labwc
 from wfde.settings import widgets as W
+from wfde.settings.widgets import IniKey
 
 ROTATIONS = [(0, "Normal"), (90, "90° clockwise"), (180, "Upside down (left-handed)"), (270, "90° counterclockwise")]
 DEFAULTS = {"output": "", "rotate": 0, "mouse_emulation": False, "relative": False,
@@ -95,6 +96,12 @@ def build():
                 r.add_suffix(forget)
                 g.add(r)
             groups.append(g)
+        pointer = W.group(p, "Pointer")
+        W.switch_row(pointer, "Touchpad and mouse return to their pointer position",
+                     IniKey("input/return_pointer", bool, True),
+                     subtitle="After the pen or a touchscreen moved the pointer, the touchpad or mouse "
+                              "picks it up where they left it instead of at the pen tip")
+        groups.append(pointer)
         note = W.group(p, description="Pen smoothing is off for every tablet, so the pointer follows the pen "
                                       "tip without lag. Drawing apps can still smooth strokes themselves.")
         groups.append(note)

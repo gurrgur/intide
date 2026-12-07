@@ -132,6 +132,15 @@ class TabletPageTest(unittest.TestCase):
         forget.emit('clicked')
         self.assertIsNone(self.saved()[1])
 
+    def test_return_pointer_switch(self):
+        page = self.build()
+        switch = self.row(page, Adw.SwitchRow, 'Touchpad and mouse return to their pointer position')
+        self.assertTrue(switch.get_active(), 'on by default')
+        switch.set_active(False)
+        root = ET.parse(self.path).getroot()
+        self.assertEqual(root.findtext('core/returnPointer'), 'no')
+        self.assertIsNotNone(root.find('tablet/map'), 'other settings stay')
+
     def test_no_tablet(self):
         self.devices = []
         page = self.build()

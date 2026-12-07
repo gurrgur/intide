@@ -62,6 +62,7 @@ const XML: &[((&str, &str), &str)] = &[
     (("labwc", "theme_name"), "theme/name"),
     (("labwc", "switcher_style"), "windowSwitcher/osd/@style"),
     (("display", "vrr_mode"), "core/adaptiveSync"),
+    (("input", "return_pointer"), "core/returnPointer"),
 ];
 
 const DEVICE: &[(&str, (&str, &str))] = &[
@@ -106,6 +107,7 @@ const BOOL: &[&str] = &[
     "disable_touchpad_while_typing", "disable_touchpad_while_mouse", "tap_to_click",
     "tap_and_drag", "drag_lock", "kb_numlock_default_state", "shadows",
     "enabled", "include_minimized", "middle_click_close", "invert", "workspace_swipe",
+    "return_pointer",
 ];
 
 pub const THEME: &[(&str, &str)] = &[
@@ -1370,6 +1372,7 @@ mod tests {
         c.set("windeco", "shadows", "true").unwrap();
         c.set("labwc", "switcher_style", "classic").unwrap();
         c.set("input", "kb_numlock_default_state", "true").unwrap();
+        c.set("input", "return_pointer", false).unwrap();
         assert!(c.set("labwc", "switcher_style", "bogus").is_err());
         assert!(c.set("core", "nope", 1).is_err());
         c.save_with(false).unwrap();
@@ -1379,6 +1382,8 @@ mod tests {
         assert!(text.contains("<dropShadows>yes</dropShadows>"));
         assert!(text.contains("<osd style=\"classic\" />"));
         assert!(text.contains("<numlock>on</numlock>"));
+        assert!(text.contains("<returnPointer>no</returnPointer>"));
+        assert_eq!(c.get("input", "return_pointer").as_deref(), Some("false"));
         assert_eq!(c.get("windeco", "shadows").as_deref(), Some("true"));
         c.remove("labwc", "switcher_style").unwrap();
         assert_eq!(c.get("labwc", "switcher_style"), None);
