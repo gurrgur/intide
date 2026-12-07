@@ -230,15 +230,19 @@ output_get_tearing_allowance(struct output *output)
 
 	/*
 	 * A window rule decides for its app, whatever <core><allowTearing>
-	 * says: "yes" tears in fullscreen even unrequested, "no" never. The
-	 * ToggleTearing action still overrides both.
+	 * says, and whether or not the app asks. The ToggleTearing action
+	 * still overrides it.
 	 */
 	if (view->force_tearing == LAB_STATE_UNSPECIFIED) {
-		enum property rule = window_rules_get_property(view, "allowTearing");
-		if (rule == LAB_PROP_FALSE) {
+		switch (window_rules_get_tearing(view)) {
+		case LAB_RULE_TEARING_NO:
 			return false;
-		} else if (rule == LAB_PROP_TRUE) {
+		case LAB_RULE_TEARING_FULLSCREEN:
 			return view->fullscreen;
+		case LAB_RULE_TEARING_ALWAYS:
+			return true;
+		case LAB_RULE_TEARING_UNSPECIFIED:
+			break;
 		}
 	}
 

@@ -348,7 +348,17 @@ fill_window_rule(xmlNode *node)
 		} else if (!strcasecmp(key, "adaptiveSync")) {
 			set_property(content, &window_rule->adaptive_sync);
 		} else if (!strcasecmp(key, "allowTearing")) {
-			set_property(content, &window_rule->allow_tearing);
+			if (!strcasecmp(content, "always")) {
+				window_rule->allow_tearing = LAB_RULE_TEARING_ALWAYS;
+			} else if (!strcasecmp(content, "fullscreen")
+					|| parse_bool(content, -1) == 1) {
+				/* "yes" was the first spelling of "fullscreen" */
+				window_rule->allow_tearing = LAB_RULE_TEARING_FULLSCREEN;
+			} else if (parse_bool(content, -1) == 0) {
+				window_rule->allow_tearing = LAB_RULE_TEARING_NO;
+			} else {
+				window_rule->allow_tearing = LAB_RULE_TEARING_UNSPECIFIED;
+			}
 		} else if (!strcasecmp(key, "touchpadScrollFactor")) {
 			double factor = 0;
 			set_double(content, &factor);

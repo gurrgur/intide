@@ -1597,11 +1597,13 @@ situation.
 	for apps that redraw irregularly, like web browsers and editors, where
 	a varying refresh rate shows as flicker.
 
-*<windowRules><windowRule allowTearing="">* [yes|no|default]
-	*allowTearing="yes"* lets the window tear while it is active and
-	fullscreen, whether or not it asks for tearing and whatever
-	<core><allowTearing> says, to cut input lag in games. *allowTearing="no"*
-	never lets it tear. The *ToggleTearing* action overrides both.
+*<windowRules><windowRule allowTearing="">* [no|fullscreen|always|default]
+	Decides tearing for the app's window while it is active, whether or
+	not it asks for tearing and whatever <core><allowTearing> says.
+	*no* never tears. *fullscreen* (or *yes*) tears while the window is
+	fullscreen. *always* tears also when it is not fullscreen. *default*
+	follows <core><allowTearing>. The *ToggleTearing* action overrides
+	the rule.
 
 *<windowRules><windowRule titlebarTheme="">* [light|dark|default]
 	*titlebarTheme* draws the window's frame (titlebar, buttons, border

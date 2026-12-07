@@ -82,6 +82,18 @@ window_rules_get_touchpad_scroll_factor(struct view *view)
 	return 1.0;
 }
 
+enum window_rule_tearing
+window_rules_get_tearing(struct view *view)
+{
+	struct window_rule *rule;
+	wl_list_for_each_reverse(rule, &rc.window_rules, link) {
+		if (rule->allow_tearing && view_matches_rule(rule, view)) {
+			return rule->allow_tearing;
+		}
+	}
+	return LAB_RULE_TEARING_UNSPECIFIED;
+}
+
 enum property
 window_rules_get_property(struct view *view, const char *property)
 {
@@ -144,10 +156,6 @@ window_rules_get_property(struct view *view, const char *property)
 			if (rule->adaptive_sync
 					&& !strcasecmp(property, "adaptiveSync")) {
 				return rule->adaptive_sync;
-			}
-			if (rule->allow_tearing
-					&& !strcasecmp(property, "allowTearing")) {
-				return rule->allow_tearing;
 			}
 		}
 	}
