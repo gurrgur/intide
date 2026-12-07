@@ -16,6 +16,7 @@
     <!-- ms before compositing that frame callbacks go out, up to a refresh; 0 = right after the previous composite -->
     <clientRenderBudget>0</clientRenderBudget>
     <windowAnimations>yes</windowAnimations>
+    <returnPointer>yes</returnPointer>
     <!-- WFDE fork: modal overview; unsupported renderers refuse entry. -->
     <overview>
       <enabled>yes</enabled>

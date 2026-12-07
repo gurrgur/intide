@@ -1060,6 +1060,8 @@ warp_cursor(struct view *view, const char *to, const char *x, const char *y)
 	}
 
 	wlr_cursor_warp(server.seat.cursor, NULL, goto_x, goto_y);
+	/* A deliberate warp is where the mouse continues from */
+	server.seat.pointer_return.displaced = false;
 	cursor_update_focus();
 }
 

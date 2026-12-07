@@ -284,6 +284,7 @@ notify_motion(struct drawing_tablet *tablet, struct drawing_tablet_tool *tool,
 
 	switch (tool->motion_mode) {
 	case LAB_MOTION_ABSOLUTE:
+		cursor_pointer_displace(tablet->seat);
 		wlr_cursor_warp_absolute(tablet->seat->cursor,
 			tablet->wlr_input_device, x, y);
 		break;
@@ -551,6 +552,7 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
 
 			switch (tool->motion_mode) {
 			case LAB_MOTION_ABSOLUTE:
+				cursor_pointer_displace(tablet->seat);
 				cursor_emulate_move_absolute(tablet->seat,
 					&ev->tablet->base,
 					x, y, ev->time_msec);

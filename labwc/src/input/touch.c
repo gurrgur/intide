@@ -14,6 +14,7 @@
 #include "config/rcxml.h"
 #include "config/touch.h"
 #include "idle.h"
+#include "input/cursor.h"
 #include "labwc.h"
 #include "overview.h"
 #include "ssd.h"
@@ -130,6 +131,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
 				double sy = ly - touch_point->y_offset;
 
 				if (touch_point_count == 1) {
+					cursor_pointer_displace(seat);
 					wlr_cursor_warp_absolute(seat->cursor, &event->touch->base,
 						event->x, event->y);
 				}
@@ -137,6 +139,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
 					event->touch_id, sx, sy);
 			} else {
 				if (touch_point_count == 1) {
+					cursor_pointer_displace(seat);
 					cursor_emulate_move_absolute(seat, &event->touch->base,
 						event->x, event->y, event->time_msec);
 				}
@@ -215,6 +218,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
 		}
 
 		if (touch_point_count == 1) {
+			cursor_pointer_displace(seat);
 			wlr_cursor_warp_absolute(seat->cursor, &event->touch->base,
 				event->x, event->y);
 		}
@@ -222,6 +226,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
 			event->time_msec, event->touch_id, sx, sy);
 	} else {
 		if (touch_point_count == 1) {
+			cursor_pointer_displace(seat);
 			cursor_emulate_move_absolute(seat, &event->touch->base,
 				event->x, event->y, event->time_msec);
 		}

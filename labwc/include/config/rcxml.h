@@ -86,6 +86,7 @@ struct rcxml {
 	 * out, up to a refresh; 0: right after the previous composite */
 	int client_render_budget;
 	bool window_animations; /* false: compositor reduced-motion path */
+	bool return_pointer; /* mouse/touchpad resume where they left the cursor */
 	/* <core><overview>: behavior only, appearance is theme-derived */
 	bool overview_enabled;
 	bool overview_include_minimized;

@@ -73,6 +73,19 @@ void cursor_set(struct seat *seat, enum lab_cursors cursor);
 
 void cursor_set_visible(struct seat *seat, bool visible);
 
+/**
+ * cursor_pointer_displace - a pen or touch is about to move the cursor;
+ * remember where the mouse or touchpad left it (first displacement only).
+ */
+void cursor_pointer_displace(struct seat *seat);
+
+/**
+ * cursor_pointer_return - a mouse or touchpad is used again: put the cursor
+ * back where it left it, so it does not continue from the pen or finger.
+ * Returns true if the cursor moved.
+ */
+bool cursor_pointer_return(struct seat *seat, struct wlr_input_device *device);
+
 /*
  * Safely store a cursor context to saved_ctx. saved_ctx is cleared when either
  * of its node, surface and view is destroyed.

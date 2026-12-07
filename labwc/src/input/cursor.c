@@ -423,6 +423,42 @@ cursor_set_visible(struct seat *seat, bool visible)
 }
 
 void
+cursor_pointer_displace(struct seat *seat)
+{
+	if (!rc.return_pointer || seat->pointer_return.displaced) {
+		return;
+	}
+	seat->pointer_return.displaced = true;
+	seat->pointer_return.x = seat->cursor->x;
+	seat->pointer_return.y = seat->cursor->y;
+}
+
+bool
+cursor_pointer_return(struct seat *seat, struct wlr_input_device *device)
+{
+	if (!seat->pointer_return.displaced
+			|| device->type != WLR_INPUT_DEVICE_POINTER) {
+		return false;
+	}
+	seat->pointer_return.displaced = false;
+	/*
+	 * Not in the middle of something that follows the cursor: a held
+	 * button, an interactive move/resize or a locked/confined pointer
+	 * continue from where the pen or finger left it.
+	 */
+	if (!rc.return_pointer || seat->current_constraint
+			|| seat->wlr_seat->pointer_state.button_count > 0
+			|| (server.input_mode != LAB_INPUT_STATE_PASSTHROUGH
+				&& server.input_mode != LAB_INPUT_STATE_OVERVIEW)) {
+		return false;
+	}
+	/* The closest point if its output has gone since */
+	wlr_cursor_warp_closest(seat->cursor, NULL,
+		seat->pointer_return.x, seat->pointer_return.y);
+	return true;
+}
+
+void
 cursor_update_image(struct seat *seat)
 {
 	enum lab_cursors cursor = seat->server_cursor;
@@ -1022,6 +1058,7 @@ handle_motion(struct wl_listener *listener, void *data)
 	perf_input(event->time_msec);
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
+	cursor_pointer_return(seat, &event->pointer->base);
 
 	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		preprocess_cursor_motion(seat, event->pointer,
@@ -1081,6 +1118,8 @@ handle_motion_absolute(struct wl_listener *listener, void *data)
 	struct wlr_pointer_motion_absolute_event *event = data;
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
+	/* An absolute pointer puts the cursor where it is pointing anyway */
+	seat->pointer_return.displaced = false;
 
 	double lx, ly;
 	wlr_cursor_absolute_to_layout_coords(seat->cursor,
@@ -1438,6 +1477,11 @@ handle_button(struct wl_listener *listener, void *data)
 	perf_input(event->time_msec);
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
+	if (event->state == WL_POINTER_BUTTON_STATE_PRESSED
+			&& cursor_pointer_return(seat, &event->pointer->base)) {
+		/* Click where the touchpad's cursor is, not at the pen */
+		cursor_update_focus();
+	}
 
 	bool notify;
 	switch (event->state) {
@@ -1595,6 +1639,9 @@ handle_axis(struct wl_listener *listener, void *data)
 	struct wlr_pointer_axis_event *event = data;
 	idle_manager_notify_activity(seat->wlr_seat);
 	cursor_set_visible(seat, /* visible */ true);
+	if (cursor_pointer_return(seat, &event->pointer->base)) {
+		cursor_update_focus();
+	}
 
 	/* input->scroll_factor is set for pointer/touch devices */
 	assert(event->pointer->base.type == WLR_INPUT_DEVICE_POINTER

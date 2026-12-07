@@ -176,6 +176,7 @@ this is for compatibility with Openbox.
   <compositorRenderBudget>auto</compositorRenderBudget>
   <clientRenderBudget>0</clientRenderBudget>
   <windowAnimations>yes</windowAnimations>
+  <returnPointer>yes</returnPointer>
   <overview>
     <enabled>yes</enabled>
     <includeMinimized>yes</includeMinimized>
@@ -203,6 +204,14 @@ this is for compatibility with Openbox.
 *<core><gap>*
 	The distance in pixels between windows and output edges when using
 	movement actions, for example MoveToEdge. Default is 0.
+
+*<core><returnPointer>* [yes|no]
+	When a pen or touchscreen has moved the cursor, the next mouse or
+	touchpad input first puts the cursor back where that mouse or touchpad
+	left it, so it does not continue from the pen tip or finger (for
+	example on a pen display next to a laptop screen). Not while a button
+	is held, a window is moved or resized, or the pointer is locked. A
+	pen in relative motion mode moves the cursor like a mouse. Default yes.
 
 *<core><windowAnimations>* [yes|no]
 	Enable focused translate/fade window animations, without resizing/scaling.

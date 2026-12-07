@@ -37,6 +37,15 @@ struct seat {
 	enum lab_cursors server_cursor;
 	bool cursor_visible;
 	struct wlr_cursor *cursor;
+	/*
+	 * Where a mouse or touchpad last left the cursor, while a pen or touch
+	 * has moved it elsewhere (<core><returnPointer>); see
+	 * cursor_pointer_displace() and cursor_pointer_return().
+	 */
+	struct {
+		bool displaced;
+		double x, y;
+	} pointer_return;
 	struct wlr_xcursor_manager *xcursor_manager;
 	struct accumulated_scroll {
 		double delta;
