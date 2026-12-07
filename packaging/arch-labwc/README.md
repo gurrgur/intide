@@ -1,5 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Tearing window rule (pkgrel 61)
+
+`<windowRule allowTearing="yes|no">` decides tearing for an app whatever
+`<core><allowTearing>` says: yes tears while the window is active and
+fullscreen, requested or not; no never tears. ToggleTearing still wins.
+
 ## Return the pointer after pen and touch (pkgrel 60)
 
 `<core><returnPointer>` (default yes): after a pen or touchscreen moved the
