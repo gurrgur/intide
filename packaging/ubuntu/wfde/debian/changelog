@@ -1,3 +1,12 @@
+wfde (0.1.0+wfde57) resolute; urgency=medium
+
+  * Display settings: Allow tearing (labwc no, yes, fullscreen,
+    fullscreenForced). App rules: per-app Allow tearing override.
+  * Require labwc-wfde release 61 (allowTearing window rule), matching the
+    Arch WFDE 0.1.0-56 pairing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 07 Dec 2026 14:51:00 +0100
+
 wfde (0.1.0+wfde56) resolute; urgency=medium
 
   * Pen & tablet settings: switch for returning the touchpad and mouse
