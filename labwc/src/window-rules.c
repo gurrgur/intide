@@ -145,6 +145,10 @@ window_rules_get_property(struct view *view, const char *property)
 					&& !strcasecmp(property, "adaptiveSync")) {
 				return rule->adaptive_sync;
 			}
+			if (rule->allow_tearing
+					&& !strcasecmp(property, "allowTearing")) {
+				return rule->allow_tearing;
+			}
 		}
 	}
 	return LAB_PROP_UNSPECIFIED;

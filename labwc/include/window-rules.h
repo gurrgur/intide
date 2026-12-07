@@ -44,6 +44,7 @@ struct window_rule {
 	enum property icon_prefer_client;
 	enum property allow_always_on_top;
 	enum property adaptive_sync;
+	enum property allow_tearing;
 	enum theme_variant titlebar_theme; /* DEFAULT: unspecified */
 	double touchpad_scroll_factor; /* 0: unspecified */
 

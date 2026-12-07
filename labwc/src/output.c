@@ -45,6 +45,7 @@
 #include "session-lock.h"
 #include "view.h"
 #include "window-animation.h"
+#include "window-rules.h"
 #include "xwayland.h"
 
 #if WLR_HAS_X11_BACKEND
@@ -220,15 +221,29 @@ output_state_setup_hdr(struct output *output, bool silent)
 bool
 output_get_tearing_allowance(struct output *output)
 {
-	/* never allow tearing when disabled */
-	if (!rc.allow_tearing) {
-		return false;
-	}
-
 	struct view *view = server.active_view;
 
 	/* tearing is only allowed for the output with the active view */
 	if (!view || view->output != output) {
+		return false;
+	}
+
+	/*
+	 * A window rule decides for its app, whatever <core><allowTearing>
+	 * says: "yes" tears in fullscreen even unrequested, "no" never. The
+	 * ToggleTearing action still overrides both.
+	 */
+	if (view->force_tearing == LAB_STATE_UNSPECIFIED) {
+		enum property rule = window_rules_get_property(view, "allowTearing");
+		if (rule == LAB_PROP_FALSE) {
+			return false;
+		} else if (rule == LAB_PROP_TRUE) {
+			return view->fullscreen;
+		}
+	}
+
+	/* never allow tearing when disabled */
+	if (!rc.allow_tearing) {
 		return false;
 	}
 

@@ -347,6 +347,8 @@ fill_window_rule(xmlNode *node)
 			set_property(content, &window_rule->allow_always_on_top);
 		} else if (!strcasecmp(key, "adaptiveSync")) {
 			set_property(content, &window_rule->adaptive_sync);
+		} else if (!strcasecmp(key, "allowTearing")) {
+			set_property(content, &window_rule->allow_tearing);
 		} else if (!strcasecmp(key, "touchpadScrollFactor")) {
 			double factor = 0;
 			set_double(content, &factor);
