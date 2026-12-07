@@ -5775,14 +5775,15 @@ index 05163cf..86df444 100644
    'xdg.c',
    'xdg-popup.c',
 diff --git a/src/output.c b/src/output.c
-index 1308f56..504a044 100644
+index 1308f56..8b8292e 100644
 --- a/src/output.c
 +++ b/src/output.c
-@@ -11,9 +11,12 @@
+@@ -11,9 +11,13 @@
  #include <assert.h>
  #include <drm_fourcc.h>
  #include <glib.h>
 +#include <inttypes.h>
++#include <math.h>
 +#include <stdio.h>
  #include <strings.h>
  #include <wlr/backend/wayland.h>
@@ -5791,7 +5792,7 @@ index 1308f56..504a044 100644
  #include <wlr/types/wlr_cursor.h>
  #include <wlr/types/wlr_ext_workspace_v1.h>
  #include <wlr/types/wlr_gamma_control_v1.h>
-@@ -34,9 +37,13 @@
+@@ -34,9 +38,13 @@
  #include "node.h"
  #include "output-state.h"
  #include "output-virtual.h"
@@ -5805,7 +5806,7 @@ index 1308f56..504a044 100644
  #include "xwayland.h"
  
  #if WLR_HAS_X11_BACKEND
-@@ -248,6 +255,276 @@ output_get_tearing_allowance(struct output *output)
+@@ -248,6 +256,276 @@ output_get_tearing_allowance(struct output *output)
  	return view->force_tearing == LAB_STATE_ENABLED;
  }
  
@@ -6082,7 +6083,7 @@ index 1308f56..504a044 100644
  static void
  handle_output_frame(struct wl_listener *listener, void *data)
  {
-@@ -256,7 +533,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -256,7 +534,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * frame - which is typically at 60 Hz.
  	 */
  	struct output *output = wl_container_of(listener, output, frame);
@@ -6096,7 +6097,7 @@ index 1308f56..504a044 100644
  		return;
  	}
  
-@@ -265,20 +548,47 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -265,20 +549,47 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * skip painting the session when it exists but is not active.
  	 */
  	if (server.session && !server.session->active) {
@@ -6153,7 +6154,7 @@ index 1308f56..504a044 100644
  }
  
  static void
-@@ -286,6 +596,16 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -286,6 +597,16 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  {
  	struct output *output = wl_container_of(listener, output, destroy);
  	struct seat *seat = &server.seat;
@@ -6170,7 +6171,7 @@ index 1308f56..504a044 100644
  	regions_evacuate_output(output);
  	regions_destroy(seat, &output->regions);
  	if (seat->overlay.active.output == output) {
-@@ -305,6 +625,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -305,6 +626,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  		wlr_scene_output_destroy(output->scene_output);
  		output->scene_output = NULL;
  	}
@@ -6180,7 +6181,7 @@ index 1308f56..504a044 100644
  
  	wl_list_remove(&output->link);
  	wl_list_remove(&output->frame.link);
-@@ -331,6 +654,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -331,6 +655,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  	}
  
  	wlr_output_state_finish(&output->pending);
@@ -6188,7 +6189,7 @@ index 1308f56..504a044 100644
  
  	/*
  	 * Ensure that we don't accidentally try to dereference
-@@ -350,7 +674,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -350,7 +675,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  			|| wlr_output_is_x11(output->wlr_output)
  #endif
  	)) {
@@ -6197,7 +6198,7 @@ index 1308f56..504a044 100644
  	}
  
  	free(output);
-@@ -536,9 +860,7 @@ configure_new_output(struct output *output)
+@@ -536,9 +861,7 @@ configure_new_output(struct output *output)
  		return;
  	}
  
@@ -6208,7 +6209,7 @@ index 1308f56..504a044 100644
  
  	output_state_setup_hdr(output, false);
  
-@@ -580,7 +902,7 @@ configure_new_output(struct output *output)
+@@ -580,7 +903,7 @@ configure_new_output(struct output *output)
  	 * this commit must be called after the output is added to the
  	 * layout above.
  	 */
@@ -6217,7 +6218,7 @@ index 1308f56..504a044 100644
  
  	/*
  	 * Collect the effective resolution after the final commit.
-@@ -705,6 +1027,14 @@ handle_new_output(struct wl_listener *listener, void *data)
+@@ -705,6 +1028,14 @@ handle_new_output(struct wl_listener *listener, void *data)
  	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
  	output->frame.notify = handle_output_frame;
  	wl_signal_add(&wlr_output->events.frame, &output->frame);
@@ -6232,16 +6233,80 @@ index 1308f56..504a044 100644
  
  	output->request_state.notify = handle_output_request_state;
  	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
-@@ -855,7 +1185,7 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
+@@ -823,6 +1154,59 @@ output_update_for_layout_change(void)
+ 	cursor_update_image(&server.seat);
+ }
+ 
++/*
++ * Clients learn the output scale through wp_fractional_scale_v1, which has
++ * 1/120 steps, while wlr-output-management sends 1/256 steps: 1.33 arrives
++ * as 1.328125, clients render at 1.325 and every window is resampled by
++ * 1.0024, which blurs it. Snap to a 1/120 step, preferring a neighbouring
++ * step that divides the mode into a whole-number logical size (1.33 on
++ * 1920x1080 becomes 4/3, 1440x810), so client buffers composite 1:1.
++ */
++static float
++output_snap_scale(float scale, const struct wlr_output_state *os,
++		const struct wlr_output *o)
++{
++	if (!(scale > 0.0f)) {
++		return scale;
++	}
++	int width = o->width, height = o->height;
++	if (os->committed & WLR_OUTPUT_STATE_MODE) {
++		if (os->mode_type == WLR_OUTPUT_STATE_MODE_FIXED && os->mode) {
++			width = os->mode->width;
++			height = os->mode->height;
++		} else {
++			width = os->custom_mode.width;
++			height = os->custom_mode.height;
++		}
++	}
++	long steps = MAX(lroundf(scale * 120.0f), 1L);
++	if (width > 0 && height > 0) {
++		static const long nearby[] = { 0, 1, -1 };
++		for (size_t i = 0; i < ARRAY_SIZE(nearby); i++) {
++			long k = steps + nearby[i];
++			if (k >= 1 && (width * 120L) % k == 0
++					&& (height * 120L) % k == 0) {
++				steps = k;
++				break;
++			}
++		}
++	}
++	/*
++	 * wlroots truncates mode / scale to get the logical size, so keep the
++	 * float at or below the exact step: 4/3 rounded up would make 1440
++	 * logical pixels 1439.
++	 */
++	float snapped = (float)steps / 120.0f;
++	if ((double)snapped * 120.0 > (double)steps) {
++		snapped = nextafterf(snapped, 0.0f);
++	}
++	if (snapped != scale) {
++		wlr_log(WLR_INFO, "output %s: scale %.6f snapped to %ld/120",
++			o->name, scale, steps);
++	}
++	return snapped;
++}
++
+ static bool
+ output_config_apply(struct wlr_output_configuration_v1 *config)
+ {
+@@ -853,9 +1237,10 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
+ 			 */
+ 			(void)output_test_auto(o, os,
  				/* is_client_request */ true);
- 			wlr_output_state_set_scale(os, head->state.scale);
+-			wlr_output_state_set_scale(os, head->state.scale);
++			wlr_output_state_set_scale(os,
++				output_snap_scale(head->state.scale, os, o));
  			wlr_output_state_set_transform(os, head->state.transform);
 -			output_enable_adaptive_sync(output,
 +			output_allow_adaptive_sync(output,
  				head->state.adaptive_sync_enabled);
  			output_state_setup_hdr(output, false);
  		}
-@@ -1024,6 +1354,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
+@@ -1024,6 +1409,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
  	/* Re-set cursor image in case scale changed */
  	cursor_update_focus();
  	cursor_update_image(&server.seat);
@@ -6250,7 +6315,7 @@ index 1308f56..504a044 100644
  }
  
  /*
-@@ -1055,6 +1387,8 @@ wlr_output_configuration_v1 *create_output_config(void)
+@@ -1055,6 +1442,8 @@ wlr_output_configuration_v1 *create_output_config(void)
  		if (output_is_usable(output)) {
  			head->state.x = output->scene_output->x;
  			head->state.y = output->scene_output->y;
@@ -6259,7 +6324,7 @@ index 1308f56..504a044 100644
  		}
  	}
  	return config;
-@@ -1075,6 +1409,7 @@ do_output_layout_change(void)
+@@ -1075,6 +1464,7 @@ do_output_layout_change(void)
  		}
  		output_update_for_layout_change();
  		seat_output_layout_changed(&server.seat);
@@ -6267,7 +6332,7 @@ index 1308f56..504a044 100644
  	}
  }
  
-@@ -1143,7 +1478,7 @@ output_from_name(const char *name)
+@@ -1143,7 +1533,7 @@ output_from_name(const char *name)
  }
  
  struct output *
@@ -6276,7 +6341,7 @@ index 1308f56..504a044 100644
  {
  	double closest_x, closest_y;
  	wlr_output_layout_closest_point(server.output_layout, NULL, lx, ly,
-@@ -1255,6 +1590,7 @@ output_update_usable_area(struct output *output)
+@@ -1255,6 +1645,7 @@ output_update_usable_area(struct output *output)
  		xwayland_update_workarea();
  #endif
  		desktop_arrange_all_views();
@@ -6284,7 +6349,7 @@ index 1308f56..504a044 100644
  	}
  }
  
-@@ -1340,16 +1676,56 @@ output_enable_adaptive_sync(struct output *output, bool enabled)
+@@ -1340,16 +1731,56 @@ output_enable_adaptive_sync(struct output *output, bool enabled)
  	}
  }
  

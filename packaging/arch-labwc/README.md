@@ -1,5 +1,12 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Sharp fractional scales (pkgrel 58)
+
+Output scales are snapped to the 1/120 steps of wp_fractional_scale_v1, so
+clients render at exactly the output scale and composite 1:1. A neighbouring
+step that gives a whole-number logical size wins: `wlr-randr --scale 1.33` on
+1920x1080 applies 4/3 (1440x810) instead of 1.328125, which blurred windows.
+
 ## Per-device tablet settings (pkgrel 57)
 
 `<tablet><device name="...">` entries override the global `<tablet>` and
