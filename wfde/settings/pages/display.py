@@ -23,6 +23,20 @@ def scale_text(scale):
     """INI value for a scale. Round down: wlroots truncates the logical size, so
     5/3 written as 1.666667 would make a 3840 px wide display 2303 px wide."""
     return f"{math.floor(scale * 1e6 + 1e-9) / 1e6:.6f}"
+
+
+def scale_is_sharp(scale, width, height):
+    """Whether apps render 1:1 at this scale: a 1/120 step (what the
+    fractional-scale protocol can tell clients) that divides the mode into a
+    whole-number logical size. Others are resampled and look slightly soft."""
+    steps = round(scale * 120)
+    return (abs(steps - scale * 120) < 1e-6 and width > 0 and height > 0
+            and width * 120 % steps == 0 and height * 120 % steps == 0)
+
+
+def scale_labels(width, height):
+    return [f"{round(s * 100)}%" + ("" if scale_is_sharp(s, width, height) else " (may look blurry)")
+            for s in SCALES]
 TRANSFORMS = [("normal", "Landscape"), ("90", "Portrait"), ("180", "Landscape (flipped)"),
               ("270", "Portrait (flipped)"), ("flipped", "Landscape (mirrored)"),
               ("flipped-90", "Portrait (mirrored)"), ("flipped-180", "Landscape (mirrored, inverted)"),
@@ -428,7 +442,7 @@ class DisplayPage(Adw.PreferencesPage):
 
         sg = W.group(self, "Scale & layout")
         self.scale = W.row(Adw.ComboRow, "Scale", subtitle="Change the size of text, apps and other items")
-        self.scale.set_model(Gtk.StringList.new([f"{round(s * 100)}%" for s in SCALES]))
+        self.scale.set_model(Gtk.StringList.new(scale_labels(0, 0)))
         self.scale.connect("notify::selected", self._on_scale)
         sg.add(self.scale)
         self.res = W.row(Adw.ComboRow, "Display resolution")
@@ -473,8 +487,7 @@ class DisplayPage(Adw.PreferencesPage):
         self.enabled.set_active(o.enabled)
         self.sel_group.set_title(W.esc(f"{self.outputs.index(o) + 1}. {o.title}"))
         self.sel_group.set_description(W.esc(o.description) if o.description != o.title else None)
-        best = min(range(len(SCALES)), key=lambda i: abs(SCALES[i] - o.scale))
-        self.scale.set_selected(best)
+        self._fill_scales()
         self._res_list = o.resolutions()
         pref = o.preferred()
         labels = [f"{w} × {h}" + (" (Recommended)" if (w, h) == pref else "") for w, h in self._res_list]
@@ -506,6 +519,14 @@ class DisplayPage(Adw.PreferencesPage):
         self._busy = False
         if hasattr(self, "arr"):
             self.arr.queue_draw()
+
+    def _fill_scales(self):
+        """Scale choices for the selected mode; marks the ones that blur apps."""
+        o = self.selected
+        busy, self._busy = self._busy, True
+        self.scale.set_model(Gtk.StringList.new(scale_labels(o.width, o.height)))
+        self.scale.set_selected(min(range(len(SCALES)), key=lambda i: abs(SCALES[i] - o.scale)))
+        self._busy = busy
 
     def _fill_rates(self):
         o = self.selected
@@ -540,6 +561,7 @@ class DisplayPage(Adw.PreferencesPage):
             o.refresh = min(rates, key=lambda r: abs(r - o.refresh)) if rates else o.refresh
             self._busy = True
             self._fill_rates()
+            self._fill_scales()
             self._busy = False
             self.mark_dirty()
             self.arr.queue_draw()

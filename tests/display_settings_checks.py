@@ -318,5 +318,15 @@ class DisplayTest(unittest.TestCase):
             page._finish_preview.assert_called_once_with(preview, error="disk full")
 
 
+class ScaleSharpnessTest(unittest.TestCase):
+    def test_blurry_scales_are_marked_per_mode(self):
+        labels = display.scale_labels(1920, 1080)
+        self.assertEqual(labels[display.SCALES.index(4 / 3)], "133%")
+        self.assertEqual(labels[display.SCALES.index(1.75)], "175% (may look blurry)")
+        self.assertFalse(display.scale_is_sharp(1.328125, 1920, 1080), "1/256 step, not a 1/120 step")
+        self.assertFalse(display.scale_is_sharp(1.5, 1600, 1000), "666.67 logical pixels high")
+        self.assertTrue(display.scale_is_sharp(1.5, 1800, 1200))
+
+
 if __name__ == "__main__":
     unittest.main()
