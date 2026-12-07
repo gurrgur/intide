@@ -20,7 +20,7 @@ index 3414247..3226fd4 100644
  	Minimize all windows in the current workspace so that the desktop
  	becomes visible. On calling the action again the hidden windows are
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
-index cf142cf..24d01b9 100644
+index cf142cf..8c9ddd6 100644
 --- a/docs/labwc-config.5.scd
 +++ b/docs/labwc-config.5.scd
 @@ -173,6 +173,18 @@ this is for compatibility with Openbox.
@@ -252,7 +252,7 @@ index cf142cf..24d01b9 100644
  ## TABLET TOOL
  
  ```
-@@ -1427,6 +1591,33 @@ situation.
+@@ -1427,6 +1591,35 @@ situation.
  	Note: X11 window always-on-top requests are disallowed by default.
  	This window rule offers a means of allowing it.
  
@@ -262,11 +262,13 @@ index cf142cf..24d01b9 100644
 +	for apps that redraw irregularly, like web browsers and editors, where
 +	a varying refresh rate shows as flicker.
 +
-+*<windowRules><windowRule allowTearing="">* [yes|no|default]
-+	*allowTearing="yes"* lets the window tear while it is active and
-+	fullscreen, whether or not it asks for tearing and whatever
-+	<core><allowTearing> says, to cut input lag in games. *allowTearing="no"*
-+	never lets it tear. The *ToggleTearing* action overrides both.
++*<windowRules><windowRule allowTearing="">* [no|fullscreen|always|default]
++	Decides tearing for the app's window while it is active, whether or
++	not it asks for tearing and whatever <core><allowTearing> says.
++	*no* never tears. *fullscreen* (or *yes*) tears while the window is
++	fullscreen. *always* tears also when it is not fullscreen. *default*
++	follows <core><allowTearing>. The *ToggleTearing* action overrides
++	the rule.
 +
 +*<windowRules><windowRule titlebarTheme="">* [light|dark|default]
 +	*titlebarTheme* draws the window's frame (titlebar, buttons, border
@@ -2201,7 +2203,7 @@ index 0000000..0f755d4
 +bool window_animation_enabled(void);
 +#endif
 diff --git a/include/window-rules.h b/include/window-rules.h
-index 624f3b8..0fa05b7 100644
+index 624f3b8..883d5e2 100644
 --- a/include/window-rules.h
 +++ b/include/window-rules.h
 @@ -5,6 +5,7 @@
@@ -2212,7 +2214,22 @@ index 624f3b8..0fa05b7 100644
  
  enum window_rule_event {
  	LAB_WINDOW_RULE_EVENT_ON_FIRST_MAP = 0,
-@@ -34,6 +35,7 @@ struct window_rule {
+@@ -22,6 +23,14 @@ enum property {
+  *   - 'app_id' for native Wayland windows
+  *   - 'WM_CLASS' for XWayland clients
+  */
++/* <windowRule allowTearing="">: when the app's window may tear */
++enum window_rule_tearing {
++	LAB_RULE_TEARING_UNSPECIFIED = 0, /* "default": <core><allowTearing> */
++	LAB_RULE_TEARING_NO,
++	LAB_RULE_TEARING_FULLSCREEN, /* active and fullscreen, asked or not */
++	LAB_RULE_TEARING_ALWAYS, /* active, fullscreen or not */
++};
++
+ struct window_rule {
+ 	char *identifier;
+ 	char *title;
+@@ -34,6 +43,7 @@ struct window_rule {
  	struct wl_list actions;
  
  	enum property server_decoration;
@@ -2220,18 +2237,18 @@ index 624f3b8..0fa05b7 100644
  	enum property skip_taskbar;
  	enum property skip_window_switcher;
  	enum property ignore_focus_request;
-@@ -41,6 +43,10 @@ struct window_rule {
+@@ -41,6 +51,10 @@ struct window_rule {
  	enum property fixed_position;
  	enum property icon_prefer_client;
  	enum property allow_always_on_top;
 +	enum property adaptive_sync;
-+	enum property allow_tearing;
++	enum window_rule_tearing allow_tearing;
 +	enum theme_variant titlebar_theme; /* DEFAULT: unspecified */
 +	double touchpad_scroll_factor; /* 0: unspecified */
  
  	struct wl_list link; /* struct rcxml.window_rules */
  };
-@@ -49,5 +55,9 @@ struct view;
+@@ -49,5 +63,10 @@ struct view;
  
  void window_rules_apply(struct view *view, enum window_rule_event event);
  enum property window_rules_get_property(struct view *view, const char *property);
@@ -2239,6 +2256,7 @@ index 624f3b8..0fa05b7 100644
 +enum theme_variant window_rules_get_titlebar_theme(struct view *view);
 +/* The touchpadScrollFactor of the last matching rule that sets one, else 1 */
 +double window_rules_get_touchpad_scroll_factor(struct view *view);
++enum window_rule_tearing window_rules_get_tearing(struct view *view);
  
  #endif /* LABWC_WINDOW_RULES_H */
 diff --git a/include/workspaces.h b/include/workspaces.h
@@ -3362,7 +3380,7 @@ index e9c80bb..eaf7490 100644
  			wlr_output->name);
  		return false;
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
-index b341e8e..3e599db 100644
+index b341e8e..d66ea48 100644
 --- a/src/config/rcxml.c
 +++ b/src/config/rcxml.c
 @@ -21,6 +21,8 @@
@@ -3391,14 +3409,24 @@ index b341e8e..3e599db 100644
  		} else if (!strcasecmp(key, "serverDecoration")) {
  			set_property(content, &window_rule->server_decoration);
  		} else if (!strcasecmp(key, "iconPriority")) {
-@@ -340,6 +345,28 @@ fill_window_rule(xmlNode *node)
+@@ -340,6 +345,38 @@ fill_window_rule(xmlNode *node)
  			set_property(content, &window_rule->fixed_position);
  		} else if (!strcasecmp(key, "allowAlwaysOnTop")) {
  			set_property(content, &window_rule->allow_always_on_top);
 +		} else if (!strcasecmp(key, "adaptiveSync")) {
 +			set_property(content, &window_rule->adaptive_sync);
 +		} else if (!strcasecmp(key, "allowTearing")) {
-+			set_property(content, &window_rule->allow_tearing);
++			if (!strcasecmp(content, "always")) {
++				window_rule->allow_tearing = LAB_RULE_TEARING_ALWAYS;
++			} else if (!strcasecmp(content, "fullscreen")
++					|| parse_bool(content, -1) == 1) {
++				/* "yes" was the first spelling of "fullscreen" */
++				window_rule->allow_tearing = LAB_RULE_TEARING_FULLSCREEN;
++			} else if (parse_bool(content, -1) == 0) {
++				window_rule->allow_tearing = LAB_RULE_TEARING_NO;
++			} else {
++				window_rule->allow_tearing = LAB_RULE_TEARING_UNSPECIFIED;
++			}
 +		} else if (!strcasecmp(key, "touchpadScrollFactor")) {
 +			double factor = 0;
 +			set_double(content, &factor);
@@ -3420,7 +3448,7 @@ index b341e8e..3e599db 100644
  		}
  	}
  
-@@ -657,6 +684,66 @@ fill_mouse_context(xmlNode *node)
+@@ -657,6 +694,66 @@ fill_mouse_context(xmlNode *node)
  	}
  }
  
@@ -3487,7 +3515,7 @@ index b341e8e..3e599db 100644
  static void
  fill_touch(xmlNode *node)
  {
-@@ -1123,6 +1210,8 @@ entry(xmlNode *node, char *nodename, char *content)
+@@ -1123,6 +1220,8 @@ entry(xmlNode *node, char *nodename, char *content)
  		fill_font(node);
  	} else if (!strcasecmp(nodename, "map.tablet")) {
  		fill_tablet_button_map(node);
@@ -3496,7 +3524,7 @@ index b341e8e..3e599db 100644
  
  	/* handle nodes without content, e.g. <keyboard><default /> */
  	} else if (!strcmp(nodename, "default.keyboard")) {
-@@ -1153,6 +1242,41 @@ entry(xmlNode *node, char *nodename, char *content)
+@@ -1153,6 +1252,41 @@ entry(xmlNode *node, char *nodename, char *content)
  		rc.gap = atoi(content);
  	} else if (!strcasecmp(nodename, "adaptiveSync.core")) {
  		set_adaptive_sync_mode(content, &rc.adaptive_sync);
@@ -3538,7 +3566,7 @@ index b341e8e..3e599db 100644
  	} else if (!strcasecmp(nodename, "allowTearing.core")) {
  		set_tearing_mode(content, &rc.allow_tearing);
  	} else if (!strcasecmp(nodename, "Hdr.core")) {
-@@ -1514,6 +1638,7 @@ rcxml_init(void)
+@@ -1514,6 +1648,7 @@ rcxml_init(void)
  		wl_list_init(&rc.window_switcher.osd.fields);
  		wl_list_init(&rc.window_rules);
  		wl_list_init(&rc.touch_configs);
@@ -3546,7 +3574,7 @@ index b341e8e..3e599db 100644
  	}
  	has_run = true;
  
-@@ -1531,7 +1656,17 @@ rcxml_init(void)
+@@ -1531,7 +1666,17 @@ rcxml_init(void)
  	rc.shadows_on_tiled = false;
  
  	rc.gap = 0;
@@ -3565,7 +3593,7 @@ index b341e8e..3e599db 100644
  	rc.allow_tearing = LAB_TEARING_DISABLED;
  	rc.target_render_depth = LAB_RENDER_BIT_DEPTH_DEFAULT;
  	rc.auto_enable_outputs = true;
-@@ -1553,22 +1688,17 @@ rcxml_init(void)
+@@ -1553,22 +1698,17 @@ rcxml_init(void)
  
  	rc.doubleclick_time = 500;
  
@@ -3592,7 +3620,7 @@ index b341e8e..3e599db 100644
  	rc.unsnap_threshold = 20;
  	rc.unmaximize_threshold = 150;
  
-@@ -2071,6 +2201,7 @@ rcxml_finish(void)
+@@ -2071,6 +2211,7 @@ rcxml_finish(void)
  	zfree(rc.workspace_config.prefix);
  	zfree(rc.workspace_config.initial_workspace_name);
  	zfree(rc.tablet.output_name);
@@ -5972,7 +6000,7 @@ index 05163cf..86df444 100644
    'xdg.c',
    'xdg-popup.c',
 diff --git a/src/output.c b/src/output.c
-index 1308f56..38c7543 100644
+index 1308f56..9369fa2 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -11,9 +11,13 @@
@@ -6016,21 +6044,25 @@ index 1308f56..38c7543 100644
  	struct view *view = server.active_view;
  
  	/* tearing is only allowed for the output with the active view */
-@@ -224,6 +228,25 @@ output_get_tearing_allowance(struct output *output)
+@@ -224,6 +228,29 @@ output_get_tearing_allowance(struct output *output)
  		return false;
  	}
  
 +	/*
 +	 * A window rule decides for its app, whatever <core><allowTearing>
-+	 * says: "yes" tears in fullscreen even unrequested, "no" never. The
-+	 * ToggleTearing action still overrides both.
++	 * says, and whether or not the app asks. The ToggleTearing action
++	 * still overrides it.
 +	 */
 +	if (view->force_tearing == LAB_STATE_UNSPECIFIED) {
-+		enum property rule = window_rules_get_property(view, "allowTearing");
-+		if (rule == LAB_PROP_FALSE) {
++		switch (window_rules_get_tearing(view)) {
++		case LAB_RULE_TEARING_NO:
 +			return false;
-+		} else if (rule == LAB_PROP_TRUE) {
++		case LAB_RULE_TEARING_FULLSCREEN:
 +			return view->fullscreen;
++		case LAB_RULE_TEARING_ALWAYS:
++			return true;
++		case LAB_RULE_TEARING_UNSPECIFIED:
++			break;
 +		}
 +	}
 +
@@ -6042,7 +6074,7 @@ index 1308f56..38c7543 100644
  	/* allow tearing for any window when requested or forced */
  	if (rc.allow_tearing == LAB_TEARING_ENABLED) {
  		if (view->force_tearing == LAB_STATE_UNSPECIFIED) {
-@@ -248,6 +271,276 @@ output_get_tearing_allowance(struct output *output)
+@@ -248,6 +275,276 @@ output_get_tearing_allowance(struct output *output)
  	return view->force_tearing == LAB_STATE_ENABLED;
  }
  
@@ -6319,7 +6351,7 @@ index 1308f56..38c7543 100644
  static void
  handle_output_frame(struct wl_listener *listener, void *data)
  {
-@@ -256,7 +549,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -256,7 +553,13 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * frame - which is typically at 60 Hz.
  	 */
  	struct output *output = wl_container_of(listener, output, frame);
@@ -6333,7 +6365,7 @@ index 1308f56..38c7543 100644
  		return;
  	}
  
-@@ -265,20 +564,47 @@ handle_output_frame(struct wl_listener *listener, void *data)
+@@ -265,20 +568,47 @@ handle_output_frame(struct wl_listener *listener, void *data)
  	 * skip painting the session when it exists but is not active.
  	 */
  	if (server.session && !server.session->active) {
@@ -6390,7 +6422,7 @@ index 1308f56..38c7543 100644
  }
  
  static void
-@@ -286,6 +612,16 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -286,6 +616,16 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  {
  	struct output *output = wl_container_of(listener, output, destroy);
  	struct seat *seat = &server.seat;
@@ -6407,7 +6439,7 @@ index 1308f56..38c7543 100644
  	regions_evacuate_output(output);
  	regions_destroy(seat, &output->regions);
  	if (seat->overlay.active.output == output) {
-@@ -305,6 +641,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -305,6 +645,9 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  		wlr_scene_output_destroy(output->scene_output);
  		output->scene_output = NULL;
  	}
@@ -6417,7 +6449,7 @@ index 1308f56..38c7543 100644
  
  	wl_list_remove(&output->link);
  	wl_list_remove(&output->frame.link);
-@@ -331,6 +670,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -331,6 +674,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  	}
  
  	wlr_output_state_finish(&output->pending);
@@ -6425,7 +6457,7 @@ index 1308f56..38c7543 100644
  
  	/*
  	 * Ensure that we don't accidentally try to dereference
-@@ -350,7 +690,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
+@@ -350,7 +694,7 @@ handle_output_destroy(struct wl_listener *listener, void *data)
  			|| wlr_output_is_x11(output->wlr_output)
  #endif
  	)) {
@@ -6434,7 +6466,7 @@ index 1308f56..38c7543 100644
  	}
  
  	free(output);
-@@ -536,9 +876,7 @@ configure_new_output(struct output *output)
+@@ -536,9 +880,7 @@ configure_new_output(struct output *output)
  		return;
  	}
  
@@ -6445,7 +6477,7 @@ index 1308f56..38c7543 100644
  
  	output_state_setup_hdr(output, false);
  
-@@ -580,7 +918,7 @@ configure_new_output(struct output *output)
+@@ -580,7 +922,7 @@ configure_new_output(struct output *output)
  	 * this commit must be called after the output is added to the
  	 * layout above.
  	 */
@@ -6454,7 +6486,7 @@ index 1308f56..38c7543 100644
  
  	/*
  	 * Collect the effective resolution after the final commit.
-@@ -705,6 +1043,14 @@ handle_new_output(struct wl_listener *listener, void *data)
+@@ -705,6 +1047,14 @@ handle_new_output(struct wl_listener *listener, void *data)
  	wl_signal_add(&wlr_output->events.destroy, &output->destroy);
  	output->frame.notify = handle_output_frame;
  	wl_signal_add(&wlr_output->events.frame, &output->frame);
@@ -6469,7 +6501,7 @@ index 1308f56..38c7543 100644
  
  	output->request_state.notify = handle_output_request_state;
  	wl_signal_add(&wlr_output->events.request_state, &output->request_state);
-@@ -823,6 +1169,59 @@ output_update_for_layout_change(void)
+@@ -823,6 +1173,59 @@ output_update_for_layout_change(void)
  	cursor_update_image(&server.seat);
  }
  
@@ -6529,7 +6561,7 @@ index 1308f56..38c7543 100644
  static bool
  output_config_apply(struct wlr_output_configuration_v1 *config)
  {
-@@ -853,9 +1252,10 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
+@@ -853,9 +1256,10 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
  			 */
  			(void)output_test_auto(o, os,
  				/* is_client_request */ true);
@@ -6542,7 +6574,7 @@ index 1308f56..38c7543 100644
  				head->state.adaptive_sync_enabled);
  			output_state_setup_hdr(output, false);
  		}
-@@ -1024,6 +1424,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
+@@ -1024,6 +1428,8 @@ handle_output_manager_apply(struct wl_listener *listener, void *data)
  	/* Re-set cursor image in case scale changed */
  	cursor_update_focus();
  	cursor_update_image(&server.seat);
@@ -6551,7 +6583,7 @@ index 1308f56..38c7543 100644
  }
  
  /*
-@@ -1055,6 +1457,8 @@ wlr_output_configuration_v1 *create_output_config(void)
+@@ -1055,6 +1461,8 @@ wlr_output_configuration_v1 *create_output_config(void)
  		if (output_is_usable(output)) {
  			head->state.x = output->scene_output->x;
  			head->state.y = output->scene_output->y;
@@ -6560,7 +6592,7 @@ index 1308f56..38c7543 100644
  		}
  	}
  	return config;
-@@ -1075,6 +1479,7 @@ do_output_layout_change(void)
+@@ -1075,6 +1483,7 @@ do_output_layout_change(void)
  		}
  		output_update_for_layout_change();
  		seat_output_layout_changed(&server.seat);
@@ -6568,7 +6600,7 @@ index 1308f56..38c7543 100644
  	}
  }
  
-@@ -1143,7 +1548,7 @@ output_from_name(const char *name)
+@@ -1143,7 +1552,7 @@ output_from_name(const char *name)
  }
  
  struct output *
@@ -6577,7 +6609,7 @@ index 1308f56..38c7543 100644
  {
  	double closest_x, closest_y;
  	wlr_output_layout_closest_point(server.output_layout, NULL, lx, ly,
-@@ -1255,6 +1660,7 @@ output_update_usable_area(struct output *output)
+@@ -1255,6 +1664,7 @@ output_update_usable_area(struct output *output)
  		xwayland_update_workarea();
  #endif
  		desktop_arrange_all_views();
@@ -6585,7 +6617,7 @@ index 1308f56..38c7543 100644
  	}
  }
  
-@@ -1340,16 +1746,56 @@ output_enable_adaptive_sync(struct output *output, bool enabled)
+@@ -1340,16 +1750,56 @@ output_enable_adaptive_sync(struct output *output, bool enabled)
  	}
  }
  
@@ -13585,10 +13617,10 @@ index 0000000..0f06beb
 +	clear(view, false);
 +}
 diff --git a/src/window-rules.c b/src/window-rules.c
-index 4118ae3..21a53bb 100644
+index 4118ae3..22b0855 100644
 --- a/src/window-rules.c
 +++ b/src/window-rules.c
-@@ -58,6 +58,30 @@ window_rules_apply(struct view *view, enum window_rule_event event)
+@@ -58,6 +58,42 @@ window_rules_apply(struct view *view, enum window_rule_event event)
  	}
  }
  
@@ -13616,10 +13648,22 @@ index 4118ae3..21a53bb 100644
 +	return 1.0;
 +}
 +
++enum window_rule_tearing
++window_rules_get_tearing(struct view *view)
++{
++	struct window_rule *rule;
++	wl_list_for_each_reverse(rule, &rc.window_rules, link) {
++		if (rule->allow_tearing && view_matches_rule(rule, view)) {
++			return rule->allow_tearing;
++		}
++	}
++	return LAB_RULE_TEARING_UNSPECIFIED;
++}
++
  enum property
  window_rules_get_property(struct view *view, const char *property)
  {
-@@ -82,6 +106,9 @@ window_rules_get_property(struct view *view, const char *property)
+@@ -82,6 +118,9 @@ window_rules_get_property(struct view *view, const char *property)
  		 * for.
  		 */
  		if (view_matches_rule(rule, view)) {
@@ -13629,17 +13673,13 @@ index 4118ae3..21a53bb 100644
  			if (rule->server_decoration
  					&& !strcasecmp(property, "serverDecoration")) {
  				return rule->server_decoration;
-@@ -114,6 +141,14 @@ window_rules_get_property(struct view *view, const char *property)
+@@ -114,6 +153,10 @@ window_rules_get_property(struct view *view, const char *property)
  					&& !strcasecmp(property, "allowAlwaysOnTop")) {
  				return rule->allow_always_on_top;
  			}
 +			if (rule->adaptive_sync
 +					&& !strcasecmp(property, "adaptiveSync")) {
 +				return rule->adaptive_sync;
-+			}
-+			if (rule->allow_tearing
-+					&& !strcasecmp(property, "allowTearing")) {
-+				return rule->allow_tearing;
 +			}
  		}
  	}
