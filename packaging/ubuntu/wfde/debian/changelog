@@ -1,3 +1,12 @@
+wfde (0.1.0+wfde55) resolute; urgency=medium
+
+  * Display settings mark scales that make apps blurry at the selected
+    resolution.
+  * Require labwc-wfde release 58 (output scales snapped to the 1/120 steps
+    clients render at), matching the Arch WFDE 0.1.0-54 pairing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 07 Dec 2026 13:50:00 +0100
+
 wfde (0.1.0+wfde54) resolute; urgency=medium
 
   * Pen & tablet settings page: per-device display mapping (touch follows),
