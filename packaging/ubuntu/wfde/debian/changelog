@@ -1,3 +1,13 @@
+wfde (0.1.0+wfde54) resolute; urgency=medium
+
+  * Pen & tablet settings page: per-device display mapping (touch follows),
+    orientation, pen or mouse mode, pressure range, mouse emulation.
+  * Turn off libinput pen smoothing on every tablet (libinput quirk).
+  * Require labwc-wfde release 57 (per-device tablet entries), matching the
+    Arch WFDE 0.1.0-53 pairing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 07 Dec 2026 11:32:20 +0100
+
 wfde (0.1.0+wfde53) resolute; urgency=medium
 
   * Require labwc-wfde release 56 (per-app touchpad scroll speed), matching

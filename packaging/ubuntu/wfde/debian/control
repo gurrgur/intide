@@ -46,7 +46,7 @@ Depends:
  gsettings-desktop-schemas,
  gtklock,
  kanshi,
- labwc-wfde (>= 0.20.2+wfde-56~wfde26.04.1),
+ labwc-wfde (>= 0.20.2+wfde-57~wfde26.04.1),
  libnotify-bin,
  network-manager,
  pipewire,
