@@ -149,7 +149,12 @@ pub const APP_RULE_FIELDS: &[(&str, &[(&str, &[(&str, &str)])])] = &[
     ]),
     ("titlebar", &[("default", &[]), ("light", &[("titlebarTheme", "light")]), ("dark", &[("titlebarTheme", "dark")])]),
     ("vrr", &[("default", &[]), ("never", &[("adaptiveSync", "no")])]),
-    ("tearing", &[("default", &[]), ("yes", &[("allowTearing", "yes")]), ("no", &[("allowTearing", "no")])]),
+    ("tearing", &[
+        ("default", &[]),
+        ("no", &[("allowTearing", "no")]),
+        ("fullscreen", &[("allowTearing", "fullscreen")]),
+        ("always", &[("allowTearing", "always")]),
+    ]),
 ];
 
 /// Window rule attribute for [`AppRule::touchpad_scroll`].
@@ -223,7 +228,10 @@ impl AppRule {
         }
         for (field, values) in APP_RULE_FIELDS {
             let names: HashSet<&str> = values.iter().flat_map(|(_, a)| a.iter().map(|(n, _)| *n)).collect();
-            let mut mine: Vec<(&str, &str)> = e.attrs.iter().filter(|(k, _)| names.contains(k.as_str())).map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            let mut mine: Vec<(&str, &str)> = e.attrs.iter().filter(|(k, _)| names.contains(k.as_str()))
+                // allowTearing="yes" was written before "fullscreen"; labwc reads it so too.
+                .map(|(k, v)| (k.as_str(), if k == "allowTearing" && v.eq_ignore_ascii_case("yes") { "fullscreen" } else { v.as_str() }))
+                .collect();
             mine.sort_unstable();
             let value = values.iter().find(|(_, attrs)| {
                 let mut a: Vec<(&str, &str)> = attrs.to_vec();
@@ -1646,9 +1654,13 @@ mod tests {
     #[test]
     fn app_rule_tearing() {
         let (_dir, mut c) = profile("<labwc_config />");
-        c.set_app_rules(&[rule("steam_app_*", &[("tearing", "yes")]), rule("chromium", &[("tearing", "no")])]).unwrap();
+        let rules = [rule("steam_app_*", &[("tearing", "fullscreen")]), rule("osu", &[("tearing", "always")]), rule("chromium", &[("tearing", "no")])];
+        c.set_app_rules(&rules).unwrap();
         c.save_with(false).unwrap();
-        assert_eq!(c.app_rules().unwrap(), vec![rule("steam_app_*", &[("tearing", "yes")]), rule("chromium", &[("tearing", "no")])]);
+        assert_eq!(c.app_rules().unwrap(), rules.to_vec());
+        let (_dir, c) = profile(&format!("<labwc_config><windowRules>{}<windowRule identifier=\"old\" allowTearing=\"yes\" />{}</windowRules></labwc_config>",
+            "<!--wfde:outline:start-->", "<!--wfde:outline:end-->"));
+        assert_eq!(c.app_rules().unwrap(), vec![rule("old", &[("tearing", "fullscreen")])]);
     }
 
     #[test]

@@ -231,9 +231,9 @@ APP_RULE_ROWS = (
      "Off avoids flicker in apps that redraw irregularly, like browsers and editors",
      [("default", "Default"), ("never", "Off")]),
     ("tearing", "Allow tearing",
-     "Yes tears in fullscreen for less input lag, even if the app does not ask and tearing "
-     "is off for the display; No never tears",
-     [("default", "Default"), ("yes", "Yes"), ("no", "No")]),
+     "Less input lag, visible tear lines. Fullscreen and Always tear even if the app does not "
+     "ask and whatever the display setting says; Always also when not fullscreen",
+     [("default", "Default"), ("no", "No"), ("fullscreen", "Fullscreen"), ("always", "Always")]),
 )
 
 

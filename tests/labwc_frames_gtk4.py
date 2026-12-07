@@ -83,9 +83,9 @@ class NativeFrameSettingsTest(unittest.TestCase):
         row = self.rule_row(page, pattern)
         self.combo(row, 'Variable refresh rate in fullscreen').set_selected(1)
         row = self.rule_row(page, pattern)
-        self.combo(row, 'Allow tearing').set_selected(1)
+        self.combo(row, 'Allow tearing').set_selected(3)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'no-titlebar',
-                                              'titlebar': 'dark', 'vrr': 'never', 'tearing': 'yes',
+                                              'titlebar': 'dark', 'vrr': 'never', 'tearing': 'always',
                                               'touchpad_scroll': 1.0})
         match.set_selected(1)
         entry.set_text('my.webapp-*')

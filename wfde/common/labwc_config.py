@@ -20,7 +20,7 @@ APP_RULE_FIELDS = {
     "frame": ("default", "outline", "no-titlebar", "normal"),
     "titlebar": ("default", "light", "dark"),
     "vrr": ("default", "never"),
-    "tearing": ("default", "yes", "no"),
+    "tearing": ("default", "no", "fullscreen", "always"),
 }
 
 
