@@ -1,5 +1,13 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Per-device tablet settings (pkgrel 57)
+
+`<tablet><device name="...">` entries override the global `<tablet>` and
+`<tabletTool>` settings for one tablet, matched by its libinput name
+(Settings → Bluetooth & devices → Pen & tablet). `mapToOutput` (tablets and
+touchscreens) also accepts "make model serial" or the output description
+without " (connector)", so a pen display stays mapped across ports.
+
 ## Per-app touchpad scroll speed (pkgrel 56)
 
 Window rule attribute `touchpadScrollFactor` scales touchpad scrolling over
