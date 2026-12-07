@@ -1187,8 +1187,9 @@ Note: To rotate touch events with output rotation, use the libinput
 	The tablet cursor movement can be restricted to a single output.
 	If the output name is left empty or the output does not exists, the
 	tablet will span all outputs. Besides a connector name like *DP-2*,
-	the output can be given as "make model serial" (as kanshi spells it),
-	which keeps a pen display mapped when it moves to another port. This
+	the output can be given as "make model serial" (as kanshi spells it)
+	or as its description without the " (connector)" suffix, which keeps
+	a pen display mapped when it moves to another port. This
 	also applies to *<touch mapToOutput="" />*.
 
 	The tablet cursor automatically applies the orientation/rotation of

@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <string.h>
 #include <strings.h>
 #include <wlr/config.h>
 #include <wlr/types/wlr_cursor.h>
@@ -372,7 +373,11 @@ configure_libinput(struct wlr_input_device *wlr_input_device)
 #endif
 }
 
-/* "make model serial" as kanshi spells it; stays put when a port changes */
+/*
+ * "make model serial" as kanshi spells it ("Unknown" for a missing field),
+ * or the output description without its " (connector)" suffix. Either stays
+ * put when a display moves to another port.
+ */
 static bool
 output_matches_identity(struct wlr_output *output, const char *identity)
 {
@@ -381,7 +386,18 @@ output_matches_identity(struct wlr_output *output, const char *identity)
 		output->make ? output->make : "Unknown",
 		output->model ? output->model : "Unknown",
 		output->serial ? output->serial : "Unknown");
-	return !strcasecmp(buf, identity);
+	if (!strcasecmp(buf, identity)) {
+		return true;
+	}
+	if (!output->description) {
+		return false;
+	}
+	snprintf(buf, sizeof(buf), " (%s)", output->name);
+	size_t len = strlen(output->description);
+	size_t suffix = strlen(buf);
+	return len > suffix && !strcasecmp(output->description + len - suffix, buf)
+		&& strlen(identity) == len - suffix
+		&& !strncasecmp(output->description, identity, len - suffix);
 }
 
 static struct wlr_output *
