@@ -219,11 +219,22 @@ static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr
 				client.x + client.width > x + logical.width + 1e-6 ||
 				client.y + client.height > y + logical.height + 1e-6) return false;
 		struct wlr_box projected = scene_project_box(root, x - output_x, y - output_y, scale);
-		width = projected.width; height = projected.height;
-		*result = (struct wlr_box){
-			projected.x + round((client.x - x) * width / logical.width),
-			projected.y + round((client.y - y) * height / logical.height),
-			round(client.width * width / logical.width), round(client.height * height / logical.height)};
+		/*
+		 * A native-size buffer was drawn at the output scale, so the client
+		 * placed its geometry inset at inset * scale: 10 at 1.25 is 12.5,
+		 * drawn from pixel 13. The buffer's own ratio (1251 / 1001 px) is a
+		 * hair below the scale and rounded that to 12, leaving a one-pixel
+		 * gap between the outline and the left and top window edges.
+		 */
+		double sx = native_only ? scale : projected.width / logical.width;
+		double sy = native_only ? scale : projected.height / logical.height;
+		int left = round((client.x - x) * sx), top = round((client.y - y) * sy);
+		/* Geometry reaching the buffer's edge ends where its pixels end. */
+		int right = client.x + client.width >= x + logical.width - 1e-6 ? projected.width :
+			round((client.x + client.width - x) * sx);
+		int bottom = client.y + client.height >= y + logical.height - 1e-6 ? projected.height :
+			round((client.y + client.height - y) * sy);
+		*result = (struct wlr_box){projected.x + left, projected.y + top, right - left, bottom - top};
 		return true;
 	}
 	return false;
