@@ -12,6 +12,7 @@
 #include <drm_fourcc.h>
 #include <glib.h>
 #include <inttypes.h>
+#include <math.h>
 #include <stdio.h>
 #include <strings.h>
 #include <wlr/backend/wayland.h>
@@ -1153,6 +1154,59 @@ output_update_for_layout_change(void)
 	cursor_update_image(&server.seat);
 }
 
+/*
+ * Clients learn the output scale through wp_fractional_scale_v1, which has
+ * 1/120 steps, while wlr-output-management sends 1/256 steps: 1.33 arrives
+ * as 1.328125, clients render at 1.325 and every window is resampled by
+ * 1.0024, which blurs it. Snap to a 1/120 step, preferring a neighbouring
+ * step that divides the mode into a whole-number logical size (1.33 on
+ * 1920x1080 becomes 4/3, 1440x810), so client buffers composite 1:1.
+ */
+static float
+output_snap_scale(float scale, const struct wlr_output_state *os,
+		const struct wlr_output *o)
+{
+	if (!(scale > 0.0f)) {
+		return scale;
+	}
+	int width = o->width, height = o->height;
+	if (os->committed & WLR_OUTPUT_STATE_MODE) {
+		if (os->mode_type == WLR_OUTPUT_STATE_MODE_FIXED && os->mode) {
+			width = os->mode->width;
+			height = os->mode->height;
+		} else {
+			width = os->custom_mode.width;
+			height = os->custom_mode.height;
+		}
+	}
+	long steps = MAX(lroundf(scale * 120.0f), 1L);
+	if (width > 0 && height > 0) {
+		static const long nearby[] = { 0, 1, -1 };
+		for (size_t i = 0; i < ARRAY_SIZE(nearby); i++) {
+			long k = steps + nearby[i];
+			if (k >= 1 && (width * 120L) % k == 0
+					&& (height * 120L) % k == 0) {
+				steps = k;
+				break;
+			}
+		}
+	}
+	/*
+	 * wlroots truncates mode / scale to get the logical size, so keep the
+	 * float at or below the exact step: 4/3 rounded up would make 1440
+	 * logical pixels 1439.
+	 */
+	float snapped = (float)steps / 120.0f;
+	if ((double)snapped * 120.0 > (double)steps) {
+		snapped = nextafterf(snapped, 0.0f);
+	}
+	if (snapped != scale) {
+		wlr_log(WLR_INFO, "output %s: scale %.6f snapped to %ld/120",
+			o->name, scale, steps);
+	}
+	return snapped;
+}
+
 static bool
 output_config_apply(struct wlr_output_configuration_v1 *config)
 {
@@ -1183,7 +1237,8 @@ output_config_apply(struct wlr_output_configuration_v1 *config)
 			 */
 			(void)output_test_auto(o, os,
 				/* is_client_request */ true);
-			wlr_output_state_set_scale(os, head->state.scale);
+			wlr_output_state_set_scale(os,
+				output_snap_scale(head->state.scale, os, o));
 			wlr_output_state_set_transform(os, head->state.transform);
 			output_allow_adaptive_sync(output,
 				head->state.adaptive_sync_enabled);
