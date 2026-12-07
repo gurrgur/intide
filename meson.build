@@ -141,6 +141,7 @@ if get_option('plugin')
 endif
 install_subdir('data/labwc/themes', install_dir: datadir)
 install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
+install_data('data/libinput/90-wfde-tablet.quirks', install_dir: datadir / 'libinput')
 configure_file(input: 'data/labwc/autostart', output: 'autostart', configuration: conf,
                install: true, install_dir: pkgdatadir / 'labwc', install_mode: 'rw-r--r--')
 install_data('data/org.wfde.Settings.desktop', install_dir: datadir / 'applications')
