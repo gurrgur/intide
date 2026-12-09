@@ -161,6 +161,9 @@ pub const APP_RULE_FIELDS: &[(&str, &[(&str, &[(&str, &str)])])] = &[
 pub const TOUCHPAD_SCROLL_ATTR: &str = "touchpadScrollFactor";
 /// Largest touchpad scroll factor labwc-wfde accepts (and greater than 0).
 pub const TOUCHPAD_SCROLL_MAX: f64 = 10.0;
+/// Smallest touchpad scroll factor: factors are saved in hundredths, so
+/// anything smaller would be written as 0, which labwc-wfde rejects.
+pub const TOUCHPAD_SCROLL_MIN: f64 = 0.01;
 
 /// One rule of the WFDE block: an app ID or glob, a value per
 /// [`APP_RULE_FIELDS`] field and a touchpad scroll factor.
@@ -245,7 +248,7 @@ impl AppRule {
 }
 
 pub fn valid_factor(factor: f64) -> bool {
-    factor.is_finite() && factor > 0.0 && factor <= TOUCHPAD_SCROLL_MAX
+    factor.is_finite() && factor >= TOUCHPAD_SCROLL_MIN - 1e-9 && factor <= TOUCHPAD_SCROLL_MAX
 }
 
 /// Shortest decimal for a factor, rounded to hundredths ("0.5", "2").
@@ -674,7 +677,7 @@ impl LabwcConfig {
             }
             if !valid_factor(rule.touchpad_scroll) {
                 return invalid(format!(
-                    "Touchpad scroll speed for {} must be above 0 and at most {TOUCHPAD_SCROLL_MAX}",
+                    "Touchpad scroll speed for {} must be from {TOUCHPAD_SCROLL_MIN} to {TOUCHPAD_SCROLL_MAX}",
                     rule.identifier
                 ));
             }
@@ -1560,6 +1563,12 @@ mod tests {
         assert_eq!(rules[1].attr(TOUCHPAD_SCROLL_ATTR), Some("2"));
         assert_eq!(rules[2].attr(TOUCHPAD_SCROLL_ATTR), None); // 1.0 writes nothing
         assert_eq!(c.app_rules().unwrap(), vec![foot.clone(), fast, AppRule::new("plain")]);
+        // Hundredths below 0.1 are kept.
+        let mut slow = AppRule::new("slow");
+        slow.touchpad_scroll = 0.05;
+        c.set_app_rules(&[slow.clone()]).unwrap();
+        assert_eq!(c.root.find_all("windowRules/windowRule")[0].attr(TOUCHPAD_SCROLL_ATTR), Some("0.05"));
+        assert_eq!(c.app_rules().unwrap(), vec![slow]);
         // A rule with only a scroll factor survives losing its frame.
         let mut only = AppRule::new("only");
         only.touchpad_scroll = 0.25;
@@ -1567,7 +1576,7 @@ mod tests {
         c.set_app_rules(&[only]).unwrap();
         c.set_outline_rules(&[]).unwrap();
         assert_eq!(c.app_rules().unwrap()[0].touchpad_scroll, 0.25);
-        for bad in [0.0, -1.0, 10.5, f64::NAN] {
+        for bad in [0.0, 0.004, -1.0, 10.5, f64::NAN] {
             foot.touchpad_scroll = bad;
             assert!(c.set_app_rules(&[foot.clone()]).is_err());
         }
