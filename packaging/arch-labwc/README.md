@@ -1,5 +1,12 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Window bounds follow the output (pkgrel 65)
+
+`xdg_toplevel.configure_bounds` is resent whenever a window's output or its
+usable area changes; GTK 4 windows no longer stay capped at the size of a
+display they left (or that was disconnected). Also fixes an abort when a
+window rule maximizes a window before its first buffer.
+
 ## Two-tone outlines (pkgrel 64)
 
 `window.active.border.inner.color` / `window.inactive.border.inner.color`

@@ -3,7 +3,7 @@
 #   git diff <vendor commit> HEAD --relative=labwc -- labwc
 pkgname=labwc-wfde
 pkgver=0.20.2
-pkgrel=64
+pkgrel=65
 pkgdesc='labwc with WFDE square frames, fractional geometry and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -28,7 +28,7 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         'test-overview-touch-dispatch.h' 'test-overview-layout.c')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
-            '4ccd9acab5ca5f71b1c3f7ed32576d01a8e7a64aaced15ad6bb8fe399b00d296'
+            'decb0cce2eb23669d6b855bfafbc1ef40526b43780a2d53f9e3b267597e9944a'
             'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
             'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
             '89b2545dcd1fd18eda740b3642081007cab788559289af09728e99b97924a15d'

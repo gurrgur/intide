@@ -2117,10 +2117,19 @@ index 2fb499a..5d26ae1 100644
 +
  #endif /* LABWC_THEME_H */
 diff --git a/include/view.h b/include/view.h
-index 46943ab..3185f67 100644
+index 46943ab..f068e51 100644
 --- a/include/view.h
 +++ b/include/view.h
-@@ -121,6 +121,8 @@ struct view_impl {
+@@ -111,6 +111,8 @@ struct view_size_hints {
+ 
+ struct view_impl {
+ 	void (*configure)(struct view *view, struct wlr_box geo);
++	/* Tell the client the usable size of view->output, if it changed */
++	void (*update_bounds)(struct view *view);
+ 	void (*close)(struct view *view);
+ 	void (*set_activated)(struct view *view, bool activated);
+ 	void (*set_fullscreen)(struct view *view, bool fullscreen);
+@@ -121,6 +123,8 @@ struct view_impl {
  	struct view *(*get_root)(struct view *self);
  	void (*append_children)(struct view *self, struct wl_array *children);
  	bool (*is_modal_dialog)(struct view *self);
@@ -2129,7 +2138,7 @@ index 46943ab..3185f67 100644
  	struct view_size_hints (*get_size_hints)(struct view *self);
  	/* if not implemented, VIEW_WANTS_FOCUS_ALWAYS is assumed */
  	enum view_wants_focus (*wants_focus)(struct view *self);
-@@ -135,6 +137,9 @@ struct view_impl {
+@@ -135,6 +139,9 @@ struct view_impl {
  };
  
  struct view {
@@ -2139,7 +2148,7 @@ index 46943ab..3185f67 100644
  	enum view_type type;
  	const struct view_impl *impl;
  	struct wl_list link;
-@@ -187,6 +192,9 @@ struct view {
+@@ -187,6 +194,9 @@ struct view {
  	bool been_mapped;
  	uint64_t creation_id;
  	enum lab_ssd_mode ssd_mode;
@@ -2149,7 +2158,7 @@ index 46943ab..3185f67 100644
  	enum ssd_preference ssd_preference;
  	bool shaded;
  	bool minimized;
-@@ -213,6 +221,8 @@ struct view {
+@@ -213,6 +223,8 @@ struct view {
  	 * scene-graph at all times.
  	 */
  	struct wlr_box current;
@@ -2158,7 +2167,7 @@ index 46943ab..3185f67 100644
  	/*
  	 * Expected geometry after any pending move/resize requests
  	 * have been processed. Should match current geometry when no
-@@ -226,6 +236,7 @@ struct view {
+@@ -226,6 +238,7 @@ struct view {
  	 * maximized/fullscreen/tiled.
  	 */
  	struct wlr_box natural_geometry;
@@ -2166,7 +2175,7 @@ index 46943ab..3185f67 100644
  	/*
  	 * last_placement represents the last view position set by the user.
  	 * output_name and relative_geo are used to keep or restore the view
-@@ -238,6 +249,7 @@ struct view {
+@@ -238,6 +251,7 @@ struct view {
  		struct wlr_box relative_geo;
  		/* view geometry in layout coordinates */
  		struct wlr_box layout_geo;
@@ -2174,7 +2183,7 @@ index 46943ab..3185f67 100644
  	} last_placement;
  	/* Set temporarily when moving view due to layout change */
  	bool adjusting_for_layout_change;
-@@ -493,9 +505,16 @@ void view_move_resize(struct view *view, struct wlr_box geo);
+@@ -493,9 +507,16 @@ void view_move_resize(struct view *view, struct wlr_box geo);
  void view_resize_relative(struct view *view,
  	int left, int right, int top, int bottom);
  void view_move_relative(struct view *view, int x, int y);
@@ -2192,7 +2201,7 @@ index 46943ab..3185f67 100644
  bool view_compute_centered_position(struct view *view,
  	const struct wlr_box *ref, int w, int h, int *x, int *y);
  struct wlr_box view_get_fallback_natural_geometry(struct view *view);
-@@ -569,6 +588,8 @@ bool view_is_tiled_and_notify_tiled(struct view *view);
+@@ -569,6 +590,8 @@ bool view_is_tiled_and_notify_tiled(struct view *view);
  bool view_is_floating(struct view *view);
  void view_move_to_workspace(struct view *view, struct workspace *workspace);
  bool view_titlebar_visible(struct view *view);
@@ -12641,7 +12650,7 @@ index 092ca55..177d50c 100644
  
  	/*
 diff --git a/src/view.c b/src/view.c
-index 21005f2..000f1ad 100644
+index 21005f2..ec99618 100644
 --- a/src/view.c
 +++ b/src/view.c
 @@ -1,6 +1,7 @@
@@ -12692,7 +12701,28 @@ index 21005f2..000f1ad 100644
  }
  
  void
-@@ -537,14 +548,15 @@ view_on_output(struct view *view, struct output *output)
+@@ -492,6 +503,9 @@ view_set_output(struct view *view, struct output *output)
+ 		return;
+ 	}
+ 	view->output = output;
++	if (view->impl->update_bounds) {
++		view->impl->update_bounds(view);
++	}
+ 	/* Show fullscreen views above top-layer */
+ 	if (view->fullscreen) {
+ 		desktop_update_top_layer_visibility();
+@@ -526,6 +540,10 @@ view_update_outputs(struct view *view)
+ 		wl_signal_emit_mutable(&view->events.new_outputs, NULL);
+ 		desktop_update_top_layer_visibility();
+ 	}
++	/* view->output or its usable area may have changed */
++	if (view->impl->update_bounds) {
++		view->impl->update_bounds(view);
++	}
+ }
+ 
+ bool
+@@ -537,14 +555,15 @@ view_on_output(struct view *view, struct output *output)
  }
  
  void
@@ -12712,7 +12742,7 @@ index 21005f2..000f1ad 100644
  }
  
  void
-@@ -552,7 +564,7 @@ view_moved(struct view *view)
+@@ -552,7 +571,7 @@ view_moved(struct view *view)
  {
  	assert(view);
  	wlr_scene_node_set_position(&view->scene_tree->node,
@@ -12721,7 +12751,7 @@ index 21005f2..000f1ad 100644
  	/*
  	 * Only floating views change output when moved. Non-floating
  	 * views (maximized/tiled/fullscreen) are tied to a particular
-@@ -563,6 +575,7 @@ view_moved(struct view *view)
+@@ -563,6 +582,7 @@ view_moved(struct view *view)
  	}
  	view_update_outputs(view);
  	ssd_update_geometry(view->ssd);
@@ -12729,7 +12759,7 @@ index 21005f2..000f1ad 100644
  	cursor_update_focus();
  	if (rc.resize_indicator && server.grabbed_view == view) {
  		resize_indicator_update(view);
-@@ -571,8 +584,19 @@ view_moved(struct view *view)
+@@ -571,8 +591,19 @@ view_moved(struct view *view)
  
  void
  view_move_resize(struct view *view, struct wlr_box geo)
@@ -12749,7 +12779,7 @@ index 21005f2..000f1ad 100644
  	if (view->impl->configure) {
  		view->impl->configure(view, geo);
  	}
-@@ -605,7 +629,7 @@ view_resize_relative(struct view *view, int left, int right, int top, int bottom
+@@ -605,7 +636,7 @@ view_resize_relative(struct view *view, int left, int right, int top, int bottom
  	newgeo.width += left + right;
  	newgeo.y -= top;
  	newgeo.height += top + bottom;
@@ -12758,7 +12788,7 @@ index 21005f2..000f1ad 100644
  	view_set_untiled(view);
  }
  
-@@ -619,9 +643,9 @@ view_move_relative(struct view *view, int x, int y)
+@@ -619,9 +650,9 @@ view_move_relative(struct view *view, int x, int y)
  	view_maximize(view, VIEW_AXIS_NONE);
  	if (view_is_tiled(view)) {
  		view_set_untiled(view);
@@ -12770,7 +12800,7 @@ index 21005f2..000f1ad 100644
  }
  
  static bool
-@@ -727,20 +751,23 @@ view_adjust_size(struct view *view, int *w, int *h)
+@@ -727,20 +758,23 @@ view_adjust_size(struct view *view, int *w, int *h)
  }
  
  static void
@@ -12795,7 +12825,7 @@ index 21005f2..000f1ad 100644
  
  	/*
  	 * Need to focus a different view when:
-@@ -761,7 +788,8 @@ view_append_children(struct view *view, struct wl_array *children)
+@@ -761,7 +795,8 @@ view_append_children(struct view *view, struct wl_array *children)
  }
  
  static void
@@ -12805,7 +12835,7 @@ index 21005f2..000f1ad 100644
  {
  	struct view **child;
  	struct wl_array children;
-@@ -769,8 +797,8 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
+@@ -769,8 +804,8 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
  	wl_array_init(&children);
  	view_append_children(view, &children);
  	wl_array_for_each(child, &children) {
@@ -12816,7 +12846,7 @@ index 21005f2..000f1ad 100644
  	}
  	wl_array_release(&children);
  }
-@@ -798,8 +826,8 @@ view_minimize(struct view *view, bool minimized)
+@@ -798,8 +833,8 @@ view_minimize(struct view *view, bool minimized)
  	 * 'open file' dialog), so it saves trying to unmap them twice
  	 */
  	struct view *root = view_get_root(view);
@@ -12827,7 +12857,7 @@ index 21005f2..000f1ad 100644
  
  	/*
  	 * Update focus only at the end to avoid repeated focus changes.
-@@ -814,6 +842,33 @@ view_minimize(struct view *view, bool minimized)
+@@ -814,6 +849,33 @@ view_minimize(struct view *view, bool minimized)
  	}
  }
  
@@ -12861,7 +12891,7 @@ index 21005f2..000f1ad 100644
  bool
  view_compute_centered_position(struct view *view, const struct wlr_box *ref,
  		int w, int h, int *x, int *y)
-@@ -937,10 +992,12 @@ view_store_natural_geometry(struct view *view)
+@@ -937,10 +999,12 @@ view_store_natural_geometry(struct view *view)
  	 */
  	if (!(view->maximized & VIEW_AXIS_HORIZONTAL)) {
  		view->natural_geometry.x = view->pending.x;
@@ -12874,7 +12904,7 @@ index 21005f2..000f1ad 100644
  		view->natural_geometry.height = view->pending.height;
  	}
  }
-@@ -1152,7 +1209,9 @@ view_apply_natural_geometry(struct view *view)
+@@ -1152,7 +1216,9 @@ view_apply_natural_geometry(struct view *view)
  		adjust_floating_geometry(view, &geometry,
  			/* midpoint_visibility */ false);
  	}
@@ -12885,7 +12915,7 @@ index 21005f2..000f1ad 100644
  }
  
  struct wlr_box
-@@ -1296,7 +1355,11 @@ view_apply_maximized_geometry(struct view *view)
+@@ -1296,7 +1362,11 @@ view_apply_maximized_geometry(struct view *view)
  		box.height = natural.height;
  	}
  
@@ -12898,7 +12928,7 @@ index 21005f2..000f1ad 100644
  }
  
  static void
-@@ -1389,6 +1452,9 @@ view_notify_tiled(struct view *view)
+@@ -1389,6 +1459,9 @@ view_notify_tiled(struct view *view)
  	if (view->impl->notify_tiled) {
  		view->impl->notify_tiled(view);
  	}
@@ -12908,7 +12938,7 @@ index 21005f2..000f1ad 100644
  }
  
  /* Reset tiled state of view without changing geometry */
-@@ -1422,6 +1488,7 @@ view_maximize(struct view *view, enum view_axis axis)
+@@ -1422,6 +1495,7 @@ view_maximize(struct view *view, enum view_axis axis)
  		return;
  	}
  
@@ -12916,7 +12946,7 @@ index 21005f2..000f1ad 100644
  	bool store_natural_geometry = !in_interactive_move(view);
  	view_set_shade(view, false);
  
-@@ -1450,6 +1517,7 @@ view_maximize(struct view *view, enum view_axis axis)
+@@ -1450,6 +1524,7 @@ view_maximize(struct view *view, enum view_axis axis)
  	if ((axis == VIEW_AXIS_HORIZONTAL || axis == VIEW_AXIS_VERTICAL)
  			&& wlr_box_empty(&view->natural_geometry)) {
  		view->natural_geometry = view_get_fallback_natural_geometry(view);
@@ -12924,7 +12954,7 @@ index 21005f2..000f1ad 100644
  	}
  
  	view_set_maximized(view, axis);
-@@ -1458,6 +1526,7 @@ view_maximize(struct view *view, enum view_axis axis)
+@@ -1458,6 +1533,7 @@ view_maximize(struct view *view, enum view_axis axis)
  	} else {
  		view_apply_special_geometry(view);
  	}
@@ -12932,7 +12962,7 @@ index 21005f2..000f1ad 100644
  }
  
  void
-@@ -1496,6 +1565,10 @@ view_wants_decorations(struct view *view)
+@@ -1496,6 +1572,10 @@ view_wants_decorations(struct view *view)
  		break;
  	}
  
@@ -12943,7 +12973,7 @@ index 21005f2..000f1ad 100644
  	/*
  	 * view->ssd_preference may be set by the decoration implementation
  	 * e.g. src/decorations/xdg-deco.c or src/decorations/kde-deco.c.
-@@ -1592,6 +1665,7 @@ view_move_to_workspace(struct view *view, struct workspace *workspace)
+@@ -1592,6 +1672,7 @@ view_move_to_workspace(struct view *view, struct workspace *workspace)
  		view->workspace = workspace;
  		wlr_scene_node_reparent(&view->scene_tree->node,
  			workspace->view_trees[view->layer]);
@@ -12951,7 +12981,7 @@ index 21005f2..000f1ad 100644
  	}
  }
  
-@@ -1611,6 +1685,12 @@ undecorate(struct view *view)
+@@ -1611,6 +1692,12 @@ undecorate(struct view *view)
  	view->ssd = NULL;
  }
  
@@ -12964,7 +12994,7 @@ index 21005f2..000f1ad 100644
  bool
  view_titlebar_visible(struct view *view)
  {
-@@ -1626,8 +1706,18 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
+@@ -1626,8 +1713,18 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
  {
  	assert(view);
  
@@ -12985,7 +13015,7 @@ index 21005f2..000f1ad 100644
  		return;
  	}
  
-@@ -1676,11 +1766,15 @@ set_fullscreen(struct view *view, bool fullscreen)
+@@ -1676,11 +1773,15 @@ set_fullscreen(struct view *view, bool fullscreen)
  	}
  
  	view->fullscreen = fullscreen;
@@ -13003,7 +13033,7 @@ index 21005f2..000f1ad 100644
  	}
  
  	/* Show fullscreen views above top-layer */
-@@ -1716,7 +1810,7 @@ view_set_fullscreen(struct view *view, bool fullscreen)
+@@ -1716,7 +1817,7 @@ view_set_fullscreen(struct view *view, bool fullscreen)
  	} else {
  		view_apply_special_geometry(view);
  	}
@@ -13012,7 +13042,7 @@ index 21005f2..000f1ad 100644
  	/*
  	 * Entering/leaving fullscreen might result in a different
  	 * scene node ending up under the cursor even if view_moved()
-@@ -1738,6 +1832,8 @@ view_save_last_placement(struct view *view)
+@@ -1738,6 +1839,8 @@ view_save_last_placement(struct view *view)
  		xstrdup_replace(view->last_placement.output_name,
  			output->wlr_output->name);
  	}
@@ -13021,7 +13051,7 @@ index 21005f2..000f1ad 100644
  	view->last_placement.layout_geo = view->pending;
  	view->last_placement.relative_geo = view->pending;
  	view->last_placement.relative_geo.x -= output->scene_output->x;
-@@ -1790,10 +1886,13 @@ view_adjust_for_layout_change(struct view *view)
+@@ -1790,10 +1893,13 @@ view_adjust_for_layout_change(struct view *view)
  	if (!view_is_floating(view)) {
  		view_apply_special_geometry(view);
  	} else {
@@ -13037,7 +13067,7 @@ index 21005f2..000f1ad 100644
  	}
  
  	view_update_outputs(view);
-@@ -1868,7 +1967,7 @@ view_move_to_edge(struct view *view, enum lab_edge direction, bool snap_to_windo
+@@ -1868,7 +1974,7 @@ view_move_to_edge(struct view *view, enum lab_edge direction, bool snap_to_windo
  
  	if (dx != 0 || dy != 0) {
  		/* Move the window if a change was discovered */
@@ -13046,7 +13076,7 @@ index 21005f2..000f1ad 100644
  		return;
  	}
  
-@@ -2301,6 +2400,7 @@ view_set_title(struct view *view, const char *title)
+@@ -2301,6 +2407,7 @@ view_set_title(struct view *view, const char *title)
  
  	ssd_update_title(view->ssd);
  	wl_signal_emit_mutable(&view->events.new_title, NULL);
@@ -13054,7 +13084,7 @@ index 21005f2..000f1ad 100644
  }
  
  void
-@@ -2316,6 +2416,10 @@ view_set_app_id(struct view *view, const char *app_id)
+@@ -2316,6 +2423,10 @@ view_set_app_id(struct view *view, const char *app_id)
  	}
  	xstrdup_replace(view->app_id, app_id);
  
@@ -13065,7 +13095,7 @@ index 21005f2..000f1ad 100644
  	wl_signal_emit_mutable(&view->events.new_app_id, NULL);
  }
  
-@@ -2323,6 +2427,19 @@ void
+@@ -2323,6 +2434,19 @@ void
  view_reload_ssd(struct view *view)
  {
  	assert(view);
@@ -13085,7 +13115,7 @@ index 21005f2..000f1ad 100644
  	if (view->ssd_mode && !view->fullscreen) {
  		undecorate(view);
  		decorate(view);
-@@ -2492,6 +2609,9 @@ void
+@@ -2492,6 +2616,9 @@ void
  view_destroy(struct view *view)
  {
  	assert(view);
@@ -13935,7 +13965,7 @@ index 7ca9ab0..ff509bd 100644
  	wlr_popup->base->surface->data =
  		wlr_scene_xdg_surface_create(parent_tree, wlr_popup->base);
 diff --git a/src/xdg.c b/src/xdg.c
-index ccba0de..1d52ad2 100644
+index ccba0de..0e641be 100644
 --- a/src/xdg.c
 +++ b/src/xdg.c
 @@ -25,6 +25,7 @@
@@ -13965,6 +13995,42 @@ index ccba0de..1d52ad2 100644
  	}
  }
  
+@@ -910,8 +914,35 @@ xdg_view_get_pid(struct view *view)
+ 	return pid;
+ }
+ 
++/*
++ * xdg_toplevel.configure_bounds follows the view's output: GTK 4 keeps
++ * windows within the last bounds, so bounds left from an output the view
++ * has left (or that was disconnected) cap its size.
++ */
++static void
++xdg_toplevel_view_update_bounds(struct view *view)
++{
++	struct wlr_xdg_toplevel *toplevel = xdg_toplevel_from_view(view);
++	/* wlroots omits the event for clients older than version 4 */
++	if (!toplevel->base->initialized || !output_is_usable(view->output)) {
++		return;
++	}
++	int width = view->output->usable_area.width;
++	int height = view->output->usable_area.height;
++	if (width <= 0 || height <= 0 || (toplevel->scheduled.bounds.width == width
++			&& toplevel->scheduled.bounds.height == height)) {
++		return;
++	}
++	uint32_t serial = wlr_xdg_toplevel_set_bounds(toplevel, width, height);
++	/* The client may ack only this newer configure */
++	if (view->pending_configure_serial && serial > 0) {
++		set_pending_configure_serial(view, serial);
++	}
++}
++
+ static const struct view_impl xdg_toplevel_view_impl = {
+ 	.configure = xdg_toplevel_view_configure,
++	.update_bounds = xdg_toplevel_view_update_bounds,
+ 	.close = xdg_toplevel_view_close,
+ 	.set_activated = xdg_toplevel_view_set_activated,
+ 	.set_fullscreen = xdg_toplevel_view_set_fullscreen,
 diff --git a/src/xwayland.c b/src/xwayland.c
 index 9bca84e..d61b8b2 100644
 --- a/src/xwayland.c
@@ -15634,10 +15700,10 @@ index 5e93b0b..b3eaa6a 100644
  struct wlr_output_cursor *wlr_output_cursor_create(struct wlr_output *output) {
 diff --git a/subprojects/wlroots/types/scene/geometry.c b/subprojects/wlroots/types/scene/geometry.c
 new file mode 100644
-index 0000000..eb8db83
+index 0000000..fbe16f4
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/geometry.c
-@@ -0,0 +1,247 @@
+@@ -0,0 +1,249 @@
 +/* SPDX-License-Identifier: MIT
 + * Private scene geometry. Integer regions are coverage, never layout storage. */
 +static struct wlr_fbox scene_node_box(struct wlr_scene_node *node, double x, double y) {
@@ -15855,6 +15921,8 @@ index 0000000..eb8db83
 +		if (native_only && !scene_native_size(buffer, scale, &width, &height)) return false;
 +		wlr_scene_node_coords_f(root, &x, &y);
 +		struct wlr_fbox logical = scene_node_box(root, x, y);
++		/* No pixels yet (a view maximized before its first buffer) */
++		if (logical.width <= 0 || logical.height <= 0) return false;
 +		if (client.x < x - 1e-6 || client.y < y - 1e-6 ||
 +				client.x + client.width > x + logical.width + 1e-6 ||
 +				client.y + client.height > y + logical.height + 1e-6) return false;
