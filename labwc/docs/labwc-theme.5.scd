@@ -128,6 +128,13 @@ window.*.title.bg.colorTo.splitTo: #557485
 *window.inactive.border.color*
 	Border color of inactive window. Default is #aaaaaa.
 
+*window.active.border.inner.color*++
+*window.inactive.border.inner.color*
+	Color of the inner half of the border (next to the window) where
+	the border is 2 or more device pixels thick, for example a 1 px
+	border at scale 2. The outer half keeps *window.*.border.color*.
+	Unset by default: the border is one color.
+
 *window.active.indicator.toggled-keybind.color*
 	Status indicator for the ToggleKeybinds action. Can be set to the same
 	value as set for window.active.border.color to disable the status

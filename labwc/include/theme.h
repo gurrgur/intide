@@ -100,6 +100,11 @@ struct theme {
 		float button_colors[LAB_NODE_BUTTON_LAST + 1][4];
 
 		float border_color[4];
+		/*
+		 * Inner half of the border where it is 2 or more device pixels
+		 * thick (scale 2 and up); alpha 0: the border is one colour.
+		 */
+		float border_inner_color[4];
 		float toggled_keybinds_color[4];
 		float label_text_color[4];
 

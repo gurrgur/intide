@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 #include <assert.h>
+#include <string.h>
 #include <wlr/types/wlr_scene.h>
 #include "common/macros.h"
 #include "common/scene-helpers.h"
@@ -57,6 +58,26 @@ ssd_border_create(struct ssd *ssd)
 		for (int i = 0; i < 4; i++) {
 			subtree->corners[i] = lab_wlr_scene_rect_create(parent, 0, 0, color);
 			wlr_scene_node_set_enabled(&subtree->corners[i]->node, false);
+		}
+		/* Two colours across the border where it is 2+ device pixels */
+		const struct {
+			struct wlr_scene_rect *rect;
+			enum wlr_scene_outline_side side;
+		} pieces[] = {
+			{ subtree->left, WLR_SCENE_OUTLINE_LEFT },
+			{ subtree->right, WLR_SCENE_OUTLINE_RIGHT },
+			{ subtree->top, WLR_SCENE_OUTLINE_TOP },
+			{ subtree->bottom, WLR_SCENE_OUTLINE_BOTTOM },
+			{ subtree->corners[0], WLR_SCENE_OUTLINE_CORNER },
+			{ subtree->corners[1], WLR_SCENE_OUTLINE_CORNER },
+			{ subtree->corners[2], WLR_SCENE_OUTLINE_CORNER },
+			{ subtree->corners[3], WLR_SCENE_OUTLINE_CORNER },
+		};
+		for (size_t i = 0; i < ARRAY_SIZE(pieces); i++) {
+			pieces[i].rect->outline_side = pieces[i].side;
+			memcpy(pieces[i].rect->outline_inner_color,
+				theme->window[active].border_inner_color,
+				sizeof(pieces[i].rect->outline_inner_color));
 		}
 	}
 

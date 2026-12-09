@@ -180,6 +180,20 @@ struct wlr_scene_rect {
 	// private, see wlr_scene_rect_set_rounded() and wlr_scene_rect_set_shadow()
 	struct wlr_scene_rounded_rect rounded_clip, rounded_hole, shadow;
 	float shadow_sigma;
+	// private: a window outline piece (enum wlr_scene_outline_side) whose
+	// inner half is drawn in outline_inner_color (premultiplied) where the
+	// outline is at least 2 output pixels thick; alpha 0: one colour
+	uint8_t outline_side;
+	float outline_inner_color[4];
+};
+
+enum wlr_scene_outline_side {
+	WLR_SCENE_OUTLINE_NONE = 0,
+	WLR_SCENE_OUTLINE_LEFT, // the window is to the right
+	WLR_SCENE_OUTLINE_RIGHT,
+	WLR_SCENE_OUTLINE_TOP,
+	WLR_SCENE_OUTLINE_BOTTOM,
+	WLR_SCENE_OUTLINE_CORNER, // rounded ring between rounded_clip and rounded_hole
 };
 
 struct wlr_scene_outputs_update_event {

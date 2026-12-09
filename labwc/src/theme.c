@@ -543,6 +543,8 @@ theme_builtin(struct theme *theme)
 
 	parse_hexstr("#aaaaaa", theme->window[SSD_ACTIVE].border_color);
 	parse_hexstr("#aaaaaa", theme->window[SSD_INACTIVE].border_color);
+	parse_hexstr("#00000000", theme->window[SSD_ACTIVE].border_inner_color);
+	parse_hexstr("#00000000", theme->window[SSD_INACTIVE].border_inner_color);
 
 	parse_hexstr("#ff0000", theme->window_toggled_keybinds_color);
 
@@ -727,6 +729,12 @@ entry(struct theme *theme, const char *key, const char *value)
 		wlr_log(WLR_INFO, "padding.height is no longer supported");
 	}
 
+	if (match_glob(key, "window.active.border.inner.color")) {
+		parse_color(value, theme->window[SSD_ACTIVE].border_inner_color);
+	}
+	if (match_glob(key, "window.inactive.border.inner.color")) {
+		parse_color(value, theme->window[SSD_INACTIVE].border_inner_color);
+	}
 	if (match_glob(key, "window.active.border.color")) {
 		parse_color(value, theme->window[SSD_ACTIVE].border_color);
 	}
