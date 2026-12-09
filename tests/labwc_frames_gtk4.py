@@ -97,7 +97,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.assertNotIn(pattern, [r['identifier'] for r in LabwcConfig().app_rules()])
         self.assertEqual(self.labwc.hups(), 7)
 
-    def test_touchpad_scroll_speed_saves_after_pause(self):
+    def test_touchpad_scroll_speed_saves_hundredths_after_pause(self):
         page = outline.build()
         entry, _ = self.add_controls(page)
         entry.set_text('slow.app')
@@ -107,15 +107,15 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.assertEqual(spin.get_value(), 1.0)
         hups = self.labwc.hups()
         spin.set_value(0.9)
-        spin.set_value(0.5)
+        spin.set_value(0.05)
         self.assertEqual(self.rule('slow.app')['touchpad_scroll'], 1.0)  # not yet
         context = GLib.MainContext.default()
         deadline = GLib.get_monotonic_time() + 2_000_000
-        while self.rule('slow.app')['touchpad_scroll'] != 0.5 and GLib.get_monotonic_time() < deadline:
+        while self.rule('slow.app')['touchpad_scroll'] != 0.05 and GLib.get_monotonic_time() < deadline:
             context.iteration(False)
-        self.assertEqual(self.rule('slow.app')['touchpad_scroll'], 0.5)
+        self.assertEqual(self.rule('slow.app')['touchpad_scroll'], 0.05)
         self.assertEqual(self.labwc.hups(), hups + 1)  # one save for both steps
-        self.assertIn('Touchpad scroll ×0.5', row.get_subtitle())
+        self.assertIn('Touchpad scroll ×0.05', row.get_subtitle())
 
     def choose(self, page, views, trigger):
         """Open the window chooser with fake windows and pick the first app."""

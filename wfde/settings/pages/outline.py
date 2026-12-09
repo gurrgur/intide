@@ -444,7 +444,8 @@ def _build_labwc():
     def scroll_row(row, rule):
         """Touchpad scroll speed; saved once typing or clicking pauses, as each
         save reloads labwc."""
-        spin = Adw.SpinRow.new_with_range(0.1, 10.0, 0.1)
+        # labwc-wfde takes 0.01 to 10 in hundredths; the buttons step by tenths.
+        spin = Adw.SpinRow.new_with_range(0.01, 10.0, 0.1)
         spin.set_use_markup(False)
         spin.set_title("Touchpad scroll speed")
         spin.set_subtitle("1.0 is the device's speed; lower scrolls slower, higher faster")
