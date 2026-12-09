@@ -424,6 +424,15 @@ pub fn canonical_binding(key: &str) -> String {
     let folded = key.to_lowercase();
     let mut parts: Vec<&str> = folded.split('-').collect();
     let last = parts.pop().unwrap_or_default();
+    // labwc's modifier aliases name the same key: Mod1 is A, Mod3 H, Mod4 W.
+    for part in &mut parts {
+        *part = match *part {
+            "mod1" => "a",
+            "mod3" => "h",
+            "mod4" => "w",
+            other => other,
+        };
+    }
     parts.sort_unstable();
     parts.push(last);
     parts.join("-")
@@ -1644,6 +1653,13 @@ mod tests {
         assert_eq!(c.root.find_all("touch").len(), 1, "the global <touch> stays");
         c.set_touch_output("Never mapped", "").unwrap();
         assert_eq!(c.root.find_all("touch").len(), 1);
+    }
+
+    #[test]
+    fn canonical_binding_aliases() {
+        assert_eq!(canonical_binding("Mod1-S-grave"), canonical_binding("S-A-grave"));
+        assert_eq!(canonical_binding("Mod4-Tab"), canonical_binding("W-Tab"));
+        assert_ne!(canonical_binding("A-Tab"), canonical_binding("W-Tab"));
     }
 
     #[test]
