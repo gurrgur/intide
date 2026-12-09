@@ -12,8 +12,10 @@ window.button.spacing: 0
 window.*.title.bg: Solid
 window.active.title.bg.color: #202020
 window.inactive.title.bg.color: #2b2b2b
-window.active.border.color: #5a5a5ac0
-window.inactive.border.color: #545454b4
+window.active.border.color: #000000a8
+window.inactive.border.color: #00000080
+window.active.border.inner.color: #ffffff26
+window.inactive.border.inner.color: #ffffff1a
 window.active.label.text.color: #ffffff
 window.inactive.label.text.color: #ffffff66
 window.active.button.unpressed.image.color: #ffffff

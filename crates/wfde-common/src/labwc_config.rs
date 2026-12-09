@@ -134,6 +134,8 @@ pub const THEME: &[(&str, &str)] = &[
     ("border_width", "border.width"),
     ("active_border_color", "window.active.border.color"),
     ("inactive_border_color", "window.inactive.border.color"),
+    ("active_border_inner_color", "window.active.border.inner.color"),
+    ("inactive_border_inner_color", "window.inactive.border.inner.color"),
     ("active_title_color", "window.active.title.bg.color"),
     ("inactive_title_color", "window.inactive.title.bg.color"),
     ("active_text_color", "window.active.label.text.color"),

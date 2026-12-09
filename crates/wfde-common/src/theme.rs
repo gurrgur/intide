@@ -158,15 +158,17 @@ pub fn font_fields(description: &str) -> (String, f64, &'static str, &'static st
 }
 
 /// Windeco Win11 colors; accent highlights native Alt+Tab, not every caption.
+/// Dark outlines are a dark rim; at 2x and up their inner pixel is a faint
+/// light edge (labwc-wfde two-tone borders).
 pub fn labwc_palette(dark: bool, accent_name: &str) -> Vec<(&'static str, String)> {
     let (active, inactive) = if dark { ("#202020", "#2b2b2b") } else { ("#ffffff", "#f3f3f3") };
     let text = if dark { "#ffffff" } else { "#000000" };
     let accent = accent_hex(accent_name);
-    vec![
+    let mut palette = vec![
         ("active_title_color", active.into()),
         ("inactive_title_color", inactive.into()),
-        ("active_border_color", if dark { "#5a5a5ac0" } else { "#2626265c" }.into()),
-        ("inactive_border_color", if dark { "#545454b4" } else { "#36363655" }.into()),
+        ("active_border_color", if dark { "#000000a8" } else { "#2626265c" }.into()),
+        ("inactive_border_color", if dark { "#00000080" } else { "#36363655" }.into()),
         ("active_text_color", text.into()),
         ("inactive_text_color", format!("{text}66")),
         ("active_button_color", text.into()),
@@ -178,7 +180,12 @@ pub fn labwc_palette(dark: bool, accent_name: &str) -> Vec<(&'static str, String
         ("switcher_selection_background_color", format!("{text}1a")),
         ("classic_selection_color", accent.into()),
         ("classic_selection_background_color", format!("{text}1a")),
-    ]
+    ];
+    if dark {
+        palette.push(("active_border_inner_color", "#ffffff26".into()));
+        palette.push(("inactive_border_inner_color", "#ffffff1a".into()));
+    }
+    palette
 }
 
 /// Theme name, palette and title font for `dark`, `accent` and a Pango
@@ -398,7 +405,7 @@ mod tests {
     fn palette_modes() {
         for (dark, name, bg, inactive, border, fg) in [
             (false, "WFDE", "#ffffff", "#f3f3f3", "#2626265c", "#000000"),
-            (true, "WFDE-Dark", "#202020", "#2b2b2b", "#5a5a5ac0", "#ffffff"),
+            (true, "WFDE-Dark", "#202020", "#2b2b2b", "#000000a8", "#ffffff"),
         ] {
             let (_d, dir) = profile(USER);
             sync(&dir, dark, "purple");
@@ -406,6 +413,8 @@ mod tests {
             assert_eq!(get(&dir, "active_title_color").as_deref(), Some(bg));
             assert_eq!(get(&dir, "inactive_title_color").as_deref(), Some(inactive));
             assert_eq!(get(&dir, "active_border_color").as_deref(), Some(border));
+            // Two-tone outlines only in dark mode; light mode removes the inner colour.
+            assert_eq!(get(&dir, "active_border_inner_color").is_some(), dark);
             assert_eq!(get(&dir, "inactive_text_color"), Some(format!("{fg}66")));
             assert_eq!(get(&dir, "switcher_selection_color").as_deref(), Some(accent_hex("purple")));
         }

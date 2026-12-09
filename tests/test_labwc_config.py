@@ -203,7 +203,8 @@ print(accent)
                 self.assertIn("window.inactive.title.bg.color:#2b2b2b", override)
                 self.assertIn("window.active.label.text.color:#ffffff", override)
                 self.assertIn("window.inactive.label.text.color:#ffffff66", override)
-                self.assertIn("window.active.border.color:#5a5a5ac0", override)
+                self.assertIn("window.active.border.color:#000000a8", override)
+                self.assertIn("window.active.border.inner.color:#ffffff26", override)
                 self.assertIn("osd.window-switcher.style-thumbnail.item.active.border.color:" +
                               ("#e62d42" if accent == "red" else "#3584e4"), override)
                 if existing_override is not None:
