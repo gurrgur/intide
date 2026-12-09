@@ -263,6 +263,13 @@ def multitasking():
         switcher = W.group(p, "Alt+Tab", "Labwc's native window switcher and previews.")
         W.combo_row(switcher, "Show windows as", IniKey("labwc/switcher_style", str, "classic"),
                     [("thumbnail", "Compact preview grid"), ("classic", "Icon and title list")])
+        W.combo_row(switcher, "Windows from", IniKey("labwc/switcher_workspace", str, "current"),
+                    [("current", "This desktop"), ("all", "All desktops")],
+                    subtitle="Minimized windows are included")
+        W.combo_row(switcher, "Displays", IniKey("labwc/switcher_output", str, "all"),
+                    [("all", "All displays"), ("focused", "Only the display I'm using")],
+                    subtitle="The display of the window in focus. Alt+` switches between windows "
+                             "of the app in focus with the same choices.")
         W.group(p, "Labwc window management",
                 "Wayfire snapping/plugin controls are unavailable. "
                 "Native Super+arrow snapping and Super+Ctrl+arrow desktop bindings remain active. "

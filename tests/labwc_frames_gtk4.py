@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import tempfile
+import xml.etree.ElementTree as ET
 import unittest
 from unittest.mock import patch
 
@@ -236,6 +237,21 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.assertIn('Corner radius (px)', titles)
         for title in ('Border width (px)', 'Window shadows'):
             self.assertNotIn(title, titles)
+
+    def test_switcher_filters_and_app_windows_binding(self):
+        root = ET.parse(self.directory / 'rc.xml').getroot()
+        grave = root.find("keyboard/keybind[@key='A-grave']/action")
+        self.assertEqual((grave.get('name'), grave.get('identifier')), ('NextWindow', 'current'))
+        page = system.multitasking()
+        self.combo(page, 'Windows from').set_selected(1)
+        self.combo(page, 'Displays').set_selected(1)
+        actions = ET.parse(self.directory / 'rc.xml').getroot().findall('keyboard/keybind/action')
+        switchers = [a for a in actions if a.get('name') in ('NextWindow', 'PreviousWindow')]
+        self.assertEqual(len(switchers), 4, 'Alt+Tab from <default/> is bound explicitly')
+        self.assertTrue(all(a.get('workspace') == 'all' and a.get('output') == 'focused' for a in switchers))
+        self.combo(page, 'Windows from').set_selected(0)
+        actions = ET.parse(self.directory / 'rc.xml').getroot().findall('keyboard/keybind/action')
+        self.assertFalse(any(a.get('workspace') for a in actions), "labwc's default writes nothing")
 
     def test_title_font_follows_interface_or_custom(self):
         class FakeConfig:
