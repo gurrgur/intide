@@ -3,7 +3,7 @@
 # Installation is a separate deliberate step; log out before replacing labwc.
 pkgname=wfde
 pkgver=0.1.0
-pkgrel=57
+pkgrel=58
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT')
