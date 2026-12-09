@@ -5128,7 +5128,7 @@ index 7c52278..e65261a 100644
  	if (!rc.tablet.force_mouse_emulation
  			&& pad->pad_v2 && pad->current_surface) {
 diff --git a/src/input/tablet.c b/src/input/tablet.c
-index 139b456..187fa8b 100644
+index 139b456..e8b71cf 100644
 --- a/src/input/tablet.c
 +++ b/src/input/tablet.c
 @@ -100,6 +100,18 @@ tablet_tool_create(struct seat *seat,
@@ -5150,7 +5150,7 @@ index 139b456..187fa8b 100644
  static enum lab_motion
  tool_motion_mode(enum lab_motion motion, struct wlr_tablet_tool *tool)
  {
-@@ -207,18 +219,19 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
+@@ -207,19 +219,22 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
  	*y = tool->y;
  	*dx = tool->dx;
  	*dy = tool->dy;
@@ -5168,14 +5168,19 @@ index 139b456..187fa8b 100644
  	/*
  	 * Do not return a surface when mouse emulation is enforced. Not
  	 * having a surface will trigger the fallback to mouse emulation
- 	 * in the tablet signal handlers.
+-	 * in the tablet signal handlers.
++	 * in the tablet signal handlers. The overview takes the pen as a
++	 * mouse: hover moves the cursor, the tip clicks.
  	 */
 -	if (rc.tablet.force_mouse_emulation || tool->force_mouse_emulation
+-			|| !tablet->tablet_v2) {
 +	if (config->force_mouse_emulation || tool->force_mouse_emulation
- 			|| !tablet->tablet_v2) {
++			|| !tablet->tablet_v2
++			|| server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
  		return NULL;
  	}
-@@ -271,6 +284,7 @@ notify_motion(struct drawing_tablet *tablet, struct drawing_tablet_tool *tool,
+ 
+@@ -271,6 +286,7 @@ notify_motion(struct drawing_tablet *tablet, struct drawing_tablet_tool *tool,
  
  	switch (tool->motion_mode) {
  	case LAB_MOTION_ABSOLUTE:
@@ -5183,17 +5188,15 @@ index 139b456..187fa8b 100644
  		wlr_cursor_warp_absolute(tablet->seat->cursor,
  			tablet->wlr_input_device, x, y);
  		break;
-@@ -330,6 +344,9 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -330,7 +346,6 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool proximity event before tablet create");
  		return;
  	}
-+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-+		return;
-+	}
- 
+-
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -352,15 +369,16 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+ 
+@@ -352,15 +367,16 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  	 * here and second one until it is effectively applied, probably because of
  	 * how lininput applies pressure range changes internally.
  	 */
@@ -5214,7 +5217,7 @@ index 139b456..187fa8b 100644
  		}
  	}
  #endif
-@@ -372,7 +390,7 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -372,7 +388,7 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  	 * specific axis like pressure or distance.
  	 */
  	tool->force_mouse_emulation = ev->tool->type == WLR_TABLET_TOOL_TYPE_MOUSE;
@@ -5223,17 +5226,15 @@ index 139b456..187fa8b 100644
  
  	/*
  	 * Reset relative coordinates and axis, we don't want to move the
-@@ -421,6 +439,9 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+@@ -421,7 +437,6 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool axis event before tablet create");
  		return;
  	}
-+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-+		return;
-+	}
- 
+-
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -504,7 +525,8 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+ 
+@@ -504,7 +519,8 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  			 */
  			double tilt_x = tool->tilt_x;
  			double tilt_y = tool->tilt_y;
@@ -5243,7 +5244,7 @@ index 139b456..187fa8b 100644
  
  			wlr_tablet_v2_tablet_tool_notify_tilt(tool->tool_v2,
  				tilt_x, tilt_y);
-@@ -530,6 +552,7 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+@@ -530,6 +546,7 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  
  			switch (tool->motion_mode) {
  			case LAB_MOTION_ABSOLUTE:
@@ -5251,27 +5252,23 @@ index 139b456..187fa8b 100644
  				cursor_emulate_move_absolute(tablet->seat,
  					&ev->tablet->base,
  					x, y, ev->time_msec);
-@@ -591,6 +614,9 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
+@@ -591,7 +608,6 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool tip event before tablet create");
  		return;
  	}
-+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-+		return;
-+	}
- 
+-
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -670,6 +696,9 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
+ 
+@@ -670,7 +686,6 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool button event before tablet create");
  		return;
  	}
-+	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-+		return;
-+	}
- 
+-
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
-@@ -758,6 +787,18 @@ tablet_create(struct seat *seat, struct wlr_input_device *wlr_device)
+ 
+@@ -758,6 +773,18 @@ tablet_create(struct seat *seat, struct wlr_input_device *wlr_device)
  	tablet_pad_attach_tablet(tablet->seat);
  }
  

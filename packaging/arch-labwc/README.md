@@ -1,5 +1,10 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Pen in the overview (pkgrel 66)
+
+The overview takes pen input as a mouse (hover, tap to click, drag); it was
+ignored before.
+
 ## Window bounds follow the output (pkgrel 65)
 
 `xdg_toplevel.configure_bounds` is resent whenever a window's output or its
