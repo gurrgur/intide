@@ -215,6 +215,8 @@ static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr
 		if (native_only && !scene_native_size(buffer, scale, &width, &height)) return false;
 		wlr_scene_node_coords_f(root, &x, &y);
 		struct wlr_fbox logical = scene_node_box(root, x, y);
+		/* No pixels yet (a view maximized before its first buffer) */
+		if (logical.width <= 0 || logical.height <= 0) return false;
 		if (client.x < x - 1e-6 || client.y < y - 1e-6 ||
 				client.x + client.width > x + logical.width + 1e-6 ||
 				client.y + client.height > y + logical.height + 1e-6) return false;
