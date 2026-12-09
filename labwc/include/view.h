@@ -111,6 +111,8 @@ struct view_size_hints {
 
 struct view_impl {
 	void (*configure)(struct view *view, struct wlr_box geo);
+	/* Tell the client the usable size of view->output, if it changed */
+	void (*update_bounds)(struct view *view);
 	void (*close)(struct view *view);
 	void (*set_activated)(struct view *view, bool activated);
 	void (*set_fullscreen)(struct view *view, bool fullscreen);

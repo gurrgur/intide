@@ -503,6 +503,9 @@ view_set_output(struct view *view, struct output *output)
 		return;
 	}
 	view->output = output;
+	if (view->impl->update_bounds) {
+		view->impl->update_bounds(view);
+	}
 	/* Show fullscreen views above top-layer */
 	if (view->fullscreen) {
 		desktop_update_top_layer_visibility();
@@ -536,6 +539,10 @@ view_update_outputs(struct view *view)
 		view->outputs = new_outputs;
 		wl_signal_emit_mutable(&view->events.new_outputs, NULL);
 		desktop_update_top_layer_visibility();
+	}
+	/* view->output or its usable area may have changed */
+	if (view->impl->update_bounds) {
+		view->impl->update_bounds(view);
 	}
 }
 

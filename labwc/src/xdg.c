@@ -914,8 +914,35 @@ xdg_view_get_pid(struct view *view)
 	return pid;
 }
 
+/*
+ * xdg_toplevel.configure_bounds follows the view's output: GTK 4 keeps
+ * windows within the last bounds, so bounds left from an output the view
+ * has left (or that was disconnected) cap its size.
+ */
+static void
+xdg_toplevel_view_update_bounds(struct view *view)
+{
+	struct wlr_xdg_toplevel *toplevel = xdg_toplevel_from_view(view);
+	/* wlroots omits the event for clients older than version 4 */
+	if (!toplevel->base->initialized || !output_is_usable(view->output)) {
+		return;
+	}
+	int width = view->output->usable_area.width;
+	int height = view->output->usable_area.height;
+	if (width <= 0 || height <= 0 || (toplevel->scheduled.bounds.width == width
+			&& toplevel->scheduled.bounds.height == height)) {
+		return;
+	}
+	uint32_t serial = wlr_xdg_toplevel_set_bounds(toplevel, width, height);
+	/* The client may ack only this newer configure */
+	if (view->pending_configure_serial && serial > 0) {
+		set_pending_configure_serial(view, serial);
+	}
+}
+
 static const struct view_impl xdg_toplevel_view_impl = {
 	.configure = xdg_toplevel_view_configure,
+	.update_bounds = xdg_toplevel_view_update_bounds,
 	.close = xdg_toplevel_view_close,
 	.set_activated = xdg_toplevel_view_set_activated,
 	.set_fullscreen = xdg_toplevel_view_set_fullscreen,
