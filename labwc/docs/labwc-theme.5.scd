@@ -130,10 +130,12 @@ window.*.title.bg.colorTo.splitTo: #557485
 
 *window.active.border.inner.color*++
 *window.inactive.border.inner.color*
-	Color of the inner half of the border (next to the window) where
-	the border is 2 or more device pixels thick, for example a 1 px
-	border at scale 2. The outer half keeps *window.*.border.color*.
-	Unset by default: the border is one color.
+	Highlight drawn over the window's own edge pixels, inside the
+	border, where the border is 2 or more device pixels thick (for
+	example a 1 px border at scale 2). The border then keeps only its
+	half next to the window, so border and highlight meet without a
+	gap, and the shadow reaches the border. Unset by default: no
+	highlight.
 
 *window.active.indicator.toggled-keybind.color*
 	Status indicator for the ToggleKeybinds action. Can be set to the same

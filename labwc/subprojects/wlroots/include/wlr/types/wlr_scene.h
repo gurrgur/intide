@@ -180,16 +180,25 @@ struct wlr_scene_rect {
 	// private, see wlr_scene_rect_set_rounded() and wlr_scene_rect_set_shadow()
 	struct wlr_scene_rounded_rect rounded_clip, rounded_hole, shadow;
 	float shadow_sigma;
-	// private: a window outline piece (enum wlr_scene_outline_side) whose
-	// inner half is drawn in outline_inner_color (premultiplied) where the
-	// outline is at least 2 output pixels thick; alpha 0: one colour
+	// private: a window outline piece (enum wlr_scene_outline_side), drawn
+	// in part (enum wlr_scene_outline_part) where it is at least 2 output
+	// pixels thick
 	uint8_t outline_side;
-	float outline_inner_color[4];
+	uint8_t outline_part;
+};
+
+enum wlr_scene_outline_part {
+	WLR_SCENE_OUTLINE_WHOLE = 0,
+	// A border outside the window: only its half next to the window
+	WLR_SCENE_OUTLINE_NEAR,
+	// A highlight inside the window: only the pixels on the window's edge
+	// (half its thickness); nothing when that is under one pixel
+	WLR_SCENE_OUTLINE_EDGE,
 };
 
 enum wlr_scene_outline_side {
 	WLR_SCENE_OUTLINE_NONE = 0,
-	WLR_SCENE_OUTLINE_LEFT, // the window is to the right
+	WLR_SCENE_OUTLINE_LEFT, // the window's left edge
 	WLR_SCENE_OUTLINE_RIGHT,
 	WLR_SCENE_OUTLINE_TOP,
 	WLR_SCENE_OUTLINE_BOTTOM,

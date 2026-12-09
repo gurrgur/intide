@@ -417,6 +417,7 @@ ssd_set_active(struct ssd *ssd, bool active)
 				active == active_state);
 		}
 	}
+	ssd_border_set_active(ssd, active);
 }
 
 void

@@ -124,6 +124,17 @@ struct ssd {
 			/* Rounded: top-left, top-right, bottom-left, bottom-right */
 			struct wlr_scene_rect *corners[4];
 		} subtrees[2]; /* indexed by enum ssd_active_state */
+		/*
+		 * Highlight on the window's edge pixels at 2x and up
+		 * (window.*.border.inner.color), above the window content:
+		 * a child of the view's tree, unlike the border.
+		 */
+		struct wlr_scene_tree *highlight_tree;
+		struct ssd_highlight_subtree {
+			struct wlr_scene_tree *tree;
+			struct wlr_scene_rect *top, *bottom, *left, *right;
+			struct wlr_scene_rect *corners[4];
+		} highlights[2];
 	} border;
 
 	struct ssd_shadow_scene {
@@ -192,6 +203,7 @@ bool ssd_should_be_squared(struct ssd *ssd);
 
 void ssd_border_create(struct ssd *ssd);
 void ssd_border_destroy(struct ssd *ssd);
+void ssd_border_set_active(struct ssd *ssd, bool active);
 void ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node);
 
 /* Outer edge of the frame, border included, in view scene-tree coordinates */

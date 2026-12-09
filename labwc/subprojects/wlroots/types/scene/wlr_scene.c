@@ -274,9 +274,7 @@ static void scene_node_opaque_region_unclipped(struct wlr_scene_node *node, doub
 
 	if (node->type == WLR_SCENE_NODE_RECT) {
 		struct wlr_scene_rect *scene_rect = wlr_scene_rect_from_node(node);
-		if (scene_rect->color[3] != 1 || (scene_rect->outline_side
-				&& scene_rect->outline_inner_color[3] > 0
-				&& scene_rect->outline_inner_color[3] != 1)) {
+		if (scene_rect->color[3] != 1 || scene_rect->outline_part) {
 			return;
 		}
 	} else if (node->type == WLR_SCENE_NODE_BUFFER) {
@@ -1756,70 +1754,71 @@ static struct wlr_box output_box(struct wlr_box box, const struct render_data *d
 }
 
 /*
- * A window outline in two colours where it is at least 2 output pixels
- * thick: the outer half in the rect's colour, the inner half (the side
- * facing the window) in outline_inner_color. @projected is the rect in
- * output pixels before the output transform. Returns false to draw it in
- * one colour.
+ * A window outline piece drawn in part (rect->outline_part) where it is at
+ * least 2 output pixels thick: a border only next to the window, a
+ * highlight only on the window's edge pixels. Window shape side first:
+ * a 2 px border at 2x becomes 1 px, and the highlight over the window's
+ * edge pixel meets it with no gap. @projected is the rect in output
+ * pixels before the output transform. Returns false to draw it whole.
  */
-static bool render_outline_two_tone(struct wlr_scene_rect *rect, struct wlr_box projected,
+static bool render_outline_part(struct wlr_scene_rect *rect, struct wlr_box projected,
 		const struct render_data *data, pixman_region32_t *clip, float fade,
 		struct wlr_render_rounded_rect rounded_clip, struct wlr_render_rounded_rect rounded_hole,
 		struct wlr_box dst_box) {
-	if (!rect->outline_side || rect->outline_inner_color[3] <= 0) {
+	if (!rect->outline_side || !rect->outline_part) {
 		return false;
 	}
-	struct wlr_render_color outer = {rect->color[0] * fade, rect->color[1] * fade,
+	bool edge = rect->outline_part == WLR_SCENE_OUTLINE_EDGE;
+	struct wlr_render_color color = {rect->color[0] * fade, rect->color[1] * fade,
 		rect->color[2] * fade, rect->color[3] * fade};
-	struct wlr_render_color inner = {rect->outline_inner_color[0] * fade,
-		rect->outline_inner_color[1] * fade, rect->outline_inner_color[2] * fade,
-		rect->outline_inner_color[3] * fade};
 	if (rect->outline_side == WLR_SCENE_OUTLINE_CORNER) {
-		if (!rounded_clip.enabled || !rounded_hole.enabled) return false;
+		if (!rounded_clip.enabled || !rounded_hole.enabled) return edge;
 		int thickness = (int)round(fabs(rounded_hole.box.x - rounded_clip.box.x));
-		if (thickness < 2) return false;
-		int o = thickness - thickness / 2;
-		/* The boundary between the halves: the hole grown by the outer half */
-		struct wlr_render_rounded_rect middle = rounded_hole;
-		middle.box.x -= o; middle.box.y -= o;
-		middle.box.width += 2 * o; middle.box.height += 2 * o;
-		middle.radius = rounded_hole.radius > 0 ? rounded_hole.radius + o : 0;
-		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
-			.box = dst_box, .color = outer, .clip = clip,
-			.rounded_clip = rounded_clip, .rounded_hole = middle,
-		});
-		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
-			.box = dst_box, .color = inner, .clip = clip,
-			.rounded_clip = middle, .rounded_hole = rounded_hole,
-		});
+		if (thickness < 2) return edge;
+		struct wlr_render_rounded_rect middle;
+		if (edge) {
+			/* The window shape (clip) shrunk by the highlight */
+			int e = thickness / 2;
+			middle = rounded_clip;
+			middle.box.x += e; middle.box.y += e;
+			middle.box.width -= 2 * e; middle.box.height -= 2 * e;
+			middle.radius = fmax(rounded_clip.radius - e, 0);
+			wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
+				.box = dst_box, .color = color, .clip = clip,
+				.rounded_clip = rounded_clip, .rounded_hole = middle,
+			});
+		} else {
+			/* The window shape (hole) grown by the near half */
+			int n = thickness - thickness / 2;
+			middle = rounded_hole;
+			middle.box.x -= n; middle.box.y -= n;
+			middle.box.width += 2 * n; middle.box.height += 2 * n;
+			middle.radius = rounded_hole.radius > 0 ? rounded_hole.radius + n : 0;
+			wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
+				.box = dst_box, .color = color, .clip = clip,
+				.rounded_clip = middle, .rounded_hole = rounded_hole,
+			});
+		}
 		return true;
 	}
 	bool vertical = rect->outline_side == WLR_SCENE_OUTLINE_LEFT
 		|| rect->outline_side == WLR_SCENE_OUTLINE_RIGHT;
 	int thickness = vertical ? projected.width : projected.height;
-	if (thickness < 2) return false;
-	int i = thickness / 2, o = thickness - i;
-	struct wlr_box out = projected, in = projected;
-	switch (rect->outline_side) {
-	case WLR_SCENE_OUTLINE_LEFT:
-		out.width = o; in.x += o; in.width = i;
-		break;
-	case WLR_SCENE_OUTLINE_RIGHT:
-		in.width = i; out.x += i; out.width = o;
-		break;
-	case WLR_SCENE_OUTLINE_TOP:
-		out.height = o; in.y += o; in.height = i;
-		break;
-	default:
-		in.height = i; out.y += i; out.height = o;
-		break;
+	if (thickness < 2) return edge;
+	/* Pixels kept, and whether they are at the piece's start (left/top) */
+	int keep = edge ? thickness / 2 : thickness - thickness / 2;
+	bool at_start = (rect->outline_side == WLR_SCENE_OUTLINE_LEFT
+		|| rect->outline_side == WLR_SCENE_OUTLINE_TOP) == edge;
+	struct wlr_box part = projected;
+	if (vertical) {
+		if (!at_start) part.x += thickness - keep;
+		part.width = keep;
+	} else {
+		if (!at_start) part.y += thickness - keep;
+		part.height = keep;
 	}
 	wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
-		.box = output_box(out, data), .color = outer, .clip = clip,
-		.rounded_clip = rounded_clip,
-	});
-	wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
-		.box = output_box(in, data), .color = inner, .clip = clip,
+		.box = output_box(part, data), .color = color, .clip = clip,
 		.rounded_clip = rounded_clip,
 	});
 	return true;
@@ -1962,7 +1961,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 				&rounded_clip, &rounded_hole);
 		}
 
-		if (render_outline_two_tone(scene_rect, projected, data, render_region, fade,
+		if (render_outline_part(scene_rect, projected, data, render_region, fade,
 				rounded_clip, rounded_hole, dst_box)) {
 			break;
 		}

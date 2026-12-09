@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 #include <assert.h>
-#include <string.h>
 #include <wlr/types/wlr_scene.h>
 #include "common/macros.h"
 #include "common/scene-helpers.h"
@@ -10,6 +9,72 @@
 #include "ssd-internal.h"
 #include "theme.h"
 #include "view.h"
+
+static void
+set_outline_pieces(struct wlr_scene_rect *left, struct wlr_scene_rect *right,
+		struct wlr_scene_rect *top, struct wlr_scene_rect *bottom,
+		struct wlr_scene_rect *corners[4], enum wlr_scene_outline_part part)
+{
+	const struct {
+		struct wlr_scene_rect *rect;
+		enum wlr_scene_outline_side side;
+	} pieces[] = {
+		{ left, WLR_SCENE_OUTLINE_LEFT },
+		{ right, WLR_SCENE_OUTLINE_RIGHT },
+		{ top, WLR_SCENE_OUTLINE_TOP },
+		{ bottom, WLR_SCENE_OUTLINE_BOTTOM },
+		{ corners[0], WLR_SCENE_OUTLINE_CORNER },
+		{ corners[1], WLR_SCENE_OUTLINE_CORNER },
+		{ corners[2], WLR_SCENE_OUTLINE_CORNER },
+		{ corners[3], WLR_SCENE_OUTLINE_CORNER },
+	};
+	for (size_t i = 0; i < ARRAY_SIZE(pieces); i++) {
+		pieces[i].rect->outline_side = pieces[i].side;
+		pieces[i].rect->outline_part = part;
+	}
+}
+
+/* The highlight: 1 px rects just inside the window edge, drawn in part */
+static void
+create_highlights(struct ssd *ssd)
+{
+	struct theme *theme = ssd->theme;
+	if (theme->window[SSD_ACTIVE].border_inner_color[3] <= 0
+			&& theme->window[SSD_INACTIVE].border_inner_color[3] <= 0) {
+		return;
+	}
+	struct ssd_border_scene *border = &ssd->border;
+	border->highlight_tree = lab_wlr_scene_tree_create(ssd->view->scene_tree);
+	enum ssd_active_state active;
+	FOR_EACH_ACTIVE_STATE(active) {
+		struct ssd_highlight_subtree *subtree = &border->highlights[active];
+		subtree->tree = lab_wlr_scene_tree_create(border->highlight_tree);
+		wlr_scene_node_set_enabled(&subtree->tree->node, active);
+		float *color = theme->window[active].border_inner_color;
+		struct wlr_scene_rect **rects[] = { &subtree->left, &subtree->right,
+			&subtree->top, &subtree->bottom, &subtree->corners[0],
+			&subtree->corners[1], &subtree->corners[2], &subtree->corners[3] };
+		for (size_t i = 0; i < ARRAY_SIZE(rects); i++) {
+			*rects[i] = lab_wlr_scene_rect_create(subtree->tree, 0, 0, color);
+			(*rects[i])->node.input_disabled = true;
+		}
+		set_outline_pieces(subtree->left, subtree->right, subtree->top,
+			subtree->bottom, subtree->corners, WLR_SCENE_OUTLINE_EDGE);
+	}
+}
+
+void
+ssd_border_set_active(struct ssd *ssd, bool active)
+{
+	if (!ssd->border.highlight_tree) {
+		return;
+	}
+	enum ssd_active_state state;
+	FOR_EACH_ACTIVE_STATE(state) {
+		wlr_scene_node_set_enabled(
+			&ssd->border.highlights[state].tree->node, active == state);
+	}
+}
 
 void
 ssd_border_create(struct ssd *ssd)
@@ -59,27 +124,17 @@ ssd_border_create(struct ssd *ssd)
 			subtree->corners[i] = lab_wlr_scene_rect_create(parent, 0, 0, color);
 			wlr_scene_node_set_enabled(&subtree->corners[i]->node, false);
 		}
-		/* Two colours across the border where it is 2+ device pixels */
-		const struct {
-			struct wlr_scene_rect *rect;
-			enum wlr_scene_outline_side side;
-		} pieces[] = {
-			{ subtree->left, WLR_SCENE_OUTLINE_LEFT },
-			{ subtree->right, WLR_SCENE_OUTLINE_RIGHT },
-			{ subtree->top, WLR_SCENE_OUTLINE_TOP },
-			{ subtree->bottom, WLR_SCENE_OUTLINE_BOTTOM },
-			{ subtree->corners[0], WLR_SCENE_OUTLINE_CORNER },
-			{ subtree->corners[1], WLR_SCENE_OUTLINE_CORNER },
-			{ subtree->corners[2], WLR_SCENE_OUTLINE_CORNER },
-			{ subtree->corners[3], WLR_SCENE_OUTLINE_CORNER },
-		};
-		for (size_t i = 0; i < ARRAY_SIZE(pieces); i++) {
-			pieces[i].rect->outline_side = pieces[i].side;
-			memcpy(pieces[i].rect->outline_inner_color,
-				theme->window[active].border_inner_color,
-				sizeof(pieces[i].rect->outline_inner_color));
-		}
+		/*
+		 * With a highlight, a border 2+ device pixels thick keeps
+		 * only its half next to the window, which the highlight on
+		 * the window's edge pixels meets without a gap.
+		 */
+		bool highlight = theme->window[active].border_inner_color[3] > 0;
+		set_outline_pieces(subtree->left, subtree->right, subtree->top,
+			subtree->bottom, subtree->corners, highlight
+				? WLR_SCENE_OUTLINE_NEAR : WLR_SCENE_OUTLINE_WHOLE);
 	}
+	create_highlights(ssd);
 
 	/* Maximized and tiled windows have no border, as on Windows. */
 	if (view->maximized == VIEW_AXIS_BOTH || view_is_tiled(view)) {
@@ -293,6 +348,69 @@ update_corners(struct ssd *ssd)
 	}
 }
 
+/* Follow the window shape: its edges, and its rounded corners */
+static void
+update_highlights(struct ssd *ssd)
+{
+	struct wlr_scene_tree *tree = ssd->border.highlight_tree;
+	if (!tree) {
+		return;
+	}
+	bool shown = ssd->border.tree->node.enabled;
+	wlr_scene_node_set_enabled(&tree->node, shown);
+	if (!shown) {
+		return;
+	}
+	/* Above the window content, which may be created after the SSD */
+	wlr_scene_node_raise_to_top(&tree->node);
+
+	int border = rc.theme->border_width;
+	struct wlr_box frame = ssd_frame_box(ssd);
+	int radius = MIN(view_frame_corner_radius(ssd->view),
+		MIN(frame.width, frame.height) / 2);
+	int r = radius > 0 ? MAX(radius - border, 0) : 0;
+	/* The window shape, in view coordinates */
+	struct wlr_box win = { frame.x + border, frame.y + border,
+		frame.width - 2 * border, frame.height - 2 * border };
+	int corner_x[4] = { win.x, win.x + win.width - r, win.x, win.x + win.width - r };
+	int corner_y[4] = { win.y, win.y, win.y + win.height - r, win.y + win.height - r };
+
+	enum ssd_active_state active;
+	FOR_EACH_ACTIVE_STATE(active) {
+		struct ssd_highlight_subtree *subtree = &ssd->border.highlights[active];
+		wlr_scene_node_set_position(&subtree->left->node, win.x, win.y + r);
+		wlr_scene_rect_set_size(subtree->left, 1, MAX(win.height - 2 * r, 0));
+		wlr_scene_node_set_position(&subtree->right->node,
+			win.x + win.width - 1, win.y + r);
+		wlr_scene_rect_set_size(subtree->right, 1, MAX(win.height - 2 * r, 0));
+		wlr_scene_node_set_position(&subtree->top->node, win.x + r, win.y);
+		wlr_scene_rect_set_size(subtree->top, MAX(win.width - 2 * r, 0), 1);
+		wlr_scene_node_set_position(&subtree->bottom->node,
+			win.x + r, win.y + win.height - 1);
+		wlr_scene_rect_set_size(subtree->bottom, MAX(win.width - 2 * r, 0), 1);
+		for (int i = 0; i < 4; i++) {
+			struct wlr_scene_rect *corner = subtree->corners[i];
+			wlr_scene_node_set_enabled(&corner->node, r > 0);
+			if (r <= 0) {
+				continue;
+			}
+			wlr_scene_node_set_position(&corner->node, corner_x[i], corner_y[i]);
+			wlr_scene_rect_set_size(corner, r, r);
+			struct wlr_fbox clip = { win.x - corner_x[i], win.y - corner_y[i],
+				win.width, win.height };
+			struct wlr_fbox hole = { clip.x + 1, clip.y + 1,
+				clip.width - 2, clip.height - 2 };
+			wlr_scene_rect_set_rounded(corner, &clip, r, &hole, MAX(r - 1, 0));
+		}
+		struct wlr_scene_rect *rects[] = { subtree->left, subtree->right,
+			subtree->top, subtree->bottom, subtree->corners[0],
+			subtree->corners[1], subtree->corners[2], subtree->corners[3] };
+		for (size_t i = 0; i < ARRAY_SIZE(rects); i++) {
+			ssd_reference_client(ssd, &rects[i]->node);
+		}
+	}
+}
+
 void
 ssd_border_update(struct ssd *ssd)
 {
@@ -303,6 +421,7 @@ ssd_border_update(struct ssd *ssd)
 	border_update(ssd);
 	update_corners(ssd);
 	reference_edges(ssd);
+	update_highlights(ssd);
 	ssd_update_rounding(ssd);
 }
 
@@ -313,5 +432,8 @@ ssd_border_destroy(struct ssd *ssd)
 	assert(ssd->border.tree);
 
 	wlr_scene_node_destroy(&ssd->border.tree->node);
+	if (ssd->border.highlight_tree) {
+		wlr_scene_node_destroy(&ssd->border.highlight_tree->node);
+	}
 	ssd->border = (struct ssd_border_scene){0};
 }
