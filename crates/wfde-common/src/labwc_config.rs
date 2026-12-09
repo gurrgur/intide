@@ -21,6 +21,17 @@ const OUTLINE_START: &str = "wfde:outline:start";
 const OUTLINE_END: &str = "wfde:outline:end";
 const OVERVIEW_MARKER: &str = "wfde:overview-defaults-v1";
 
+/// Window switcher actions whose filters the switcher settings set.
+const SWITCHER_ACTIONS: &[&str] = &["NextWindow", "PreviousWindow", "NextWindowImmediate", "PreviousWindowImmediate"];
+
+/// Switcher filters: setting key -> (action attribute, labwc default, allowed values).
+/// Alt+Tab lists the windows of this workspace or all, of every display or
+/// only the focused window's (labwc's keyboard focus, where the OSD shows).
+const SWITCHER_FILTERS: &[(&str, (&str, &str, &[&str]))] = &[
+    ("switcher_workspace", ("workspace", "current", &["current", "all"])),
+    ("switcher_output", ("output", "all", &["all", "focused"])),
+];
+
 pub const DEFAULT_OUTLINE_PATTERNS: &[&str] = &[
     "chromium", "google-chrome", "google-chrome-beta", "google-chrome-unstable",
     "code", "com.microsoft.VSCode", "obsidian", "md.obsidian.Obsidian", "Zotero",
@@ -564,6 +575,7 @@ impl LabwcConfig {
         keys.extend(ENV.iter().map(|(k, _)| ("input", *k)));
         keys.extend(DEVICE.iter().map(|(k, _)| ("input", *k)));
         keys.extend(THEME.iter().map(|(k, _)| ("labwc", *k)));
+        keys.extend(SWITCHER_FILTERS.iter().map(|(k, _)| ("labwc", *k)));
         keys
     }
 
@@ -595,7 +607,60 @@ impl LabwcConfig {
         }
         xml_path(section, key).is_some()
             || (section == "input" && (lookup(ENV, key).is_some() || lookup(DEVICE, key).is_some()))
-            || (section == "labwc" && lookup(THEME, key).is_some())
+            || (section == "labwc" && (lookup(THEME, key).is_some() || lookup(SWITCHER_FILTERS, key).is_some()))
+    }
+
+    // ---- window switcher filters ---------------------------------------
+
+    /// Every window switcher action bound in <keyboard>.
+    fn switcher_actions(&mut self) -> Vec<&mut Element> {
+        let mut out = Vec::new();
+        for keyboard in self.root.elements_mut().filter(|e| e.name == "keyboard") {
+            for bind in keyboard.elements_mut().filter(|e| e.name == "keybind") {
+                out.extend(bind.elements_mut().filter(|a| a.name == "action"
+                    && a.attr("name").is_some_and(|n| SWITCHER_ACTIONS.iter().any(|s| s.eq_ignore_ascii_case(n)))));
+            }
+        }
+        out
+    }
+
+    /// The filter as the first switcher action has it; `None` is labwc's default.
+    fn switcher_filter(&self, attribute: &str) -> Option<String> {
+        self.root.find_all("keyboard/keybind/action").into_iter()
+            .find(|a| a.attr("name").is_some_and(|n| SWITCHER_ACTIONS.iter().any(|s| s.eq_ignore_ascii_case(n))))
+            .and_then(|a| a.attr(attribute))
+            .map(str::to_lowercase)
+    }
+
+    /// Set a filter on every switcher action; labwc's default removes it.
+    fn set_switcher_filter(&mut self, key: &str, value: Option<&str>) -> Result<()> {
+        let (attribute, default, allowed) = lookup(SWITCHER_FILTERS, key).expect("switcher filter");
+        if let Some(value) = value {
+            if !allowed.contains(&value) {
+                return invalid(format!("Invalid value for labwc/{key}: {value}"));
+            }
+        }
+        // Alt+Tab from labwc's <default/> bindings carries no filter: bind it here.
+        if value.is_some_and(|v| v != default) {
+            let occupied: HashSet<String> = self.root.find_all("keyboard/keybind").iter()
+                .map(|b| canonical_binding(b.attr("key").unwrap_or_default())).collect();
+            let keyboard = self.root.child_or_insert("keyboard");
+            for (key, action) in [("A-Tab", "NextWindow"), ("A-S-Tab", "PreviousWindow")] {
+                if !occupied.contains(&canonical_binding(key)) {
+                    keyboard.sub("keybind", &[("key", key)]).sub("action", &[("name", action)]);
+                }
+            }
+        }
+        for action in self.switcher_actions() {
+            match value {
+                Some(v) if v != default => action.set_attr(attribute, v),
+                _ => {
+                    action.remove_attr(attribute);
+                }
+            }
+        }
+        self.dirty.insert("rc.xml");
+        Ok(())
     }
 
     // ---- outline rules -------------------------------------------------
@@ -1055,6 +1120,9 @@ impl LabwcConfig {
         if !self.supports(section, key) {
             return None;
         }
+        if let Some((attribute, _, _)) = lookup(SWITCHER_FILTERS, key) {
+            return self.switcher_filter(attribute);
+        }
         if let Some((name, field, delimiter)) = Self::line_key(section, key) {
             return self.lines[name]
                 .iter()
@@ -1109,6 +1177,9 @@ impl LabwcConfig {
     pub fn set(&mut self, section: &str, key: &str, value: impl ToString) -> Result<()> {
         if !self.supports(section, key) {
             return Err(Error::Unsupported(format!("{section}/{key} is unavailable with labwc")));
+        }
+        if lookup(SWITCHER_FILTERS, key).is_some() {
+            return self.set_switcher_filter(key, Some(&value.to_string()));
         }
         let mut value = value.to_string();
         if value.contains(['\n', '\r', '\0']) {
@@ -1184,6 +1255,9 @@ impl LabwcConfig {
     pub fn remove(&mut self, section: &str, key: &str) -> Result<()> {
         if !self.supports(section, key) {
             return Err(Error::Unsupported(format!("{section}/{key} is unavailable with labwc")));
+        }
+        if lookup(SWITCHER_FILTERS, key).is_some() {
+            return self.set_switcher_filter(key, None);
         }
         if let Some((name, field, delimiter)) = Self::line_key(section, key) {
             let lines = self.lines.get_mut(name).unwrap();
@@ -1653,6 +1727,35 @@ mod tests {
         assert_eq!(c.root.find_all("touch").len(), 1, "the global <touch> stays");
         c.set_touch_output("Never mapped", "").unwrap();
         assert_eq!(c.root.find_all("touch").len(), 1);
+    }
+
+    #[test]
+    fn switcher_filters() {
+        let (dir, mut c) = profile("<labwc_config><keyboard><keybind key=\"A-Tab\"><action name=\"NextWindow\"/></keybind>\
+            <keybind key=\"A-S-Tab\"><action name=\"PreviousWindow\"/></keybind>\
+            <keybind key=\"W-x\"><action name=\"nextwindowimmediate\" identifier=\"current\"/></keybind>\
+            <keybind key=\"W-e\"><action name=\"Execute\" command=\"x\"/></keybind></keyboard></labwc_config>");
+        assert_eq!(c.get("labwc", "switcher_workspace"), None);
+        c.set("labwc", "switcher_workspace", "all").unwrap();
+        c.set("labwc", "switcher_output", "focused").unwrap();
+        assert_eq!(c.get("labwc", "switcher_workspace").as_deref(), Some("all"));
+        assert_eq!(c.get("labwc", "switcher_output").as_deref(), Some("focused"));
+        assert!(c.set("labwc", "switcher_output", "cursor").is_err());
+        c.save_with(false).unwrap();
+        let text = fs::read_to_string(dir.path().join("rc.xml")).unwrap();
+        assert_eq!(text.matches("workspace=\"all\"").count(), 3);
+        assert_eq!(text.matches("output=\"focused\"").count(), 3);
+        assert!(text.contains("<action name=\"Execute\" command=\"x\" />"));
+        // labwc's defaults write nothing.
+        c.set("labwc", "switcher_workspace", "current").unwrap();
+        c.remove("labwc", "switcher_output").unwrap();
+        assert_eq!(c.get("labwc", "switcher_workspace"), None);
+        assert!(c.root.find_all("keyboard/keybind/action").iter().all(|a| a.attr("workspace").is_none() && a.attr("output").is_none()));
+        // Alt+Tab from <default/> gets explicit bindings to carry a filter.
+        let (_dir, mut c) = profile("<labwc_config><keyboard><default/></keyboard></labwc_config>");
+        c.set("labwc", "switcher_workspace", "all").unwrap();
+        assert_eq!(c.root.find("keyboard/keybind[@key='A-Tab']/action").unwrap().attr("workspace"), Some("all"));
+        assert_eq!(c.root.find("keyboard/keybind[@key='A-S-Tab']/action").unwrap().attr("name"), Some("PreviousWindow"));
     }
 
     #[test]
