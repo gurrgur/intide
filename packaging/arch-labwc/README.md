@@ -1,5 +1,12 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Outline highlight on the window edge (pkgrel 67)
+
+`window.*.border.inner.color` is now a highlight over the window's own edge
+pixels at 2x and up; the border keeps its half next to the window and the
+shadow reaches it. Release 64 drew the highlight outside the window, where
+it showed as a gap.
+
 ## Pen in the overview (pkgrel 66)
 
 The overview takes pen input as a mouse (hover, tap to click, drag); it was
