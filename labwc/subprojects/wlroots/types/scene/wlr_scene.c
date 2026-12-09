@@ -274,7 +274,7 @@ static void scene_node_opaque_region_unclipped(struct wlr_scene_node *node, doub
 
 	if (node->type == WLR_SCENE_NODE_RECT) {
 		struct wlr_scene_rect *scene_rect = wlr_scene_rect_from_node(node);
-		if (scene_rect->color[3] != 1 || scene_rect->outline_thickness > 0) {
+		if (scene_rect->color[3] != 1) {
 			return;
 		}
 	} else if (node->type == WLR_SCENE_NODE_BUFFER) {
@@ -1744,20 +1744,6 @@ static void scene_entry_clip(struct render_list_entry *entry,
 	scene_render_clip(node, entry->x, entry->y, data, region);
 }
 
-/*
- * Opacity for an outline @logical pixels thick at @scale. It is drawn
- * decoration_pixels() wide, whole device pixels, but its intended optical
- * thickness grows only half as fast as the scale: 1.5 px for 1 px at 2x,
- * 2 px at 3x. Lighter pixels make up the difference, so outlines keep sharp
- * edges without looking heavy. Unchanged up to 1.5x, where they are 1 px.
- */
-static float outline_weight(float logical, double scale) {
-	if (logical <= 0 || scale <= 1) return 1;
-	int pixels = decoration_pixels(logical, scale);
-	double intended = logical * (1 + scale) / 2;
-	return pixels > intended ? intended / pixels : 1;
-}
-
 /* @shape at layout position @lx/@ly, in the render target's pixels */
 static struct wlr_render_rounded_rect project_rounded_rect(
 		const struct wlr_scene_rounded_rect *shape, double lx, double ly,
@@ -1898,14 +1884,13 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 				&rounded_clip, &rounded_hole);
 		}
 
-		float weight = fade * outline_weight(scene_rect->outline_thickness, data->scale);
 		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
 			.box = dst_box,
 			.color = {
-				.r = scene_rect->color[0] * weight,
-				.g = scene_rect->color[1] * weight,
-				.b = scene_rect->color[2] * weight,
-				.a = scene_rect->color[3] * weight,
+				.r = scene_rect->color[0] * fade,
+				.g = scene_rect->color[1] * fade,
+				.b = scene_rect->color[2] * fade,
+				.a = scene_rect->color[3] * fade,
 			},
 			.clip = render_region,
 			.rounded_clip = rounded_clip,

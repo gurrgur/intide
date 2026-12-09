@@ -58,13 +58,6 @@ ssd_border_create(struct ssd *ssd)
 			subtree->corners[i] = lab_wlr_scene_rect_create(parent, 0, 0, color);
 			wlr_scene_node_set_enabled(&subtree->corners[i]->node, false);
 		}
-		/* Drawn lighter where whole device pixels make it heavy (2x) */
-		struct wlr_scene_rect *outline[] = { subtree->left, subtree->right,
-			subtree->bottom, subtree->top, subtree->corners[0],
-			subtree->corners[1], subtree->corners[2], subtree->corners[3] };
-		for (size_t i = 0; i < ARRAY_SIZE(outline); i++) {
-			outline[i]->outline_thickness = theme->border_width;
-		}
 	}
 
 	/* Maximized and tiled windows have no border, as on Windows. */
