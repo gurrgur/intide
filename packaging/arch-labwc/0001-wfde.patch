@@ -307,10 +307,24 @@ index e2c40d8..7270529 100644
  # SEE ALSO
  
 diff --git a/docs/labwc-theme.5.scd b/docs/labwc-theme.5.scd
-index dce48bd..ccb3d81 100644
+index dce48bd..1b19c83 100644
 --- a/docs/labwc-theme.5.scd
 +++ b/docs/labwc-theme.5.scd
-@@ -260,6 +260,21 @@ all are supported.
+@@ -128,6 +128,13 @@ window.*.title.bg.colorTo.splitTo: #557485
+ *window.inactive.border.color*
+ 	Border color of inactive window. Default is #aaaaaa.
+ 
++*window.active.border.inner.color*++
++*window.inactive.border.inner.color*
++	Color of the inner half of the border (next to the window) where
++	the border is 2 or more device pixels thick, for example a 1 px
++	border at scale 2. The outer half keeps *window.*.border.color*.
++	Unset by default: the border is one color.
++
+ *window.active.indicator.toggled-keybind.color*
+ 	Status indicator for the ToggleKeybinds action. Can be set to the same
+ 	value as set for window.active.border.color to disable the status
+@@ -260,6 +267,21 @@ all are supported.
  *menu.border.color*
  	Border color of menus. Inherits *window.active.border.color* if not set.
  
@@ -332,7 +346,7 @@ index dce48bd..ccb3d81 100644
  *menu.items.padding.x*
  	Horizontal padding of menu text entries in pixels.
  	Default is 7.
-@@ -269,16 +284,23 @@ all are supported.
+@@ -269,16 +291,23 @@ all are supported.
  	Default is 4.
  
  *menu.items.bg.color*
@@ -360,7 +374,7 @@ index dce48bd..ccb3d81 100644
  
  *menu.separator.width*
  	Line thickness of menu separators. Default is 1.
-@@ -290,10 +312,11 @@ all are supported.
+@@ -290,10 +319,11 @@ all are supported.
  	Space above and below each separator line. Default is 3.
  
  *menu.separator.color*
@@ -374,7 +388,7 @@ index dce48bd..ccb3d81 100644
  	Note: A menu title is a separator with a label.
  
  *menu.title.text.justify*
-@@ -301,7 +324,8 @@ all are supported.
+@@ -301,7 +331,8 @@ all are supported.
  	Type justification. Default is Center.
  
  *menu.title.text.color*
@@ -2017,7 +2031,7 @@ index 9c61747..1b84c37 100644
  /* TODO: clean up / update */
  struct border ssd_thickness(struct view *view);
 diff --git a/include/theme.h b/include/theme.h
-index 2fb499a..56bf696 100644
+index 2fb499a..5d26ae1 100644
 --- a/include/theme.h
 +++ b/include/theme.h
 @@ -69,6 +69,8 @@ struct theme {
@@ -2040,7 +2054,19 @@ index 2fb499a..56bf696 100644
  
  	/* button hover effect */
  	float window_button_hover_bg_color[4];
-@@ -127,9 +133,6 @@ struct theme {
+@@ -94,6 +100,11 @@ struct theme {
+ 		float button_colors[LAB_NODE_BUTTON_LAST + 1][4];
+ 
+ 		float border_color[4];
++		/*
++		 * Inner half of the border where it is 2 or more device pixels
++		 * thick (scale 2 and up); alpha 0: the border is one colour.
++		 */
++		float border_inner_color[4];
+ 		float toggled_keybinds_color[4];
+ 		float label_text_color[4];
+ 
+@@ -127,9 +138,6 @@ struct theme {
  		struct lab_data_buffer *corner_top_left_normal;
  		struct lab_data_buffer *corner_top_right_normal;
  
@@ -2050,7 +2076,7 @@ index 2fb499a..56bf696 100644
  	} window[2];
  
  	/* Derived from font sizes */
-@@ -142,6 +145,10 @@ struct theme {
+@@ -142,6 +150,10 @@ struct theme {
  	int menu_max_width;
  	int menu_border_width;
  	float menu_border_color[4];
@@ -2061,7 +2087,7 @@ index 2fb499a..56bf696 100644
  
  	int menu_items_padding_x;
  	int menu_items_padding_y;
-@@ -149,6 +156,7 @@ struct theme {
+@@ -149,6 +161,7 @@ struct theme {
  	float menu_items_text_color[4];
  	float menu_items_active_bg_color[4];
  	float menu_items_active_text_color[4];
@@ -2069,7 +2095,7 @@ index 2fb499a..56bf696 100644
  
  	int menu_separator_line_thickness;
  	int menu_separator_padding_width;
-@@ -227,4 +235,20 @@ void theme_init(struct theme *theme, const char *theme_name);
+@@ -227,4 +240,20 @@ void theme_init(struct theme *theme, const char *theme_name);
   */
  void theme_finish(struct theme *theme);
  
@@ -10759,10 +10785,18 @@ index 4e5eb8a..d4eec64 100644
  	manager->last_active_view = server.active_view;
  	seat_focus_surface(&server.seat, NULL);
 diff --git a/src/ssd/ssd-border.c b/src/ssd/ssd-border.c
-index c2c99f8..807b045 100644
+index c2c99f8..d3dad70 100644
 --- a/src/ssd/ssd-border.c
 +++ b/src/ssd/ssd-border.c
-@@ -17,7 +17,7 @@ ssd_border_create(struct ssd *ssd)
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ 
+ #include <assert.h>
++#include <string.h>
+ #include <wlr/types/wlr_scene.h>
+ #include "common/macros.h"
+ #include "common/scene-helpers.h"
+@@ -17,7 +18,7 @@ ssd_border_create(struct ssd *ssd)
  	assert(!ssd->border.tree);
  
  	struct view *view = ssd->view;
@@ -10771,7 +10805,7 @@ index c2c99f8..807b045 100644
  	int width = view->current.width;
  	int height = view_effective_height(view, /* use_pending */ false);
  	int full_width = width + 2 * theme->border_width;
-@@ -53,9 +53,22 @@ ssd_border_create(struct ssd *ssd)
+@@ -53,9 +54,35 @@ ssd_border_create(struct ssd *ssd)
  		wlr_scene_node_set_position(&subtree->top->node,
  			theme->border_width + corner_width,
  			-(ssd->titlebar.height + theme->border_width));
@@ -10780,12 +10814,25 @@ index c2c99f8..807b045 100644
 +			subtree->corners[i] = lab_wlr_scene_rect_create(parent, 0, 0, color);
 +			wlr_scene_node_set_enabled(&subtree->corners[i]->node, false);
 +		}
-+		/* Drawn lighter where whole device pixels make it heavy (2x) */
-+		struct wlr_scene_rect *outline[] = { subtree->left, subtree->right,
-+			subtree->bottom, subtree->top, subtree->corners[0],
-+			subtree->corners[1], subtree->corners[2], subtree->corners[3] };
-+		for (size_t i = 0; i < ARRAY_SIZE(outline); i++) {
-+			outline[i]->outline_thickness = theme->border_width;
++		/* Two colours across the border where it is 2+ device pixels */
++		const struct {
++			struct wlr_scene_rect *rect;
++			enum wlr_scene_outline_side side;
++		} pieces[] = {
++			{ subtree->left, WLR_SCENE_OUTLINE_LEFT },
++			{ subtree->right, WLR_SCENE_OUTLINE_RIGHT },
++			{ subtree->top, WLR_SCENE_OUTLINE_TOP },
++			{ subtree->bottom, WLR_SCENE_OUTLINE_BOTTOM },
++			{ subtree->corners[0], WLR_SCENE_OUTLINE_CORNER },
++			{ subtree->corners[1], WLR_SCENE_OUTLINE_CORNER },
++			{ subtree->corners[2], WLR_SCENE_OUTLINE_CORNER },
++			{ subtree->corners[3], WLR_SCENE_OUTLINE_CORNER },
++		};
++		for (size_t i = 0; i < ARRAY_SIZE(pieces); i++) {
++			pieces[i].rect->outline_side = pieces[i].side;
++			memcpy(pieces[i].rect->outline_inner_color,
++				theme->window[active].border_inner_color,
++				sizeof(pieces[i].rect->outline_inner_color));
 +		}
  	}
  
@@ -10795,7 +10842,7 @@ index c2c99f8..807b045 100644
  		wlr_scene_node_set_enabled(&ssd->border.tree->node, false);
  	}
  
-@@ -68,21 +81,44 @@ ssd_border_create(struct ssd *ssd)
+@@ -68,21 +95,44 @@ ssd_border_create(struct ssd *ssd)
  	}
  }
  
@@ -10845,7 +10892,7 @@ index c2c99f8..807b045 100644
  		return;
  	} else if (!ssd->border.tree->node.enabled) {
  		/* And re-enabled them when unmaximized */
-@@ -90,7 +126,7 @@ ssd_border_update(struct ssd *ssd)
+@@ -90,7 +140,7 @@ ssd_border_update(struct ssd *ssd)
  		ssd->margin = ssd_thickness(ssd->view);
  	}
  
@@ -10854,7 +10901,7 @@ index c2c99f8..807b045 100644
  
  	int width = view->current.width;
  	int height = view_effective_height(view, /* use_pending */ false);
-@@ -155,6 +191,107 @@ ssd_border_update(struct ssd *ssd)
+@@ -155,6 +205,107 @@ ssd_border_update(struct ssd *ssd)
  	}
  }
  
@@ -11996,7 +12043,7 @@ index e2ab637..3da56f5 100644
  }
  
 diff --git a/src/theme.c b/src/theme.c
-index 71e577c..908c775 100644
+index 71e577c..00a049b 100644
 --- a/src/theme.c
 +++ b/src/theme.c
 @@ -134,6 +134,11 @@ round_right_corner_button(cairo_t *cairo, int w, int h)
@@ -12047,7 +12094,16 @@ index 71e577c..908c775 100644
  			&& b->type == rc.title_buttons_right
  				[rc.nr_title_buttons_right - 1]) {
  		*rounded_img = lab_img_copy(*img);
-@@ -555,6 +561,12 @@ theme_builtin(struct theme *theme)
+@@ -537,6 +543,8 @@ theme_builtin(struct theme *theme)
+ 
+ 	parse_hexstr("#aaaaaa", theme->window[SSD_ACTIVE].border_color);
+ 	parse_hexstr("#aaaaaa", theme->window[SSD_INACTIVE].border_color);
++	parse_hexstr("#00000000", theme->window[SSD_ACTIVE].border_inner_color);
++	parse_hexstr("#00000000", theme->window[SSD_INACTIVE].border_inner_color);
+ 
+ 	parse_hexstr("#ff0000", theme->window_toggled_keybinds_color);
+ 
+@@ -555,6 +563,12 @@ theme_builtin(struct theme *theme)
  	parse_hexstr("#000000", theme->window[SSD_INACTIVE].label_text_color);
  	theme->window_label_text_justify = parse_justification("Center");
  
@@ -12060,7 +12116,7 @@ index 71e577c..908c775 100644
  	theme->window_button_width = 26;
  	theme->window_button_height = 26;
  	theme->window_button_spacing = 0;
-@@ -581,22 +593,27 @@ theme_builtin(struct theme *theme)
+@@ -581,22 +595,27 @@ theme_builtin(struct theme *theme)
  	theme->menu_max_width = 200;
  	theme->menu_border_width = INT_MIN;
  	theme->menu_border_color[0] = FLT_MIN;
@@ -12095,7 +12151,20 @@ index 71e577c..908c775 100644
  
  	theme->osd_window_switcher_classic.width = 600;
  	theme->osd_window_switcher_classic.width_is_percent = false;
-@@ -767,6 +784,24 @@ entry(struct theme *theme, const char *key, const char *value)
+@@ -710,6 +729,12 @@ entry(struct theme *theme, const char *key, const char *value)
+ 		wlr_log(WLR_INFO, "padding.height is no longer supported");
+ 	}
+ 
++	if (match_glob(key, "window.active.border.inner.color")) {
++		parse_color(value, theme->window[SSD_ACTIVE].border_inner_color);
++	}
++	if (match_glob(key, "window.inactive.border.inner.color")) {
++		parse_color(value, theme->window[SSD_INACTIVE].border_inner_color);
++	}
+ 	if (match_glob(key, "window.active.border.color")) {
+ 		parse_color(value, theme->window[SSD_ACTIVE].border_color);
+ 	}
+@@ -767,6 +792,24 @@ entry(struct theme *theme, const char *key, const char *value)
  		theme->window_label_text_justify = parse_justification(value);
  	}
  
@@ -12120,7 +12189,7 @@ index 71e577c..908c775 100644
  	if (match_glob(key, "window.button.width")) {
  		theme->window_button_width = atoi(value);
  		if (theme->window_button_width < 1) {
-@@ -905,6 +940,19 @@ entry(struct theme *theme, const char *key, const char *value)
+@@ -905,6 +948,19 @@ entry(struct theme *theme, const char *key, const char *value)
  		parse_color(value, theme->menu_border_color);
  	}
  
@@ -12140,7 +12209,7 @@ index 71e577c..908c775 100644
  	if (match_glob(key, "menu.items.padding.x")) {
  		theme->menu_items_padding_x = get_int_if_positive(
  			value, "menu.items.padding.x");
-@@ -1137,6 +1185,9 @@ process_line(struct theme *theme, char *line)
+@@ -1137,6 +1193,9 @@ process_line(struct theme *theme, char *line)
  	}
  	char *key = NULL, *value = NULL;
  	parse_config_line(line, &key, &value);
@@ -12150,7 +12219,7 @@ index 71e577c..908c775 100644
  	entry(theme, key, value);
  }
  
-@@ -1440,167 +1491,6 @@ create_corners(struct theme *theme)
+@@ -1440,167 +1499,6 @@ create_corners(struct theme *theme)
  	}
  }
  
@@ -12318,7 +12387,7 @@ index 71e577c..908c775 100644
  static void
  copy_color_scaled(float dest[4], const float src[4], float scale)
  {
-@@ -1673,6 +1563,54 @@ blend_color_with_bg(float *dst, float *fg, float fg_a, float *bg)
+@@ -1673,6 +1571,54 @@ blend_color_with_bg(float *dst, float *fg, float fg_a, float *bg)
  	dst[3] = new_fg[3] + bg[3] * (1.0f - new_fg[3]);
  }
  
@@ -12373,7 +12442,7 @@ index 71e577c..908c775 100644
  static void
  post_processing(struct theme *theme)
  {
-@@ -1681,7 +1619,8 @@ post_processing(struct theme *theme)
+@@ -1681,7 +1627,8 @@ post_processing(struct theme *theme)
  	struct window_switcher_thumbnail_theme *switcher_thumb_theme =
  		&theme->osd_window_switcher_thumbnail;
  
@@ -12383,7 +12452,7 @@ index 71e577c..908c775 100644
  
  	fill_background_colors(&theme->window[SSD_INACTIVE].title_bg);
  	fill_background_colors(&theme->window[SSD_ACTIVE].title_bg);
-@@ -1733,6 +1672,13 @@ post_processing(struct theme *theme)
+@@ -1733,6 +1680,13 @@ post_processing(struct theme *theme)
  			sizeof(theme->menu_border_color));
  	}
  
@@ -12397,7 +12466,7 @@ index 71e577c..908c775 100644
  	/* Inherit OSD settings if not set */
  	if (theme->osd_bg_color[0] == FLT_MIN) {
  		memcpy(theme->osd_bg_color,
-@@ -1814,9 +1760,10 @@ post_processing(struct theme *theme)
+@@ -1814,9 +1768,10 @@ post_processing(struct theme *theme)
  	}
  }
  
@@ -12410,7 +12479,7 @@ index 71e577c..908c775 100644
  	/*
  	 * Set some default values. This is particularly important on
  	 * reconfigure as not all themes set all options
-@@ -1837,15 +1784,110 @@ theme_init(struct theme *theme, const char *theme_name)
+@@ -1837,15 +1792,110 @@ theme_init(struct theme *theme, const char *theme_name)
  	}
  
  	/* Read <config-dir>/labwc/themerc-override */
@@ -12522,7 +12591,7 @@ index 71e577c..908c775 100644
  }
  
  static void destroy_img(struct lab_img **img)
-@@ -1874,8 +1916,5 @@ theme_finish(struct theme *theme)
+@@ -1874,8 +1924,5 @@ theme_finish(struct theme *theme)
  		zdrop(&theme->window[active].titlebar_fill);
  		zdrop(&theme->window[active].corner_top_left_normal);
  		zdrop(&theme->window[active].corner_top_right_normal);
@@ -14572,7 +14641,7 @@ index bd27151..780f6e9 100644
  	struct wlr_pointer_gestures_v1 *gestures,
  	struct wlr_seat *seat,
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_scene.h b/subprojects/wlroots/include/wlr/types/wlr_scene.h
-index 6c627b1..f489b58 100644
+index 6c627b1..d2d4a3b 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
 @@ -66,7 +66,22 @@ struct wlr_scene_node {
@@ -14628,7 +14697,7 @@ index 6c627b1..f489b58 100644
  };
  
  /** The root scene-graph node. */
-@@ -141,8 +174,16 @@ struct wlr_scene_surface {
+@@ -141,8 +174,26 @@ struct wlr_scene_surface {
  /** A scene-graph node displaying a solid-colored rectangle */
  struct wlr_scene_rect {
  	struct wlr_scene_node node;
@@ -14639,14 +14708,24 @@ index 6c627b1..f489b58 100644
 +	// private, see wlr_scene_rect_set_rounded() and wlr_scene_rect_set_shadow()
 +	struct wlr_scene_rounded_rect rounded_clip, rounded_hole, shadow;
 +	float shadow_sigma;
-+	// private: a window outline this many logical pixels thick. Whole device
-+	// pixels make it heavier than intended at high scales (2 px at 2x reads
-+	// much stronger than 1 px at 1x), so it is drawn lighter there.
-+	float outline_thickness;
++	// private: a window outline piece (enum wlr_scene_outline_side) whose
++	// inner half is drawn in outline_inner_color (premultiplied) where the
++	// outline is at least 2 output pixels thick; alpha 0: one colour
++	uint8_t outline_side;
++	float outline_inner_color[4];
++};
++
++enum wlr_scene_outline_side {
++	WLR_SCENE_OUTLINE_NONE = 0,
++	WLR_SCENE_OUTLINE_LEFT, // the window is to the right
++	WLR_SCENE_OUTLINE_RIGHT,
++	WLR_SCENE_OUTLINE_TOP,
++	WLR_SCENE_OUTLINE_BOTTOM,
++	WLR_SCENE_OUTLINE_CORNER, // rounded ring between rounded_clip and rounded_hole
  };
  
  struct wlr_scene_outputs_update_event {
-@@ -190,7 +231,8 @@ struct wlr_scene_buffer {
+@@ -190,7 +241,8 @@ struct wlr_scene_buffer {
  	float opacity;
  	enum wlr_scale_filter_mode filter_mode;
  	struct wlr_fbox src_box;
@@ -14656,7 +14735,7 @@ index 6c627b1..f489b58 100644
  	enum wl_output_transform transform;
  	pixman_region32_t opaque_region;
  	enum wlr_color_transfer_function transfer_function;
-@@ -303,7 +345,8 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled);
+@@ -303,7 +355,8 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled);
  /**
   * Set the position of the node relative to its parent.
   */
@@ -14666,7 +14745,7 @@ index 6c627b1..f489b58 100644
  /**
   * Move the node right above the specified sibling.
   * Asserts that node and sibling are distinct and share the same parent.
-@@ -388,6 +431,63 @@ void wlr_scene_set_color_manager_v1(struct wlr_scene *scene, struct wlr_color_ma
+@@ -388,6 +441,63 @@ void wlr_scene_set_color_manager_v1(struct wlr_scene *scene, struct wlr_color_ma
   */
  struct wlr_scene_tree *wlr_scene_tree_create(struct wlr_scene_tree *parent);
  
@@ -14730,7 +14809,7 @@ index 6c627b1..f489b58 100644
  /**
   * Add a node displaying a single surface to the scene-graph.
   *
-@@ -455,12 +555,12 @@ void wlr_scene_surface_send_frame_done(struct wlr_scene_surface *scene_surface,
+@@ -455,12 +565,12 @@ void wlr_scene_surface_send_frame_done(struct wlr_scene_surface *scene_surface,
   * The color argument must be a premultiplied color value.
   */
  struct wlr_scene_rect *wlr_scene_rect_create(struct wlr_scene_tree *parent,
@@ -14745,7 +14824,7 @@ index 6c627b1..f489b58 100644
  
  /**
   * Change the color of an existing rectangle node.
-@@ -540,7 +640,7 @@ void wlr_scene_buffer_set_source_box(struct wlr_scene_buffer *scene_buffer,
+@@ -540,7 +650,7 @@ void wlr_scene_buffer_set_source_box(struct wlr_scene_buffer *scene_buffer,
   * destination size is zero.
   */
  void wlr_scene_buffer_set_dest_size(struct wlr_scene_buffer *scene_buffer,
@@ -16343,7 +16422,7 @@ index 89c54a9..bacc8c2 100644
  	scene_buffer->point_accepts_input = scene_buffer_point_accepts_input;
  
 diff --git a/subprojects/wlroots/types/scene/wlr_scene.c b/subprojects/wlroots/types/scene/wlr_scene.c
-index 7bc8b76..e2d6fe0 100644
+index 7bc8b76..0bf4c3b 100644
 --- a/subprojects/wlroots/types/scene/wlr_scene.c
 +++ b/subprojects/wlroots/types/scene/wlr_scene.c
 @@ -1,5 +1,9 @@
@@ -16422,7 +16501,7 @@ index 7bc8b76..e2d6fe0 100644
  
  		if (wlr_box_intersection(&node_box, &node_box, box) &&
  				iterator(node, lx, ly, user_data)) {
-@@ -250,20 +260,21 @@ static bool _scene_nodes_in_box(struct wlr_scene_node *node, struct wlr_box *box
+@@ -250,20 +260,23 @@ static bool _scene_nodes_in_box(struct wlr_scene_node *node, struct wlr_box *box
  
  static bool scene_nodes_in_box(struct wlr_scene_node *node, struct wlr_box *box,
  		scene_node_box_iterator_func_t iterator, void *user_data) {
@@ -16446,11 +16525,13 @@ index 7bc8b76..e2d6fe0 100644
  	if (node->type == WLR_SCENE_NODE_RECT) {
  		struct wlr_scene_rect *scene_rect = wlr_scene_rect_from_node(node);
 -		if (scene_rect->color[3] != 1) {
-+		if (scene_rect->color[3] != 1 || scene_rect->outline_thickness > 0) {
++		if (scene_rect->color[3] != 1 || (scene_rect->outline_side
++				&& scene_rect->outline_inner_color[3] > 0
++				&& scene_rect->outline_inner_color[3] != 1)) {
  			return;
  		}
  	} else if (node->type == WLR_SCENE_NODE_BUFFER) {
-@@ -280,13 +291,155 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
+@@ -280,13 +293,155 @@ static void scene_node_opaque_region(struct wlr_scene_node *node, int x, int y,
  		if (!scene_buffer->buffer_is_opaque) {
  			pixman_region32_copy(opaque, &scene_buffer->opaque_region);
  			pixman_region32_intersect_rect(opaque, opaque, 0, 0, width, height);
@@ -16608,7 +16689,7 @@ index 7bc8b76..e2d6fe0 100644
  }
  
  struct scene_update_data {
-@@ -332,6 +485,8 @@ struct render_data {
+@@ -332,6 +487,8 @@ struct render_data {
  
  	struct wlr_render_pass *render_pass;
  	pixman_region32_t damage;
@@ -16617,7 +16698,7 @@ index 7bc8b76..e2d6fe0 100644
  };
  
  static void logical_to_buffer_coords(pixman_region32_t *region, const struct render_data *data,
-@@ -339,6 +494,7 @@ static void logical_to_buffer_coords(pixman_region32_t *region, const struct ren
+@@ -339,6 +496,7 @@ static void logical_to_buffer_coords(pixman_region32_t *region, const struct ren
  	enum wl_output_transform transform = wlr_output_transform_invert(data->transform);
  	scale_region(region, data->scale, round_up);
  	wlr_region_transform(region, region, transform, data->trans_width, data->trans_height);
@@ -16625,7 +16706,7 @@ index 7bc8b76..e2d6fe0 100644
  }
  
  static void output_to_buffer_coords(pixman_region32_t *damage, struct wlr_output *output) {
-@@ -349,22 +505,6 @@ static void output_to_buffer_coords(pixman_region32_t *damage, struct wlr_output
+@@ -349,22 +507,6 @@ static void output_to_buffer_coords(pixman_region32_t *damage, struct wlr_output
  		wlr_output_transform_invert(output->transform), width, height);
  }
  
@@ -16648,7 +16729,7 @@ index 7bc8b76..e2d6fe0 100644
  
  static void scene_output_damage(struct wlr_scene_output *scene_output,
  		const pixman_region32_t *damage) {
-@@ -580,16 +720,16 @@ static void restack_xwayland_surface(struct wlr_scene_node *node,
+@@ -580,16 +722,16 @@ static void restack_xwayland_surface(struct wlr_scene_node *node,
  #endif
  
  static bool scene_node_update_iterator(struct wlr_scene_node *node,
@@ -16669,7 +16750,7 @@ index 7bc8b76..e2d6fe0 100644
  
  	if (data->calculate_visibility) {
  		pixman_region32_t opaque;
-@@ -628,7 +768,7 @@ static void scene_node_visibility(struct wlr_scene_node *node,
+@@ -628,7 +770,7 @@ static void scene_node_visibility(struct wlr_scene_node *node,
  }
  
  static void scene_node_bounds(struct wlr_scene_node *node,
@@ -16678,7 +16759,7 @@ index 7bc8b76..e2d6fe0 100644
  	if (!node->enabled) {
  		return;
  	}
-@@ -642,9 +782,8 @@ static void scene_node_bounds(struct wlr_scene_node *node,
+@@ -642,9 +784,8 @@ static void scene_node_bounds(struct wlr_scene_node *node,
  		return;
  	}
  
@@ -16690,7 +16771,7 @@ index 7bc8b76..e2d6fe0 100644
  }
  
  static void scene_update_region(struct wlr_scene *scene,
-@@ -719,12 +858,36 @@ static void scene_node_cleanup_when_disabled(struct wlr_scene_node *node,
+@@ -719,12 +860,36 @@ static void scene_node_cleanup_when_disabled(struct wlr_scene_node *node,
   * when disabling the node. Note that reparenting the node could lead to the node
   * being reparented to a disabled super tree.
   */
@@ -16729,7 +16810,7 @@ index 7bc8b76..e2d6fe0 100644
  		// We assume explicit damage on a disabled tree means the node was just
  		// disabled.
  		if (damage) {
-@@ -758,10 +921,36 @@ static void scene_node_update(struct wlr_scene_node *node,
+@@ -758,10 +923,36 @@ static void scene_node_update(struct wlr_scene_node *node,
  	pixman_region32_fini(damage);
  }
  
@@ -16768,7 +16849,7 @@ index 7bc8b76..e2d6fe0 100644
  
  	struct wlr_scene_rect *scene_rect = calloc(1, sizeof(*scene_rect));
  	if (scene_rect == NULL) {
-@@ -778,18 +967,70 @@ struct wlr_scene_rect *wlr_scene_rect_create(struct wlr_scene_tree *parent,
+@@ -778,18 +969,70 @@ struct wlr_scene_rect *wlr_scene_rect_create(struct wlr_scene_tree *parent,
  	return scene_rect;
  }
  
@@ -16841,7 +16922,7 @@ index 7bc8b76..e2d6fe0 100644
  void wlr_scene_rect_set_color(struct wlr_scene_rect *rect, const float color[static 4]) {
  	if (memcmp(rect->color, color, sizeof(rect->color)) == 0) {
  		return;
-@@ -917,7 +1158,8 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
+@@ -917,7 +1160,8 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
  	// buffer region will be different from what the new buffer would
  	// produce we need to update the node.
  	bool update = mapped != prev_mapped;
@@ -16851,7 +16932,7 @@ index 7bc8b76..e2d6fe0 100644
  		update = update || scene_buffer->buffer_width != buffer->width ||
  			scene_buffer->buffer_height != buffer->height;
  	}
-@@ -956,8 +1198,13 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
+@@ -956,8 +1200,13 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
  		return;
  	}
  
@@ -16867,7 +16948,7 @@ index 7bc8b76..e2d6fe0 100644
  		return;
  	}
  
-@@ -979,33 +1226,32 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
+@@ -979,33 +1228,32 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
  	wlr_fbox_transform(&box, &box, scene_buffer->transform,
  		buffer->width, buffer->height);
  
@@ -16916,7 +16997,7 @@ index 7bc8b76..e2d6fe0 100644
  
  		// One output pixel will match (buffer_scale_x)x(buffer_scale_y) buffer pixels.
  		// If the buffer is upscaled on the given axis (output_scale_* > 1.0,
-@@ -1016,12 +1262,14 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
+@@ -1016,12 +1264,14 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
  		// buffer pixels, its contents will bleed into neighboring output pixels.
  		// Handle both cases by computing buffer_scale_{x,y} and checking if they are
  		// integer numbers; ceilf() is used to ensure that the distance is at least 1.
@@ -16935,7 +17016,7 @@ index 7bc8b76..e2d6fe0 100644
  		// TODO: expand with per-axis distances
  		wlr_region_expand(&output_damage, &output_damage,
  			dist_x >= dist_y ? dist_x : dist_y);
-@@ -1029,14 +1277,14 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
+@@ -1029,14 +1279,14 @@ void wlr_scene_buffer_set_buffer_with_options(struct wlr_scene_buffer *scene_buf
  		pixman_region32_t cull_region;
  		pixman_region32_init(&cull_region);
  		pixman_region32_copy(&cull_region, &scene_buffer->node.visible);
@@ -16953,7 +17034,7 @@ index 7bc8b76..e2d6fe0 100644
  		output_to_buffer_coords(&output_damage, scene_output->output);
  		scene_output_damage(scene_output, &output_damage);
  		pixman_region32_fini(&output_damage);
-@@ -1096,12 +1344,12 @@ void wlr_scene_buffer_set_source_box(struct wlr_scene_buffer *scene_buffer,
+@@ -1096,12 +1346,12 @@ void wlr_scene_buffer_set_source_box(struct wlr_scene_buffer *scene_buffer,
  }
  
  void wlr_scene_buffer_set_dest_size(struct wlr_scene_buffer *scene_buffer,
@@ -16968,7 +17049,7 @@ index 7bc8b76..e2d6fe0 100644
  	scene_buffer->dst_width = width;
  	scene_buffer->dst_height = height;
  	scene_node_update(&scene_buffer->node, NULL);
-@@ -1207,30 +1455,8 @@ static struct wlr_texture *scene_buffer_get_texture(
+@@ -1207,30 +1457,8 @@ static struct wlr_texture *scene_buffer_get_texture(
  	return texture;
  }
  
@@ -17001,7 +17082,7 @@ index 7bc8b76..e2d6fe0 100644
  }
  
  void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled) {
-@@ -1250,13 +1476,15 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled) {
+@@ -1250,13 +1478,15 @@ void wlr_scene_node_set_enabled(struct wlr_scene_node *node, bool enabled) {
  	scene_node_update(node, &visible);
  }
  
@@ -17018,7 +17099,7 @@ index 7bc8b76..e2d6fe0 100644
  	scene_node_update(node, NULL);
  }
  
-@@ -1335,9 +1563,18 @@ void wlr_scene_node_reparent(struct wlr_scene_node *node,
+@@ -1335,9 +1565,18 @@ void wlr_scene_node_reparent(struct wlr_scene_node *node,
  
  bool wlr_scene_node_coords(struct wlr_scene_node *node,
  		int *lx_ptr, int *ly_ptr) {
@@ -17038,7 +17119,7 @@ index 7bc8b76..e2d6fe0 100644
  	bool enabled = true;
  	while (true) {
  		lx += node->x;
-@@ -1356,7 +1593,7 @@ bool wlr_scene_node_coords(struct wlr_scene_node *node,
+@@ -1356,7 +1595,7 @@ bool wlr_scene_node_coords(struct wlr_scene_node *node,
  }
  
  static void scene_node_for_each_scene_buffer(struct wlr_scene_node *node,
@@ -17047,7 +17128,7 @@ index 7bc8b76..e2d6fe0 100644
  		void *user_data) {
  	if (!node->enabled) {
  		return;
-@@ -1367,7 +1604,7 @@ static void scene_node_for_each_scene_buffer(struct wlr_scene_node *node,
+@@ -1367,7 +1606,7 @@ static void scene_node_for_each_scene_buffer(struct wlr_scene_node *node,
  
  	if (node->type == WLR_SCENE_NODE_BUFFER) {
  		struct wlr_scene_buffer *scene_buffer = wlr_scene_buffer_from_node(node);
@@ -17056,7 +17137,7 @@ index 7bc8b76..e2d6fe0 100644
  	} else if (node->type == WLR_SCENE_NODE_TREE) {
  		struct wlr_scene_tree *scene_tree = wlr_scene_tree_from_node(node);
  		struct wlr_scene_node *child;
-@@ -1389,11 +1626,21 @@ struct node_at_data {
+@@ -1389,11 +1628,21 @@ struct node_at_data {
  };
  
  static bool scene_node_at_iterator(struct wlr_scene_node *node,
@@ -17080,7 +17161,7 @@ index 7bc8b76..e2d6fe0 100644
  
  	if (node->type == WLR_SCENE_NODE_BUFFER) {
  		struct wlr_scene_buffer *scene_buffer = wlr_scene_buffer_from_node(node);
-@@ -1440,7 +1687,8 @@ struct wlr_scene_node *wlr_scene_node_at(struct wlr_scene_node *node,
+@@ -1440,7 +1689,8 @@ struct wlr_scene_node *wlr_scene_node_at(struct wlr_scene_node *node,
  struct render_list_entry {
  	struct wlr_scene_node *node;
  	bool highlight_transparent_region;
@@ -17090,7 +17171,7 @@ index 7bc8b76..e2d6fe0 100644
  };
  
  static float get_luminance_multiplier(const struct wlr_color_luminances *src_lum,
-@@ -1448,35 +1696,186 @@ static float get_luminance_multiplier(const struct wlr_color_luminances *src_lum
+@@ -1448,35 +1698,248 @@ static float get_luminance_multiplier(const struct wlr_color_luminances *src_lum
  	return (dst_lum->reference / src_lum->reference) * (src_lum->max / dst_lum->max);
  }
  
@@ -17152,21 +17233,86 @@ index 7bc8b76..e2d6fe0 100644
 +	logical_to_buffer_coords(region, data, true);
 +	scene_render_clip(node, entry->x, entry->y, data, region);
 +}
++
++/* An output-local box in output pixels, in the render target's pixels */
++static struct wlr_box output_box(struct wlr_box box, const struct render_data *data) {
++	wlr_box_transform(&box, &box, wlr_output_transform_invert(data->transform),
++		data->trans_width, data->trans_height);
++	box.x -= data->tile_x;
++	box.y -= data->tile_y;
++	return box;
++}
  
 -	int x = entry->x - data->logical.x;
 -	int y = entry->y - data->logical.y;
 +/*
-+ * Opacity for an outline @logical pixels thick at @scale. It is drawn
-+ * decoration_pixels() wide, whole device pixels, but its intended optical
-+ * thickness grows only half as fast as the scale: 1.5 px for 1 px at 2x,
-+ * 2 px at 3x. Lighter pixels make up the difference, so outlines keep sharp
-+ * edges without looking heavy. Unchanged up to 1.5x, where they are 1 px.
++ * A window outline in two colours where it is at least 2 output pixels
++ * thick: the outer half in the rect's colour, the inner half (the side
++ * facing the window) in outline_inner_color. @projected is the rect in
++ * output pixels before the output transform. Returns false to draw it in
++ * one colour.
 + */
-+static float outline_weight(float logical, double scale) {
-+	if (logical <= 0 || scale <= 1) return 1;
-+	int pixels = decoration_pixels(logical, scale);
-+	double intended = logical * (1 + scale) / 2;
-+	return pixels > intended ? intended / pixels : 1;
++static bool render_outline_two_tone(struct wlr_scene_rect *rect, struct wlr_box projected,
++		const struct render_data *data, pixman_region32_t *clip, float fade,
++		struct wlr_render_rounded_rect rounded_clip, struct wlr_render_rounded_rect rounded_hole,
++		struct wlr_box dst_box) {
++	if (!rect->outline_side || rect->outline_inner_color[3] <= 0) {
++		return false;
++	}
++	struct wlr_render_color outer = {rect->color[0] * fade, rect->color[1] * fade,
++		rect->color[2] * fade, rect->color[3] * fade};
++	struct wlr_render_color inner = {rect->outline_inner_color[0] * fade,
++		rect->outline_inner_color[1] * fade, rect->outline_inner_color[2] * fade,
++		rect->outline_inner_color[3] * fade};
++	if (rect->outline_side == WLR_SCENE_OUTLINE_CORNER) {
++		if (!rounded_clip.enabled || !rounded_hole.enabled) return false;
++		int thickness = (int)round(fabs(rounded_hole.box.x - rounded_clip.box.x));
++		if (thickness < 2) return false;
++		int o = thickness - thickness / 2;
++		/* The boundary between the halves: the hole grown by the outer half */
++		struct wlr_render_rounded_rect middle = rounded_hole;
++		middle.box.x -= o; middle.box.y -= o;
++		middle.box.width += 2 * o; middle.box.height += 2 * o;
++		middle.radius = rounded_hole.radius > 0 ? rounded_hole.radius + o : 0;
++		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
++			.box = dst_box, .color = outer, .clip = clip,
++			.rounded_clip = rounded_clip, .rounded_hole = middle,
++		});
++		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
++			.box = dst_box, .color = inner, .clip = clip,
++			.rounded_clip = middle, .rounded_hole = rounded_hole,
++		});
++		return true;
++	}
++	bool vertical = rect->outline_side == WLR_SCENE_OUTLINE_LEFT
++		|| rect->outline_side == WLR_SCENE_OUTLINE_RIGHT;
++	int thickness = vertical ? projected.width : projected.height;
++	if (thickness < 2) return false;
++	int i = thickness / 2, o = thickness - i;
++	struct wlr_box out = projected, in = projected;
++	switch (rect->outline_side) {
++	case WLR_SCENE_OUTLINE_LEFT:
++		out.width = o; in.x += o; in.width = i;
++		break;
++	case WLR_SCENE_OUTLINE_RIGHT:
++		in.width = i; out.x += i; out.width = o;
++		break;
++	case WLR_SCENE_OUTLINE_TOP:
++		out.height = o; in.y += o; in.height = i;
++		break;
++	default:
++		in.height = i; out.y += i; out.height = o;
++		break;
++	}
++	wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
++		.box = output_box(out, data), .color = outer, .clip = clip,
++		.rounded_clip = rounded_clip,
++	});
++	wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
++		.box = output_box(in, data), .color = inner, .clip = clip,
++		.rounded_clip = rounded_clip,
++	});
++	return true;
 +}
  
 -	struct wlr_box dst_box = {
@@ -17184,16 +17330,16 @@ index 7bc8b76..e2d6fe0 100644
 +		.y = (ly + shape->box.y - data->logical.y) * data->scale,
 +		.width = shape->box.width * data->scale,
 +		.height = shape->box.height * data->scale,
-+	};
+ 	};
+-	scene_node_get_size(node, &dst_box.width, &dst_box.height);
+-	transform_output_box(&dst_box, data);
 +	wlr_fbox_transform(&box, &box, wlr_output_transform_invert(data->transform),
 +		data->trans_width, data->trans_height);
 +	box.x -= data->tile_x;
 +	box.y -= data->tile_y;
 +	return (struct wlr_render_rounded_rect){
 +		.enabled = true, .box = box, .radius = shape->radius * data->scale,
- 	};
--	scene_node_get_size(node, &dst_box.width, &dst_box.height);
--	transform_output_box(&dst_box, data);
++	};
 +}
 +
 +/*
@@ -17268,11 +17414,8 @@ index 7bc8b76..e2d6fe0 100644
 +	double x = entry->x - data->logical.x;
 +	double y = entry->y - data->logical.y;
 +
-+	struct wlr_box dst_box = scene_project_box(node, x, y, data->scale);
-+	wlr_box_transform(&dst_box, &dst_box, wlr_output_transform_invert(data->transform),
-+		data->trans_width, data->trans_height);
-+	dst_box.x -= data->tile_x;
-+	dst_box.y -= data->tile_y;
++	struct wlr_box projected = scene_project_box(node, x, y, data->scale);
++	struct wlr_box dst_box = output_box(projected, data);
  
  	pixman_region32_t opaque;
  	pixman_region32_init(&opaque);
@@ -17296,7 +17439,7 @@ index 7bc8b76..e2d6fe0 100644
  
  	switch (node->type) {
  	case WLR_SCENE_NODE_TREE:
-@@ -1484,16 +1883,35 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1484,16 +1947,38 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  		break;
  	case WLR_SCENE_NODE_RECT:;
  		struct wlr_scene_rect *scene_rect = wlr_scene_rect_from_node(node);
@@ -17315,7 +17458,10 @@ index 7bc8b76..e2d6fe0 100644
 +				&rounded_clip, &rounded_hole);
 +		}
  
-+		float weight = fade * outline_weight(scene_rect->outline_thickness, data->scale);
++		if (render_outline_two_tone(scene_rect, projected, data, render_region, fade,
++				rounded_clip, rounded_hole, dst_box)) {
++			break;
++		}
  		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
  			.box = dst_box,
  			.color = {
@@ -17323,10 +17469,10 @@ index 7bc8b76..e2d6fe0 100644
 -				.g = scene_rect->color[1],
 -				.b = scene_rect->color[2],
 -				.a = scene_rect->color[3],
-+				.r = scene_rect->color[0] * weight,
-+				.g = scene_rect->color[1] * weight,
-+				.b = scene_rect->color[2] * weight,
-+				.a = scene_rect->color[3] * weight,
++				.r = scene_rect->color[0] * fade,
++				.g = scene_rect->color[1] * fade,
++				.b = scene_rect->color[2] * fade,
++				.a = scene_rect->color[3] * fade,
  			},
 -			.clip = &render_region,
 +			.clip = render_region,
@@ -17337,7 +17483,7 @@ index 7bc8b76..e2d6fe0 100644
  		});
  		break;
  	case WLR_SCENE_NODE_BUFFER:;
-@@ -1501,16 +1919,18 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1501,16 +1986,18 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  
  		if (scene_buffer->is_single_pixel_buffer) {
  			// Render the buffer as a rect, this is likely to be more efficient
@@ -17361,7 +17507,7 @@ index 7bc8b76..e2d6fe0 100644
  			});
  			break;
  		}
-@@ -1518,7 +1938,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1518,7 +2005,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  		struct wlr_texture *texture = scene_buffer_get_texture(scene_buffer,
  			data->output->output->renderer);
  		if (texture == NULL) {
@@ -17370,7 +17516,7 @@ index 7bc8b76..e2d6fe0 100644
  			break;
  		}
  
-@@ -1538,15 +1958,19 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1538,15 +2025,19 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  			WLR_COLOR_TRANSFER_FUNCTION_SRGB, &srgb_lum);
  		float luminance_multiplier = get_luminance_multiplier(&src_lum, &srgb_lum);
  
@@ -17393,7 +17539,7 @@ index 7bc8b76..e2d6fe0 100644
  					!pixman_region32_empty(&opaque) ?
  				WLR_RENDER_BLEND_MODE_PREMULTIPLIED : WLR_RENDER_BLEND_MODE_NONE,
  			.transfer_function = scene_buffer->transfer_function,
-@@ -1556,6 +1980,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1556,6 +2047,7 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  			.luminance_multiplier = &luminance_multiplier,
  			.wait_timeline = scene_buffer->wait_timeline,
  			.wait_point = scene_buffer->wait_point,
@@ -17401,7 +17547,7 @@ index 7bc8b76..e2d6fe0 100644
  		});
  
  		struct wlr_scene_output_sample_event sample_event = {
-@@ -1564,7 +1989,11 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1564,7 +2056,11 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  			.release_timeline = data->output->in_timeline,
  			.release_point = data->output->in_point,
  		};
@@ -17414,7 +17560,7 @@ index 7bc8b76..e2d6fe0 100644
  
  		if (entry->highlight_transparent_region) {
  			wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
-@@ -1578,9 +2007,22 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
+@@ -1578,9 +2074,22 @@ static void scene_entry_render(struct render_list_entry *entry, const struct ren
  	}
  
  	pixman_region32_fini(&opaque);
@@ -17437,7 +17583,7 @@ index 7bc8b76..e2d6fe0 100644
  static void scene_handle_linux_dmabuf_v1_destroy(struct wl_listener *listener,
  		void *data) {
  	struct wlr_scene *scene =
-@@ -1927,10 +2369,10 @@ static bool scene_buffer_is_black_opaque(struct wlr_scene_buffer *scene_buffer)
+@@ -1927,10 +2436,10 @@ static bool scene_buffer_is_black_opaque(struct wlr_scene_buffer *scene_buffer)
  }
  
  static bool construct_render_list_iterator(struct wlr_scene_node *node,
@@ -17450,7 +17596,7 @@ index 7bc8b76..e2d6fe0 100644
  		return false;
  	}
  
-@@ -1939,6 +2381,8 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
+@@ -1939,6 +2448,8 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
  	// unless fractional scale is used even the rect itself (to avoid running
  	// into issues regarding damage region expansion).
  	if (node->type == WLR_SCENE_NODE_RECT && data->calculate_visibility &&
@@ -17459,7 +17605,7 @@ index 7bc8b76..e2d6fe0 100644
  			(!data->fractional_scale || data->render_list->size == 0)) {
  		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
  		float *black = (float[4]){ 0.f, 0.f, 0.f, 1.f };
-@@ -1953,7 +2397,7 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
+@@ -1953,7 +2464,7 @@ static bool construct_render_list_iterator(struct wlr_scene_node *node,
  			(!data->fractional_scale || data->render_list->size == 0)) {
  		struct wlr_scene_buffer *scene_buffer = wlr_scene_buffer_from_node(node);
  
@@ -17468,7 +17614,7 @@ index 7bc8b76..e2d6fe0 100644
  			return false;
  		}
  	}
-@@ -2064,9 +2508,18 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
+@@ -2064,9 +2575,18 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
  	struct wlr_scene_output *scene_output = data->output;
  	struct wlr_scene_node *node = entry->node;
  
@@ -17488,7 +17634,7 @@ index 7bc8b76..e2d6fe0 100644
  
  	if (node->type != WLR_SCENE_NODE_BUFFER) {
  		return SCANOUT_INELIGIBLE;
-@@ -2140,11 +2593,10 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
+@@ -2140,11 +2660,10 @@ static enum scene_direct_scanout_result scene_entry_try_direct_scanout(
  	}
  
  	// Translate the position from scene coordinates to output coordinates
@@ -17504,7 +17650,7 @@ index 7bc8b76..e2d6fe0 100644
  
  	struct wlr_buffer *wlr_buffer = buffer->buffer;
  	struct wlr_client_buffer *client_buffer = wlr_client_buffer_get(wlr_buffer);
-@@ -2517,6 +2969,9 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
+@@ -2517,6 +3036,9 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
  	}
  
  	scene_output->in_point++;
@@ -17514,7 +17660,7 @@ index 7bc8b76..e2d6fe0 100644
  	struct wlr_render_pass *render_pass = wlr_renderer_begin_buffer_pass(output->renderer, buffer,
  			&(struct wlr_buffer_pass_options){
  		.timer = timer ? timer->render_timer : NULL,
-@@ -2525,16 +2980,14 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
+@@ -2525,16 +3047,14 @@ bool wlr_scene_output_build_state(struct wlr_scene_output *scene_output,
  		.signal_point = scene_output->in_point,
  	});
  	if (render_pass == NULL) {
@@ -17533,7 +17679,7 @@ index 7bc8b76..e2d6fe0 100644
  	pixman_region32_t background;
  	pixman_region32_init(&background);
  	pixman_region32_copy(&background, &render_data.damage);
-@@ -2691,7 +3144,7 @@ void wlr_scene_output_send_frame_done(struct wlr_scene_output *scene_output,
+@@ -2691,7 +3211,7 @@ void wlr_scene_output_send_frame_done(struct wlr_scene_output *scene_output,
  }
  
  static void scene_output_for_each_scene_buffer(const struct wlr_box *output_box,
@@ -17542,7 +17688,7 @@ index 7bc8b76..e2d6fe0 100644
  		wlr_scene_buffer_iterator_func_t user_iterator, void *user_data) {
  	if (!node->enabled) {
  		return;
-@@ -2701,14 +3154,13 @@ static void scene_output_for_each_scene_buffer(const struct wlr_box *output_box,
+@@ -2701,14 +3221,13 @@ static void scene_output_for_each_scene_buffer(const struct wlr_box *output_box,
  	ly += node->y;
  
  	if (node->type == WLR_SCENE_NODE_BUFFER) {

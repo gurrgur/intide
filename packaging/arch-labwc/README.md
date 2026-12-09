@@ -1,10 +1,11 @@
 # Local labwc-wfde package (Arch Linux)
 
-## Lighter outlines at high scales (pkgrel 63)
+## Two-tone outlines (pkgrel 64)
 
-Window outlines keep whole device pixels (2 px at 2x) but are drawn lighter
-where that is heavier than intended: 75 % strength at 2x, 67 % at 3x,
-unchanged up to 1.5x.
+`window.active.border.inner.color` / `window.inactive.border.inner.color`
+colour the inner half of a border that is 2+ device pixels thick (1 px at
+2x); the outer half keeps `window.*.border.color`. Replaces release 63's
+lighter outlines, which are reverted.
 
 ## Tearing window rule (pkgrel 61, values in 62)
 
