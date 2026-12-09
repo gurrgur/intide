@@ -229,10 +229,12 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
 	/*
 	 * Do not return a surface when mouse emulation is enforced. Not
 	 * having a surface will trigger the fallback to mouse emulation
-	 * in the tablet signal handlers.
+	 * in the tablet signal handlers. The overview takes the pen as a
+	 * mouse: hover moves the cursor, the tip clicks.
 	 */
 	if (config->force_mouse_emulation || tool->force_mouse_emulation
-			|| !tablet->tablet_v2) {
+			|| !tablet->tablet_v2
+			|| server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
 		return NULL;
 	}
 
@@ -344,10 +346,6 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
 		wlr_log(WLR_DEBUG, "tool proximity event before tablet create");
 		return;
 	}
-	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-		return;
-	}
-
 	idle_manager_notify_activity(tablet->seat->wlr_seat);
 	cursor_set_visible(tablet->seat, /* visible */ true);
 
@@ -439,10 +437,6 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
 		wlr_log(WLR_DEBUG, "tool axis event before tablet create");
 		return;
 	}
-	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-		return;
-	}
-
 	idle_manager_notify_activity(tablet->seat->wlr_seat);
 	cursor_set_visible(tablet->seat, /* visible */ true);
 
@@ -614,10 +608,6 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
 		wlr_log(WLR_DEBUG, "tool tip event before tablet create");
 		return;
 	}
-	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-		return;
-	}
-
 	idle_manager_notify_activity(tablet->seat->wlr_seat);
 	cursor_set_visible(tablet->seat, /* visible */ true);
 
@@ -696,10 +686,6 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
 		wlr_log(WLR_DEBUG, "tool button event before tablet create");
 		return;
 	}
-	if (server.input_mode == LAB_INPUT_STATE_OVERVIEW) {
-		return;
-	}
-
 	idle_manager_notify_activity(tablet->seat->wlr_seat);
 	cursor_set_visible(tablet->seat, /* visible */ true);
 
