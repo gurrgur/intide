@@ -1,3 +1,11 @@
+wfde (0.1.0+wfde60) resolute; urgency=medium
+
+  * Alt+Tab settings: windows from this desktop or all desktops, from all
+    displays or only the display in use.
+  * Alt+` and Alt+Shift+` switch between the windows of the focused app.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Wed, 09 Dec 2026 23:55:00 +0100
+
 wfde (0.1.0+wfde59) resolute; urgency=medium
 
   * App rules: touchpad scroll speed takes hundredths from 0.01 (0.05 no
