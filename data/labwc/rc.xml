@@ -41,6 +41,8 @@
     <keybind key="XF86AudioPrev"><action name="Execute" command="wfde-ctl media-previous" /></keybind>
     <keybind key="A-Tab"><action name="NextWindow" /></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>
+    <keybind key="A-grave"><action name="NextWindow" identifier="current" /></keybind>
+    <keybind key="A-S-grave"><action name="PreviousWindow" identifier="current" /></keybind>
     <keybind key="A-F4"><action name="Close" /></keybind>
     <keybind key="W-d"><action name="ToggleShowDesktop" /></keybind>
     <keybind key="W-Up"><action name="Maximize" /></keybind>

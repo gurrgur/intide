@@ -20,6 +20,7 @@ const PALETTE_ENTRY: &str = "# wfde:palette ";
 const OUTLINE_START: &str = "wfde:outline:start";
 const OUTLINE_END: &str = "wfde:outline:end";
 const OVERVIEW_MARKER: &str = "wfde:overview-defaults-v1";
+const APP_WINDOWS_MARKER: &str = "wfde:app-windows-binding-v1";
 
 /// Window switcher actions whose filters the switcher settings set.
 const SWITCHER_ACTIONS: &[&str] = &["NextWindow", "PreviousWindow", "NextWindowImmediate", "PreviousWindowImmediate"];
@@ -966,6 +967,7 @@ impl LabwcConfig {
         if added {
             self.dirty.insert("rc.xml");
         }
+        self.initialize_app_windows_binding();
         if self.root.find("windowSwitcher").is_none() {
             let switcher = Element::parse(
                 br#"<windowSwitcher preview="no" outlines="no"><osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T"/></windowSwitcher>"#,
@@ -984,6 +986,32 @@ impl LabwcConfig {
             self.set_outline_rules(&rules)?;
         }
         Ok(())
+    }
+
+    /// Alt+` and Alt+Shift+` switch between the windows of the focused app,
+    /// added once (later removal sticks) where the keys are free, with the
+    /// same filters as Alt+Tab.
+    fn initialize_app_windows_binding(&mut self) {
+        if self.root.has_comment(APP_WINDOWS_MARKER) {
+            return;
+        }
+        let filters: Vec<(&str, String)> = SWITCHER_FILTERS.iter()
+            .filter_map(|(_, (attribute, _, _))| self.switcher_filter(attribute).map(|v| (*attribute, v)))
+            .collect();
+        let occupied: HashSet<String> = self.root.find_all("keyboard/keybind").iter()
+            .map(|b| canonical_binding(b.attr("key").unwrap_or_default())).collect();
+        let keyboard = self.root.child_or_insert("keyboard");
+        for (key, action) in [("A-grave", "NextWindow"), ("A-S-grave", "PreviousWindow")] {
+            if occupied.contains(&canonical_binding(key)) {
+                continue;
+            }
+            let element = keyboard.sub("keybind", &[("key", key)]).sub("action", &[("name", action), ("identifier", "current")]);
+            for (attribute, value) in &filters {
+                element.set_attr(attribute, value);
+            }
+        }
+        keyboard.children.push(Node::Comment(APP_WINDOWS_MARKER.into()));
+        self.dirty.insert("rc.xml");
     }
 
     /// Install overview shortcuts once after runtime negotiation, preserving later user edits.
@@ -1756,6 +1784,26 @@ mod tests {
         c.set("labwc", "switcher_workspace", "all").unwrap();
         assert_eq!(c.root.find("keyboard/keybind[@key='A-Tab']/action").unwrap().attr("workspace"), Some("all"));
         assert_eq!(c.root.find("keyboard/keybind[@key='A-S-Tab']/action").unwrap().attr("name"), Some("PreviousWindow"));
+    }
+
+    #[test]
+    fn app_windows_binding_once() {
+        let (_dir, mut c) = profile("<labwc_config><keyboard><keybind key=\"A-Tab\"><action name=\"NextWindow\" output=\"focused\"/></keybind></keyboard></labwc_config>");
+        c.initialize_preferences().unwrap();
+        let grave = c.root.find("keyboard/keybind[@key='A-grave']/action").unwrap();
+        assert_eq!(grave.attr("name"), Some("NextWindow"));
+        assert_eq!(grave.attr("identifier"), Some("current"));
+        assert_eq!(grave.attr("output"), Some("focused"), "same filters as Alt+Tab");
+        assert_eq!(c.root.find("keyboard/keybind[@key='A-S-grave']/action").unwrap().attr("name"), Some("PreviousWindow"));
+        // Removed by the user, it stays removed.
+        c.root.find_mut("keyboard").unwrap().remove_where(|b| b.attr("key").is_some_and(|k| k.contains("grave")));
+        c.initialize_preferences().unwrap();
+        assert!(c.root.find("keyboard/keybind[@key='A-grave']").is_none());
+        // A key already taken is left alone.
+        let (_dir, mut c) = profile("<labwc_config><keyboard><keybind key=\"Mod1-grave\"><action name=\"Execute\" command=\"x\"/></keybind></keyboard></labwc_config>");
+        c.initialize_preferences().unwrap();
+        assert_eq!(c.root.find_all("keyboard/keybind").len(), 2);
+        assert_eq!(c.root.find("keyboard/keybind[@key='Mod1-grave']/action").unwrap().attr("name"), Some("Execute"));
     }
 
     #[test]
