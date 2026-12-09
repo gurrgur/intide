@@ -180,6 +180,10 @@ struct wlr_scene_rect {
 	// private, see wlr_scene_rect_set_rounded() and wlr_scene_rect_set_shadow()
 	struct wlr_scene_rounded_rect rounded_clip, rounded_hole, shadow;
 	float shadow_sigma;
+	// private: a window outline this many logical pixels thick. Whole device
+	// pixels make it heavier than intended at high scales (2 px at 2x reads
+	// much stronger than 1 px at 1x), so it is drawn lighter there.
+	float outline_thickness;
 };
 
 struct wlr_scene_outputs_update_event {
