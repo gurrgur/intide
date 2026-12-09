@@ -37,7 +37,23 @@ set_shadow_geometry(struct ssd *ssd)
 		struct wlr_fbox shape = { size, size, frame.width, frame.height };
 		/* Faded out to about 0.1% at the edge of the rect */
 		wlr_scene_rect_set_shadow(subtree->rect, &shape, radius, size / 3.0f);
-		wlr_scene_rect_set_rounded(subtree->rect, NULL, 0, &shape, radius);
+		/*
+		 * A border with a highlight is drawn only next to the window
+		 * at 2x and up; its outer pixels show the shadow, not a seam
+		 * of unshaded background. Only the window shape is cut out.
+		 */
+		struct wlr_fbox hole = shape;
+		float hole_radius = radius;
+		int border = ssd->border.tree && ssd->border.tree->node.enabled
+			? rc.theme->border_width : 0;
+		if (border > 0 && theme->window[active].border_inner_color[3] > 0) {
+			hole.x += border;
+			hole.y += border;
+			hole.width -= 2 * border;
+			hole.height -= 2 * border;
+			hole_radius = MAX(radius - border, 0);
+		}
+		wlr_scene_rect_set_rounded(subtree->rect, NULL, 0, &hole, hole_radius);
 	}
 }
 
