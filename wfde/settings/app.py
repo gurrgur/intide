@@ -164,6 +164,18 @@ def _configure_headerbar(bar):
     return bar
 
 
+def navigation_page(title, content, tag=None):
+    """content under a header bar, as a page of the content NavigationView."""
+    tv = Adw.ToolbarView()
+    tv.add_top_bar(_configure_headerbar(Adw.HeaderBar()))
+    tv.set_content(content)
+    _scroll_border(tv)
+    page = Adw.NavigationPage(title=title, child=tv)
+    if tag:
+        page.set_tag(tag)
+    return page
+
+
 def _follow_appearance(window):
     style = Adw.StyleManager.get_default()
     window_ref = weakref.ref(window)
@@ -400,11 +412,7 @@ class SettingsWindow(Adw.ApplicationWindow):
             traceback.print_exc()
             content = Adw.StatusPage(title="This page couldn't be loaded", description=str(e),
                                      icon_name="dialog-error-symbolic")
-        tv = Adw.ToolbarView()
-        tv.add_top_bar(_configure_headerbar(Adw.HeaderBar()))
-        tv.set_content(content)
-        _scroll_border(tv)
-        return Adw.NavigationPage(title=title, child=tv, tag=pid)
+        return navigation_page(title, content, pid)
 
     def push(self, pid, animate=True):
         page = self._page(pid)
