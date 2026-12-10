@@ -1,5 +1,13 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Outline colours below 2x (pkgrel 68)
+
+`window.*.border.thin.color` (inherits `window.*.border.color`) and
+`window.*.border.inner.thin.color` (unset: no highlight) apply where the
+border is 1 device pixel, below scale 2: the border is drawn whole and the
+highlight covers the window's edge pixel beside it, with the shadow reaching
+the border. 1.5x now counts as below 2x for border and highlight alike.
+
 ## Outline highlight on the window edge (pkgrel 67)
 
 `window.*.border.inner.color` is now a highlight over the window's own edge
