@@ -231,10 +231,20 @@ static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr
 		double sx = native_only ? scale : projected.width / logical.width;
 		double sy = native_only ? scale : projected.height / logical.height;
 		int left = round((client.x - x) * sx), top = round((client.y - y) * sy);
-		/* Geometry reaching the buffer's edge ends where its pixels end. */
+		/*
+		 * Its geometry is round(size * scale) pixels from there, rounded
+		 * apart from the inset: 802 at 1.25 is 1003 px from pixel 13, to
+		 * 1016, where round(812 * 1.25) gave 1015. Rounding inset and size
+		 * together put the right and bottom edges a pixel off at some
+		 * sizes, so the outline stepped out of phase while resizing.
+		 * A scaled buffer maps linearly; geometry reaching the buffer's
+		 * edge ends where its pixels end.
+		 */
 		int right = client.x + client.width >= x + logical.width - 1e-6 ? projected.width :
+			native_only ? (int)fmin(left + round(client.width * sx), projected.width) :
 			round((client.x + client.width - x) * sx);
 		int bottom = client.y + client.height >= y + logical.height - 1e-6 ? projected.height :
+			native_only ? (int)fmin(top + round(client.height * sy), projected.height) :
 			round((client.y + client.height - y) * sy);
 		*result = (struct wlr_box){projected.x + left, projected.y + top, right - left, bottom - top};
 		return true;
