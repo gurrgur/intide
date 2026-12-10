@@ -340,13 +340,13 @@ def themes():
         W.spin_row(frames, "Corner radius (px)", IniKey("labwc/corner_radius", int, 8), 0, 16, 1)
         _labwc_title_font_rows(frames)
         W.nav_row(frames, "App rules", "Frame, title bar color and fullscreen refresh rate per app",
-                  None, lambda: p.get_root().push("outline-apps"))
+                  None, lambda: p.get_root().open_page("outline-apps"))
     else:
         W.combo_row(frames, "Frame style", IniKey("windeco/style", str, "win10"),
                     [("win10", "Windows 10"), ("win11", "Windows 11")])
         _title_font_row(frames)
         W.nav_row(frames, "Outline-only apps", "Apps that draw their own title bar, like Chrome or VS Code",
-                  None, lambda: p.get_root().push("outline-apps"))
+                  None, lambda: p.get_root().open_page("outline-apps"))
 
     f = W.group(p, "Fonts")
 

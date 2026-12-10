@@ -1,4 +1,4 @@
-"""Personalization → Themes & fonts → App rules (labwc) / Outline-only apps (Wayfire).
+"""Apps → App rules (labwc) / Outline-only apps (Wayfire).
 
 labwc: per-app window rules (frame, title bar color, fullscreen VRR, screen
 tearing) in rc.xml.

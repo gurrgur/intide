@@ -21,7 +21,7 @@ CATEGORIES = [
     ("net", "Network & internet", "network-wireless-symbolic", ["wifi", "network"]),
     ("personalization", "Personalization", "applications-graphics-symbolic",
      ["background", "colors", "themes", "taskbar", "start"]),
-    ("apps", "Apps", "view-app-grid-symbolic", ["default-apps", "startup"]),
+    ("apps", "Apps", "view-app-grid-symbolic", ["default-apps", "startup", "outline-apps"]),
     ("accounts-cat", "Accounts", "avatar-default-symbolic", ["accounts"]),
     ("time", "Time & language", "preferences-system-time-symbolic", ["datetime", "region"]),
     ("access", "Accessibility", "preferences-desktop-accessibility-symbolic", ["accessibility"]),
@@ -37,14 +37,14 @@ CATEGORY_SUBTITLES = {
     "devices": "Bluetooth, mouse, touchpad, pen, keyboard",
     "net": "Wi-Fi, Ethernet, airplane mode, VPN",
     "personalization": "Background, colors, themes, taskbar, Start",
-    "apps": "Default apps, startup",
+    "apps": "Default apps, startup, app rules",
     "accounts-cat": "Your info, profile picture",
     "time": "Date and time, language, region",
     "access": "Text size, cursor, animations",
 }
 
 # Pages reached from another page rather than from a category.
-PARENT_PAGES = {"outline-apps": "themes", "shortcuts": "keyboard"}
+PARENT_PAGES = {"shortcuts": "keyboard"}
 
 SUBTITLES = {
     "display": "Monitors, resolution, scale, night light",
@@ -67,6 +67,7 @@ SUBTITLES = {
     "start": "Pinned apps, folders",
     "default-apps": "Defaults for file and link types",
     "startup": "Apps that start when you sign in",
+    "outline-apps": "Window frame, title bar, refresh rate and scrolling per app",
     "accounts": "Your info, profile picture",
     "datetime": "Time zone, automatic clock settings",
     "region": "Language, regional format",
