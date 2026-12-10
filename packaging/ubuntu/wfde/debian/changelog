@@ -1,3 +1,11 @@
+wfde (0.1.0+wfde62) resolute; urgency=medium
+
+  * App rules moves to Apps and becomes a list: one line per rule with a
+    summary, apps and patterns apart, a filter, and each rule on its own
+    page. Rules are added from the + menu.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Fri, 11 Dec 2026 00:55:00 +0100
+
 wfde (0.1.0+wfde61) resolute; urgency=medium
 
   * Dark window outlines: dark rim with a faint light inner edge at 2x.
