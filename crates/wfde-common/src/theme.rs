@@ -185,8 +185,8 @@ pub fn labwc_palette(dark: bool, accent_name: &str) -> Vec<(&'static str, String
     if dark {
         palette.push(("active_border_inner_color", "#ffffff26".into()));
         palette.push(("inactive_border_inner_color", "#ffffff1a".into()));
-        palette.push(("active_border_thin_color", "#00000073".into()));
-        palette.push(("inactive_border_thin_color", "#00000059".into()));
+        palette.push(("active_border_thin_color", "#0000004d".into()));
+        palette.push(("inactive_border_thin_color", "#0000003b".into()));
         palette.push(("active_border_inner_thin_color", "#ffffff1a".into()));
         palette.push(("inactive_border_inner_thin_color", "#ffffff12".into()));
     }
