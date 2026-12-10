@@ -40,13 +40,14 @@ set_shadow_geometry(struct ssd *ssd)
 		/*
 		 * A border with a highlight is drawn only next to the window
 		 * at 2x and up; its outer pixels show the shadow, not a seam
-		 * of unshaded background. Only the window shape is cut out.
+		 * of unshaded background. Only the window shape is cut out,
+		 * and below 2x the shadow reaches a 1 px border too.
 		 */
 		struct wlr_fbox hole = shape;
 		float hole_radius = radius;
 		int border = ssd->border.tree && ssd->border.tree->node.enabled
 			? rc.theme->border_width : 0;
-		if (border > 0 && theme->window[active].border_inner_color[3] > 0) {
+		if (border > 0 && ssd_border_has_highlight(theme, active)) {
 			hole.x += border;
 			hole.y += border;
 			hole.width -= 2 * border;

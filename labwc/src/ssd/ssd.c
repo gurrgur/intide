@@ -441,10 +441,15 @@ ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable)
 		return;
 	}
 
+	struct wlr_scene_rect *top = ssd->border.subtrees[SSD_ACTIVE].top;
 	float *color = enable
 		? ssd->theme->window_toggled_keybinds_color
 		: ssd->theme->window[SSD_ACTIVE].border_color;
-	wlr_scene_rect_set_color(ssd->border.subtrees[SSD_ACTIVE].top, color);
+	float *thin_color = enable
+		? ssd->theme->window_toggled_keybinds_color
+		: ssd->theme->window[SSD_ACTIVE].border_thin_color;
+	wlr_scene_rect_set_color(top, color);
+	wlr_scene_rect_set_outline_thin_color(top, thin_color);
 }
 
 bool

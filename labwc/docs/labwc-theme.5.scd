@@ -137,6 +137,17 @@ window.*.title.bg.colorTo.splitTo: #557485
 	gap, and the shadow reaches the border. Unset by default: no
 	highlight.
 
+*window.active.border.thin.color*++
+*window.inactive.border.thin.color*
+	Border color where the border is 1 device pixel thick (a 1 px
+	border below scale 2). Inherits *window.*.border.color* if not set.
+
+*window.active.border.inner.thin.color*++
+*window.inactive.border.inner.thin.color*
+	Highlight drawn over the window's edge pixel where the border is 1
+	device pixel thick, next to the whole border. With it, the shadow
+	reaches the border at every scale. Unset by default: no highlight.
+
 *window.active.indicator.toggled-keybind.color*
 	Status indicator for the ToggleKeybinds action. Can be set to the same
 	value as set for window.active.border.color to disable the status

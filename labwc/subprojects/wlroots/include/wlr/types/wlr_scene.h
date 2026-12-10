@@ -182,9 +182,10 @@ struct wlr_scene_rect {
 	float shadow_sigma;
 	// private: a window outline piece (enum wlr_scene_outline_side), drawn
 	// in part (enum wlr_scene_outline_part) where it is at least 2 output
-	// pixels thick
+	// pixels thick, and in outline_thin_color where it is thinner
 	uint8_t outline_side;
 	uint8_t outline_part;
+	float outline_thin_color[4];
 };
 
 enum wlr_scene_outline_part {
@@ -192,7 +193,7 @@ enum wlr_scene_outline_part {
 	// A border outside the window: only its half next to the window
 	WLR_SCENE_OUTLINE_NEAR,
 	// A highlight inside the window: only the pixels on the window's edge
-	// (half its thickness); nothing when that is under one pixel
+	// (half its thickness); one pixel where it is under 2 pixels thick
 	WLR_SCENE_OUTLINE_EDGE,
 };
 
@@ -587,6 +588,13 @@ void wlr_scene_rect_set_size(struct wlr_scene_rect *rect, double width, double h
  * The color argument must be a premultiplied color value.
  */
 void wlr_scene_rect_set_color(struct wlr_scene_rect *rect, const float color[static 4]);
+
+/* Private: the premultiplied color of window outline piece @rect where it is
+ * under 2 output pixels thick (scale below 2 for a 1 px piece): a border is
+ * drawn whole in it, a highlight on the window's edge pixel. Transparent by
+ * default: nothing is drawn there. */
+void wlr_scene_rect_set_outline_thin_color(struct wlr_scene_rect *rect,
+	const float color[static 4]);
 
 /**
  * Add a node displaying a buffer to the scene-graph.

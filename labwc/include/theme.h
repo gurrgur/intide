@@ -101,10 +101,17 @@ struct theme {
 
 		float border_color[4];
 		/*
-		 * Inner half of the border where it is 2 or more device pixels
-		 * thick (scale 2 and up); alpha 0: the border is one colour.
+		 * Highlight on the window's edge pixels where the border is 2
+		 * or more device pixels thick (scale 2 and up); alpha 0: none.
 		 */
 		float border_inner_color[4];
+		/*
+		 * Border and highlight where the border is 1 device pixel
+		 * (below scale 2). The border inherits border_color; the
+		 * highlight is off unless set.
+		 */
+		float border_thin_color[4];
+		float border_inner_thin_color[4];
 		float toggled_keybinds_color[4];
 		float label_text_color[4];
 
