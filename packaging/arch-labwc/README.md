@@ -1,5 +1,12 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Outline flush with right and bottom edges (pkgrel 69)
+
+At fractional scales the outline of Chromium/Electron windows met their
+right and bottom edges only at some sizes, and stepped out of phase with the
+content while resizing. Those edges now follow the client's own rounding:
+round(size * scale) pixels from its rounded geometry inset.
+
 ## Outline colours below 2x (pkgrel 68)
 
 `window.*.border.thin.color` (inherits `window.*.border.color`) and
