@@ -51,60 +51,100 @@ class NativeFrameSettingsTest(unittest.TestCase):
     def combo(self, widget, title):
         return next(w for w in descendants(widget) if isinstance(w, Adw.ComboRow) and w.get_title() == title)
 
-    def rule_row(self, page, subtitle_start):
-        return next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow)
-                    and ((w.get_subtitle() or '').startswith(subtitle_start) or w.get_title() == subtitle_start))
+    def build(self):
+        """The App rules page inside a NavigationView, as in Settings."""
+        page = outline.build()
+        self.nav = Adw.NavigationView()
+        self.nav.add(Adw.NavigationPage(title='App rules', child=page))
+        return page
 
-    def add_controls(self, page):
-        entry = next(w for w in descendants(page) if isinstance(w, Adw.EntryRow)
-                     and w.get_title() == 'App ID or pattern')
-        group = entry.get_ancestor(Adw.PreferencesGroup)
-        return entry, self.combo(group, 'Match')
+    def open_rule(self, page, text):
+        """Open the rule whose list row has this title or subtitle start; its page."""
+        row = next(w for w in descendants(page) if isinstance(w, Adw.ActionRow) and w.get_activatable()
+                   and ((w.get_subtitle() or '').startswith(text) or w.get_title() == text))
+        row.emit('activated')
+        return self.nav.get_visible_page()
+
+    def add(self, page, text, pattern=False):
+        """Add a rule with the app ID dialog; the dialog."""
+        dialogs, original = [], outline.add_dialog
+        with patch.object(outline, 'add_dialog', lambda *a: dialogs.append(original(*a))), \
+                patch.object(outline.Adw.Dialog, 'present'):
+            page.activate_action('rules.enter', None)
+        dialog, = dialogs
+        self.combo(dialog.get_child(), 'Match').set_selected(1 if pattern else 0)
+        entry = next(w for w in descendants(dialog.get_child()) if isinstance(w, Adw.EntryRow))
+        entry.set_text(text)
+        entry.emit('entry-activated')
+        return dialog
+
+    def dialog_error(self, dialog):
+        label = next(w for w in descendants(dialog.get_child()) if isinstance(w, Gtk.Label) and w.has_css_class('error'))
+        return label.get_text() if label.get_visible() else None
 
     def rule(self, pattern):
         return next(r for r in LabwcConfig().app_rules() if r['identifier'] == pattern)
 
     def test_app_rule_add_edit_remove(self):
         with patch.object(outline.Wayfire, 'get', side_effect=AssertionError('windows are listed only on demand')):
-            page = outline.build()
-        entry, match = self.add_controls(page)
+            page = self.build()
         identifier = 'my.app[1]?*'
-        entry.set_text(identifier)
-        entry.emit('apply')
+        self.assertIsNone(self.dialog_error(self.add(page, identifier)))
         pattern = labwc_exact(identifier)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'default',
                                               'titlebar': 'default', 'vrr': 'default', 'tearing': 'default',
                                               'touchpad_scroll': 1.0})
-        row = self.rule_row(page, pattern)
-        self.assertTrue(row.get_expanded())
-        self.combo(row, 'Window frame').set_selected(2)
+        rule = self.nav.get_visible_page()  # adding opens the new rule
+        self.assertEqual(rule.get_title(), identifier)
+        self.combo(rule, 'Window frame').set_selected(2)
         self.assertEqual(self.rule(pattern)['frame'], 'no-titlebar')
-        row = self.rule_row(page, pattern)
-        self.combo(row, 'Title bar color').set_selected(2)
-        row = self.rule_row(page, pattern)
-        self.combo(row, 'Variable refresh rate in fullscreen').set_selected(1)
-        row = self.rule_row(page, pattern)
-        self.combo(row, 'Allow tearing').set_selected(3)
+        self.combo(rule, 'Title bar color').set_selected(2)
+        self.combo(rule, 'Variable refresh rate in fullscreen').set_selected(1)
+        self.combo(rule, 'Allow tearing').set_selected(3)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'no-titlebar',
                                               'titlebar': 'dark', 'vrr': 'never', 'tearing': 'always',
                                               'touchpad_scroll': 1.0})
-        match.set_selected(1)
-        entry.set_text('my.webapp-*')
-        entry.emit('apply')
+        # The list row sums up the rule.
+        row = next(w for w in descendants(page) if isinstance(w, Adw.ActionRow) and w.get_title() == identifier)
+        self.assertTrue(row.get_subtitle().endswith('No titlebar · Dark · Off · Always'))
+        self.nav.pop()
+        self.add(page, 'my.webapp-*', pattern=True)
         self.assertEqual(self.rule('my.webapp-*')['frame'], 'default')
-        row = self.rule_row(page, pattern)
-        remove = next(w for w in descendants(row) if isinstance(w, Gtk.Button) and w.get_tooltip_text() == 'Remove rule')
+        patterns = row.get_ancestor(Adw.PreferencesGroup)
+        self.assertNotEqual(patterns, next(w for w in descendants(page) if isinstance(w, Adw.ActionRow)
+                                           and w.get_title() == 'my.webapp-*').get_ancestor(Adw.PreferencesGroup))
+        self.nav.pop()
+        rule = self.open_rule(page, identifier)
+        remove = next(w for w in descendants(rule) if isinstance(w, Gtk.Button) and w.get_label() == 'Remove Rule')
         remove.emit('clicked')
         self.assertNotIn(pattern, [r['identifier'] for r in LabwcConfig().app_rules()])
+        self.assertEqual(self.nav.get_visible_page().get_title(), 'App rules')
+        self.assertFalse(any(isinstance(w, Adw.ActionRow) and w.get_title() == identifier for w in descendants(page)))
         self.assertEqual(self.labwc.hups(), 7)
 
+    def test_filter_hides_rules_and_empty_groups(self):
+        page = self.build()
+        self.add(page, 'filter.me')
+        search = next(w for w in descendants(page) if isinstance(w, Gtk.SearchEntry))
+        rows = lambda: {w.get_title() for w in descendants(page)  # noqa: E731
+                        if isinstance(w, Adw.ActionRow) and w.get_activatable() and w.get_visible()
+                        and w.get_ancestor(Adw.PreferencesGroup).get_visible()}
+        self.assertIn('filter.me', rows())
+        self.assertIn('*chrome-*', rows())
+        search.set_text('FILTER')
+        search.emit('search-changed')
+        self.assertEqual(rows(), {'filter.me'})
+        search.set_text('nothing matches')
+        search.emit('search-changed')
+        self.assertEqual(rows(), set())
+        self.assertTrue(any(isinstance(w, Adw.ActionRow) and w.get_title() == 'No matching rules' and w.get_visible()
+                            for w in descendants(page)))
+
     def test_touchpad_scroll_speed_saves_hundredths_after_pause(self):
-        page = outline.build()
-        entry, _ = self.add_controls(page)
-        entry.set_text('slow.app')
-        entry.emit('apply')
-        row = self.rule_row(page, 'slow.app')
-        spin = next(w for w in descendants(row) if isinstance(w, Adw.SpinRow))
+        page = self.build()
+        self.add(page, 'slow.app')
+        rule = self.nav.get_visible_page()
+        spin = next(w for w in descendants(rule) if isinstance(w, Adw.SpinRow))
         self.assertEqual(spin.get_value(), 1.0)
         hups = self.labwc.hups()
         spin.set_value(0.9)
@@ -116,6 +156,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
             context.iteration(False)
         self.assertEqual(self.rule('slow.app')['touchpad_scroll'], 0.05)
         self.assertEqual(self.labwc.hups(), hups + 1)  # one save for both steps
+        row = next(w for w in descendants(page) if isinstance(w, Adw.ActionRow) and w.get_title() == 'slow.app')
         self.assertIn('Touchpad scroll ×0.05', row.get_subtitle())
 
     def choose(self, page, views, trigger):
@@ -131,7 +172,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         return rows
 
     def test_window_chooser_adds_exact_rule_and_skips_settings(self):
-        page = outline.build()
+        page = self.build()
         self.dialogs = []
         original = outline.choose_window
         def capture(parent, cb):
@@ -142,31 +183,30 @@ class NativeFrameSettingsTest(unittest.TestCase):
                  {'role': 'toplevel', 'app-id': 'my.term[1]', 'title': 'Preferences', 'parent': 'x'},
                  {'role': 'toplevel', 'app-id': 'my.term[1]', 'title': '~ shell', 'parent': -1},
                  {'role': 'toplevel', 'app-id': '', 'title': 'no id', 'parent': -1}]
-        pick_row = next(w for w in descendants(page) if isinstance(w, Adw.ActionRow)
-                        and w.get_title() == 'Choose a window')
         with patch.object(outline, 'choose_window', capture):
-            rows = self.choose(page, views, lambda: pick_row.emit('activated'))
+            rows = self.choose(page, views, lambda: page.activate_action('rules.choose', None))
         self.assertEqual([r.get_subtitle() for r in rows], ['my.term[1] · ~ shell'])
         rows[0].emit('activated')
         pattern = labwc_exact('my.term[1]')
         self.assertEqual(self.rule(pattern)['frame'], 'default')
-        self.assertTrue(self.rule_row(page, pattern).get_expanded())
+        self.assertEqual(self.nav.get_visible_page().get_title(), 'my.term[1]')
+        self.nav.pop()
         # Picking it again opens the existing rule instead of failing.
         with patch.object(outline, 'choose_window', capture), patch.object(W, 'toast') as toast:
-            rows = self.choose(page, views, lambda: pick_row.emit('activated'))
+            rows = self.choose(page, views, lambda: page.activate_action('rules.choose', None))
             rows[0].emit('activated')
         toast.assert_not_called()
+        self.assertEqual(self.nav.get_visible_page().get_title(), 'my.term[1]')
         self.assertEqual(sum(r['identifier'] == pattern for r in LabwcConfig().app_rules()), 1)
 
     def test_rename_rule_keeps_settings(self):
-        page = outline.build()
-        entry, match = self.add_controls(page)
-        entry.set_text('old.app')
-        entry.emit('apply')
-        row = self.rule_row(page, 'old.app')
-        self.combo(row, 'Title bar color').set_selected(2)
-        row = self.rule_row(page, 'old.app')
-        edit = next(w for w in descendants(row) if isinstance(w, Adw.EntryRow))
+        page = self.build()
+        self.add(page, 'other.app')
+        self.nav.pop()
+        self.add(page, 'old.app')
+        rule = self.nav.get_visible_page()
+        self.combo(rule, 'Title bar color').set_selected(2)
+        edit = next(w for w in descendants(rule) if isinstance(w, Adw.EntryRow))
         self.assertEqual(edit.get_text(), 'old.app')
         edit.set_text('new.app?x')
         edit.emit('apply')
@@ -175,16 +215,13 @@ class NativeFrameSettingsTest(unittest.TestCase):
                                             'titlebar': 'dark', 'vrr': 'default', 'tearing': 'default',
                                             'touchpad_scroll': 1.0})
         self.assertNotIn('old.app', [r['identifier'] for r in LabwcConfig().app_rules()])
-        # Switching to a pattern reinterprets the same text.
-        row = self.rule_row(page, exact)
-        self.assertTrue(row.get_expanded())
-        self.combo(row, 'Match').set_selected(1)
+        self.assertEqual(rule.get_title(), 'new.app?x')
+        # Switching to a pattern reinterprets the same text; later edits follow the new identifier.
+        self.combo(rule, 'Match').set_selected(1)
         self.assertEqual(self.rule('new.app?x')['titlebar'], 'dark')
+        self.combo(rule, 'Allow tearing').set_selected(1)
+        self.assertEqual(self.rule('new.app?x')['tearing'], 'no')
         # Duplicates and invalid patterns keep the rule as it was.
-        entry.set_text('other.app')
-        entry.emit('apply')
-        row = self.rule_row(page, 'new.app?x')
-        edit = next(w for w in descendants(row) if isinstance(w, Adw.EntryRow))
         with patch.object(W, 'toast') as toast:
             edit.set_text('OTHER.APP')
             edit.emit('apply')
@@ -194,9 +231,9 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.assertIn('new.app?x', [r['identifier'] for r in LabwcConfig().app_rules()])
 
     def test_app_rule_failure_is_explicit_and_restores_choice(self):
-        page = outline.build()
-        row = next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow))
-        frame = self.combo(row, 'Window frame')
+        page = self.build()
+        rule = self.open_rule(page, '*chrome-*')
+        frame = self.combo(rule, 'Window frame')
         self.assertEqual(frame.get_selected(), 1)  # default patterns are outline only
         original = (self.directory / 'rc.xml').read_bytes()
         self.directory.chmod(0o555)  # no temporary file can be created
@@ -205,23 +242,16 @@ class NativeFrameSettingsTest(unittest.TestCase):
                 frame.set_selected(0)
         finally:
             self.directory.chmod(0o755)
-        row = next(w for w in descendants(page) if isinstance(w, Adw.ExpanderRow))
-        self.assertEqual(self.combo(row, 'Window frame').get_selected(), 1)
+        self.assertEqual(frame.get_selected(), 1)
         self.assertEqual(toast.call_count, 1)
         self.assertIn('Could not save', toast.call_args.args[1])
         self.assertEqual((self.directory / 'rc.xml').read_bytes(), original)
         self.assertEqual(self.labwc.hups(), 0)
 
     def test_invalid_glob_and_duplicate_do_not_save(self):
-        page = outline.build()
-        entry, match = self.add_controls(page)
-        match.set_selected(1)
-        with patch.object(W, 'toast') as toast:
-            entry.set_text('bad[glob')
-            entry.emit('apply')
-            entry.set_text('CHROMIUM')
-            entry.emit('apply')
-        self.assertEqual(toast.call_count, 2)
+        page = self.build()
+        self.assertTrue(self.dialog_error(self.add(page, 'bad[glob', pattern=True)))
+        self.assertIn('already in the list', self.dialog_error(self.add(page, 'CHROMIUM', pattern=True)))
         self.assertEqual(self.labwc.hups(), 0)
 
     def test_native_switcher_and_frames_navigation(self):

@@ -107,7 +107,7 @@ class LabwcSettingsTest(unittest.TestCase):
         with patch.object(outline.Wayfire, "get", side_effect=AssertionError("no picker IPC")):
             for builder in (outline.build, system.multitasking):
                 page = builder()
-                self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow, Adw.EntryRow))
+                self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow, Adw.EntryRow, Gtk.SearchEntry))
                                     for w in descendants(page)))
         self.assertEqual(self.labwc.hups(), 0)
 

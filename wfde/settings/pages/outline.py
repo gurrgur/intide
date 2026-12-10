@@ -1,9 +1,10 @@
 """Apps → App rules (labwc) / Outline-only apps (Wayfire).
 
 labwc: per-app window rules (frame, title bar color, fullscreen VRR, screen
-tearing) in rc.xml.
-A rule is added for an app ID, a pattern, or an app chosen from the open
-windows; what a rule matches is editable like its settings.
+tearing, touchpad scroll speed) in rc.xml, listed by app and pattern; each
+rule opens on its own page. A rule is added for an app ID, a pattern, or an
+app chosen from the open windows; what a rule matches is editable like its
+settings.
 
 Wayfire: apps that draw their own title bar get only windeco's outline, rounded
 corners and shadow (windeco/outline_views); apps can be picked by clicking one
@@ -342,15 +343,24 @@ def choose_window(parent, on_chosen):
 
 
 def _build_labwc():
+    """A list of rules; each opens on its own page."""
     from wfde.common.labwc_config import LabwcConfig, _is_glob
     p = W.page()
-    add = W.group(p, "Add an app",
-        "Matching is case-insensitive. Patterns support * and ?; backslash escapes literals.")
-    current = W.group(p, "App rules",
-        "Window settings for single apps or app-ID patterns. An app's own rule overrides a pattern. "
-        "Only WFDE rules are listed; hand-written rc.xml rules remain separate.")
-    rows = []
-    expanded = set()
+    top = W.group(p, description="Window settings for single apps or app-ID patterns. An app's own rule "
+                  "overrides a pattern. Only WFDE rules are listed; hand-written rc.xml rules remain separate.")
+    bar = Gtk.Box(spacing=6)
+    search = Gtk.SearchEntry(placeholder_text="Filter rules", hexpand=True)
+    bar.append(search)
+    menu = Gio.Menu()
+    menu.append("Choose a window…", "rules.choose")
+    menu.append("Enter an app ID or pattern…", "rules.enter")
+    bar.append(Gtk.MenuButton(icon_name="list-add-symbolic", tooltip_text="Add a rule", menu_model=menu))
+    top.add(bar)
+    apps = W.group(p, "Apps")
+    patterns = W.group(p, "Patterns")
+    empty = W.row(Adw.ActionRow, "No app rules", subtitle="Add one with the + button")
+    apps.add(empty)
+    rows = []  # (row, group, filter text)
 
     def read():
         return LabwcConfig().app_rules()
@@ -365,50 +375,93 @@ def _build_labwc():
                for rule in rules):
             raise ValueError("That app ID or pattern is already in the list")
 
-    def update(row, rule, field, value):
-        identifier = rule["identifier"]
+    # -- the list ---------------------------------------------------------------
+
+    def apply_filter(*_):
+        text = search.get_text().strip().casefold()
+        shown = set()
+        for row, group, hay in rows:
+            row.set_visible(text in hay)
+            if text in hay:
+                shown.add(group)
+        empty.set_title("No matching rules" if rows else "No app rules")
+        empty.set_visible(not shown)
+        apps.set_visible(apps in shown or not shown)
+        patterns.set_visible(patterns in shown)
+
+    def refresh():
+        for row, group, _ in rows:
+            group.remove(row)
+        rows.clear()
         try:
-            save([dict(other, **{field: value}) if other["identifier"] == identifier else other
+            rules = read()
+        except (OSError, ValueError) as error:
+            rules = []
+            W.toast(p, str(error))
+        listed = [(_rule_title(rule["identifier"]), rule) for rule in rules]
+        for (title, icon), rule in sorted(listed, key=lambda item: item[0][0].casefold()):
+            row = W.row(Adw.ActionRow, title, subtitle=_rule_subtitle(rule), activatable=True)
+            row.set_subtitle_lines(1)
+            row.add_prefix(Gtk.Image(gicon=icon, pixel_size=32) if icon else
+                           Gtk.Image(icon_name="text-x-generic-symbolic", pixel_size=32))
+            row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
+            row.connect("activated", lambda *_, r=rule: open_rule(r))
+            group = patterns if _is_glob(rule["identifier"]) else apps
+            group.add(row)
+            rows.append((row, group, f"{title} {rule['identifier']}".casefold()))
+        apply_filter()
+
+    search.connect("search-changed", apply_filter)
+
+    # -- one rule's page --------------------------------------------------------
+
+    def update(where, rule, field, value):
+        """Save one setting of a rule; False (and a toast) if that failed."""
+        try:
+            save([dict(other, **{field: value}) if other["identifier"] == rule["identifier"] else other
                   for other in read()])
         except (OSError, ValueError) as error:
-            W.toast(p, str(error))
-            refresh()
-            return
-        # In place: rebuilding the list would lose the scroll position and focus
+            W.toast(where, str(error))
+            return False
         rule[field] = value
-        row.set_subtitle(_rule_subtitle(rule))
+        refresh()
+        return True
 
-    def rename(rule, identifier):
+    def rename(where, rule, identifier):
         """Change what a rule matches, keeping its settings."""
         old = rule["identifier"]
         if identifier == old:
-            return True
+            return
         try:
             rules = read()
             check_unique(rules, identifier, ignore=old)
             save([dict(other, identifier=identifier) if other["identifier"] == old else other
                   for other in rules])
         except (OSError, ValueError) as error:
-            W.toast(p, str(error))
-            return False
-        expanded.discard(old)
-        expanded.add(identifier)
-        refresh()
-        return True
-
-    def remove(identifier):
-        try:
-            save([rule for rule in read() if rule["identifier"] != identifier])
-        except (OSError, ValueError) as error:
-            W.toast(p, str(error))
+            W.toast(where, str(error))
             return
-        expanded.discard(identifier)
+        rule["identifier"] = identifier
+        page = where.get_ancestor(Adw.NavigationPage)
+        if page:
+            page.set_title(_rule_title(identifier)[0])
         refresh()
 
-    def match_rows(row, rule):
-        """Match kind and app ID/pattern of an existing rule, editable like its settings."""
+    def remove(where, rule):
+        try:
+            save([other for other in read() if other["identifier"] != rule["identifier"]])
+        except (OSError, ValueError) as error:
+            W.toast(where, str(error))
+            return
+        refresh()
+        nav = where.get_ancestor(Adw.NavigationView)
+        if nav:
+            nav.pop()
+
+    def match_group(d, rule):
+        """Match kind and app ID/pattern, editable like the settings."""
         identifier = rule["identifier"]
         glob = _is_glob(identifier)
+        group = W.group(d, "Applies to")
         match = W.row(Adw.ComboRow, "Match")
         match.set_model(Gtk.StringList.new(["Exact app ID", "App-ID pattern (* and ?)"]))
         match.set_selected(1 if glob else 0)
@@ -416,13 +469,12 @@ def _build_labwc():
         entry.set_text(identifier if glob else _unescape(identifier))
 
         def apply(*_):
-            pattern = match.get_selected() == 1
             try:
-                new = _identifier(entry.get_text(), pattern)
+                new = _identifier(entry.get_text(), match.get_selected() == 1)
             except ValueError as error:
-                W.toast(p, str(error))
+                W.toast(d, str(error))
                 return
-            rename(rule, new)
+            rename(d, rule, new)
 
         def on_match(*_):
             entry.set_title("App-ID pattern" if match.get_selected() == 1 else "App ID")
@@ -438,10 +490,24 @@ def _build_labwc():
             match.set_selected(0) if match.get_selected() else None,
             entry.set_text(app_id), apply())))
         entry.add_suffix(pick)
-        row.add_row(match)
-        row.add_row(entry)
+        group.add(match)
+        group.add(entry)
 
-    def scroll_row(row, rule):
+    def combo_row(d, group, rule, field):
+        _, label, subtitle, options = next(row for row in APP_RULE_ROWS if row[0] == field)
+        combo = W.row(Adw.ComboRow, label, subtitle=subtitle)
+        combo.set_model(Gtk.StringList.new([text for _, text in options]))
+        index = lambda value: next(i for i, (v, _) in enumerate(options) if v == value)  # noqa: E731
+        combo.set_selected(index(rule[field]))
+
+        def changed(*_):
+            value = options[combo.get_selected()][0]
+            if value != rule[field] and not update(d, rule, field, value):
+                combo.set_selected(index(rule[field]))
+        combo.connect("notify::selected", changed)
+        group.add(combo)
+
+    def scroll_row(d, rule):
         """Touchpad scroll speed; saved once typing or clicking pauses, as each
         save reloads labwc."""
         # labwc-wfde takes 0.01 to 10 in hundredths; the buttons step by tenths.
@@ -456,8 +522,8 @@ def _build_labwc():
         def commit():
             pending[0] = 0
             value = round(spin.get_value(), 2)
-            if value != rule.get("touchpad_scroll", 1.0):
-                update(row, rule, "touchpad_scroll", value)
+            if value != rule.get("touchpad_scroll", 1.0) and not update(d, rule, "touchpad_scroll", value):
+                spin.set_value(rule.get("touchpad_scroll", 1.0))
             return False
 
         def changed(*_):
@@ -473,87 +539,96 @@ def _build_labwc():
         spin.connect("unrealize", flush)
         return spin
 
-    def rule_row(rule):
-        identifier = rule["identifier"]
-        title, icon = _rule_title(identifier)
-        row = W.row(Adw.ExpanderRow, title, subtitle=_rule_subtitle(rule))
-        row.add_prefix(Gtk.Image(gicon=icon, pixel_size=32) if icon else
-                       Gtk.Image(icon_name="text-x-generic-symbolic", pixel_size=32))
-        button = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
-                            tooltip_text="Remove rule", css_classes=["flat"])
-        button.connect("clicked", lambda *_: remove(identifier))
-        row.add_suffix(button)
-        match_rows(row, rule)
-        for field, label, subtitle, options in APP_RULE_ROWS:
-            combo = W.row(Adw.ComboRow, label, subtitle=subtitle)
-            combo.set_model(Gtk.StringList.new([text for _, text in options]))
-            combo.set_selected(next(i for i, (value, _) in enumerate(options) if value == rule[field]))
-            combo.connect("notify::selected", lambda c, _, f=field, o=options:
-                          o[c.get_selected()][0] != rule[f] and update(row, rule, f, o[c.get_selected()][0]))
-            row.add_row(combo)
-        row.add_row(scroll_row(row, rule))
-        row.set_expanded(identifier in expanded)
-        row.connect("notify::expanded", lambda r, _: (expanded.add if r.get_expanded()
-                                                       else expanded.discard)(identifier))
-        return row
+    def rule_page(rule):
+        d = W.page()
+        match_group(d, rule)
+        for title, fields in (("Window", ("frame", "titlebar")), ("Display", ("vrr", "tearing"))):
+            group = W.group(d, title)
+            for field in fields:
+                combo_row(d, group, rule, field)
+        W.group(d, "Input").add(scroll_row(d, rule))
+        button = Gtk.Button(label="Remove Rule", halign=Gtk.Align.CENTER, css_classes=["destructive-action", "pill"])
+        button.connect("clicked", lambda *_: remove(d, rule))
+        W.group(d).add(button)
+        return d
 
-    def refresh():
-        for row in rows:
-            current.remove(row)
-        rows.clear()
-        try:
-            rules = read()
-        except (OSError, ValueError) as error:
-            rules = []
-            W.toast(p, str(error))
-        for rule in rules:
-            row = rule_row(rule)
-            current.add(row)
-            rows.append(row)
-        if not rows:
-            row = W.row(Adw.ActionRow, "No WFDE rules", subtitle="Choose a window or add an app ID below")
-            current.add(row)
-            rows.append(row)
+    def open_rule(rule):
+        from wfde.settings.app import navigation_page
+        nav = p.get_ancestor(Adw.NavigationView)
+        if nav:
+            nav.push(navigation_page(_rule_title(rule["identifier"])[0], rule_page(rule)))
 
-    def add_rule(pattern):
-        try:
-            rules = read()
-            if any(rule["identifier"] == pattern for rule in rules):
-                # Already there: open it rather than complain.
-                expanded.add(pattern)
-                refresh()
-                return True
-            check_unique(rules, pattern)
-            save(rules + [{"identifier": pattern}])
-        except (OSError, ValueError) as error:
-            W.toast(p, str(error))
-            return False
-        expanded.add(pattern)
-        refresh()
-        return True
+    # -- adding -----------------------------------------------------------------
 
-    pick_row = W.row(Adw.ActionRow, "Choose a window", subtitle="Add a rule for an app that is open now",
-                     activatable=True)
-    pick_row.add_prefix(Gtk.Image(icon_name="find-location-symbolic"))
-    pick_row.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
-    pick_row.connect("activated", lambda *_: choose_window(p, lambda app_id: add_rule(R.labwc_exact(app_id))))
-    add.add(pick_row)
-    match = W.row(Adw.ComboRow, "Match")
-    match.set_model(Gtk.StringList.new(["Exact app ID", "App-ID pattern (* and ?)"]))
-    match.set_selected(0)
-    add.add(match)
-    entry = W.row(Adw.EntryRow, "App ID or pattern", show_apply_button=True)
+    def add_rule(identifier):
+        """Add a rule and open it; an existing one just opens. Raises on failure."""
+        rules = read()
+        rule = next((rule for rule in rules if rule["identifier"] == identifier), None)
+        if rule is None:
+            check_unique(rules, identifier)
+            save(rules + [{"identifier": identifier}])
+            refresh()
+            rule = next(rule for rule in read() if rule["identifier"] == identifier)
+        open_rule(rule)
 
-    def apply_entry(_entry):
-        try:
-            pattern = _identifier(entry.get_text(), match.get_selected() == 1)
-            check_unique(read(), pattern)
-        except (OSError, ValueError) as error:
-            W.toast(p, str(error))
-            return
-        if add_rule(pattern):
-            entry.set_text("")
-    entry.connect("apply", apply_entry)
-    add.add(entry)
+    def choose(*_):
+        def chosen(app_id):
+            try:
+                add_rule(R.labwc_exact(app_id))
+            except (OSError, ValueError) as error:
+                W.toast(p, str(error))
+        choose_window(p, chosen)
+
+    actions = Gio.SimpleActionGroup()
+    for name, callback in (("choose", choose), ("enter", lambda *_: add_dialog(p, add_rule))):
+        action = Gio.SimpleAction.new(name, None)
+        action.connect("activate", callback)
+        actions.add_action(action)
+    p.insert_action_group("rules", actions)
     refresh()
     return p
+
+
+def add_dialog(parent, add_rule):
+    """Ask for an app ID or pattern; add_rule(identifier) raises on failure."""
+    dialog = Adw.Dialog(title="Add a Rule", content_width=440)
+    view = Adw.ToolbarView()
+    header = Adw.HeaderBar(show_end_title_buttons=False, show_start_title_buttons=False)
+    cancel = Gtk.Button(label="Cancel")
+    cancel.connect("clicked", lambda *_: dialog.close())
+    header.pack_start(cancel)
+    add = Gtk.Button(label="Add", sensitive=False, css_classes=["suggested-action"])
+    header.pack_end(add)
+    view.add_top_bar(header)
+    page = Adw.PreferencesPage()
+    group = Adw.PreferencesGroup(
+        description="Matching is case-insensitive. Patterns support * and ?; backslash escapes literals.")
+    match = W.row(Adw.ComboRow, "Match")
+    match.set_model(Gtk.StringList.new(["Exact app ID", "App-ID pattern (* and ?)"]))
+    entry = W.row(Adw.EntryRow, "App ID or pattern")
+    error = Gtk.Label(xalign=0, wrap=True, visible=False, css_classes=["error"], margin_top=12)
+    group.add(match)
+    group.add(entry)
+    group.add(error)
+    page.add(group)
+    view.set_content(page)
+    dialog.set_child(view)
+
+    def submit(*_):
+        if not entry.get_text().strip():
+            return
+        try:
+            add_rule(_identifier(entry.get_text(), match.get_selected() == 1))
+        except (OSError, ValueError) as e:
+            # The dialog dims toasts, so the error shows here.
+            error.set_text(str(e))
+            error.set_visible(True)
+            return
+        dialog.close()
+
+    entry.connect("changed", lambda *_: (add.set_sensitive(bool(entry.get_text().strip())),
+                                         error.set_visible(False)))
+    entry.connect("entry-activated", submit)
+    add.connect("clicked", submit)
+    dialog.present(parent)
+    return dialog
