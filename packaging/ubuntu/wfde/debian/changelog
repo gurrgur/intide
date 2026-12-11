@@ -1,3 +1,12 @@
+wfde (0.1.0+wfde63) resolute; urgency=medium
+
+  * App rules: own corner radius for an app's outline-only frame, to match
+    the corners the app draws itself.
+  * Require labwc-wfde release 68 (outlineRadius window rule), matching the
+    Arch WFDE 0.1.0-62 pairing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Fri, 11 Dec 2026 01:20:00 +0100
+
 wfde (0.1.0+wfde62) resolute; urgency=medium
 
   * App rules moves to Apps and becomes a list: one line per rule with a
