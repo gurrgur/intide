@@ -54,4 +54,6 @@
     <keybind key="W-C-Right"><action name="GoToDesktop" to="right" wrap="yes" /></keybind>
   </keyboard>
   <mouse><default /></mouse>
+  <!-- Pens with a third button: it clicks as Side (Back), labwc's other buttons keep their defaults. -->
+  <tablet><map button="Stylus3" to="Side" /></tablet>
 </labwc_config>

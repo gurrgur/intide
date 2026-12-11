@@ -22,6 +22,7 @@ const OUTLINE_END: &str = "wfde:outline:end";
 const OVERVIEW_MARKER: &str = "wfde:overview-defaults-v1";
 const APP_WINDOWS_MARKER: &str = "wfde:app-windows-binding-v1";
 const TOUCH_KEYBOARD_MARKER: &str = "wfde:touch-keyboard-binding-v1";
+const STYLUS3_MARKER: &str = "wfde:stylus3-map-v1";
 
 /// Window switcher actions whose filters the switcher settings set.
 const SWITCHER_ACTIONS: &[&str] = &["NextWindow", "PreviousWindow", "NextWindowImmediate", "PreviousWindowImmediate"];
@@ -991,6 +992,7 @@ impl LabwcConfig {
         }
         self.initialize_app_windows_binding();
         self.initialize_touch_keyboard_binding();
+        self.initialize_stylus3_map();
         if self.root.find("windowSwitcher").is_none() {
             let switcher = Element::parse(
                 br#"<windowSwitcher preview="no" outlines="no"><osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T"/></windowSwitcher>"#,
@@ -1051,6 +1053,22 @@ impl LabwcConfig {
                 .sub("action", &[("name", "Execute"), ("command", "wfde-ctl touch-keyboard")]);
         }
         keyboard.children.push(Node::Comment(TOUCH_KEYBOARD_MARKER.into()));
+        self.dirty.insert("rc.xml");
+    }
+
+    /// A pen's third button clicks as Side (labwc maps none by default),
+    /// added once unless the profile maps Stylus3 already.
+    fn initialize_stylus3_map(&mut self) {
+        if self.root.has_comment(STYLUS3_MARKER) {
+            return;
+        }
+        let mapped = self.root.find_all("tablet/map").iter()
+            .any(|m| m.attr("button").is_some_and(|b| b.eq_ignore_ascii_case("Stylus3")));
+        let tablet = self.root.child_or_insert("tablet");
+        if !mapped {
+            tablet.sub("map", &[("button", "Stylus3"), ("to", "Side")]);
+        }
+        tablet.children.push(Node::Comment(STYLUS3_MARKER.into()));
         self.dirty.insert("rc.xml");
     }
 
@@ -1885,6 +1903,23 @@ mod tests {
         c.initialize_preferences().unwrap();
         assert_eq!(c.root.find_all("keyboard/keybind[@key='W-C-o']").len(), 0);
         assert_eq!(c.root.find("keyboard/keybind[@key='C-W-o']/action").unwrap().attr("command"), Some("x"));
+    }
+
+    #[test]
+    fn stylus3_map_once() {
+        let (_dir, mut c) = profile("<labwc_config/>");
+        c.initialize_preferences().unwrap();
+        let map = c.root.find("tablet/map").unwrap();
+        assert_eq!((map.attr("button"), map.attr("to")), (Some("Stylus3"), Some("Side")));
+        // Removed by the user, it stays removed.
+        c.root.find_mut("tablet").unwrap().remove_where(|m| m.name == "map");
+        c.initialize_preferences().unwrap();
+        assert!(c.root.find("tablet/map").is_none());
+        // An existing Stylus3 mapping is kept.
+        let (_dir, mut c) = profile("<labwc_config><tablet><map button=\"stylus3\" to=\"Middle\"/></tablet></labwc_config>");
+        c.initialize_preferences().unwrap();
+        assert_eq!(c.root.find_all("tablet/map").len(), 1);
+        assert_eq!(c.root.find("tablet/map").unwrap().attr("to"), Some("Middle"));
     }
 
     #[test]
