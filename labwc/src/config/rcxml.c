@@ -289,6 +289,7 @@ fill_window_rule(xmlNode *node)
 {
 	struct window_rule *window_rule = znew(*window_rule);
 	window_rule->window_type = LAB_WINDOW_TYPE_INVALID;
+	window_rule->outline_radius = -1;
 	wl_list_append(&rc.window_rules, &window_rule->link);
 	wl_list_init(&window_rule->actions);
 
@@ -367,6 +368,15 @@ fill_window_rule(xmlNode *node)
 			} else {
 				wlr_log(WLR_ERROR, "Invalid value for window rule property "
 					"'touchpadScrollFactor' (expected 0 < factor <= 10): %s", content);
+			}
+		} else if (!strcasecmp(key, "outlineRadius")) {
+			char *end = NULL;
+			long radius = strtol(content, &end, 10);
+			if (end != content && *end == '\0' && radius >= 0 && radius <= 32) {
+				window_rule->outline_radius = radius;
+			} else {
+				wlr_log(WLR_ERROR, "Invalid value for window rule property "
+					"'outlineRadius' (expected 0 to 32): %s", content);
 			}
 		} else if (!strcasecmp(key, "titlebarTheme")) {
 			if (!strcasecmp(content, "light")) {

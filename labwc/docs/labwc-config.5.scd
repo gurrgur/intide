@@ -1620,6 +1620,13 @@ situation.
 	value must be greater than 0 and at most 10; without it the factor
 	is 1.
 
+*<windowRules><windowRule outlineRadius="">* [0-32]
+	*outlineRadius* rounds the outline drawn around the window's own
+	frame (*outlineFrame*) with this radius in pixels instead of
+	*<theme><cornerRadius>*, to match the corners an app draws itself.
+	0 draws square corners. Windows with a titlebar keep
+	*<theme><cornerRadius>*.
+
 *<windowRules><windowRule fixedPosition="">* [yes|no|default]
 	*fixedPosition* disallows interactive move/resize and prevents
 	re-positioning in response to changes in reserved output space, which

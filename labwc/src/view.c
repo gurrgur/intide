@@ -852,12 +852,15 @@ view_minimize(struct view *view, bool minimized)
 int
 view_frame_corner_radius(struct view *view)
 {
-	if (rc.corner_radius <= 0 || view->ssd_mode == LAB_SSD_MODE_NONE
+	/* An outline around the app's own frame can match its corners */
+	int radius = view->outline_frame && view->outline_radius >= 0
+		? view->outline_radius : rc.corner_radius;
+	if (radius <= 0 || view->ssd_mode == LAB_SSD_MODE_NONE
 			|| view->fullscreen || view->maximized == VIEW_AXIS_BOTH
 			|| view_is_tiled(view)) {
 		return 0;
 	}
-	return rc.corner_radius;
+	return radius;
 }
 
 /* Restore from a compositor-owned surface (overview) without the regular
@@ -1724,6 +1727,7 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
 	view->outline_frame = outline;
 	view->ssd_rule_decoration = window_rules_get_property(view, "serverDecoration");
 	view->ssd_rule_outline = window_rules_get_property(view, "outlineFrame");
+	view->outline_radius = window_rules_get_outline_radius(view);
 	if (mode == view->ssd_mode) {
 		return;
 	}

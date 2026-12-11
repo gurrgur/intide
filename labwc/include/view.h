@@ -197,6 +197,8 @@ struct view {
 	bool outline_frame; /* BORDER added around a selected CSD, not a titlebar. */
 	/* serverDecoration and outlineFrame rules when ssd_mode was last chosen */
 	int ssd_rule_decoration, ssd_rule_outline;
+	/* outlineRadius rule when ssd_mode was last chosen, -1: none */
+	int outline_radius;
 	enum ssd_preference ssd_preference;
 	bool shaded;
 	bool minimized;

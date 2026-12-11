@@ -55,6 +55,7 @@ struct window_rule {
 	enum window_rule_tearing allow_tearing;
 	enum theme_variant titlebar_theme; /* DEFAULT: unspecified */
 	double touchpad_scroll_factor; /* 0: unspecified */
+	int outline_radius; /* -1: unspecified */
 
 	struct wl_list link; /* struct rcxml.window_rules */
 };
@@ -67,6 +68,8 @@ enum property window_rules_get_property(struct view *view, const char *property)
 enum theme_variant window_rules_get_titlebar_theme(struct view *view);
 /* The touchpadScrollFactor of the last matching rule that sets one, else 1 */
 double window_rules_get_touchpad_scroll_factor(struct view *view);
+/* The outlineRadius of the last matching rule that sets one, else -1 */
+int window_rules_get_outline_radius(struct view *view);
 enum window_rule_tearing window_rules_get_tearing(struct view *view);
 
 #endif /* LABWC_WINDOW_RULES_H */

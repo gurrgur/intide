@@ -94,6 +94,18 @@ window_rules_get_tearing(struct view *view)
 	return LAB_RULE_TEARING_UNSPECIFIED;
 }
 
+int
+window_rules_get_outline_radius(struct view *view)
+{
+	struct window_rule *rule;
+	wl_list_for_each_reverse(rule, &rc.window_rules, link) {
+		if (rule->outline_radius >= 0 && view_matches_rule(rule, view)) {
+			return rule->outline_radius;
+		}
+	}
+	return -1;
+}
+
 enum property
 window_rules_get_property(struct view *view, const char *property)
 {
