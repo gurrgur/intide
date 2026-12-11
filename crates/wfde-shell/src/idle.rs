@@ -172,7 +172,7 @@ impl Idle {
             return;
         }
         let argv: Vec<&Path> = locker.split_whitespace().map(Path::new).collect();
-        if let Err(e) = glib::spawn_async(None::<&Path>, &argv, &[] as &[&Path], glib::SpawnFlags::SEARCH_PATH, None) {
+        if let Err(e) = wfde_common::apps::spawn_child(&argv, glib::SpawnFlags::SEARCH_PATH) {
             eprintln!("wfde: could not lock: {}", e.message());
         }
     }
@@ -208,7 +208,7 @@ impl Idle {
         let locker = locker();
         argv.extend(["lock".into(), format!("pgrep -x {} >/dev/null || {locker}", locker_process(&locker))]);
         let paths: Vec<&Path> = argv.iter().map(Path::new).collect();
-        match glib::spawn_async(None::<&Path>, &paths, &[] as &[&Path], glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD, None) {
+        match wfde_common::apps::spawn_child(&paths, glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD) {
             Ok(pid) => {
                 self.pid.set(Some(pid));
                 let weak = self.weak.borrow().clone();

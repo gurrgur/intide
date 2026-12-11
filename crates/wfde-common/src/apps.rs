@@ -251,17 +251,9 @@ pub fn launch(app: &gio_unix::DesktopAppInfo, uris: &[&str], action: Option<&str
     }
 }
 
-/// Run a command detached in its own scope. A single string runs through `/bin/sh -c`.
-pub fn spawn(argv: &[&str], name: Option<&str>) -> bool {
-    let (argv, default_name): (Vec<String>, String) = if argv.len() == 1 && argv[0].contains(char::is_whitespace) {
-        let first = argv[0].split_whitespace().next().unwrap_or("cmd").to_owned();
-        (vec!["/bin/sh".into(), "-c".into(), argv[0].to_owned()], first)
-    } else {
-        let first = argv.first().map(|a| Path::new(a).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_default();
-        (argv.iter().map(|s| s.to_string()).collect(), first)
-    };
-    let name = name.map(str::to_owned).unwrap_or(default_name);
-    let paths: Vec<&Path> = argv.iter().map(Path::new).collect();
+/// `glib::spawn_async` with the shell's environment. glib-rs always passes
+/// envp, so an empty slice would start the child with no environment at all.
+pub fn spawn_child(argv: &[&Path], flags: glib::SpawnFlags) -> Result<glib::Pid, glib::Error> {
     // Children must not inherit the layer-shell preload.
     let envp: Vec<std::ffi::OsString> = std::env::vars_os()
         .filter(|(k, v)| !(k == "LD_PRELOAD" && v.to_string_lossy().contains("libgtk4-layer-shell")))
@@ -273,7 +265,21 @@ pub fn spawn(argv: &[&str], name: Option<&str>) -> bool {
         })
         .collect();
     let env_paths: Vec<&Path> = envp.iter().map(Path::new).collect();
-    match glib::spawn_async(None::<&Path>, &paths, &env_paths, glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD, None) {
+    glib::spawn_async(None::<&Path>, argv, &env_paths, flags, None)
+}
+
+/// Run a command detached in its own scope. A single string runs through `/bin/sh -c`.
+pub fn spawn(argv: &[&str], name: Option<&str>) -> bool {
+    let (argv, default_name): (Vec<String>, String) = if argv.len() == 1 && argv[0].contains(char::is_whitespace) {
+        let first = argv[0].split_whitespace().next().unwrap_or("cmd").to_owned();
+        (vec!["/bin/sh".into(), "-c".into(), argv[0].to_owned()], first)
+    } else {
+        let first = argv.first().map(|a| Path::new(a).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_default();
+        (argv.iter().map(|s| s.to_string()).collect(), first)
+    };
+    let name = name.map(str::to_owned).unwrap_or(default_name);
+    let paths: Vec<&Path> = argv.iter().map(Path::new).collect();
+    match spawn_child(&paths, glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD) {
         Ok(pid) => {
             glib::child_watch_add_local(pid, |_, _| {});
             let base = Path::new(&name).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name);
@@ -329,5 +335,19 @@ pub fn launch_preferred(kind: &str, uris: &[&str]) -> bool {
 pub fn open_uri(uri: &str) {
     if let Err(e) = gio::AppInfo::launch_default_for_uri(uri, context().as_ref()) {
         eprintln!("wfde: cannot open {uri}: {}", e.message());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spawn_child_inherits_environment() {
+        let argv = [Path::new("/bin/sh"), Path::new("-c"), Path::new("[ -n \"$PATH\" ] && [ -n \"$HOME\" ]")];
+        let pid = spawn_child(&argv, glib::SpawnFlags::DO_NOT_REAP_CHILD).unwrap();
+        let mut status = 0;
+        assert_eq!(unsafe { libc::waitpid(pid.0, &mut status, 0) }, pid.0);
+        assert!(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0, "child saw no environment");
     }
 }

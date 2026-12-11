@@ -70,8 +70,7 @@ impl NightLight {
             vec!["gammastep".into(), "-c".into(), conf.to_string_lossy().into_owned()]
         };
         let argv: Vec<&std::path::Path> = argv.iter().map(std::path::Path::new).collect();
-        match glib::spawn_async(None::<&std::path::Path>, &argv, &[] as &[&std::path::Path],
-                glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD, None) {
+        match wfde_common::apps::spawn_child(&argv, glib::SpawnFlags::SEARCH_PATH | glib::SpawnFlags::DO_NOT_REAP_CHILD) {
             Ok(pid) => {
                 self.pid.set(Some(pid));
                 let weak = Rc::downgrade(self);
