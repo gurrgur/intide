@@ -154,8 +154,9 @@ if unitdir == ''
     unitdir = prefix / 'lib' / 'systemd' / 'user'
 endif
 install_data('session/systemd/wfde-session.target', install_dir: unitdir)
-install_data('session/systemd/xiccd-wfde.conf', install_dir: unitdir / 'app-xiccd@autostart.service.d',
-             rename: 'wfde.conf')
+# A script, not install_data: meson turns the backslash in \x2d into a path separator.
+meson.add_install_script('sh', '-c', 'for u in "$@"; do install -Dm644 "$MESON_SOURCE_ROOT/session/systemd/skip-in-wfde.conf" "$DESTDIR$0/$u.d/wfde.conf" || exit; done',
+                         unitdir, 'app-xiccd@autostart.service', 'app-light\\x2dlocker@autostart.service')
 foreach unit : ['wfde-shell.service', 'wfde-polkit-agent.service', 'wfde-kanshi.service']
     configure_file(input: 'session/systemd' / unit, output: unit,
                    configuration: conf, install: true, install_dir: unitdir)
