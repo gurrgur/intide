@@ -1,3 +1,12 @@
+wfde (0.1.0+wfde65) resolute; urgency=medium
+
+  * Touch keyboard: tapping a text field with a finger or pen shows it; it
+    hides when the field loses focus. Pens with a third button click Side.
+  * Require labwc-wfde release 69 (wfde-osk-v1), matching the Arch WFDE
+    0.1.0-64 pairing.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Fri, 11 Dec 2026 02:40:00 +0100
+
 wfde (0.1.0+wfde64) resolute; urgency=medium
 
   * Touch keyboard: a laptop layout with F keys, Tab and modifiers, from
