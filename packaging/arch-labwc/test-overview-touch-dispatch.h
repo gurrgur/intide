@@ -51,6 +51,7 @@ bool wlr_surface_accepts_touch(struct wlr_surface *surface, struct wlr_seat *sea
 void wlr_cursor_warp_absolute(struct wlr_cursor *cursor, struct wlr_input_device *device, double x, double y)
 { (void)cursor; (void)device; (void)x; (void)y; ++client_touch_events; }
 void wlr_seat_pointer_notify_clear_focus(struct wlr_seat *seat) { (void)seat; }
+void osk_control_press(struct wlr_surface *s, double x, double y) { (void)s; (void)x; (void)y; }
 
 static void test_touch_dispatch(void)
 {

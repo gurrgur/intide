@@ -1266,6 +1266,20 @@ index 2c161b7..6ea21ad 100644
  void gestures_init(struct seat *seat);
  void gestures_finish(struct seat *seat);
  
+diff --git a/include/input/ime.h b/include/input/ime.h
+index 046e092..c083ad9 100644
+--- a/include/input/ime.h
++++ b/include/input/ime.h
+@@ -84,6 +84,9 @@ struct input_method_relay *input_method_relay_create(struct seat *seat);
+ 
+ void input_method_relay_finish(struct input_method_relay *relay);
+ 
++/* Send enter/leave to text-inputs again, e.g. as the touch keyboard comes or goes */
++void input_method_relay_update_focus(struct input_method_relay *relay);
++
+ /* Updates currently focused surface. Surface must belong to the same seat. */
+ void input_method_relay_set_focus(struct input_method_relay *relay,
+ 	struct wlr_surface *surface);
 diff --git a/include/input/overview-gesture.h b/include/input/overview-gesture.h
 new file mode 100644
 index 0000000..0f42e57
@@ -1589,6 +1603,32 @@ index 3d546ef..6136303 100644
  	bool is_pipemenu_child;
  	bool align_left;
  	bool has_icons;
+diff --git a/include/osk-control.h b/include/osk-control.h
+new file mode 100644
+index 0000000..d89db2e
+--- /dev/null
++++ b/include/osk-control.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef LABWC_OSK_CONTROL_H
++#define LABWC_OSK_CONTROL_H
++
++#include <stdbool.h>
++
++struct wlr_surface;
++struct wlr_text_input_v3;
++
++/* wfde-osk-v1: tells the touch keyboard when a tap focused a text field. */
++void osk_control_init(void);
++void osk_control_finish(void);
++/* Whether a touch keyboard is listening: text-inputs get focus then */
++bool osk_control_active(void);
++/* A touch or pen-tip press at layout coordinates, over surface (or NULL) */
++void osk_control_press(struct wlr_surface *surface, double lx, double ly);
++/* A text input was enabled or committed (enabled), or disabled or destroyed */
++void osk_control_text_input(struct wlr_text_input_v3 *input, bool enabled);
++
++#endif /* LABWC_OSK_CONTROL_H */
 diff --git a/include/output.h b/include/output.h
 index c17defa..4f6bce4 100644
 --- a/include/output.h
@@ -2436,13 +2476,14 @@ index 283cbb5..883f51d 100644
  
  install_data('data/labwc-portals.conf', install_dir: get_option('datadir') / 'xdg-desktop-portal')
 diff --git a/protocols/meson.build b/protocols/meson.build
-index 928bd60..27b01d3 100644
+index 928bd60..58580ae 100644
 --- a/protocols/meson.build
 +++ b/protocols/meson.build
-@@ -14,6 +14,7 @@ wayland_scanner_server = generator(
+@@ -14,6 +14,8 @@ wayland_scanner_server = generator(
  )
  
  server_protocols = [
++	'wfde-osk-v1.xml',
 +	'wfde-overview-v1.xml',
  	'wlr-layer-shell-unstable-v1.xml',
  	'wlr-output-power-management-unstable-v1.xml',
@@ -2564,6 +2605,31 @@ index 0000000..5095c91
 +      <arg name="seat" type="object" interface="wl_seat"/>
 +      <arg name="id" type="new_id" interface="zwp_virtual_keyboard_v1"/>
 +    </request>
++  </interface>
++</protocol>
+diff --git a/protocols/wfde-osk-v1.xml b/protocols/wfde-osk-v1.xml
+new file mode 100644
+index 0000000..e48cd16
+--- /dev/null
++++ b/protocols/wfde-osk-v1.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="wfde_osk_v1">
++  <copyright>Copyright 2026 WFDE contributors. MIT license.</copyright>
++  <interface name="wfde_osk_v1" version="1">
++    <description summary="when to show the WFDE touch keyboard">
++      Tells the shell's touch keyboard when a text field was focused by a
++      tap: show is sent when an app enables text input (text-input-v3), or
++      commits it enabled, within a second of a touch or pen-tip press on one
++      of its surfaces, once per press. hide is sent when that text input is
++      disabled or destroyed. Mouse clicks and keyboard focus changes never
++      show the keyboard. No text, content or geometry is exposed.
++    </description>
++    <request name="destroy" type="destructor"/>
++    <event name="show">
++      <arg name="output" type="string" summary="name of the output that was tapped"/>
++    </event>
++    <event name="hide"/>
 +  </interface>
 +</protocol>
 diff --git a/protocols/wfde-overview-v1.xml b/protocols/wfde-overview-v1.xml
@@ -4963,6 +5029,98 @@ index 6b488ed..2c670a2 100644
  	wl_list_remove(&seat->pinch_begin.link);
  	wl_list_remove(&seat->pinch_update.link);
  	wl_list_remove(&seat->pinch_end.link);
+diff --git a/src/input/ime.c b/src/input/ime.c
+index 1758d1c..65bfda0 100644
+--- a/src/input/ime.c
++++ b/src/input/ime.c
+@@ -16,6 +16,7 @@
+ #include "input/keyboard.h"
+ #include "labwc.h"
+ #include "node.h"
++#include "osk-control.h"
+ #include "output.h"
+ 
+ #define SAME_CLIENT(wlr_obj1, wlr_obj2) \
+@@ -143,8 +144,9 @@ update_active_text_input(struct input_method_relay *relay)
+ /*
+  * Updates focused surface of text-inputs and sends enter/leave events to
+  * the text-inputs whose focused surface is changed.
+- * When input-method is present, text-inputs whose client is the same as the
+- * relay's focused surface also have that focused surface. Clients can then
++ * When input-method or WFDE's touch keyboard is present, text-inputs whose
++ * client is the same as the relay's focused surface also have that focused
++ * surface (the touch keyboard learns of tapped text fields). Clients can then
+  * send enable request on a text-input which has the focused surface to make
+  * the text-input active and start communicating with input-method.
+  */
+@@ -156,7 +158,8 @@ update_text_inputs_focused_surface(struct input_method_relay *relay)
+ 		struct wlr_text_input_v3 *input = text_input->input;
+ 
+ 		struct wlr_surface *new_focused_surface;
+-		if (relay->input_method && relay->focused_surface
++		if ((relay->input_method || osk_control_active())
++				&& relay->focused_surface
+ 				&& SAME_CLIENT(input, relay->focused_surface)) {
+ 			new_focused_surface = relay->focused_surface;
+ 		} else {
+@@ -167,6 +170,8 @@ update_text_inputs_focused_surface(struct input_method_relay *relay)
+ 			continue;
+ 		}
+ 		if (input->focused_surface) {
++			/* Enabled stays set until the client disables it */
++			osk_control_text_input(input, false);
+ 			wlr_text_input_v3_send_leave(input);
+ 		}
+ 		if (new_focused_surface) {
+@@ -484,6 +489,7 @@ handle_text_input_enable(struct wl_listener *listener, void *data)
+ 		wl_container_of(listener, text_input, enable);
+ 	struct input_method_relay *relay = text_input->relay;
+ 
++	osk_control_text_input(text_input->input, true);
+ 	update_active_text_input(relay);
+ 	if (relay->active_text_input == text_input) {
+ 		update_popups_position(relay);
+@@ -496,6 +502,7 @@ handle_text_input_disable(struct wl_listener *listener, void *data)
+ {
+ 	struct text_input *text_input =
+ 		wl_container_of(listener, text_input, disable);
++	osk_control_text_input(text_input->input, false);
+ 	/*
+ 	 * When the focus is moved between surfaces from different clients and
+ 	 * then the old client sends "disable" event, the relay ignores it and
+@@ -511,6 +518,10 @@ handle_text_input_commit(struct wl_listener *listener, void *data)
+ 		wl_container_of(listener, text_input, commit);
+ 	struct input_method_relay *relay = text_input->relay;
+ 
++	/* Tapping a field that is already focused re-enables it (a commit) */
++	if (text_input->input->current_enabled) {
++		osk_control_text_input(text_input->input, true);
++	}
+ 	if (relay->active_text_input == text_input) {
+ 		update_popups_position(relay);
+ 		send_state_to_input_method(relay);
+@@ -522,6 +533,7 @@ handle_text_input_destroy(struct wl_listener *listener, void *data)
+ {
+ 	struct text_input *text_input =
+ 		wl_container_of(listener, text_input, destroy);
++	osk_control_text_input(text_input->input, false);
+ 	wl_list_remove(&text_input->enable.link);
+ 	wl_list_remove(&text_input->disable.link);
+ 	wl_list_remove(&text_input->commit.link);
+@@ -606,6 +618,13 @@ input_method_relay_finish(struct input_method_relay *relay)
+ 	free(relay);
+ }
+ 
++void
++input_method_relay_update_focus(struct input_method_relay *relay)
++{
++	update_text_inputs_focused_surface(relay);
++	update_active_text_input(relay);
++}
++
+ void
+ input_method_relay_set_focus(struct input_method_relay *relay,
+ 		struct wlr_surface *surface)
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
 index 3688414..fc47e88 100644
 --- a/src/input/keyboard.c
@@ -5171,10 +5329,18 @@ index 7c52278..e65261a 100644
  	if (!rc.tablet.force_mouse_emulation
  			&& pad->pad_v2 && pad->current_surface) {
 diff --git a/src/input/tablet.c b/src/input/tablet.c
-index 139b456..e8b71cf 100644
+index 139b456..76bd702 100644
 --- a/src/input/tablet.c
 +++ b/src/input/tablet.c
-@@ -100,6 +100,18 @@ tablet_tool_create(struct seat *seat,
+@@ -18,6 +18,7 @@
+ #include "input/cursor.h"
+ #include "input/tablet-pad.h"
+ #include "labwc.h"
++#include "osk-control.h"
+ #include "idle.h"
+ #include "action.h"
+ #include "view.h"
+@@ -100,6 +101,18 @@ tablet_tool_create(struct seat *seat,
  	return tool;
  }
  
@@ -5193,7 +5359,7 @@ index 139b456..e8b71cf 100644
  static enum lab_motion
  tool_motion_mode(enum lab_motion motion, struct wlr_tablet_tool *tool)
  {
-@@ -207,19 +219,22 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
+@@ -207,19 +220,22 @@ tablet_get_coords(struct drawing_tablet *tablet, struct drawing_tablet_tool *too
  	*y = tool->y;
  	*dx = tool->dx;
  	*dy = tool->dy;
@@ -5223,7 +5389,7 @@ index 139b456..e8b71cf 100644
  		return NULL;
  	}
  
-@@ -271,6 +286,7 @@ notify_motion(struct drawing_tablet *tablet, struct drawing_tablet_tool *tool,
+@@ -271,6 +287,7 @@ notify_motion(struct drawing_tablet *tablet, struct drawing_tablet_tool *tool,
  
  	switch (tool->motion_mode) {
  	case LAB_MOTION_ABSOLUTE:
@@ -5231,7 +5397,7 @@ index 139b456..e8b71cf 100644
  		wlr_cursor_warp_absolute(tablet->seat->cursor,
  			tablet->wlr_input_device, x, y);
  		break;
-@@ -330,7 +346,6 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -330,7 +347,6 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool proximity event before tablet create");
  		return;
  	}
@@ -5239,7 +5405,7 @@ index 139b456..e8b71cf 100644
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
  
-@@ -352,15 +367,16 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -352,15 +368,16 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  	 * here and second one until it is effectively applied, probably because of
  	 * how lininput applies pressure range changes internally.
  	 */
@@ -5260,7 +5426,7 @@ index 139b456..e8b71cf 100644
  		}
  	}
  #endif
-@@ -372,7 +388,7 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
+@@ -372,7 +389,7 @@ handle_tablet_tool_proximity(struct wl_listener *listener, void *data)
  	 * specific axis like pressure or distance.
  	 */
  	tool->force_mouse_emulation = ev->tool->type == WLR_TABLET_TOOL_TYPE_MOUSE;
@@ -5269,7 +5435,7 @@ index 139b456..e8b71cf 100644
  
  	/*
  	 * Reset relative coordinates and axis, we don't want to move the
-@@ -421,7 +437,6 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+@@ -421,7 +438,6 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool axis event before tablet create");
  		return;
  	}
@@ -5277,7 +5443,7 @@ index 139b456..e8b71cf 100644
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
  
-@@ -504,7 +519,8 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+@@ -504,7 +520,8 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  			 */
  			double tilt_x = tool->tilt_x;
  			double tilt_y = tool->tilt_y;
@@ -5287,7 +5453,7 @@ index 139b456..e8b71cf 100644
  
  			wlr_tablet_v2_tablet_tool_notify_tilt(tool->tool_v2,
  				tilt_x, tilt_y);
-@@ -530,6 +546,7 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
+@@ -530,6 +547,7 @@ handle_tablet_tool_axis(struct wl_listener *listener, void *data)
  
  			switch (tool->motion_mode) {
  			case LAB_MOTION_ABSOLUTE:
@@ -5295,7 +5461,7 @@ index 139b456..e8b71cf 100644
  				cursor_emulate_move_absolute(tablet->seat,
  					&ev->tablet->base,
  					x, y, ev->time_msec);
-@@ -591,7 +608,6 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
+@@ -591,7 +609,6 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool tip event before tablet create");
  		return;
  	}
@@ -5303,7 +5469,21 @@ index 139b456..e8b71cf 100644
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
  
-@@ -670,7 +686,6 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
+@@ -658,6 +675,13 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
+ 				ev->time_msec);
+ 		}
+ 	}
++
++	/* A pen tap on a text field shows the touch keyboard, as a touch does */
++	if (ev->state == WLR_TABLET_TOOL_TIP_DOWN) {
++		osk_control_press(surface ? surface
++			: tablet->seat->wlr_seat->pointer_state.focused_surface,
++			tablet->seat->cursor->x, tablet->seat->cursor->y);
++	}
+ }
+ 
+ static void
+@@ -670,7 +694,6 @@ handle_tablet_tool_button(struct wl_listener *listener, void *data)
  		wlr_log(WLR_DEBUG, "tool button event before tablet create");
  		return;
  	}
@@ -5311,7 +5491,7 @@ index 139b456..e8b71cf 100644
  	idle_manager_notify_activity(tablet->seat->wlr_seat);
  	cursor_set_visible(tablet->seat, /* visible */ true);
  
-@@ -758,6 +773,18 @@ tablet_create(struct seat *seat, struct wlr_input_device *wlr_device)
+@@ -758,6 +781,18 @@ tablet_create(struct seat *seat, struct wlr_input_device *wlr_device)
  	tablet_pad_attach_tablet(tablet->seat);
  }
  
@@ -5331,20 +5511,21 @@ index 139b456..e8b71cf 100644
  tablet_init(struct seat *seat)
  {
 diff --git a/src/input/touch.c b/src/input/touch.c
-index 31a3ea4..ad22a5d 100644
+index 31a3ea4..e774d56 100644
 --- a/src/input/touch.c
 +++ b/src/input/touch.c
-@@ -14,7 +14,9 @@
+@@ -14,7 +14,10 @@
  #include "config/rcxml.h"
  #include "config/touch.h"
  #include "idle.h"
 +#include "input/cursor.h"
  #include "labwc.h"
++#include "osk-control.h"
 +#include "overview.h"
  #include "ssd.h"
  #include "view.h"
  
-@@ -24,9 +26,26 @@ struct touch_point {
+@@ -24,9 +27,26 @@ struct touch_point {
  	uint32_t x_offset;
  	uint32_t y_offset;
  	struct wlr_surface *surface;
@@ -5371,7 +5552,7 @@ index 31a3ea4..ad22a5d 100644
  static struct wlr_surface *
  touch_get_coords(struct seat *seat, struct wlr_touch *touch, double x, double y,
  		double *x_offset, double *y_offset)
-@@ -91,6 +110,16 @@ handle_touch_motion(struct wl_listener *listener, void *data)
+@@ -91,6 +111,16 @@ handle_touch_motion(struct wl_listener *listener, void *data)
  	struct touch_point *touch_point;
  	wl_list_for_each(touch_point, &seat->touch_points, link) {
  		if (touch_point->touch_id == event->touch_id) {
@@ -5388,7 +5569,7 @@ index 31a3ea4..ad22a5d 100644
  			if (touch_point->surface) {
  				/* Convert coordinates: first [0, 1] => layout */
  				double lx, ly;
-@@ -102,6 +131,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
+@@ -102,6 +132,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
  				double sy = ly - touch_point->y_offset;
  
  				if (touch_point_count == 1) {
@@ -5396,7 +5577,7 @@ index 31a3ea4..ad22a5d 100644
  					wlr_cursor_warp_absolute(seat->cursor, &event->touch->base,
  						event->x, event->y);
  				}
-@@ -109,6 +139,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
+@@ -109,6 +140,7 @@ handle_touch_motion(struct wl_listener *listener, void *data)
  					event->touch_id, sx, sy);
  			} else {
  				if (touch_point_count == 1) {
@@ -5404,7 +5585,7 @@ index 31a3ea4..ad22a5d 100644
  					cursor_emulate_move_absolute(seat, &event->touch->base,
  						event->x, event->y, event->time_msec);
  				}
-@@ -123,7 +154,9 @@ handle_touch_frame(struct wl_listener *listener, void *data)
+@@ -123,7 +155,9 @@ handle_touch_frame(struct wl_listener *listener, void *data)
  {
  	struct seat *seat = wl_container_of(listener, seat, touch_frame);
  
@@ -5415,7 +5596,7 @@ index 31a3ea4..ad22a5d 100644
  }
  
  static void
-@@ -137,8 +170,11 @@ handle_touch_down(struct wl_listener *listener, void *data)
+@@ -137,8 +171,11 @@ handle_touch_down(struct wl_listener *listener, void *data)
  	/* Compute layout => surface offset and save for this touch point */
  	struct touch_point *touch_point = znew(*touch_point);
  	double x_offset = 0.0, y_offset = 0.0;
@@ -5429,7 +5610,7 @@ index 31a3ea4..ad22a5d 100644
  	touch_point->touch_id = event->touch_id;
  	touch_point->x_offset = x_offset;
  	touch_point->y_offset = y_offset;
-@@ -146,6 +182,14 @@ handle_touch_down(struct wl_listener *listener, void *data)
+@@ -146,6 +183,14 @@ handle_touch_down(struct wl_listener *listener, void *data)
  	wl_list_insert(&seat->touch_points, &touch_point->link);
  	int touch_point_count = wl_list_length(&seat->touch_points);
  
@@ -5444,7 +5625,7 @@ index 31a3ea4..ad22a5d 100644
  	/* hide the cursor when starting touch input */
  	cursor_set_visible(seat, /* visible */ false);
  
-@@ -174,6 +218,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
+@@ -174,6 +219,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
  		}
  
  		if (touch_point_count == 1) {
@@ -5452,7 +5633,7 @@ index 31a3ea4..ad22a5d 100644
  			wlr_cursor_warp_absolute(seat->cursor, &event->touch->base,
  				event->x, event->y);
  		}
-@@ -181,6 +226,7 @@ handle_touch_down(struct wl_listener *listener, void *data)
+@@ -181,12 +227,20 @@ handle_touch_down(struct wl_listener *listener, void *data)
  			event->time_msec, event->touch_id, sx, sy);
  	} else {
  		if (touch_point_count == 1) {
@@ -5460,7 +5641,20 @@ index 31a3ea4..ad22a5d 100644
  			cursor_emulate_move_absolute(seat, &event->touch->base,
  				event->x, event->y, event->time_msec);
  		}
-@@ -201,7 +247,11 @@ handle_touch_up(struct wl_listener *listener, void *data)
+ 		cursor_emulate_button(seat, BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED,
+ 			event->time_msec);
+ 	}
++
++	/* A tap on a text field shows the touch keyboard */
++	double lx, ly;
++	wlr_cursor_absolute_to_layout_coords(seat->cursor,
++		&event->touch->base, event->x, event->y, &lx, &ly);
++	osk_control_press(touch_point->surface ? touch_point->surface
++		: seat->wlr_seat->pointer_state.focused_surface, lx, ly);
+ }
+ 
+ static void
+@@ -201,7 +255,11 @@ handle_touch_up(struct wl_listener *listener, void *data)
  	struct touch_point *touch_point, *tmp;
  	wl_list_for_each_safe(touch_point, tmp, &seat->touch_points, link) {
  		if (touch_point->touch_id == event->touch_id) {
@@ -5473,7 +5667,7 @@ index 31a3ea4..ad22a5d 100644
  				wlr_seat_touch_notify_up(seat->wlr_seat, event->time_msec,
  					event->touch_id);
  			} else {
-@@ -216,6 +266,47 @@ handle_touch_up(struct wl_listener *listener, void *data)
+@@ -216,6 +274,47 @@ handle_touch_up(struct wl_listener *listener, void *data)
  	}
  }
  
@@ -5521,7 +5715,7 @@ index 31a3ea4..ad22a5d 100644
  void
  touch_init(struct seat *seat)
  {
-@@ -223,6 +314,8 @@ touch_init(struct seat *seat)
+@@ -223,6 +322,8 @@ touch_init(struct seat *seat)
  	CONNECT_SIGNAL(seat->cursor, seat, touch_up);
  	CONNECT_SIGNAL(seat->cursor, seat, touch_motion);
  	CONNECT_SIGNAL(seat->cursor, seat, touch_frame);
@@ -5530,7 +5724,7 @@ index 31a3ea4..ad22a5d 100644
  }
  
  void
-@@ -232,4 +325,5 @@ touch_finish(struct seat *seat)
+@@ -232,4 +333,5 @@ touch_finish(struct seat *seat)
  	wl_list_remove(&seat->touch_up.link);
  	wl_list_remove(&seat->touch_motion.link);
  	wl_list_remove(&seat->touch_frame.link);
@@ -6044,7 +6238,7 @@ index c0e93c5..69e1541 100644
  		item_add_action(item, "Close");
  	}
 diff --git a/src/meson.build b/src/meson.build
-index 05163cf..86df444 100644
+index 05163cf..1ca8963 100644
 --- a/src/meson.build
 +++ b/src/meson.build
 @@ -1,6 +1,7 @@
@@ -6055,18 +6249,19 @@ index 05163cf..86df444 100644
    'debug.c',
    'desktop.c',
    'dnd.c',
-@@ -15,6 +16,10 @@ labwc_sources = files(
+@@ -15,6 +16,11 @@ labwc_sources = files(
    'output-state.c',
    'output-virtual.c',
    'overlay.c',
 +  'overview.c',
 +  'perf.c',
 +  'overview-control.c',
++  'osk-control.c',
 +  'overview-layout.c',
    'placement.c',
    'regions.c',
    'resistance.c',
-@@ -30,6 +35,7 @@ labwc_sources = files(
+@@ -30,6 +36,7 @@ labwc_sources = files(
    'view.c',
    'view-impl-common.c',
    'window-rules.c',
@@ -6074,6 +6269,155 @@ index 05163cf..86df444 100644
    'workspaces.c',
    'xdg.c',
    'xdg-popup.c',
+diff --git a/src/osk-control.c b/src/osk-control.c
+new file mode 100644
+index 0000000..d8a3aea
+--- /dev/null
++++ b/src/osk-control.c
+@@ -0,0 +1,143 @@
++// SPDX-License-Identifier: GPL-2.0-only
++#include <stdlib.h>
++#include <time.h>
++#include <wayland-server-core.h>
++#include <wlr/types/wlr_compositor.h>
++#include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_output_layout.h>
++#include <wlr/types/wlr_text_input_v3.h>
++#include <wlr/util/log.h>
++#include "common/mem.h"
++#include "input/ime.h"
++#include "labwc.h"
++#include "osk-control.h"
++#include "wfde-osk-v1-protocol.h"
++
++/* A text field focused this long after the press still counts as tapped */
++#define TAP_TIMEOUT_MS 1000
++
++static struct wl_global *osk_global;
++static struct wl_list resources;
++
++static struct {
++	struct wl_client *client; /* NULL: no press pending */
++	char *output;
++	int64_t time_ms;
++} press;
++
++/* The text input the keyboard was shown for; its end hides it */
++static struct wlr_text_input_v3 *shown_input;
++
++static int64_t
++now_ms(void)
++{
++	struct timespec now;
++	clock_gettime(CLOCK_MONOTONIC, &now);
++	return (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
++}
++
++void
++osk_control_press(struct wlr_surface *surface, double lx, double ly)
++{
++	struct wlr_output *output =
++		wlr_output_layout_output_at(server.output_layout, lx, ly);
++	free(press.output);
++	press.output = NULL;
++	press.client = NULL;
++	if (!surface || !output || wl_list_empty(&resources)) {
++		return;
++	}
++	press.client = wl_resource_get_client(surface->resource);
++	press.output = xstrdup(output->name);
++	press.time_ms = now_ms();
++}
++
++void
++osk_control_text_input(struct wlr_text_input_v3 *input, bool enabled)
++{
++	struct wl_resource *resource;
++	if (!enabled) {
++		if (input == shown_input) {
++			shown_input = NULL;
++			wl_resource_for_each(resource, &resources) {
++				wfde_osk_v1_send_hide(resource);
++			}
++		}
++		return;
++	}
++	if (!press.client || !press.output || !input->focused_surface
++			|| wl_resource_get_client(input->resource) != press.client
++			|| now_ms() - press.time_ms > TAP_TIMEOUT_MS) {
++		return;
++	}
++	/* Once per press */
++	press.client = NULL;
++	shown_input = input;
++	wl_resource_for_each(resource, &resources) {
++		wfde_osk_v1_send_show(resource, press.output);
++	}
++}
++
++bool
++osk_control_active(void)
++{
++	return osk_global && !wl_list_empty(&resources);
++}
++
++static void
++handle_destroy(struct wl_client *client, struct wl_resource *resource)
++{
++	wl_resource_destroy(resource);
++}
++
++static const struct wfde_osk_v1_interface implementation = {
++	.destroy = handle_destroy,
++};
++
++static void
++unlink_resource(struct wl_resource *resource)
++{
++	wl_list_remove(wl_resource_get_link(resource));
++	/* Not while shutting down: the seat goes too */
++	if (osk_global) {
++		input_method_relay_update_focus(server.seat.input_method_relay);
++	}
++}
++
++static void
++bind_osk(struct wl_client *client, void *data, uint32_t version, uint32_t id)
++{
++	struct wl_resource *resource =
++		wl_resource_create(client, &wfde_osk_v1_interface, version, id);
++	if (!resource) {
++		wl_client_post_no_memory(client);
++		return;
++	}
++	wl_resource_set_implementation(resource, &implementation, NULL, unlink_resource);
++	wl_list_insert(&resources, wl_resource_get_link(resource));
++	input_method_relay_update_focus(server.seat.input_method_relay);
++}
++
++void
++osk_control_init(void)
++{
++	wl_list_init(&resources);
++	osk_global = wl_global_create(server.wl_display, &wfde_osk_v1_interface,
++		1, NULL, bind_osk);
++	if (!osk_global) {
++		wlr_log(WLR_ERROR, "failed to advertise the touch keyboard protocol");
++	}
++}
++
++void
++osk_control_finish(void)
++{
++	if (osk_global) {
++		wl_global_destroy(osk_global);
++		osk_global = NULL;
++	}
++	free(press.output);
++	press.output = NULL;
++	press.client = NULL;
++	shown_input = NULL;
++}
 diff --git a/src/output.c b/src/output.c
 index 1308f56..9369fa2 100644
 --- a/src/output.c
@@ -10634,7 +10978,7 @@ index fe85dc2..6c73796 100644
  
  	if (seat->focus_override.surface) {
 diff --git a/src/server.c b/src/server.c
-index e1a91ec..7b0ed28 100644
+index e1a91ec..6c26233 100644
 --- a/src/server.c
 +++ b/src/server.c
 @@ -52,6 +52,7 @@
@@ -10645,12 +10989,13 @@ index e1a91ec..7b0ed28 100644
  #include "common/macros.h"
  #include "common/mem.h"
  #include "common/nag.h"
-@@ -67,10 +68,14 @@
+@@ -67,10 +68,15 @@
  #include "magnifier.h"
  #include "menu/menu.h"
  #include "output.h"
 +#include "overview.h"
 +#include "perf.h"
++#include "osk-control.h"
 +#include "overview-control.h"
  #include "output-virtual.h"
  #include "regions.h"
@@ -10660,7 +11005,7 @@ index e1a91ec..7b0ed28 100644
  #include "session-lock.h"
  #include "ssd.h"
  #include "theme.h"
-@@ -86,7 +91,7 @@
+@@ -86,7 +92,7 @@
  #define LAB_WLR_PRESENTATION_TIME_VERSION 2
  
  static void
@@ -10669,7 +11014,7 @@ index e1a91ec..7b0ed28 100644
  {
  	/* Avoid UAF when dialog client is used during reconfigure */
  	action_prompts_destroy();
-@@ -97,14 +102,29 @@ reload_config_and_theme(void)
+@@ -97,14 +103,29 @@ reload_config_and_theme(void)
  	 */
  	desktop_cancel_pending_auto_raise();
  
@@ -10699,7 +11044,7 @@ index e1a91ec..7b0ed28 100644
  	desktop_entry_finish();
  	desktop_entry_init();
  #endif
-@@ -121,6 +141,8 @@ reload_config_and_theme(void)
+@@ -121,6 +142,8 @@ reload_config_and_theme(void)
  	resize_indicator_reconfigure();
  	kde_server_decoration_update_default();
  	workspaces_reconfigure();
@@ -10708,7 +11053,7 @@ index e1a91ec..7b0ed28 100644
  
  	wl_event_loop_add_idle(server.wl_event_loop, nag_show_callback, NULL);
  }
-@@ -130,17 +152,22 @@ handle_sighup(int signal, void *data)
+@@ -130,17 +153,22 @@ handle_sighup(int signal, void *data)
  {
  	keyboard_cancel_all_keybind_repeats(&server.seat);
  	session_environment_init();
@@ -10735,7 +11080,7 @@ index e1a91ec..7b0ed28 100644
  	return 0;
  }
  
-@@ -220,7 +247,7 @@ handle_sigchld(int signal, void *data)
+@@ -220,7 +248,7 @@ handle_sigchld(int signal, void *data)
  
  		if (info.si_pid == server.primary_client_pid) {
  			wlr_log(WLR_INFO, "primary client %ld exited", (long)info.si_pid);
@@ -10744,7 +11089,7 @@ index e1a91ec..7b0ed28 100644
  		}
  check_next:
  		/*
-@@ -435,7 +462,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
+@@ -435,7 +463,7 @@ handle_renderer_lost(struct wl_listener *listener, void *data)
  			server.allocator, server.renderer);
  	}
  
@@ -10753,7 +11098,7 @@ index e1a91ec..7b0ed28 100644
  
  	magnifier_reset();
  
-@@ -502,6 +529,7 @@ server_init(void)
+@@ -502,6 +530,7 @@ server_init(void)
  		server.wl_event_loop, SIGTERM, handle_sigterm, server.wl_display);
  	server.sigchld_source = wl_event_loop_add_signal(
  		server.wl_event_loop, SIGCHLD, handle_sigchld, NULL);
@@ -10761,7 +11106,7 @@ index e1a91ec..7b0ed28 100644
  
  	/*
  	 * Prevent wayland clients that request the X11 clipboard but closing
-@@ -633,8 +661,11 @@ server_init(void)
+@@ -633,8 +662,11 @@ server_init(void)
  	 * | server.xdg_popup_tree             | xdg popups on xdg windows
  	 * | server.workspace_tree             |
  	 * | + workspace->tree                  |
@@ -10773,7 +11118,7 @@ index e1a91ec..7b0ed28 100644
  	 * |   + workspace->view_trees[2]       | always-on-bottom xdg/X11 windows
  	 * | output->layer_tree[1]              | bottom layer surfaces
  	 * | output->layer_tree[0]              | background layer surfaces (e.g. swaybg)
-@@ -708,6 +739,7 @@ server_init(void)
+@@ -708,6 +740,7 @@ server_init(void)
  		wlr_log(WLR_ERROR, "unable to create the wlroots compositor");
  		exit(EXIT_FAILURE);
  	}
@@ -10781,15 +11126,16 @@ index e1a91ec..7b0ed28 100644
  	wlr_subcompositor_create(server.wl_display);
  
  	struct wlr_data_device_manager *device_manager = NULL;
-@@ -799,6 +831,7 @@ server_init(void)
+@@ -799,6 +832,8 @@ server_init(void)
  	wlr_alpha_modifier_v1_create(server.wl_display);
  
  	session_lock_init();
 +	overview_control_init();
++	osk_control_init();
  
  #if WLR_HAS_DRM_BACKEND
  	server.drm_lease_manager = wlr_drm_lease_v1_manager_create(
-@@ -880,13 +913,17 @@ server_finish(void)
+@@ -880,13 +915,18 @@ server_finish(void)
  	xwayland_server_finish();
  #endif
  #if HAVE_LIBSFDO
@@ -10804,6 +11150,7 @@ index e1a91ec..7b0ed28 100644
  
 +	overview_finish();
 +	overview_control_finish();
++	osk_control_finish();
  	wl_display_destroy_clients(server.wl_display);
  
  	nag_finish();

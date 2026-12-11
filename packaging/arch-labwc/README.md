@@ -1,5 +1,12 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Touch keyboard on tapped text fields (pkgrel 69)
+
+The private `wfde-osk-v1` protocol tells WFDE's touch keyboard when a touch
+or pen tap focused a text field (text-input-v3) and when that field lost
+focus. While the keyboard is bound, text inputs get focus as they do with an
+input method.
+
 ## Outline radius window rule (pkgrel 68)
 
 `<windowRule outlineRadius="0-32">` rounds the outline around an app's own
