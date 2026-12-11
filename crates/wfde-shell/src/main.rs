@@ -4,6 +4,7 @@ mod clock;
 mod dbusmenu;
 mod desktop;
 mod idle;
+mod keyboard;
 mod menus;
 mod notifications;
 mod osd;
@@ -39,6 +40,7 @@ use wfde_services::power;
 use crate::clock::CalendarFlyout;
 use crate::desktop::Desktop;
 use crate::idle::Idle;
+use crate::keyboard::TouchKeyboard;
 use crate::menus::{PowerMenu, PowerMenuHooks, RunDialog};
 use crate::notifications::Banners;
 use crate::osd::Osd;
@@ -73,6 +75,8 @@ struct Shell {
     banners: RefCell<Option<Rc<Banners>>>,
     caffeine: Rc<Caffeine>,
     idle: RefCell<Option<Rc<Idle>>>,
+    /// Created on first use: it opens its own Wayland connection.
+    touch_keyboard: RefCell<Option<Rc<TouchKeyboard>>>,
     palette: gtk::CssProvider,
     bt_dialog: RefCell<Option<adw::AlertDialog>>,
     _keep: RefCell<Vec<Box<dyn std::any::Any>>>,
@@ -96,6 +100,7 @@ impl Shell {
             banners: RefCell::new(None),
             caffeine: Caffeine::new(Some(Config::get())),
             idle: RefCell::new(None),
+            touch_keyboard: RefCell::new(None),
             palette: gtk::CssProvider::new(),
             bt_dialog: RefCell::new(None),
             _keep: RefCell::new(Vec::new()),
@@ -348,6 +353,7 @@ impl Shell {
             toggle_power_menu: make(Shell::toggle_power_menu),
             toggle_quick_settings: make(Shell::toggle_quick_settings),
             toggle_calendar: make(Shell::toggle_calendar),
+            toggle_touch_keyboard: make(Shell::toggle_touch_keyboard),
             context_menu: Box::new(move |tb, x, y| {
                 if let Some(s) = w2.upgrade() {
                     s.taskbar_menu(tb, x, y);
@@ -400,6 +406,16 @@ impl Shell {
     fn toggle_calendar(&self, m: Option<&gdk::Monitor>) {
         if let (Some(m), Some(c)) = (self.monitor_or_focused(m), self.calendar.borrow().clone()) {
             c.flyout.toggle(Some(&m), None, None);
+        }
+    }
+
+    fn toggle_touch_keyboard(&self, m: Option<&gdk::Monitor>) {
+        let Some(m) = self.monitor_or_focused(m) else { return };
+        if self.touch_keyboard.borrow().is_none() {
+            *self.touch_keyboard.borrow_mut() = TouchKeyboard::new(&self.app);
+        }
+        if let Some(k) = self.touch_keyboard.borrow().clone() {
+            k.toggle(&m);
         }
     }
 
@@ -465,6 +481,7 @@ impl Shell {
             "search" => self.open_search(),
             "quick-settings" => self.toggle_quick_settings(None),
             "notification-center" => self.toggle_calendar(None),
+            "touch-keyboard" => self.toggle_touch_keyboard(None),
             "settings" => {
                 spawn(&["wfde-settings"], None);
             }

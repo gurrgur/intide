@@ -2,7 +2,7 @@
 # Control the running wfde shell, for key bindings and scripts.
 #
 #   wfde-ctl start-menu | search | quick-settings | notification-center | run
-#   wfde-ctl power-menu | settings | lock | logout | show-desktop
+#   wfde-ctl power-menu | settings | lock | logout | show-desktop | touch-keyboard
 #   wfde-ctl volume-up | volume-down | volume-mute | mic-mute
 #   wfde-ctl brightness-up | brightness-down
 #   wfde-ctl media-play-pause | media-next | media-previous

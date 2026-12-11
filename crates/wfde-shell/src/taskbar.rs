@@ -153,6 +153,7 @@ pub struct TaskbarHooks {
     pub toggle_power_menu: Box<dyn Fn(&gdk::Monitor)>,
     pub toggle_quick_settings: Box<dyn Fn(&gdk::Monitor)>,
     pub toggle_calendar: Box<dyn Fn(&gdk::Monitor)>,
+    pub toggle_touch_keyboard: Box<dyn Fn(&gdk::Monitor)>,
     pub context_menu: Box<dyn Fn(&Taskbar, f64, f64)>,
     /// Flyouts whose own trigger buttons should not pre-close them: (start, quick, calendar, power).
     pub triggers: Box<dyn Fn() -> [Option<std::rc::Rc<crate::surface::Flyout>>; 4]>,
@@ -163,6 +164,7 @@ pub struct Taskbar {
     pub monitor: gdk::Monitor,
     pub connector: String,
     pub bar: gtk::CenterBox,
+    touch_keyboard: gtk::Button,
     left: gtk::Box,
     start_button: gtk::Button,
     start_icon: gtk::Image,
@@ -215,6 +217,13 @@ impl Taskbar {
         right.add_css_class("taskbar-right");
         let tray = Tray::new();
         right.append(&tray.widget);
+        let touch_keyboard = gtk::Button::new();
+        touch_keyboard.add_css_class("taskbar-button");
+        touch_keyboard.set_child(Some(&gtk::Image::builder().icon_name("input-keyboard-symbolic").pixel_size(16).build()));
+        touch_keyboard.set_tooltip_text(Some("Touch keyboard"));
+        let (h, m) = (hooks.clone(), monitor.clone());
+        touch_keyboard.connect_clicked(move |_| (h.toggle_touch_keyboard)(&m));
+        right.append(&touch_keyboard);
         let m = monitor.clone();
         let h = hooks.clone();
         let status = StatusButton::new(Box::new(move || (h.toggle_quick_settings)(&m)));
@@ -244,6 +253,7 @@ impl Taskbar {
             taskview,
             tasklist,
             _tray: tray,
+            touch_keyboard,
             status,
             clock,
             show_desktop,
@@ -299,6 +309,18 @@ impl Taskbar {
                 t.update_start_icon();
             }
         });
+        // A touchscreen or pen plugged in or out shows or hides the touch keyboard button.
+        if let Some(seat) = WidgetExt::display(&self.window).default_seat() {
+            for added in [true, false] {
+                let w = Rc::downgrade(self);
+                let update = move |_: &gdk::Seat, _: &gdk::Device| {
+                    if let Some(t) = w.upgrade() {
+                        t.apply_config();
+                    }
+                };
+                if added { seat.connect_device_added(update); } else { seat.connect_device_removed(update); }
+            }
+        }
         // The overview capability is negotiated at runtime.
         let w = Rc::downgrade(self);
         Labwc::get().connect_capabilities_changed(move || {
@@ -349,6 +371,13 @@ impl Taskbar {
         let ipc = Labwc::get();
         self.taskview.set_visible(config.bool("taskbar.task_view") && ipc.supports("taskview"));
         self.show_desktop.set_visible(config.bool("taskbar.show_desktop") && ipc.supports("show-desktop"));
+        // Auto: with a touchscreen or pen, as Windows does.
+        let caps = WidgetExt::display(&self.window).default_seat().map(|s| s.capabilities()).unwrap_or(gdk::SeatCapabilities::empty());
+        self.touch_keyboard.set_visible(match config.string("taskbar.touch_keyboard").as_str() {
+            "always" => true,
+            "never" => false,
+            _ => caps.intersects(gdk::SeatCapabilities::TOUCH | gdk::SeatCapabilities::TABLET_STYLUS),
+        });
         // Windows 10: everything on the left. Windows 11: icons centered.
         if self.left.parent().is_some() {
             if self.bar.start_widget().as_ref() == Some(self.left.upcast_ref()) {

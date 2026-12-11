@@ -22,6 +22,7 @@ DEFAULTS = {
         "current_workspace_only": True,
         "show_desktop": True,
         "tray_overflow": False,       # True: icons go behind the ^ button (Windows 10)
+        "touch_keyboard": "auto",     # auto (touchscreen or pen) | always | never: tray button
         "seconds": False,
     },
     "pinned": [

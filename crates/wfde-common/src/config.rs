@@ -27,6 +27,7 @@ pub fn defaults() -> Value {
             "current_workspace_only": true,
             "show_desktop": true,
             "tray_overflow": false,       // true: icons go behind the ^ button (Windows 10)
+            "touch_keyboard": "auto",     // auto (touchscreen or pen) | always | never: tray button
             "seconds": false,
         },
         "pinned": [
