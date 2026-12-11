@@ -154,6 +154,8 @@ if unitdir == ''
     unitdir = prefix / 'lib' / 'systemd' / 'user'
 endif
 install_data('session/systemd/wfde-session.target', install_dir: unitdir)
+install_data('session/systemd/xiccd-wfde.conf', install_dir: unitdir / 'app-xiccd@autostart.service.d',
+             rename: 'wfde.conf')
 foreach unit : ['wfde-shell.service', 'wfde-polkit-agent.service', 'wfde-kanshi.service']
     configure_file(input: 'session/systemd' / unit, output: unit,
                    configuration: conf, install: true, install_dir: unitdir)
