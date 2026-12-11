@@ -68,21 +68,40 @@ class FrameConfigTest(unittest.TestCase):
         self.assertEqual([rule["identifier"] for rule in ini.app_rules()], ["*chrome-*", "foot", "code"])
         self.assertEqual(ini.app_rules()[1], {"identifier": "foot", "frame": "no-titlebar",
                                               "titlebar": "dark", "vrr": "default", "tearing": "default",
-                                              "touchpad_scroll": 1.0})
+                                              "touchpad_scroll": 1.0, "outline_radius": None})
         # The outline editor keeps a rule's other settings, also when its frame goes.
         ini.set_outline_rules([("foot", False)])
         self.assertEqual(ini.app_rules(), [
             {"identifier": "*chrome-*", "frame": "default", "titlebar": "default", "vrr": "never",
-             "tearing": "default", "touchpad_scroll": 1.0},
+             "tearing": "default", "touchpad_scroll": 1.0, "outline_radius": None},
             {"identifier": "foot", "frame": "normal", "titlebar": "dark", "vrr": "default",
-             "tearing": "default", "touchpad_scroll": 1.0},
+             "tearing": "default", "touchpad_scroll": 1.0, "outline_radius": None},
             {"identifier": "code", "frame": "default", "titlebar": "default", "vrr": "default",
-             "tearing": "no", "touchpad_scroll": 1.0}])
+             "tearing": "no", "touchpad_scroll": 1.0, "outline_radius": None}])
         for bad in ({"identifier": "x", "titlebar": "blue"}, {"identifier": "x", "frame": "none"}):
             with self.assertRaises(ValueError):
                 ini.set_app_rules([bad])
         with self.assertRaises(ValueError):
             ini.set_app_rules([{"identifier": "x"}, {"identifier": "X"}])
+
+    def test_outline_radius_round_trip(self):
+        ini = LabwcConfig()
+        ini.set_app_rules([{"identifier": "foot", "frame": "outline", "outline_radius": 12},
+                           {"identifier": "square", "outline_radius": 0},
+                           {"identifier": "code", "frame": "outline"}])
+        ini.save(reload_compositor=False)
+        rules = ET.parse(self.path).getroot().findall("windowRules/windowRule")
+        self.assertEqual(rules[1].attrib, {"identifier": "foot", "outlineFrame": "yes", "outlineRadius": "12"})
+        self.assertEqual(rules[2].attrib, {"identifier": "square", "outlineRadius": "0"})
+        self.assertNotIn("outlineRadius", rules[3].attrib)
+        ini = LabwcConfig()
+        self.assertEqual([r["outline_radius"] for r in ini.app_rules()], [12, 0, None])
+        # Dropping the frames keeps the rules that set a radius.
+        ini.set_outline_rules([])
+        self.assertEqual([r["identifier"] for r in ini.app_rules()], ["foot", "square"])
+        for bad in (33, -1, 1.5, "8", True):
+            with self.assertRaises(ValueError):
+                ini.set_app_rules([{"identifier": "x", "outline_radius": bad}])
 
     def test_touchpad_scroll_factor_round_trip(self):
         ini = LabwcConfig()

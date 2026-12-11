@@ -7,7 +7,7 @@
 //!        "supported": ["section/key", ...],
 //!        "outline_rules": [["pattern", true], ...],
 //!        "app_rules": [{"identifier": "...", "frame": "...", "titlebar": "...", "vrr": "...", "tearing": "...",
-//!                       "touchpad_scroll": 1.0}, ...],
+//!                       "touchpad_scroll": 1.0, "outline_radius": null}, ...],
 //!        "tablets": [{"name": "...", "output": "", "rotate": 0, "mouse_emulation": false,
 //!                     "relative": false, "sensitivity": 1.0, "min_pressure": 0.0,
 //!                     "max_pressure": 1.0}, ...],
@@ -18,7 +18,8 @@
 //!             "app_rules": [{"identifier": "...", "frame": "outline", ...}, ...]}
 //!             "tablets": [{"name": "...", ...}, ...],
 //!             "touch_outputs": [["touch device", "output or \"\""], ...]}
-//!     (missing app rule settings are "default", a missing touchpad_scroll 1.0;
+//!     (missing app rule settings are "default", a missing touchpad_scroll 1.0,
+//!      a missing or null outline_radius the theme's;
 //!      "tablets" replaces every per-device entry, missing fields are defaults;
 //!      an empty touch output clears the mapping)
 //!     → {"result": "ok"} or
@@ -108,6 +109,7 @@ fn query(o: &Options) -> Result<Value, Error> {
                 m.insert(f.clone(), Value::String(v.clone()));
             }
             m.insert("touchpad_scroll".into(), json!(r.touchpad_scroll));
+            m.insert("outline_radius".into(), json!(r.outline_radius));
             Value::Object(m)
         })
         .collect();
@@ -182,6 +184,14 @@ fn apply(o: &Options, request: &Value) -> Result<(), Error> {
                 }
                 if k == "touchpad_scroll" {
                     rule.touchpad_scroll = v.as_f64().ok_or_else(|| invalid("app_rules: touchpad_scroll must be a number"))?;
+                    continue;
+                }
+                if k == "outline_radius" {
+                    rule.outline_radius = match v {
+                        Value::Null => None,
+                        v => Some(v.as_u64().and_then(|r| u32::try_from(r).ok())
+                            .ok_or_else(|| invalid("app_rules: outline_radius must be a whole number or null"))?),
+                    };
                     continue;
                 }
                 let v = v.as_str().ok_or_else(|| invalid("app_rules: settings must be strings"))?;

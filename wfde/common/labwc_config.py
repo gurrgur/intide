@@ -15,7 +15,8 @@ import subprocess
 
 
 # Per-app rule settings and their values ("default" writes nothing). Rules
-# also carry "touchpad_scroll", a factor for touchpad scrolling (1.0: none).
+# also carry "touchpad_scroll", a factor for touchpad scrolling (1.0: none),
+# and "outline_radius", the corners of an outline-only frame (None: the theme's).
 APP_RULE_FIELDS = {
     "frame": ("default", "outline", "no-titlebar", "normal"),
     "titlebar": ("default", "light", "dark"),
@@ -139,7 +140,8 @@ class LabwcConfig:
     def set_app_rules(self, rules):
         rules = [{"identifier": rule.get("identifier"),
                   **{field: rule.get(field, "default") for field in APP_RULE_FIELDS},
-                  "touchpad_scroll": rule.get("touchpad_scroll", 1.0)} for rule in rules]
+                  "touchpad_scroll": rule.get("touchpad_scroll", 1.0),
+                  "outline_radius": rule.get("outline_radius")} for rule in rules]
         if any(not isinstance(rule["identifier"], str) for rule in rules):
             raise ValueError("Every app rule needs an app ID or pattern")
         for rule in rules:
@@ -173,7 +175,7 @@ class LabwcConfig:
             if pattern not in named:
                 rule = dict(rule, frame="default")
                 if any(rule[field] != "default" for field in APP_RULE_FIELDS) \
-                        or rule.get("touchpad_scroll", 1.0) != 1.0:
+                        or rule.get("touchpad_scroll", 1.0) != 1.0 or rule.get("outline_radius") is not None:
                     result.append(rule)
         self.set_app_rules(result)
 

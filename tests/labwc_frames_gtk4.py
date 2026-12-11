@@ -93,7 +93,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         pattern = labwc_exact(identifier)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'default',
                                               'titlebar': 'default', 'vrr': 'default', 'tearing': 'default',
-                                              'touchpad_scroll': 1.0})
+                                              'touchpad_scroll': 1.0, 'outline_radius': None})
         rule = self.nav.get_visible_page()  # adding opens the new rule
         self.assertEqual(rule.get_title(), identifier)
         self.combo(rule, 'Window frame').set_selected(2)
@@ -103,7 +103,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.combo(rule, 'Allow tearing').set_selected(3)
         self.assertEqual(self.rule(pattern), {'identifier': pattern, 'frame': 'no-titlebar',
                                               'titlebar': 'dark', 'vrr': 'never', 'tearing': 'always',
-                                              'touchpad_scroll': 1.0})
+                                              'touchpad_scroll': 1.0, 'outline_radius': None})
         # The list row sums up the rule.
         row = next(w for w in descendants(page) if isinstance(w, Adw.ActionRow) and w.get_title() == identifier)
         self.assertTrue(row.get_subtitle().endswith('No titlebar · Dark · Off · Always'))
@@ -213,7 +213,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         exact = labwc_exact('new.app?x')
         self.assertEqual(self.rule(exact), {'identifier': exact, 'frame': 'default',
                                             'titlebar': 'dark', 'vrr': 'default', 'tearing': 'default',
-                                            'touchpad_scroll': 1.0})
+                                            'touchpad_scroll': 1.0, 'outline_radius': None})
         self.assertNotIn('old.app', [r['identifier'] for r in LabwcConfig().app_rules()])
         self.assertEqual(rule.get_title(), 'new.app?x')
         # Switching to a pattern reinterprets the same text; later edits follow the new identifier.

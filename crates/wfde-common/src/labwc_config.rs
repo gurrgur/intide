@@ -178,9 +178,13 @@ pub const TOUCHPAD_SCROLL_MAX: f64 = 10.0;
 /// Smallest touchpad scroll factor: factors are saved in hundredths, so
 /// anything smaller would be written as 0, which labwc-wfde rejects.
 pub const TOUCHPAD_SCROLL_MIN: f64 = 0.01;
+/// Window rule attribute for [`AppRule::outline_radius`].
+pub const OUTLINE_RADIUS_ATTR: &str = "outlineRadius";
+/// Largest outline radius labwc-wfde accepts.
+pub const OUTLINE_RADIUS_MAX: u32 = 32;
 
 /// One rule of the WFDE block: an app ID or glob, a value per
-/// [`APP_RULE_FIELDS`] field and a touchpad scroll factor.
+/// [`APP_RULE_FIELDS`] field, a touchpad scroll factor and an outline radius.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AppRule {
     pub identifier: String,
@@ -188,6 +192,8 @@ pub struct AppRule {
     pub values: Vec<(String, String)>,
     /// Scales touchpad scrolling over the app's windows; 1.0 writes nothing.
     pub touchpad_scroll: f64,
+    /// Corner radius of an outline-only frame; `None` (the theme's) writes nothing.
+    pub outline_radius: Option<u32>,
 }
 
 impl AppRule {
@@ -197,6 +203,7 @@ impl AppRule {
             identifier: identifier.to_owned(),
             values: APP_RULE_FIELDS.iter().map(|(f, _)| (f.to_string(), "default".to_owned())).collect(),
             touchpad_scroll: 1.0,
+            outline_radius: None,
         }
     }
 
@@ -213,6 +220,7 @@ impl AppRule {
 
     fn is_empty(&self) -> bool {
         self.values.iter().all(|(_, v)| v == "default") && self.touchpad_scroll == 1.0
+            && self.outline_radius.is_none()
     }
 
     fn attributes(&self) -> Vec<(String, String)> {
@@ -225,6 +233,9 @@ impl AppRule {
         if self.touchpad_scroll != 1.0 {
             out.push((TOUCHPAD_SCROLL_ATTR.to_owned(), format_factor(self.touchpad_scroll)));
         }
+        if let Some(radius) = self.outline_radius {
+            out.push((OUTLINE_RADIUS_ATTR.to_owned(), radius.to_string()));
+        }
         out
     }
 
@@ -236,12 +247,17 @@ impl AppRule {
         }
         let identifier = e.attr("identifier")?;
         let known: HashSet<&str> = APP_RULE_FIELDS.iter().flat_map(|(_, vs)| vs.iter().flat_map(|(_, a)| a.iter().map(|(n, _)| *n))).collect();
-        if e.attrs.iter().any(|(k, _)| k != "identifier" && k != TOUCHPAD_SCROLL_ATTR && !known.contains(k.as_str())) {
+        if e.attrs.iter().any(|(k, _)| {
+            !matches!(k.as_str(), "identifier" | TOUCHPAD_SCROLL_ATTR | OUTLINE_RADIUS_ATTR) && !known.contains(k.as_str())
+        }) {
             return None;
         }
         let mut rule = AppRule::new(identifier);
         if let Some(raw) = e.attr(TOUCHPAD_SCROLL_ATTR) {
             rule.touchpad_scroll = raw.trim().parse().ok().filter(|f| valid_factor(*f))?;
+        }
+        if let Some(raw) = e.attr(OUTLINE_RADIUS_ATTR) {
+            rule.outline_radius = Some(raw.trim().parse().ok().filter(|r| *r <= OUTLINE_RADIUS_MAX)?);
         }
         for (field, values) in APP_RULE_FIELDS {
             let names: HashSet<&str> = values.iter().flat_map(|(_, a)| a.iter().map(|(n, _)| *n)).collect();
@@ -757,6 +773,9 @@ impl LabwcConfig {
                     "Touchpad scroll speed for {} must be from {TOUCHPAD_SCROLL_MIN} to {TOUCHPAD_SCROLL_MAX}",
                     rule.identifier
                 ));
+            }
+            if rule.outline_radius.is_some_and(|r| r > OUTLINE_RADIUS_MAX) {
+                return invalid(format!("Outline radius for {} must be from 0 to {OUTLINE_RADIUS_MAX}", rule.identifier));
             }
         }
         // Later rules win in labwc: specific app IDs follow broad patterns.
@@ -1695,6 +1714,30 @@ mod tests {
         }
         // An unparsable factor in the block is custom content.
         let text = c.root.to_string_fragment().replace("0.25", "fast");
+        c.root = Element::parse(text.as_bytes()).unwrap();
+        assert!(c.app_rules().is_err());
+    }
+
+    #[test]
+    fn outline_radius() {
+        let (_d, mut c) = profile("<labwc_config/>");
+        let mut foot = rule("foot", &[("frame", "outline")]);
+        foot.outline_radius = Some(12);
+        let mut square = AppRule::new("square");
+        square.outline_radius = Some(0);
+        c.set_app_rules(&[foot.clone(), square.clone(), AppRule::new("plain")]).unwrap();
+        let rules = c.root.find_all("windowRules/windowRule");
+        assert_eq!(rules[0].attr(OUTLINE_RADIUS_ATTR), Some("12"));
+        assert_eq!(rules[1].attr(OUTLINE_RADIUS_ATTR), Some("0"));
+        assert_eq!(rules[2].attr(OUTLINE_RADIUS_ATTR), None); // the theme's writes nothing
+        assert_eq!(c.app_rules().unwrap(), vec![foot.clone(), square.clone(), AppRule::new("plain")]);
+        // A rule with only a radius survives losing its frame.
+        c.set_outline_rules(&[]).unwrap();
+        assert_eq!(c.app_rules().unwrap()[1].outline_radius, Some(0));
+        foot.outline_radius = Some(OUTLINE_RADIUS_MAX + 1);
+        assert!(c.set_app_rules(&[foot]).is_err());
+        // An unparsable radius in the block is custom content.
+        let text = c.root.to_string_fragment().replace("outlineRadius=\"0\"", "outlineRadius=\"-1\"");
         c.root = Element::parse(text.as_bytes()).unwrap();
         assert!(c.app_rules().is_err());
     }
