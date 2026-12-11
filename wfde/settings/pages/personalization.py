@@ -403,6 +403,8 @@ def taskbar():
     g3 = W.group(p, "System tray")
     W.switch_row(g3, "Hide icons in the overflow menu", ConfigKey("taskbar.tray_overflow"),
                  subtitle="Tray icons go behind the ^ button")
+    W.combo_row(g3, "Touch keyboard", ConfigKey("taskbar.touch_keyboard"),
+                [("auto", "When a touchscreen or pen is connected"), ("always", "Always"), ("never", "Never")])
     return p
 
 

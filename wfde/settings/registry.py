@@ -18,7 +18,7 @@ PAGES = [
     ("network", "Network & internet", "network-workgroup-symbolic", "ethernet airplane vpn proxy"),
     ("background", "Background", "preferences-desktop-wallpaper-symbolic", "wallpaper picture"),
     ("colors", "Colors", "preferences-color-symbolic", "dark mode light theme accent transparency"),
-    ("taskbar", "Taskbar", "view-continuous-symbolic", "tray alignment combine labels"),
+    ("taskbar", "Taskbar", "view-continuous-symbolic", "tray alignment combine labels touch keyboard on-screen osk"),
     ("start", "Start", "view-app-grid-symbolic", "menu pinned folders"),
     ("themes", "Themes & fonts", "applications-graphics-symbolic", "icons cursor font gtk frames decorations windeco win10 win11 title bar font"),
     ("outline-apps", "App rules", "window-new-symbolic", "outline-only apps rounded corners title bar csd client side decorations chrome vscode code electron windeco pick window dark light titlebar color no titlebar terminal vrr variable refresh rate adaptive sync fullscreen touchpad scroll speed scrolling corner radius rounded outline radius"),

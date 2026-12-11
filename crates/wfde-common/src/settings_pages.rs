@@ -18,7 +18,7 @@ pub const PAGES: &[(&str, &str, &str, &str)] = &[
     ("network", "Network & internet", "network-workgroup-symbolic", "ethernet airplane vpn proxy"),
     ("background", "Background", "preferences-desktop-wallpaper-symbolic", "wallpaper picture"),
     ("colors", "Colors", "preferences-color-symbolic", "dark mode light theme accent transparency"),
-    ("taskbar", "Taskbar", "view-continuous-symbolic", "tray alignment combine labels"),
+    ("taskbar", "Taskbar", "view-continuous-symbolic", "tray alignment combine labels touch keyboard on-screen osk"),
     ("start", "Start", "view-app-grid-symbolic", "menu pinned folders"),
     ("themes", "Themes & fonts", "applications-graphics-symbolic", "icons cursor font gtk frames decorations title bar font corner radius"),
     ("outline-apps", "App rules", "window-new-symbolic", "outline-only apps rounded corners title bar csd client side decorations chrome vscode code electron dark light titlebar color no titlebar terminal vrr variable refresh rate adaptive sync fullscreen touchpad scroll speed scrolling corner radius rounded outline radius"),
