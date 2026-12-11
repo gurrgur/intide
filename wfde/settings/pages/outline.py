@@ -1,7 +1,7 @@
 """Apps → App rules (labwc) / Outline-only apps (Wayfire).
 
 labwc: per-app window rules (frame, title bar color, fullscreen VRR, screen
-tearing, touchpad scroll speed) in rc.xml, listed by app and pattern; each
+tearing, touchpad scroll speed, outline corner radius) in rc.xml, listed by app and pattern; each
 rule opens on its own page. A rule is added for an app ID, a pattern, or an
 app chosen from the open windows; what a rule matches is editable like its
 settings.
@@ -244,6 +244,8 @@ def _rule_summary(rule):
     factor = rule.get("touchpad_scroll", 1.0)
     if factor != 1.0:
         parts.append(f"Touchpad scroll ×{factor:g}")
+    if rule.get("outline_radius") is not None:
+        parts.append(f"Corner radius {rule['outline_radius']} px")
     return " · ".join(parts) or "No changes"
 
 
@@ -251,6 +253,28 @@ def _rule_subtitle(rule):
     identifier = rule["identifier"]
     title, _ = _rule_title(identifier)
     return f"{identifier} · {_rule_summary(rule)}" if title != identifier else _rule_summary(rule)
+
+
+def _save_after_pause(spin, commit):
+    """commit() once typing or clicking in spin pauses, as each save reloads labwc."""
+    pending = [0]
+
+    def run():
+        pending[0] = 0
+        commit()
+        return False
+
+    def changed(*_):
+        if pending[0]:
+            GLib.source_remove(pending[0])
+        pending[0] = GLib.timeout_add(400, run)
+
+    def flush(*_):
+        if pending[0]:
+            GLib.source_remove(pending[0])
+            run()
+    spin.connect("notify::value", changed)
+    spin.connect("unrealize", flush)
 
 
 def _unescape(identifier):
@@ -508,8 +532,7 @@ def _build_labwc():
         group.add(combo)
 
     def scroll_row(d, rule):
-        """Touchpad scroll speed; saved once typing or clicking pauses, as each
-        save reloads labwc."""
+        """Touchpad scroll speed."""
         # labwc-wfde takes 0.01 to 10 in hundredths; the buttons step by tenths.
         spin = Adw.SpinRow.new_with_range(0.01, 10.0, 0.1)
         spin.set_use_markup(False)
@@ -517,27 +540,42 @@ def _build_labwc():
         spin.set_subtitle("1.0 is the device's speed; lower scrolls slower, higher faster")
         spin.set_digits(2)
         spin.set_value(rule.get("touchpad_scroll", 1.0))
-        pending = [0]
 
         def commit():
-            pending[0] = 0
             value = round(spin.get_value(), 2)
             if value != rule.get("touchpad_scroll", 1.0) and not update(d, rule, "touchpad_scroll", value):
                 spin.set_value(rule.get("touchpad_scroll", 1.0))
-            return False
-
-        def changed(*_):
-            if pending[0]:
-                GLib.source_remove(pending[0])
-            pending[0] = GLib.timeout_add(400, commit)
-
-        def flush(*_):
-            if pending[0]:
-                GLib.source_remove(pending[0])
-                commit()
-        spin.connect("notify::value", changed)
-        spin.connect("unrealize", flush)
+        _save_after_pause(spin, commit)
         return spin
+
+    def radius_row(d, rule):
+        """Corners of an outline-only frame: the theme's, or the rule's own."""
+        row = W.row(Adw.ExpanderRow, "Own outline corner radius",
+                    subtitle="Match the corners the app draws itself. Windows with a title bar "
+                             "keep the theme's radius")
+        row.set_show_enable_switch(True)
+        spin = Adw.SpinRow.new_with_range(0, 32, 1)
+        spin.set_use_markup(False)
+        spin.set_title("Corner radius (px)")
+        spin.set_subtitle("0 draws square corners")
+        row.add_row(spin)
+
+        def show():
+            radius = rule.get("outline_radius")
+            row.set_enable_expansion(radius is not None)
+            if radius is not None:
+                spin.set_value(radius)
+        show()
+        if rule.get("outline_radius") is None:
+            spin.set_value(IniKey("labwc/corner_radius", int, 8).get())
+
+        def commit(*_):
+            value = round(spin.get_value()) if row.get_enable_expansion() else None
+            if value != rule.get("outline_radius") and not update(d, rule, "outline_radius", value):
+                show()
+        row.connect("notify::enable-expansion", commit)
+        _save_after_pause(spin, commit)
+        return row
 
     def rule_page(rule):
         d = W.page()
@@ -546,6 +584,8 @@ def _build_labwc():
             group = W.group(d, title)
             for field in fields:
                 combo_row(d, group, rule, field)
+            if title == "Window":
+                group.add(radius_row(d, rule))
         W.group(d, "Input").add(scroll_row(d, rule))
         button = Gtk.Button(label="Remove Rule", halign=Gtk.Align.CENTER, css_classes=["destructive-action", "pill"])
         button.connect("clicked", lambda *_: remove(d, rule))

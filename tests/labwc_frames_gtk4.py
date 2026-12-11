@@ -144,7 +144,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         page = self.build()
         self.add(page, 'slow.app')
         rule = self.nav.get_visible_page()
-        spin = next(w for w in descendants(rule) if isinstance(w, Adw.SpinRow))
+        spin = next(w for w in descendants(rule) if isinstance(w, Adw.SpinRow) and w.get_title() == 'Touchpad scroll speed')
         self.assertEqual(spin.get_value(), 1.0)
         hups = self.labwc.hups()
         spin.set_value(0.9)
@@ -158,6 +158,29 @@ class NativeFrameSettingsTest(unittest.TestCase):
         self.assertEqual(self.labwc.hups(), hups + 1)  # one save for both steps
         row = next(w for w in descendants(page) if isinstance(w, Adw.ActionRow) and w.get_title() == 'slow.app')
         self.assertIn('Touchpad scroll ×0.05', row.get_subtitle())
+
+    def test_outline_radius_is_the_themes_until_switched_on(self):
+        page = self.build()
+        self.add(page, 'round.app')
+        rule = self.nav.get_visible_page()
+        row = next(w for w in descendants(rule) if isinstance(w, Adw.ExpanderRow))
+        spin = next(w for w in descendants(row) if isinstance(w, Adw.SpinRow))
+        self.assertFalse(row.get_enable_expansion())
+        self.assertEqual(spin.get_value(), LabwcConfig().get('labwc', 'corner_radius', 8))
+        hups = self.labwc.hups()
+        row.set_enable_expansion(True)
+        self.assertEqual(self.rule('round.app')['outline_radius'], spin.get_value())
+        spin.set_value(12)
+        context = GLib.MainContext.default()
+        deadline = GLib.get_monotonic_time() + 2_000_000
+        while self.rule('round.app')['outline_radius'] != 12 and GLib.get_monotonic_time() < deadline:
+            context.iteration(False)
+        self.assertEqual(self.rule('round.app')['outline_radius'], 12)
+        self.assertTrue(any(isinstance(w, Adw.ActionRow) and 'Corner radius 12 px' in (w.get_subtitle() or '')
+                            for w in descendants(page)))
+        row.set_enable_expansion(False)
+        self.assertIsNone(self.rule('round.app')['outline_radius'])
+        self.assertEqual(self.labwc.hups(), hups + 3)
 
     def choose(self, page, views, trigger):
         """Open the window chooser with fake windows and pick the first app."""

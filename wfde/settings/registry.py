@@ -21,7 +21,7 @@ PAGES = [
     ("taskbar", "Taskbar", "view-continuous-symbolic", "tray alignment combine labels"),
     ("start", "Start", "view-app-grid-symbolic", "menu pinned folders"),
     ("themes", "Themes & fonts", "applications-graphics-symbolic", "icons cursor font gtk frames decorations windeco win10 win11 title bar font"),
-    ("outline-apps", "App rules", "window-new-symbolic", "outline-only apps rounded corners title bar csd client side decorations chrome vscode code electron windeco pick window dark light titlebar color no titlebar terminal vrr variable refresh rate adaptive sync fullscreen touchpad scroll speed scrolling"),
+    ("outline-apps", "App rules", "window-new-symbolic", "outline-only apps rounded corners title bar csd client side decorations chrome vscode code electron windeco pick window dark light titlebar color no titlebar terminal vrr variable refresh rate adaptive sync fullscreen touchpad scroll speed scrolling corner radius rounded outline radius"),
     ("default-apps", "Default apps", "application-x-executable-symbolic", "browser mail file associations"),
     ("startup", "Startup apps", "system-run-symbolic", "autostart login"),
     ("datetime", "Date & time", "preferences-system-time-symbolic", "clock timezone time zone 24 hour"),
