@@ -7,7 +7,7 @@ import re
 from gi.repository import Adw, GLib, Gtk
 
 from wfde.settings import widgets as W
-from wfde.settings.widgets import IniKey
+from wfde.settings.widgets import ConfigKey, IniKey
 from wfde.common.ini import is_labwc
 
 
@@ -280,6 +280,11 @@ def keyboard():
                  subtitle="Applies to newly recognized keyboards" if is_labwc() else None)
     test = W.row(Adw.EntryRow, "Type here to test")
     g2.add(test)
+    if is_labwc():
+        touch = W.group(p, "Touch keyboard")
+        W.switch_row(touch, "Show the touch keyboard when tapping a text field",
+                     ConfigKey("touch_keyboard.show_on_tap"),
+                     subtitle="With a finger or a pen. The taskbar button and Win+Ctrl+O always open it")
     g3 = W.group(p, "Shortcuts")
     W.nav_row(g3, "Keyboard shortcuts", "View and customize keyboard shortcuts", None,
               lambda: p.get_root().push("shortcuts"))

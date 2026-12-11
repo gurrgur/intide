@@ -12,7 +12,7 @@ pub const PAGES: &[(&str, &str, &str, &str)] = &[
     ("mouse", "Mouse", "input-mouse-symbolic", "pointer speed scroll buttons"),
     ("touchpad", "Touchpad", "input-touchpad-symbolic", "tap scrolling gestures speed natural"),
     ("tablet", "Pen & tablet", "input-tablet-symbolic", "graphics tablet pen display wacom stylus pressure map display monitor orientation left handed smoothing drawing"),
-    ("keyboard", "Keyboard", "input-keyboard-symbolic", "layout repeat language input"),
+    ("keyboard", "Keyboard", "input-keyboard-symbolic", "layout repeat language input touch keyboard on-screen osk"),
     ("shortcuts", "Keyboard shortcuts", "preferences-desktop-keyboard-shortcuts-symbolic", "shortcuts hotkeys keybindings bindings keys custom command"),
     ("wifi", "Wi-Fi", "network-wireless-symbolic", "network wireless internet"),
     ("network", "Network & internet", "network-workgroup-symbolic", "ethernet airplane vpn proxy"),
