@@ -75,7 +75,6 @@ struct Shell {
     banners: RefCell<Option<Rc<Banners>>>,
     caffeine: Rc<Caffeine>,
     idle: RefCell<Option<Rc<Idle>>>,
-    /// Created on first use: it opens its own Wayland connection.
     touch_keyboard: RefCell<Option<Rc<TouchKeyboard>>>,
     palette: gtk::CssProvider,
     bt_dialog: RefCell<Option<adw::AlertDialog>>,
@@ -196,6 +195,10 @@ impl Shell {
         NightLight::get().apply();
         self._keep.borrow_mut().push(Box::new(theme::TitleFontSync::new()));
         *self.idle.borrow_mut() = Some(Idle::new());
+        // Listening for taps on text fields needs the keyboard's connection.
+        if Config::get().bool("touch_keyboard.show_on_tap") {
+            self.touch_keyboard();
+        }
         let w = self.weak();
         Bluetooth::get().agent_request.connect(move |r| {
             if let Some(s) = w.upgrade() {
@@ -282,6 +285,9 @@ impl Shell {
             match k {
                 "appearance.transparency" => s.apply_palette(),
                 "appearance.dark_shell" => s.apply_color_scheme(),
+                "touch_keyboard.show_on_tap" if Config::get().bool(k) => {
+                    s.touch_keyboard();
+                }
                 _ => {}
             }
         });
@@ -409,12 +415,16 @@ impl Shell {
         }
     }
 
-    fn toggle_touch_keyboard(&self, m: Option<&gdk::Monitor>) {
-        let Some(m) = self.monitor_or_focused(m) else { return };
+    /// The touch keyboard, created on first use: it opens its own Wayland connection.
+    fn touch_keyboard(&self) -> Option<Rc<TouchKeyboard>> {
         if self.touch_keyboard.borrow().is_none() {
             *self.touch_keyboard.borrow_mut() = TouchKeyboard::new(&self.app);
         }
-        if let Some(k) = self.touch_keyboard.borrow().clone() {
+        self.touch_keyboard.borrow().clone()
+    }
+
+    fn toggle_touch_keyboard(&self, m: Option<&gdk::Monitor>) {
+        if let (Some(m), Some(k)) = (self.monitor_or_focused(m), self.touch_keyboard()) {
             k.toggle(&m);
         }
     }

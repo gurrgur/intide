@@ -34,6 +34,9 @@ pub fn defaults() -> Value {
             "org.gnome.Nautilus.desktop", "thunar.desktop", "firefox.desktop",
             "chromium.desktop", "org.gnome.Console.desktop", "kitty.desktop",
         ],
+        "touch_keyboard": {
+            "show_on_tap": true,          // tapping a text field (finger or pen) shows it
+        },
         "start": {
             "pinned": [
                 "firefox.desktop", "chromium.desktop", "thunar.desktop", "org.gnome.Nautilus.desktop",

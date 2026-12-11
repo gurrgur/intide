@@ -5,6 +5,10 @@
 //! F keys and layouts behave like the built-in keyboard. Labels come from the
 //! same keymap (GDK). Modifiers are sticky: tapped, they stay down until the
 //! next key. Holding a key repeats it: the app sees it held.
+//!
+//! labwc-wfde's wfde-osk-v1 says when a tap (finger or pen) focused a text
+//! field, and when that field lost focus: the keyboard then shows and hides
+//! by itself, unless it was opened by hand.
 
 use std::cell::{Cell, RefCell};
 use std::fs::File;
@@ -21,9 +25,34 @@ use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum};
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1, zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
+use wfde_common::config::Config;
 use wfde_common::labwc_config::LabwcConfig;
 
 use crate::surface::{LayerOptions, layer_window};
+
+#[allow(non_upper_case_globals, non_camel_case_types, unused_imports, clippy::all)]
+mod protocol {
+    use wayland_client;
+    pub mod __interfaces {
+        use wayland_client::backend as wayland_backend;
+        wayland_scanner::generate_interfaces!("../../labwc/protocols/wfde-osk-v1.xml");
+    }
+    use self::__interfaces::*;
+    wayland_scanner::generate_client_code!("../../labwc/protocols/wfde-osk-v1.xml");
+}
+use protocol::wfde_osk_v1::{self, WfdeOskV1};
+
+/// What labwc asks of the keyboard (wfde-osk-v1).
+enum Request {
+    /// A tap focused a text field on this output.
+    Show(String),
+    /// That text field lost focus.
+    Hide,
+}
+
+/// A hidden field's keyboard waits this long for the next field, so moving
+/// between fields does not flicker.
+const HIDE_DELAY: std::time::Duration = std::time::Duration::from_millis(300);
 
 // Linux input event codes (linux/input-event-codes.h).
 const ESC: u32 = 1;
@@ -167,6 +196,16 @@ struct State {
     /// Layout group of the hardware keyboards (the compositor broadcasts their modifiers).
     group: u32,
     changed: bool,
+    requests: Vec<Request>,
+}
+
+impl Dispatch<WfdeOskV1, ()> for State {
+    fn event(state: &mut Self, _: &WfdeOskV1, event: wfde_osk_v1::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+        state.requests.push(match event {
+            wfde_osk_v1::Event::Show { output } => Request::Show(output),
+            wfde_osk_v1::Event::Hide => Request::Hide,
+        });
+    }
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
@@ -223,6 +262,9 @@ struct VirtualKeyboard {
     /// (depressed, locked, group) last sent.
     sent: Cell<Option<(u32, u32, u32)>>,
     on_change: RefCell<Option<Box<dyn Fn()>>>,
+    on_request: RefCell<Option<Box<dyn Fn(Request)>>>,
+    /// labwc-wfde's wfde-osk-v1, if it has it.
+    _osk: Option<WfdeOskV1>,
 }
 
 impl VirtualKeyboard {
@@ -234,6 +276,7 @@ impl VirtualKeyboard {
         let manager: ZwpVirtualKeyboardManagerV1 = globals.bind(&qh, 1..=1, ()).map_err(|e| e.to_string())?;
         let mut state = State { vk: Some(manager.create_virtual_keyboard(&seat, &qh, ())), ..Default::default() };
         seat.get_keyboard(&qh, ());
+        let osk = globals.bind::<WfdeOskV1, _, _>(&qh, 1..=1, ()).ok();
         // The keymap arrives now if the seat has a keyboard (labwc sets one on any focus).
         queue.roundtrip(&mut state).map_err(|e| e.to_string())?;
         let vk = Rc::new(VirtualKeyboard {
@@ -245,6 +288,8 @@ impl VirtualKeyboard {
             caps: Cell::new(false),
             sent: Cell::new(None),
             on_change: RefCell::new(None),
+            on_request: RefCell::new(None),
+            _osk: osk,
         });
         let weak = Rc::downgrade(&vk);
         let fd = vk.conn.backend().poll_fd().as_raw_fd();
@@ -255,7 +300,7 @@ impl VirtualKeyboard {
     }
 
     fn read(&self) -> glib::ControlFlow {
-        let changed = {
+        let (changed, requests) = {
             let mut queue = self.queue.borrow_mut();
             let mut state = self.state.borrow_mut();
             if let Some(guard) = queue.prepare_read()
@@ -269,10 +314,15 @@ impl VirtualKeyboard {
                 eprintln!("wfde: touch keyboard: {e}");
                 return glib::ControlFlow::Break;
             }
-            std::mem::take(&mut state.changed)
+            (std::mem::take(&mut state.changed), std::mem::take(&mut state.requests))
         };
         if changed && let Some(f) = self.on_change.borrow().as_ref() {
             f();
+        }
+        if let Some(f) = self.on_request.borrow().as_ref() {
+            for request in requests {
+                f(request);
+            }
         }
         glib::ControlFlow::Continue
     }
@@ -349,6 +399,9 @@ pub struct TouchKeyboard {
     altgr: Cell<bool>,
     key_height: Cell<i32>,
     invalidate: RefCell<Option<(gdk::Monitor, glib::SignalHandlerId)>>,
+    /// Shown by a tap on a text field, so it hides when the field loses focus.
+    auto_shown: Cell<bool>,
+    hide_timer: RefCell<Option<glib::SourceId>>,
 }
 
 impl TouchKeyboard {
@@ -383,11 +436,22 @@ impl TouchKeyboard {
             altgr: Cell::new(false),
             key_height: Cell::new(44),
             invalidate: RefCell::new(None),
+            auto_shown: Cell::new(false),
+            hide_timer: RefCell::new(None),
         });
         let weak = Rc::downgrade(&kb);
         *kb.vk.on_change.borrow_mut() = Some(Box::new(move || {
             if let Some(kb) = weak.upgrade() {
                 kb.rebuild();
+            }
+        }));
+        let weak = Rc::downgrade(&kb);
+        *kb.vk.on_request.borrow_mut() = Some(Box::new(move |request| {
+            if let Some(kb) = weak.upgrade() {
+                match request {
+                    Request::Show(output) => kb.show_for_tap(&output),
+                    Request::Hide => kb.hide_after_tap(),
+                }
             }
         }));
         Some(kb)
@@ -397,6 +461,43 @@ impl TouchKeyboard {
         self.window.is_visible()
     }
 
+    /// A tap focused a text field on `output`.
+    fn show_for_tap(self: &Rc<Self>, output: &str) {
+        self.cancel_hide();
+        if !Config::get().bool("touch_keyboard.show_on_tap") || (self.is_visible() && !self.auto_shown.get()) {
+            return;
+        }
+        let monitors = WidgetExt::display(&self.window).monitors();
+        let monitor = (0..monitors.n_items())
+            .filter_map(|i| monitors.item(i).and_downcast::<gdk::Monitor>())
+            .find(|m| m.connector().is_some_and(|c| c == output));
+        if let Some(monitor) = monitor {
+            self.show(&monitor);
+            self.auto_shown.set(true);
+        }
+    }
+
+    /// The tapped text field lost focus: hide, unless another one takes it.
+    fn hide_after_tap(self: &Rc<Self>) {
+        if !self.auto_shown.get() || !self.is_visible() {
+            return;
+        }
+        self.cancel_hide();
+        let weak = Rc::downgrade(self);
+        *self.hide_timer.borrow_mut() = Some(glib::timeout_add_local_once(HIDE_DELAY, move || {
+            if let Some(kb) = weak.upgrade() {
+                kb.hide_timer.borrow_mut().take();
+                kb.hide();
+            }
+        }));
+    }
+
+    fn cancel_hide(&self) {
+        if let Some(id) = self.hide_timer.borrow_mut().take() {
+            id.remove();
+        }
+    }
+
     pub fn toggle(self: &Rc<Self>, monitor: &gdk::Monitor) {
         let here = self.invalidate.borrow().as_ref().is_some_and(|(m, _)| m == monitor);
         if self.is_visible() && here {
@@ -404,6 +505,8 @@ impl TouchKeyboard {
         } else {
             self.show(monitor);
         }
+        // Opened by hand, it stays until hidden by hand.
+        self.auto_shown.set(false);
     }
 
     pub fn show(self: &Rc<Self>, monitor: &gdk::Monitor) {
@@ -426,6 +529,8 @@ impl TouchKeyboard {
     }
 
     pub fn hide(&self) {
+        self.cancel_hide();
+        self.auto_shown.set(false);
         self.latched.borrow_mut().clear();
         self.vk.release_all();
         self.window.set_visible(false);
