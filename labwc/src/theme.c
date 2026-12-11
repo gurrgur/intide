@@ -545,6 +545,10 @@ theme_builtin(struct theme *theme)
 	parse_hexstr("#aaaaaa", theme->window[SSD_INACTIVE].border_color);
 	parse_hexstr("#00000000", theme->window[SSD_ACTIVE].border_inner_color);
 	parse_hexstr("#00000000", theme->window[SSD_INACTIVE].border_inner_color);
+	theme->window[SSD_ACTIVE].border_thin_color[0] = FLT_MIN;
+	theme->window[SSD_INACTIVE].border_thin_color[0] = FLT_MIN;
+	parse_hexstr("#00000000", theme->window[SSD_ACTIVE].border_inner_thin_color);
+	parse_hexstr("#00000000", theme->window[SSD_INACTIVE].border_inner_thin_color);
 
 	parse_hexstr("#ff0000", theme->window_toggled_keybinds_color);
 
@@ -729,6 +733,18 @@ entry(struct theme *theme, const char *key, const char *value)
 		wlr_log(WLR_INFO, "padding.height is no longer supported");
 	}
 
+	if (match_glob(key, "window.active.border.thin.color")) {
+		parse_color(value, theme->window[SSD_ACTIVE].border_thin_color);
+	}
+	if (match_glob(key, "window.inactive.border.thin.color")) {
+		parse_color(value, theme->window[SSD_INACTIVE].border_thin_color);
+	}
+	if (match_glob(key, "window.active.border.inner.thin.color")) {
+		parse_color(value, theme->window[SSD_ACTIVE].border_inner_thin_color);
+	}
+	if (match_glob(key, "window.inactive.border.inner.thin.color")) {
+		parse_color(value, theme->window[SSD_INACTIVE].border_inner_thin_color);
+	}
 	if (match_glob(key, "window.active.border.inner.color")) {
 		parse_color(value, theme->window[SSD_ACTIVE].border_inner_color);
 	}
@@ -1674,6 +1690,11 @@ post_processing(struct theme *theme)
 	if (theme->menu_border_width == INT_MIN) {
 		theme->menu_border_width = theme->border_width;
 	}
+	inherit_color(theme->window[SSD_ACTIVE].border_thin_color,
+		theme->window[SSD_ACTIVE].border_color);
+	inherit_color(theme->window[SSD_INACTIVE].border_thin_color,
+		theme->window[SSD_INACTIVE].border_color);
+
 	if (theme->menu_border_color[0] == FLT_MIN) {
 		memcpy(theme->menu_border_color,
 			theme->window[SSD_ACTIVE].border_color,

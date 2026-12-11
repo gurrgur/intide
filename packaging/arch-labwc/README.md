@@ -1,5 +1,20 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Outline flush with right and bottom edges (pkgrel 70)
+
+At fractional scales the outline of Chromium/Electron windows met their
+right and bottom edges only at some sizes, and stepped out of phase with the
+content while resizing. Those edges now follow the client's own rounding:
+round(size * scale) pixels from its rounded geometry inset.
+
+## Outline colours below 2x (pkgrel 70)
+
+`window.*.border.thin.color` (inherits `window.*.border.color`) and
+`window.*.border.inner.thin.color` (unset: no highlight) apply where the
+border is 1 device pixel, below scale 2: the border is drawn whole and the
+highlight covers the window's edge pixel beside it, with the shadow reaching
+the border. 1.5x now counts as below 2x for border and highlight alike.
+
 ## Touch keyboard on tapped text fields (pkgrel 69)
 
 The private `wfde-osk-v1` protocol tells WFDE's touch keyboard when a touch

@@ -274,7 +274,7 @@ static void scene_node_opaque_region_unclipped(struct wlr_scene_node *node, doub
 
 	if (node->type == WLR_SCENE_NODE_RECT) {
 		struct wlr_scene_rect *scene_rect = wlr_scene_rect_from_node(node);
-		if (scene_rect->color[3] != 1 || scene_rect->outline_part) {
+		if (scene_rect->color[3] != 1 || scene_rect->outline_side) {
 			return;
 		}
 	} else if (node->type == WLR_SCENE_NODE_BUFFER) {
@@ -1040,6 +1040,16 @@ void wlr_scene_rect_set_color(struct wlr_scene_rect *rect, const float color[sta
 	scene_node_update(&rect->node, NULL);
 }
 
+void wlr_scene_rect_set_outline_thin_color(struct wlr_scene_rect *rect,
+		const float color[static 4]) {
+	if (memcmp(rect->outline_thin_color, color, sizeof(rect->outline_thin_color)) == 0) {
+		return;
+	}
+
+	memcpy(rect->outline_thin_color, color, sizeof(rect->outline_thin_color));
+	scene_node_update(&rect->node, NULL);
+}
+
 static void scene_buffer_handle_buffer_release(struct wl_listener *listener,
 		void *data) {
 	struct wlr_scene_buffer *scene_buffer =
@@ -1754,31 +1764,55 @@ static struct wlr_box output_box(struct wlr_box box, const struct render_data *d
 }
 
 /*
- * A window outline piece drawn in part (rect->outline_part) where it is at
- * least 2 output pixels thick: a border only next to the window, a
- * highlight only on the window's edge pixels. Window shape side first:
- * a 2 px border at 2x becomes 1 px, and the highlight over the window's
- * edge pixel meets it with no gap. @projected is the rect in output
- * pixels before the output transform. Returns false to draw it whole.
+ * A window outline piece (rect->outline_side). Under 2 output pixels thick
+ * it takes its thin colour: a border whole, a highlight on the window's
+ * edge pixel. Thicker, it is drawn in part (rect->outline_part): a border
+ * only next to the window, a highlight only on the window's edge pixels.
+ * Window shape side first: a 2 px border at 2x becomes 1 px, and the
+ * highlight over the window's edge pixel meets it with no gap. @projected
+ * is the rect in output pixels before the output transform. Returns false
+ * to draw it whole in its colour.
  */
 static bool render_outline_part(struct wlr_scene_rect *rect, struct wlr_box projected,
 		const struct render_data *data, pixman_region32_t *clip, float fade,
 		struct wlr_render_rounded_rect rounded_clip, struct wlr_render_rounded_rect rounded_hole,
 		struct wlr_box dst_box) {
-	if (!rect->outline_side || !rect->outline_part) {
+	if (!rect->outline_side) {
+		return false;
+	}
+	bool corner = rect->outline_side == WLR_SCENE_OUTLINE_CORNER;
+	bool vertical = rect->outline_side == WLR_SCENE_OUTLINE_LEFT
+		|| rect->outline_side == WLR_SCENE_OUTLINE_RIGHT;
+	/* Thin by the logical thickness floored to output pixels, as decoration
+	 * edges are: the same for a border and its highlight on one output. */
+	double logical = corner
+		? rect->rounded_hole.box.x - rect->rounded_clip.box.x
+		: vertical ? rect->width : rect->height;
+	bool thin = decoration_pixels(fabs(logical), data->scale) < 2;
+	if (!thin && !rect->outline_part) {
 		return false;
 	}
 	bool edge = rect->outline_part == WLR_SCENE_OUTLINE_EDGE;
-	struct wlr_render_color color = {rect->color[0] * fade, rect->color[1] * fade,
-		rect->color[2] * fade, rect->color[3] * fade};
-	if (rect->outline_side == WLR_SCENE_OUTLINE_CORNER) {
+	const float *c = thin ? rect->outline_thin_color : rect->color;
+	struct wlr_render_color color = {c[0] * fade, c[1] * fade, c[2] * fade, c[3] * fade};
+	if (color.a <= 0) {
+		return true;
+	}
+	if (thin && !edge) {
+		wlr_render_pass_add_rect(data->render_pass, &(struct wlr_render_rect_options){
+			.box = dst_box, .color = color, .clip = clip,
+			.rounded_clip = rounded_clip, .rounded_hole = rounded_hole,
+		});
+		return true;
+	}
+	if (corner) {
 		if (!rounded_clip.enabled || !rounded_hole.enabled) return edge;
 		int thickness = (int)round(fabs(rounded_hole.box.x - rounded_clip.box.x));
-		if (thickness < 2) return edge;
+		if (!thin && thickness < 2) return edge;
 		struct wlr_render_rounded_rect middle;
 		if (edge) {
 			/* The window shape (clip) shrunk by the highlight */
-			int e = thickness / 2;
+			int e = thin ? 1 : thickness / 2;
 			middle = rounded_clip;
 			middle.box.x += e; middle.box.y += e;
 			middle.box.width -= 2 * e; middle.box.height -= 2 * e;
@@ -1801,12 +1835,10 @@ static bool render_outline_part(struct wlr_scene_rect *rect, struct wlr_box proj
 		}
 		return true;
 	}
-	bool vertical = rect->outline_side == WLR_SCENE_OUTLINE_LEFT
-		|| rect->outline_side == WLR_SCENE_OUTLINE_RIGHT;
 	int thickness = vertical ? projected.width : projected.height;
-	if (thickness < 2) return edge;
+	if (thickness < 1 || (!thin && thickness < 2)) return edge;
 	/* Pixels kept, and whether they are at the piece's start (left/top) */
-	int keep = edge ? thickness / 2 : thickness - thickness / 2;
+	int keep = edge ? (thin ? 1 : thickness / 2) : thickness - thickness / 2;
 	bool at_start = (rect->outline_side == WLR_SCENE_OUTLINE_LEFT
 		|| rect->outline_side == WLR_SCENE_OUTLINE_TOP) == edge;
 	struct wlr_box part = projected;
@@ -2407,7 +2439,8 @@ static bool scene_node_invisible(struct wlr_scene_node *node) {
 	} else if (node->type == WLR_SCENE_NODE_RECT) {
 		struct wlr_scene_rect *rect = wlr_scene_rect_from_node(node);
 
-		return rect->color[3] == 0.f;
+		return rect->color[3] == 0.f && (!rect->outline_side
+			|| rect->outline_thin_color[3] == 0.f);
 	} else if (node->type == WLR_SCENE_NODE_BUFFER) {
 		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(node);
 

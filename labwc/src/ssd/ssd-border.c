@@ -13,7 +13,8 @@
 static void
 set_outline_pieces(struct wlr_scene_rect *left, struct wlr_scene_rect *right,
 		struct wlr_scene_rect *top, struct wlr_scene_rect *bottom,
-		struct wlr_scene_rect *corners[4], enum wlr_scene_outline_part part)
+		struct wlr_scene_rect *corners[4], enum wlr_scene_outline_part part,
+		const float thin_color[static 4])
 {
 	const struct {
 		struct wlr_scene_rect *rect;
@@ -31,16 +32,27 @@ set_outline_pieces(struct wlr_scene_rect *left, struct wlr_scene_rect *right,
 	for (size_t i = 0; i < ARRAY_SIZE(pieces); i++) {
 		pieces[i].rect->outline_side = pieces[i].side;
 		pieces[i].rect->outline_part = part;
+		wlr_scene_rect_set_outline_thin_color(pieces[i].rect, thin_color);
 	}
 }
 
-/* The highlight: 1 px rects just inside the window edge, drawn in part */
+bool
+ssd_border_has_highlight(const struct theme *theme, enum ssd_active_state active)
+{
+	return theme->window[active].border_inner_color[3] > 0
+		|| theme->window[active].border_inner_thin_color[3] > 0;
+}
+
+/*
+ * The highlight: 1 px rects just inside the window edge, drawn in part,
+ * or as one device pixel in the thin colour below 2x
+ */
 static void
 create_highlights(struct ssd *ssd)
 {
 	struct theme *theme = ssd->theme;
-	if (theme->window[SSD_ACTIVE].border_inner_color[3] <= 0
-			&& theme->window[SSD_INACTIVE].border_inner_color[3] <= 0) {
+	if (!ssd_border_has_highlight(theme, SSD_ACTIVE)
+			&& !ssd_border_has_highlight(theme, SSD_INACTIVE)) {
 		return;
 	}
 	struct ssd_border_scene *border = &ssd->border;
@@ -59,7 +71,8 @@ create_highlights(struct ssd *ssd)
 			(*rects[i])->node.input_disabled = true;
 		}
 		set_outline_pieces(subtree->left, subtree->right, subtree->top,
-			subtree->bottom, subtree->corners, WLR_SCENE_OUTLINE_EDGE);
+			subtree->bottom, subtree->corners, WLR_SCENE_OUTLINE_EDGE,
+			theme->window[active].border_inner_thin_color);
 	}
 }
 
@@ -132,7 +145,8 @@ ssd_border_create(struct ssd *ssd)
 		bool highlight = theme->window[active].border_inner_color[3] > 0;
 		set_outline_pieces(subtree->left, subtree->right, subtree->top,
 			subtree->bottom, subtree->corners, highlight
-				? WLR_SCENE_OUTLINE_NEAR : WLR_SCENE_OUTLINE_WHOLE);
+				? WLR_SCENE_OUTLINE_NEAR : WLR_SCENE_OUTLINE_WHOLE,
+			theme->window[active].border_thin_color);
 	}
 	create_highlights(ssd);
 

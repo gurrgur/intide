@@ -158,8 +158,9 @@ pub fn font_fields(description: &str) -> (String, f64, &'static str, &'static st
 }
 
 /// Windeco Win11 colors; accent highlights native Alt+Tab, not every caption.
-/// Dark outlines are a dark rim; at 2x and up their inner pixel is a faint
-/// light edge (labwc-wfde two-tone borders).
+/// Dark outlines are a dark rim with a faint light edge on the window's edge
+/// pixel (labwc-wfde two-tone borders); below 2x, where each pixel is twice
+/// the size, both tones are softer.
 pub fn labwc_palette(dark: bool, accent_name: &str) -> Vec<(&'static str, String)> {
     let (active, inactive) = if dark { ("#202020", "#2b2b2b") } else { ("#ffffff", "#f3f3f3") };
     let text = if dark { "#ffffff" } else { "#000000" };
@@ -184,6 +185,10 @@ pub fn labwc_palette(dark: bool, accent_name: &str) -> Vec<(&'static str, String
     if dark {
         palette.push(("active_border_inner_color", "#ffffff26".into()));
         palette.push(("inactive_border_inner_color", "#ffffff1a".into()));
+        palette.push(("active_border_thin_color", "#0000004d".into()));
+        palette.push(("inactive_border_thin_color", "#0000003b".into()));
+        palette.push(("active_border_inner_thin_color", "#ffffff1a".into()));
+        palette.push(("inactive_border_inner_thin_color", "#ffffff12".into()));
     }
     palette
 }
@@ -415,6 +420,8 @@ mod tests {
             assert_eq!(get(&dir, "active_border_color").as_deref(), Some(border));
             // Two-tone outlines only in dark mode; light mode removes the inner colour.
             assert_eq!(get(&dir, "active_border_inner_color").is_some(), dark);
+            assert_eq!(get(&dir, "active_border_inner_thin_color").is_some(), dark);
+            assert_eq!(get(&dir, "active_border_thin_color").is_some(), dark);
             assert_eq!(get(&dir, "inactive_text_color"), Some(format!("{fg}66")));
             assert_eq!(get(&dir, "switcher_selection_color").as_deref(), Some(accent_hex("purple")));
         }

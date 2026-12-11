@@ -16,6 +16,11 @@ window.active.border.color: #000000a8
 window.inactive.border.color: #00000080
 window.active.border.inner.color: #ffffff26
 window.inactive.border.inner.color: #ffffff1a
+# Below 2x (1 device px): a softer rim, and the edge highlight beside it.
+window.active.border.thin.color: #0000004d
+window.inactive.border.thin.color: #0000003b
+window.active.border.inner.thin.color: #ffffff1a
+window.inactive.border.inner.thin.color: #ffffff12
 window.active.label.text.color: #ffffff
 window.inactive.label.text.color: #ffffff66
 window.active.button.unpressed.image.color: #ffffff

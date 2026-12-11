@@ -4,6 +4,7 @@
 
 #include <wlr/util/box.h>
 #include "common/border.h"
+#include "ssd.h"
 #include "theme.h"
 #include "view.h"
 
@@ -204,6 +205,8 @@ bool ssd_should_be_squared(struct ssd *ssd);
 void ssd_border_create(struct ssd *ssd);
 void ssd_border_destroy(struct ssd *ssd);
 void ssd_border_set_active(struct ssd *ssd, bool active);
+/* The border has a highlight on the window's edge, at some scale */
+bool ssd_border_has_highlight(const struct theme *theme, enum ssd_active_state active);
 void ssd_reference_client(struct ssd *ssd, struct wlr_scene_node *node);
 
 /* Outer edge of the frame, border included, in view scene-tree coordinates */
