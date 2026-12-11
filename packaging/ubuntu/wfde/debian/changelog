@@ -1,3 +1,10 @@
+wfde (0.1.0+wfde64) resolute; urgency=medium
+
+  * Touch keyboard: a laptop layout with F keys, Tab and modifiers, from
+    the taskbar button (shown with a touchscreen or pen) or Win+Ctrl+O.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Fri, 11 Dec 2026 02:00:00 +0100
+
 wfde (0.1.0+wfde63) resolute; urgency=medium
 
   * App rules: own corner radius for an app's outline-only frame, to match
