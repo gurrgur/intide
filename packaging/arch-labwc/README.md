@@ -1,5 +1,12 @@
 # Local labwc-wfde package (Arch Linux)
 
+## Outline radius window rule (pkgrel 68)
+
+`<windowRule outlineRadius="0-32">` rounds the outline around an app's own
+frame (`outlineFrame`) with its own radius instead of `<theme><cornerRadius>`,
+to match the corners the app draws itself. Windows with a titlebar keep the
+theme radius. WFDE Settings sets it per app in App rules.
+
 ## Outline highlight on the window edge (pkgrel 67)
 
 `window.*.border.inner.color` is now a highlight over the window's own edge
