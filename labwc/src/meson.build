@@ -19,6 +19,7 @@ labwc_sources = files(
   'overview.c',
   'perf.c',
   'overview-control.c',
+  'osk-control.c',
   'overview-layout.c',
   'placement.c',
   'regions.c',

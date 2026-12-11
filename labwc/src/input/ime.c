@@ -16,6 +16,7 @@
 #include "input/keyboard.h"
 #include "labwc.h"
 #include "node.h"
+#include "osk-control.h"
 #include "output.h"
 
 #define SAME_CLIENT(wlr_obj1, wlr_obj2) \
@@ -143,8 +144,9 @@ update_active_text_input(struct input_method_relay *relay)
 /*
  * Updates focused surface of text-inputs and sends enter/leave events to
  * the text-inputs whose focused surface is changed.
- * When input-method is present, text-inputs whose client is the same as the
- * relay's focused surface also have that focused surface. Clients can then
+ * When input-method or WFDE's touch keyboard is present, text-inputs whose
+ * client is the same as the relay's focused surface also have that focused
+ * surface (the touch keyboard learns of tapped text fields). Clients can then
  * send enable request on a text-input which has the focused surface to make
  * the text-input active and start communicating with input-method.
  */
@@ -156,7 +158,8 @@ update_text_inputs_focused_surface(struct input_method_relay *relay)
 		struct wlr_text_input_v3 *input = text_input->input;
 
 		struct wlr_surface *new_focused_surface;
-		if (relay->input_method && relay->focused_surface
+		if ((relay->input_method || osk_control_active())
+				&& relay->focused_surface
 				&& SAME_CLIENT(input, relay->focused_surface)) {
 			new_focused_surface = relay->focused_surface;
 		} else {
@@ -167,6 +170,8 @@ update_text_inputs_focused_surface(struct input_method_relay *relay)
 			continue;
 		}
 		if (input->focused_surface) {
+			/* Enabled stays set until the client disables it */
+			osk_control_text_input(input, false);
 			wlr_text_input_v3_send_leave(input);
 		}
 		if (new_focused_surface) {
@@ -484,6 +489,7 @@ handle_text_input_enable(struct wl_listener *listener, void *data)
 		wl_container_of(listener, text_input, enable);
 	struct input_method_relay *relay = text_input->relay;
 
+	osk_control_text_input(text_input->input, true);
 	update_active_text_input(relay);
 	if (relay->active_text_input == text_input) {
 		update_popups_position(relay);
@@ -496,6 +502,7 @@ handle_text_input_disable(struct wl_listener *listener, void *data)
 {
 	struct text_input *text_input =
 		wl_container_of(listener, text_input, disable);
+	osk_control_text_input(text_input->input, false);
 	/*
 	 * When the focus is moved between surfaces from different clients and
 	 * then the old client sends "disable" event, the relay ignores it and
@@ -511,6 +518,10 @@ handle_text_input_commit(struct wl_listener *listener, void *data)
 		wl_container_of(listener, text_input, commit);
 	struct input_method_relay *relay = text_input->relay;
 
+	/* Tapping a field that is already focused re-enables it (a commit) */
+	if (text_input->input->current_enabled) {
+		osk_control_text_input(text_input->input, true);
+	}
 	if (relay->active_text_input == text_input) {
 		update_popups_position(relay);
 		send_state_to_input_method(relay);
@@ -522,6 +533,7 @@ handle_text_input_destroy(struct wl_listener *listener, void *data)
 {
 	struct text_input *text_input =
 		wl_container_of(listener, text_input, destroy);
+	osk_control_text_input(text_input->input, false);
 	wl_list_remove(&text_input->enable.link);
 	wl_list_remove(&text_input->disable.link);
 	wl_list_remove(&text_input->commit.link);
@@ -604,6 +616,13 @@ input_method_relay_finish(struct input_method_relay *relay)
 	wl_list_remove(&relay->new_text_input.link);
 	wl_list_remove(&relay->new_input_method.link);
 	free(relay);
+}
+
+void
+input_method_relay_update_focus(struct input_method_relay *relay)
+{
+	update_text_inputs_focused_surface(relay);
+	update_active_text_input(relay);
 }
 
 void

@@ -16,6 +16,7 @@
 #include "idle.h"
 #include "input/cursor.h"
 #include "labwc.h"
+#include "osk-control.h"
 #include "overview.h"
 #include "ssd.h"
 #include "view.h"
@@ -233,6 +234,13 @@ handle_touch_down(struct wl_listener *listener, void *data)
 		cursor_emulate_button(seat, BTN_LEFT, WL_POINTER_BUTTON_STATE_PRESSED,
 			event->time_msec);
 	}
+
+	/* A tap on a text field shows the touch keyboard */
+	double lx, ly;
+	wlr_cursor_absolute_to_layout_coords(seat->cursor,
+		&event->touch->base, event->x, event->y, &lx, &ly);
+	osk_control_press(touch_point->surface ? touch_point->surface
+		: seat->wlr_seat->pointer_state.focused_surface, lx, ly);
 }
 
 static void

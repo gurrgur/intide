@@ -70,6 +70,7 @@
 #include "output.h"
 #include "overview.h"
 #include "perf.h"
+#include "osk-control.h"
 #include "overview-control.h"
 #include "output-virtual.h"
 #include "regions.h"
@@ -832,6 +833,7 @@ server_init(void)
 
 	session_lock_init();
 	overview_control_init();
+	osk_control_init();
 
 #if WLR_HAS_DRM_BACKEND
 	server.drm_lease_manager = wlr_drm_lease_v1_manager_create(
@@ -924,6 +926,7 @@ server_finish(void)
 
 	overview_finish();
 	overview_control_finish();
+	osk_control_finish();
 	wl_display_destroy_clients(server.wl_display);
 
 	nag_finish();

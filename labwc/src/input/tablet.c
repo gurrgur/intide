@@ -18,6 +18,7 @@
 #include "input/cursor.h"
 #include "input/tablet-pad.h"
 #include "labwc.h"
+#include "osk-control.h"
 #include "idle.h"
 #include "action.h"
 #include "view.h"
@@ -673,6 +674,13 @@ handle_tablet_tool_tip(struct wl_listener *listener, void *data)
 					: WL_POINTER_BUTTON_STATE_RELEASED,
 				ev->time_msec);
 		}
+	}
+
+	/* A pen tap on a text field shows the touch keyboard, as a touch does */
+	if (ev->state == WLR_TABLET_TOOL_TIP_DOWN) {
+		osk_control_press(surface ? surface
+			: tablet->seat->wlr_seat->pointer_state.focused_surface,
+			tablet->seat->cursor->x, tablet->seat->cursor->y);
 	}
 }
 

@@ -84,6 +84,9 @@ struct input_method_relay *input_method_relay_create(struct seat *seat);
 
 void input_method_relay_finish(struct input_method_relay *relay);
 
+/* Send enter/leave to text-inputs again, e.g. as the touch keyboard comes or goes */
+void input_method_relay_update_focus(struct input_method_relay *relay);
+
 /* Updates currently focused surface. Surface must belong to the same seat. */
 void input_method_relay_set_focus(struct input_method_relay *relay,
 	struct wlr_surface *surface);
