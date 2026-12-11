@@ -21,6 +21,7 @@ const OUTLINE_START: &str = "wfde:outline:start";
 const OUTLINE_END: &str = "wfde:outline:end";
 const OVERVIEW_MARKER: &str = "wfde:overview-defaults-v1";
 const APP_WINDOWS_MARKER: &str = "wfde:app-windows-binding-v1";
+const TOUCH_KEYBOARD_MARKER: &str = "wfde:touch-keyboard-binding-v1";
 
 /// Window switcher actions whose filters the switcher settings set.
 const SWITCHER_ACTIONS: &[&str] = &["NextWindow", "PreviousWindow", "NextWindowImmediate", "PreviousWindowImmediate"];
@@ -989,6 +990,7 @@ impl LabwcConfig {
             self.dirty.insert("rc.xml");
         }
         self.initialize_app_windows_binding();
+        self.initialize_touch_keyboard_binding();
         if self.root.find("windowSwitcher").is_none() {
             let switcher = Element::parse(
                 br#"<windowSwitcher preview="no" outlines="no"><osd show="yes" style="thumbnail" output="focused" thumbnailLabelFormat="%T"/></windowSwitcher>"#,
@@ -1032,6 +1034,23 @@ impl LabwcConfig {
             }
         }
         keyboard.children.push(Node::Comment(APP_WINDOWS_MARKER.into()));
+        self.dirty.insert("rc.xml");
+    }
+
+    /// Win+Ctrl+O shows or hides the touch keyboard (Windows' On-Screen
+    /// Keyboard shortcut), added once where the key is free.
+    fn initialize_touch_keyboard_binding(&mut self) {
+        if self.root.has_comment(TOUCH_KEYBOARD_MARKER) {
+            return;
+        }
+        let taken = self.root.find_all("keyboard/keybind").iter()
+            .any(|b| canonical_binding(b.attr("key").unwrap_or_default()) == canonical_binding("W-C-o"));
+        let keyboard = self.root.child_or_insert("keyboard");
+        if !taken {
+            keyboard.sub("keybind", &[("key", "W-C-o")])
+                .sub("action", &[("name", "Execute"), ("command", "wfde-ctl touch-keyboard")]);
+        }
+        keyboard.children.push(Node::Comment(TOUCH_KEYBOARD_MARKER.into()));
         self.dirty.insert("rc.xml");
     }
 
@@ -1847,8 +1866,25 @@ mod tests {
         // A key already taken is left alone.
         let (_dir, mut c) = profile("<labwc_config><keyboard><keybind key=\"Mod1-grave\"><action name=\"Execute\" command=\"x\"/></keybind></keyboard></labwc_config>");
         c.initialize_preferences().unwrap();
-        assert_eq!(c.root.find_all("keyboard/keybind").len(), 2);
+        assert_eq!(c.root.find_all("keyboard/keybind").iter().filter(|b| b.attr("key").is_some_and(|k| k.contains("grave"))).count(), 2);
         assert_eq!(c.root.find("keyboard/keybind[@key='Mod1-grave']/action").unwrap().attr("name"), Some("Execute"));
+    }
+
+    #[test]
+    fn touch_keyboard_binding_once() {
+        let (_dir, mut c) = profile("<labwc_config><keyboard/></labwc_config>");
+        c.initialize_preferences().unwrap();
+        let action = c.root.find("keyboard/keybind[@key='W-C-o']/action").unwrap();
+        assert_eq!(action.attr("command"), Some("wfde-ctl touch-keyboard"));
+        // Removed by the user, it stays removed.
+        c.root.find_mut("keyboard").unwrap().remove_where(|b| b.attr("key") == Some("W-C-o"));
+        c.initialize_preferences().unwrap();
+        assert!(c.root.find("keyboard/keybind[@key='W-C-o']").is_none());
+        // A key already taken is left alone.
+        let (_dir, mut c) = profile("<labwc_config><keyboard><keybind key=\"C-W-o\"><action name=\"Execute\" command=\"x\"/></keybind></keyboard></labwc_config>");
+        c.initialize_preferences().unwrap();
+        assert_eq!(c.root.find_all("keyboard/keybind[@key='W-C-o']").len(), 0);
+        assert_eq!(c.root.find("keyboard/keybind[@key='C-W-o']/action").unwrap().attr("command"), Some("x"));
     }
 
     #[test]
