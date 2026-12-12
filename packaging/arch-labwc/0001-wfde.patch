@@ -12367,7 +12367,7 @@ index d1a0881..08e6ff2 100644
 +	return ssd->view->maximized != VIEW_AXIS_BOTH;
  }
 diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
-index e2ab637..8199570 100644
+index e2ab637..4a6ca01 100644
 --- a/src/ssd/ssd.c
 +++ b/src/ssd/ssd.c
 @@ -20,6 +20,13 @@
@@ -12443,7 +12443,7 @@ index e2ab637..8199570 100644
  
  	if (top && left) {
  		return LAB_NODE_CORNER_TOP_LEFT;
-@@ -139,6 +148,71 @@ ssd_get_resizing_type(const struct ssd *ssd, struct wlr_cursor *cursor)
+@@ -139,6 +148,77 @@ ssd_get_resizing_type(const struct ssd *ssd, struct wlr_cursor *cursor)
  	return LAB_NODE_NONE;
  }
  
@@ -12505,17 +12505,23 @@ index e2ab637..8199570 100644
 +	struct wlr_fbox inner = { frame.x + border, frame.y + border,
 +		frame.width - 2 * border, frame.height - 2 * border };
 +	int inner_radius = radius - border;
-+	const struct wlr_fbox *clip = inner_radius > 0 ? &inner : NULL;
-+	set_rounded_clip(ssd, ssd->titlebar.tree, clip, inner_radius);
++	/*
++	 * An app inside an outline may paint a pixel past its own frame
++	 * (Chromium's page layer at fractional scales), over the outline:
++	 * clip it to the outline's inner edge even when the corners are square.
++	 */
++	bool square_clip = view->outline_frame && border > 0;
++	const struct wlr_fbox *clip = inner_radius > 0 || square_clip ? &inner : NULL;
++	set_rounded_clip(ssd, ssd->titlebar.tree, clip, MAX(inner_radius, 0));
 +	if (view->content_tree) {
-+		set_rounded_clip(ssd, view->content_tree, clip, inner_radius);
++		set_rounded_clip(ssd, view->content_tree, clip, MAX(inner_radius, 0));
 +	}
 +}
 +
  struct ssd *
  ssd_create(struct view *view, bool active)
  {
-@@ -146,6 +220,7 @@ ssd_create(struct view *view, bool active)
+@@ -146,6 +226,7 @@ ssd_create(struct view *view, bool active)
  	struct ssd *ssd = znew(*ssd);
  
  	ssd->view = view;
@@ -12523,7 +12529,7 @@ index e2ab637..8199570 100644
  	ssd->tree = lab_wlr_scene_tree_create(view->scene_tree);
  
  	/*
-@@ -156,7 +231,7 @@ ssd_create(struct view *view, bool active)
+@@ -156,7 +237,7 @@ ssd_create(struct view *view, bool active)
  		LAB_NODE_SSD_ROOT, view, /*data*/ NULL);
  
  	wlr_scene_node_lower_to_bottom(&ssd->tree->node);
@@ -12532,7 +12538,7 @@ index e2ab637..8199570 100644
  	ssd_shadow_create(ssd);
  	ssd_extents_create(ssd);
  	/*
-@@ -167,6 +242,8 @@ ssd_create(struct view *view, bool active)
+@@ -167,6 +248,8 @@ ssd_create(struct view *view, bool active)
  	 */
  	ssd_titlebar_create(ssd);
  	ssd_border_create(ssd);
@@ -12541,7 +12547,7 @@ index e2ab637..8199570 100644
  	if (!view_titlebar_visible(view)) {
  		/* Ensure we keep the old state on Reconfigure or when exiting fullscreen */
  		ssd_set_titlebar(ssd, false);
-@@ -211,13 +288,18 @@ ssd_update_geometry(struct ssd *ssd)
+@@ -211,13 +294,18 @@ ssd_update_geometry(struct ssd *ssd)
  	struct view *view = ssd->view;
  	assert(view);
  
@@ -12564,7 +12570,7 @@ index e2ab637..8199570 100644
  	bool update_extents = update_area
  		|| current.x != cached.x || current.y != cached.y;
  
-@@ -227,7 +309,9 @@ ssd_update_geometry(struct ssd *ssd)
+@@ -227,7 +315,9 @@ ssd_update_geometry(struct ssd *ssd)
  	bool state_changed = ssd->state.was_maximized != maximized
  		|| ssd->state.was_shaded != view->shaded
  		|| ssd->state.was_squared != squared
@@ -12575,7 +12581,7 @@ index e2ab637..8199570 100644
  
  	/*
  	 * (Un)maximization updates titlebar visibility with
-@@ -235,9 +319,8 @@ ssd_update_geometry(struct ssd *ssd)
+@@ -235,9 +325,8 @@ ssd_update_geometry(struct ssd *ssd)
  	 */
  	ssd_set_titlebar(ssd, view_titlebar_visible(view));
  
@@ -12587,7 +12593,7 @@ index e2ab637..8199570 100644
  
  	if (update_area || state_changed) {
  		ssd_titlebar_update(ssd);
-@@ -257,7 +340,7 @@ ssd_set_titlebar(struct ssd *ssd, bool enabled)
+@@ -257,7 +346,7 @@ ssd_set_titlebar(struct ssd *ssd, bool enabled)
  		return;
  	}
  	wlr_scene_node_set_enabled(&ssd->titlebar.tree->node, enabled);
@@ -12596,7 +12602,7 @@ index e2ab637..8199570 100644
  	ssd_border_update(ssd);
  	ssd_extents_update(ssd);
  	ssd_shadow_update(ssd);
-@@ -278,6 +361,11 @@ ssd_destroy(struct ssd *ssd)
+@@ -278,6 +367,11 @@ ssd_destroy(struct ssd *ssd)
  		server.hovered_button = NULL;
  	}
  
@@ -12608,7 +12614,7 @@ index e2ab637..8199570 100644
  	/* Destroy subcomponents */
  	ssd_titlebar_destroy(ssd);
  	ssd_border_destroy(ssd);
-@@ -288,6 +376,12 @@ ssd_destroy(struct ssd *ssd)
+@@ -288,6 +382,12 @@ ssd_destroy(struct ssd *ssd)
  	free(ssd);
  }
  
@@ -12621,7 +12627,7 @@ index e2ab637..8199570 100644
  enum lab_ssd_mode
  ssd_mode_parse(const char *mode)
  {
-@@ -325,6 +419,7 @@ ssd_set_active(struct ssd *ssd, bool active)
+@@ -325,6 +425,7 @@ ssd_set_active(struct ssd *ssd, bool active)
  				active == active_state);
  		}
  	}
@@ -12629,7 +12635,7 @@ index e2ab637..8199570 100644
  }
  
  void
-@@ -346,10 +441,15 @@ ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable)
+@@ -346,10 +447,15 @@ ssd_enable_keybind_inhibit_indicator(struct ssd *ssd, bool enable)
  		return;
  	}
  
@@ -16364,10 +16370,10 @@ index 5e93b0b..b3eaa6a 100644
  struct wlr_output_cursor *wlr_output_cursor_create(struct wlr_output *output) {
 diff --git a/subprojects/wlroots/types/scene/geometry.c b/subprojects/wlroots/types/scene/geometry.c
 new file mode 100644
-index 0000000..ae4b868
+index 0000000..66ce905
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/geometry.c
-@@ -0,0 +1,259 @@
+@@ -0,0 +1,258 @@
 +/* SPDX-License-Identifier: MIT
 + * Private scene geometry. Integer regions are coverage, never layout storage. */
 +static struct wlr_fbox scene_node_box(struct wlr_scene_node *node, double x, double y) {
@@ -16602,20 +16608,19 @@ index 0000000..ae4b868
 +		double sy = native_only ? scale : projected.height / logical.height;
 +		int left = round((client.x - x) * sx), top = round((client.y - y) * sy);
 +		/*
-+		 * Its geometry is round(size * scale) pixels from there, rounded
-+		 * apart from the inset: 802 at 1.25 is 1003 px from pixel 13, to
-+		 * 1016, where round(812 * 1.25) gave 1015. Rounding inset and size
-+		 * together put the right and bottom edges a pixel off at some
-+		 * sizes, so the outline stepped out of phase while resizing.
-+		 * A scaled buffer maps linearly; geometry reaching the buffer's
-+		 * edge ends where its pixels end.
++		 * Its right and bottom edges are rounded on their own, like the
++		 * left and top (Chromium's ScaleToRoundedRect): 19 + 563 at 1.5
++		 * ends at 873, where 29 + round(563 * 1.5) gave 874 and left a
++		 * one-pixel gap beside the toolbar of every odd-sized window.
++		 * Its page layer paints a pixel past that edge at some sizes;
++		 * the content clip cuts it at the outline. A scaled buffer maps
++		 * linearly; geometry reaching the buffer's edge ends where its
++		 * pixels end.
 +		 */
 +		int right = client.x + client.width >= x + logical.width - 1e-6 ? projected.width :
-+			native_only ? (int)fmin(left + round(client.width * sx), projected.width) :
-+			round((client.x + client.width - x) * sx);
++			(int)fmin(round((client.x + client.width - x) * sx), projected.width);
 +		int bottom = client.y + client.height >= y + logical.height - 1e-6 ? projected.height :
-+			native_only ? (int)fmin(top + round(client.height * sy), projected.height) :
-+			round((client.y + client.height - y) * sy);
++			(int)fmin(round((client.y + client.height - y) * sy), projected.height);
 +		*result = (struct wlr_box){projected.x + left, projected.y + top, right - left, bottom - top};
 +		return true;
 +	}
@@ -19243,10 +19248,10 @@ index 0000000..ae58c38
 +}
 diff --git a/t/wfde-fractional-scene.c b/t/wfde-fractional-scene.c
 new file mode 100644
-index 0000000..a0a0303
+index 0000000..6ab8ce9
 --- /dev/null
 +++ b/t/wfde-fractional-scene.c
-@@ -0,0 +1,379 @@
+@@ -0,0 +1,447 @@
 +/* Production scene/render regression; no session, socket or host display. */
 +#include <assert.h>
 +#include <math.h>
@@ -19596,6 +19601,73 @@ index 0000000..a0a0303
 +	wlr_scene_node_destroy(&scene->tree.node);
 +}
 +
++/*
++ * An outline around a client's own frame (CSD with a shadow inset) meets the
++ * edges the client rounds on its own: Chromium draws geometry 3,3 45x25 at
++ * 1.5 from pixel round(4.5) = 5 to round(48 * 1.5) = 72, not to
++ * 5 + round(67.5) = 73, which left a one-pixel gap.
++ */
++static void csd_inset_edges(void) {
++	const double scale = 1.5;
++	struct wlr_output *output = wlr_headless_add_output(backend, 200, 150);
++	assert(output && wlr_output_init_render(output, allocator, renderer));
++	struct wlr_output_state initial;
++	wlr_output_state_init(&initial);
++	wlr_output_state_set_enabled(&initial, true);
++	wlr_output_state_set_custom_mode(&initial, 200, 150, 60000);
++	wlr_output_state_set_scale(&initial, scale);
++	assert(wlr_output_commit_state(output, &initial));
++	wlr_output_state_finish(&initial);
++	struct wlr_scene *scene = wlr_scene_create();
++	assert(scene);
++	assert(wlr_scene_rect_create(&scene->tree, 200, 150, (float[4]){0, 0, 1, 1}));
++	struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *content = wlr_scene_tree_create(window);
++	struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
++	assert(window && content && frame);
++	window->node.frame_reference_root = true;
++	const struct wlr_fbox geometry = {3, 3, 45, 25};
++	const struct wlr_box edges[4] = {{2, 2, 47, 1}, {2, 28, 47, 1}, {2, 3, 1, 25}, {48, 3, 1, 25}};
++	for (int i = 0; i < 4; i++) {
++		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height,
++			(float[4]){0, 1, 0, 1});
++		assert(edge);
++		wlr_scene_node_set_position(&edge->node, edges[i].x, edges[i].y);
++		edge->node.frame_reference = window;
++		edge->node.frame_client = (struct wlr_fbox){geometry.x - edges[i].x,
++			geometry.y - edges[i].y, geometry.width, geometry.height};
++	}
++	const struct wlr_drm_format *format = wlr_drm_format_set_get(
++		wlr_renderer_get_render_formats(renderer), DRM_FORMAT_ARGB8888);
++	assert(format);
++	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, 77, 47, format);
++	assert(buffer);
++	paint(renderer, buffer, false);
++	struct wlr_scene_buffer *client = wlr_scene_buffer_create(content, buffer);
++	assert(client);
++	wlr_scene_buffer_set_buffer_with_options(client, buffer,
++		&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = paint_timeline, .wait_point = paint_point});
++	client->native_size = true;
++	wlr_scene_buffer_set_dest_size(client, 51, 31);
++	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
++	assert(so);
++	wlr_scene_node_set_position(&window->node, 10, 10);
++	uint32_t *pixels = capture(so);
++	/* Surface at pixel 15; geometry spans pixels 20..86 x 20..56. */
++	for (int k = 0; k < 2; k++) {
++		int x = k ? 86 : 20, y = k ? 56 : 20;
++		assert(pixel(pixels, output, x, 40) != 0x00ff00 && pixel(pixels, output, x, 40) != 0x0000ff);
++		assert(pixel(pixels, output, 50, y) != 0x00ff00 && pixel(pixels, output, 50, y) != 0x0000ff);
++	}
++	assert(pixel(pixels, output, 19, 40) == 0x00ff00 && pixel(pixels, output, 87, 40) == 0x00ff00);
++	assert(pixel(pixels, output, 50, 19) == 0x00ff00 && pixel(pixels, output, 50, 57) == 0x00ff00);
++	free(pixels);
++	wlr_scene_node_destroy(&scene->tree.node);
++	wlr_buffer_drop(buffer);
++	wlr_output_destroy(output);
++	puts("CSD inset: outline meets the client's own rounded edges at 1.5 OK");
++}
++
 +int main(void) {
 +	precise_geometry();
 +	/* One renderer, like a compositor: reconfigure outputs, not EGL contexts. */
@@ -19612,6 +19684,7 @@ index 0000000..a0a0303
 +		paint_timeline = wlr_drm_syncobj_timeline_create(wlr_renderer_get_drm_fd(renderer));
 +		assert(paint_timeline);
 +	}
++	csd_inset_edges();
 +	const double scales[] = {.75, 1, 1.25, 1.5, 1.75, 1.99, 2, 2.25};
 +	for (size_t i = 0; i < sizeof(scales) / sizeof(scales[0]); i++) {
 +		for (int transform = 0; transform < 8; transform++) {
