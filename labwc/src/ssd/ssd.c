@@ -206,10 +206,16 @@ ssd_update_rounding(struct ssd *ssd)
 	struct wlr_fbox inner = { frame.x + border, frame.y + border,
 		frame.width - 2 * border, frame.height - 2 * border };
 	int inner_radius = radius - border;
-	const struct wlr_fbox *clip = inner_radius > 0 ? &inner : NULL;
-	set_rounded_clip(ssd, ssd->titlebar.tree, clip, inner_radius);
+	/*
+	 * An app inside an outline may paint a pixel past its own frame
+	 * (Chromium's page layer at fractional scales), over the outline:
+	 * clip it to the outline's inner edge even when the corners are square.
+	 */
+	bool square_clip = view->outline_frame && border > 0;
+	const struct wlr_fbox *clip = inner_radius > 0 || square_clip ? &inner : NULL;
+	set_rounded_clip(ssd, ssd->titlebar.tree, clip, MAX(inner_radius, 0));
 	if (view->content_tree) {
-		set_rounded_clip(ssd, view->content_tree, clip, inner_radius);
+		set_rounded_clip(ssd, view->content_tree, clip, MAX(inner_radius, 0));
 	}
 }
 
