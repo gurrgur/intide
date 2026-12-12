@@ -347,6 +347,73 @@ static void precise_geometry(void) {
 	wlr_scene_node_destroy(&scene->tree.node);
 }
 
+/*
+ * An outline around a client's own frame (CSD with a shadow inset) meets the
+ * edges the client rounds on its own: Chromium draws geometry 3,3 45x25 at
+ * 1.5 from pixel round(4.5) = 5 to round(48 * 1.5) = 72, not to
+ * 5 + round(67.5) = 73, which left a one-pixel gap.
+ */
+static void csd_inset_edges(void) {
+	const double scale = 1.5;
+	struct wlr_output *output = wlr_headless_add_output(backend, 200, 150);
+	assert(output && wlr_output_init_render(output, allocator, renderer));
+	struct wlr_output_state initial;
+	wlr_output_state_init(&initial);
+	wlr_output_state_set_enabled(&initial, true);
+	wlr_output_state_set_custom_mode(&initial, 200, 150, 60000);
+	wlr_output_state_set_scale(&initial, scale);
+	assert(wlr_output_commit_state(output, &initial));
+	wlr_output_state_finish(&initial);
+	struct wlr_scene *scene = wlr_scene_create();
+	assert(scene);
+	assert(wlr_scene_rect_create(&scene->tree, 200, 150, (float[4]){0, 0, 1, 1}));
+	struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *content = wlr_scene_tree_create(window);
+	struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
+	assert(window && content && frame);
+	window->node.frame_reference_root = true;
+	const struct wlr_fbox geometry = {3, 3, 45, 25};
+	const struct wlr_box edges[4] = {{2, 2, 47, 1}, {2, 28, 47, 1}, {2, 3, 1, 25}, {48, 3, 1, 25}};
+	for (int i = 0; i < 4; i++) {
+		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height,
+			(float[4]){0, 1, 0, 1});
+		assert(edge);
+		wlr_scene_node_set_position(&edge->node, edges[i].x, edges[i].y);
+		edge->node.frame_reference = window;
+		edge->node.frame_client = (struct wlr_fbox){geometry.x - edges[i].x,
+			geometry.y - edges[i].y, geometry.width, geometry.height};
+	}
+	const struct wlr_drm_format *format = wlr_drm_format_set_get(
+		wlr_renderer_get_render_formats(renderer), DRM_FORMAT_ARGB8888);
+	assert(format);
+	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, 77, 47, format);
+	assert(buffer);
+	paint(renderer, buffer, false);
+	struct wlr_scene_buffer *client = wlr_scene_buffer_create(content, buffer);
+	assert(client);
+	wlr_scene_buffer_set_buffer_with_options(client, buffer,
+		&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = paint_timeline, .wait_point = paint_point});
+	client->native_size = true;
+	wlr_scene_buffer_set_dest_size(client, 51, 31);
+	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
+	assert(so);
+	wlr_scene_node_set_position(&window->node, 10, 10);
+	uint32_t *pixels = capture(so);
+	/* Surface at pixel 15; geometry spans pixels 20..86 x 20..56. */
+	for (int k = 0; k < 2; k++) {
+		int x = k ? 86 : 20, y = k ? 56 : 20;
+		assert(pixel(pixels, output, x, 40) != 0x00ff00 && pixel(pixels, output, x, 40) != 0x0000ff);
+		assert(pixel(pixels, output, 50, y) != 0x00ff00 && pixel(pixels, output, 50, y) != 0x0000ff);
+	}
+	assert(pixel(pixels, output, 19, 40) == 0x00ff00 && pixel(pixels, output, 87, 40) == 0x00ff00);
+	assert(pixel(pixels, output, 50, 19) == 0x00ff00 && pixel(pixels, output, 50, 57) == 0x00ff00);
+	free(pixels);
+	wlr_scene_node_destroy(&scene->tree.node);
+	wlr_buffer_drop(buffer);
+	wlr_output_destroy(output);
+	puts("CSD inset: outline meets the client's own rounded edges at 1.5 OK");
+}
+
 int main(void) {
 	precise_geometry();
 	/* One renderer, like a compositor: reconfigure outputs, not EGL contexts. */
@@ -363,6 +430,7 @@ int main(void) {
 		paint_timeline = wlr_drm_syncobj_timeline_create(wlr_renderer_get_drm_fd(renderer));
 		assert(paint_timeline);
 	}
+	csd_inset_edges();
 	const double scales[] = {.75, 1, 1.25, 1.5, 1.75, 1.99, 2, 2.25};
 	for (size_t i = 0; i < sizeof(scales) / sizeof(scales[0]); i++) {
 		for (int transform = 0; transform < 8; transform++) {

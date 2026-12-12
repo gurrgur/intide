@@ -232,20 +232,19 @@ static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr
 		double sy = native_only ? scale : projected.height / logical.height;
 		int left = round((client.x - x) * sx), top = round((client.y - y) * sy);
 		/*
-		 * Its geometry is round(size * scale) pixels from there, rounded
-		 * apart from the inset: 802 at 1.25 is 1003 px from pixel 13, to
-		 * 1016, where round(812 * 1.25) gave 1015. Rounding inset and size
-		 * together put the right and bottom edges a pixel off at some
-		 * sizes, so the outline stepped out of phase while resizing.
-		 * A scaled buffer maps linearly; geometry reaching the buffer's
-		 * edge ends where its pixels end.
+		 * Its right and bottom edges are rounded on their own, like the
+		 * left and top (Chromium's ScaleToRoundedRect): 19 + 563 at 1.5
+		 * ends at 873, where 29 + round(563 * 1.5) gave 874 and left a
+		 * one-pixel gap beside the toolbar of every odd-sized window.
+		 * Its page layer paints a pixel past that edge at some sizes;
+		 * the content clip cuts it at the outline. A scaled buffer maps
+		 * linearly; geometry reaching the buffer's edge ends where its
+		 * pixels end.
 		 */
 		int right = client.x + client.width >= x + logical.width - 1e-6 ? projected.width :
-			native_only ? (int)fmin(left + round(client.width * sx), projected.width) :
-			round((client.x + client.width - x) * sx);
+			(int)fmin(round((client.x + client.width - x) * sx), projected.width);
 		int bottom = client.y + client.height >= y + logical.height - 1e-6 ? projected.height :
-			native_only ? (int)fmin(top + round(client.height * sy), projected.height) :
-			round((client.y + client.height - y) * sy);
+			(int)fmin(round((client.y + client.height - y) * sy), projected.height);
 		*result = (struct wlr_box){projected.x + left, projected.y + top, right - left, bottom - top};
 		return true;
 	}
