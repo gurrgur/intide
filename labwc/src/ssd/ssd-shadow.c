@@ -32,6 +32,12 @@ set_shadow_geometry(struct ssd *ssd)
 		int size = theme->window[active].shadow_size;
 		wlr_scene_node_set_position(&subtree->rect->node,
 			frame.x - size, frame.y - size);
+		/*
+		 * Projected like the border (see ssd_reference_client): the
+		 * cut-out follows the outline's device pixels, so no unshaded
+		 * seam opens and closes beside it as the window moves.
+		 */
+		ssd_reference_client(ssd, &subtree->rect->node);
 		wlr_scene_rect_set_size(subtree->rect,
 			frame.width + 2 * size, frame.height + 2 * size);
 		struct wlr_fbox shape = { size, size, frame.width, frame.height };

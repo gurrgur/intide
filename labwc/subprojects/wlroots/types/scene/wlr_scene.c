@@ -1911,15 +1911,17 @@ static void project_tree_clip_frame(struct wlr_scene_tree *tree, double lx, doub
  */
 static void project_frame_shapes(struct wlr_scene_rect *rect, double lx, double ly,
 		const struct render_data *data, struct wlr_render_rounded_rect *clip,
-		struct wlr_render_rounded_rect *hole) {
+		struct wlr_render_rounded_rect *hole, struct wlr_render_rounded_rect *shadow) {
 	struct frame_projection frame;
 	if (!scene_frame_projection(&rect->node, lx - data->logical.x, ly - data->logical.y,
 			data->scale, &frame)) {
 		return;
 	}
-	const struct wlr_scene_rounded_rect *shapes[2] = {&rect->rounded_clip, &rect->rounded_hole};
-	struct wlr_render_rounded_rect *out[2] = {clip, hole};
-	for (int i = 0; i < 2; i++) {
+	/* A drop shadow's cut-out meets the border's outer edge at every phase. */
+	const struct wlr_scene_rounded_rect *shapes[3] = {&rect->rounded_clip, &rect->rounded_hole,
+		&rect->shadow};
+	struct wlr_render_rounded_rect *out[3] = {clip, hole, shadow};
+	for (int i = 0; i < 3; i++) {
 		if (!shapes[i]->enabled) continue;
 		struct wlr_box box = frame_project_box(&frame, (struct wlr_fbox){
 			lx - data->logical.x + shapes[i]->box.x, ly - data->logical.y + shapes[i]->box.y,
@@ -1988,9 +1990,12 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 		}
 		struct wlr_render_rounded_rect rounded_hole = project_rounded_rect(
 			&scene_rect->rounded_hole, entry->x, entry->y, data);
-		if (scene_rect->rounded_clip.enabled || scene_rect->rounded_hole.enabled) {
+		struct wlr_render_rounded_rect shadow = project_rounded_rect(
+			&scene_rect->shadow, entry->x, entry->y, data);
+		if (scene_rect->rounded_clip.enabled || scene_rect->rounded_hole.enabled ||
+				scene_rect->shadow.enabled) {
 			project_frame_shapes(scene_rect, entry->x, entry->y, data,
-				&rounded_clip, &rounded_hole);
+				&rounded_clip, &rounded_hole, &shadow);
 		}
 
 		if (render_outline_part(scene_rect, projected, data, render_region, fade,
@@ -2008,7 +2013,7 @@ static void scene_entry_render_clipped(struct render_list_entry *entry,
 			.clip = render_region,
 			.rounded_clip = rounded_clip,
 			.rounded_hole = rounded_hole,
-			.shadow = project_rounded_rect(&scene_rect->shadow, entry->x, entry->y, data),
+			.shadow = shadow,
 			.shadow_sigma = scene_rect->shadow_sigma * data->scale,
 		});
 		break;

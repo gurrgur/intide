@@ -96,7 +96,7 @@ static void paint(struct wlr_renderer *target_renderer, struct wlr_buffer *buffe
 	assert(pass);
 	if (change) {
 		wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
-			.box = {buffer->width / 2 - 1, buffer->height / 2 - 1, 3, 2}, .color = {1, 0, 0, 1}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+			.box = {buffer->width / 2 - 1, buffer->height / 2 - 1, 3, 2}, .color = {1, 1, 1, 1}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
 	} else {
 		for (int y = 0; y < buffer->height; y++) for (int x = 0; x < buffer->width; x++) {
 			float v = (x + y) % 2 ? 240.0 / 255 : 16.0 / 255;
@@ -369,10 +369,21 @@ static void csd_inset_edges(void) {
 	assert(wlr_scene_rect_create(&scene->tree, 200, 150, (float[4]){0, 0, 1, 1}));
 	struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
 	struct wlr_scene_tree *content = wlr_scene_tree_create(window);
+	/* Above the client here, so its white inset shows any unshaded seam. */
+	struct wlr_scene_tree *shadow_tree = wlr_scene_tree_create(window);
 	struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
-	assert(window && content && frame);
+	assert(window && shadow_tree && content && frame);
 	window->node.frame_reference_root = true;
 	const struct wlr_fbox geometry = {3, 3, 45, 25};
+	/* labwc's drop shadow: the outline's outer box cut out of a blurred rect */
+	struct wlr_scene_rect *shadow = wlr_scene_rect_create(shadow_tree, 67, 47, (float[4]){0, 0, 0, .5});
+	assert(shadow);
+	wlr_scene_node_set_position(&shadow->node, -8, -8);
+	wlr_scene_rect_set_shadow(shadow, &(struct wlr_fbox){10, 10, 47, 27}, 0, 3);
+	wlr_scene_rect_set_rounded(shadow, NULL, 0, &(struct wlr_fbox){10, 10, 47, 27}, 0);
+	shadow->node.frame_reference = window;
+	shadow->node.frame_client = (struct wlr_fbox){geometry.x + 8, geometry.y + 8,
+		geometry.width, geometry.height};
 	const struct wlr_box edges[4] = {{2, 2, 47, 1}, {2, 28, 47, 1}, {2, 3, 1, 25}, {48, 3, 1, 25}};
 	for (int i = 0; i < 4; i++) {
 		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height,
@@ -389,6 +400,17 @@ static void csd_inset_edges(void) {
 	struct wlr_buffer *buffer = wlr_allocator_create_buffer(allocator, 77, 47, format);
 	assert(buffer);
 	paint(renderer, buffer, false);
+	/* The CSD inset around the geometry, white. */
+	paint_point = paint_timeline ? paint_point + 1 : 0;
+	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, buffer,
+		&(struct wlr_buffer_pass_options){.signal_timeline = paint_timeline, .signal_point = paint_point});
+	assert(pass);
+	const struct wlr_box insets[4] = {{0, 0, 77, 5}, {0, 42, 77, 5}, {0, 5, 5, 37}, {72, 5, 5, 37}};
+	for (int i = 0; i < 4; i++) {
+		wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){.box = insets[i],
+			.color = {1, 1, 1, 1}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+	}
+	assert(wlr_render_pass_submit(pass));
 	struct wlr_scene_buffer *client = wlr_scene_buffer_create(content, buffer);
 	assert(client);
 	wlr_scene_buffer_set_buffer_with_options(client, buffer,
@@ -407,11 +429,23 @@ static void csd_inset_edges(void) {
 	}
 	assert(pixel(pixels, output, 19, 40) == 0x00ff00 && pixel(pixels, output, 87, 40) == 0x00ff00);
 	assert(pixel(pixels, output, 50, 19) == 0x00ff00 && pixel(pixels, output, 50, 57) == 0x00ff00);
+	if (renderer->features.rounded) {
+		/* The shadow's cut-out ends at the outline: no unshaded seam outside it. */
+		const int seam[4][2] = {{18, 40}, {88, 40}, {50, 18}, {50, 58}};
+		for (int i = 0; i < 4; i++) {
+			uint32_t c = pixel(pixels, output, seam[i][0], seam[i][1]);
+			if ((c & 0xff) > 0xe0) {
+				fprintf(stderr, "unshaded seam beside the outline at %d,%d: %06x\n",
+					seam[i][0], seam[i][1], c);
+				abort();
+			}
+		}
+	}
 	free(pixels);
 	wlr_scene_node_destroy(&scene->tree.node);
 	wlr_buffer_drop(buffer);
 	wlr_output_destroy(output);
-	puts("CSD inset: outline meets the client's own rounded edges at 1.5 OK");
+	puts("CSD inset: outline meets the client's own rounded edges and its shadow at 1.5 OK");
 }
 
 int main(void) {
