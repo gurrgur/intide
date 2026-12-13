@@ -389,7 +389,7 @@ def taskbar():
         observe(task_view, update)
     g2 = W.group(p, "Taskbar behaviors")
     W.combo_row(g2, "Taskbar alignment", ConfigKey("taskbar.alignment"),
-                [("left", "Left"), ("center", "Center")])
+                [("left", "Left"), ("center", "Center"), ("auto", "Auto (center on displays wider than 16:9)")])
     W.combo_row(g2, "Combine taskbar buttons and hide labels", ConfigKey("taskbar.combine"),
                 [("always", "Always"), ("never", "Never")])
     W.combo_row(g2, "When using multiple displays, show my taskbar apps on", ConfigKey("taskbar.buttons_on"),

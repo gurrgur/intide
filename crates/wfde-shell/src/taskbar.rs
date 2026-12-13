@@ -15,9 +15,23 @@ use wfde_services::power::Power;
 
 use crate::clock::Clock;
 use crate::previews::PreviewManager;
-use crate::surface::{FlyoutManager, LayerOptions, TASKBAR_HEIGHT, layer_window};
+use crate::surface::{FlyoutManager, LayerOptions, Side, TASKBAR_HEIGHT, layer_window};
 use crate::tasks::TaskList;
 use crate::tray::Tray;
+
+pub fn alignment_side(monitor: &gdk::Monitor) -> Side {
+    let g = monitor.geometry();
+    resolve_alignment(&Config::get().string("taskbar.alignment"), g.width(), g.height())
+}
+
+fn resolve_alignment(mode: &str, width: i32, height: i32) -> Side {
+    match mode {
+        "center" => Side::Center,
+        // GDK rounds logical dimensions; allow one pixel on either axis.
+        "auto" if width > 0 && height > 0 && i64::from(width) * 9 > i64::from(height) * 16 + 16 => Side::Center,
+        _ => Side::Left,
+    }
+}
 
 fn os_release() -> Vec<(String, String)> {
     for path in ["/etc/os-release", "/usr/lib/os-release"] {
@@ -309,6 +323,12 @@ impl Taskbar {
                 t.update_start_icon();
             }
         });
+        let w = Rc::downgrade(self);
+        self.monitor.connect_geometry_notify(move |_| {
+            if let Some(t) = w.upgrade() {
+                t.apply_alignment();
+            }
+        });
         // A touchscreen or pen plugged in or out shows or hides the touch keyboard button.
         if let Some(seat) = WidgetExt::display(&self.window).default_seat() {
             for added in [true, false] {
@@ -378,17 +398,17 @@ impl Taskbar {
             "never" => false,
             _ => caps.intersects(gdk::SeatCapabilities::TOUCH | gdk::SeatCapabilities::TABLET_STYLUS),
         });
-        // Windows 10: everything on the left. Windows 11: icons centered.
-        if self.left.parent().is_some() {
-            if self.bar.start_widget().as_ref() == Some(self.left.upcast_ref()) {
+        self.apply_alignment();
+    }
+
+    fn apply_alignment(&self) {
+        if alignment_side(&self.monitor) == Side::Center {
+            if self.bar.center_widget().is_none() {
                 self.bar.set_start_widget(None::<&gtk::Widget>);
-            } else {
-                self.bar.set_center_widget(None::<&gtk::Widget>);
+                self.bar.set_center_widget(Some(&self.left));
             }
-        }
-        if config.string("taskbar.alignment") == "center" {
-            self.bar.set_center_widget(Some(&self.left));
-        } else {
+        } else if self.bar.start_widget().is_none() {
+            self.bar.set_center_widget(None::<&gtk::Widget>);
             self.bar.set_start_widget(Some(&self.left));
         }
     }
@@ -452,5 +472,26 @@ impl Taskbar {
             w = widget.parent();
         }
         (self.hooks.context_menu)(self, x, y);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Side, resolve_alignment};
+
+    #[test]
+    fn automatic_alignment_centers_only_above_16_by_9() {
+        assert_eq!(resolve_alignment("auto", 1920, 1080), Side::Left);
+        assert_eq!(resolve_alignment("auto", 1919, 1080), Side::Left);
+        assert_eq!(resolve_alignment("auto", 1922, 1080), Side::Center);
+        assert_eq!(resolve_alignment("auto", 2560, 1080), Side::Center);
+        // Common near-16:9 panel and rounded logical sizes at 150% and 175%.
+        for (width, height) in [(1366, 768), (1707, 960), (1097, 617)] {
+            assert_eq!(resolve_alignment("auto", width, height), Side::Left);
+        }
+        assert_eq!(resolve_alignment("auto", 1080, 2560), Side::Left);
+        assert_eq!(resolve_alignment("auto", 2560, 0), Side::Left);
+        assert_eq!(resolve_alignment("left", 3440, 1440), Side::Left);
+        assert_eq!(resolve_alignment("center", 1280, 1024), Side::Center);
     }
 }

@@ -47,7 +47,7 @@ use crate::osd::Osd;
 use crate::quicksettings::QuickSettings;
 use crate::startmenu::StartMenu;
 use crate::surface::{FlyoutManager, Side};
-use crate::taskbar::{Taskbar, TaskbarHooks};
+use crate::taskbar::{Taskbar, TaskbarHooks, alignment_side};
 use crate::windows::WindowTracker;
 
 const DBUS_XML: &str = r#"
@@ -382,10 +382,6 @@ impl Shell {
         self.taskbars.borrow().first().map(|t| t.monitor.clone())
     }
 
-    fn side(&self) -> Side {
-        if Config::get().string("taskbar.alignment") == "center" { Side::Center } else { Side::Left }
-    }
-
     // ---- flyouts ---------------------------------------------------------
 
     fn monitor_or_focused(&self, m: Option<&gdk::Monitor>) -> Option<gdk::Monitor> {
@@ -394,13 +390,13 @@ impl Shell {
 
     fn toggle_start(&self, m: Option<&gdk::Monitor>) {
         if let (Some(m), Some(s)) = (self.monitor_or_focused(m), self.start.borrow().clone()) {
-            s.flyout.toggle(Some(&m), Some(self.side()), None);
+            s.flyout.toggle(Some(&m), Some(alignment_side(&m)), None);
         }
     }
 
     fn open_search(&self) {
         if let (Some(m), Some(s)) = (self.focused_monitor(), self.start.borrow().clone()) {
-            s.open_search(&m, self.side());
+            s.open_search(&m, alignment_side(&m));
         }
     }
 
@@ -432,7 +428,7 @@ impl Shell {
 
     fn toggle_power_menu(&self, m: Option<&gdk::Monitor>) {
         if let (Some(m), Some(p)) = (self.monitor_or_focused(m), self.power_menu.borrow().clone()) {
-            p.flyout.toggle(Some(&m), Some(self.side()), None);
+            p.flyout.toggle(Some(&m), Some(alignment_side(&m)), None);
         }
     }
 
