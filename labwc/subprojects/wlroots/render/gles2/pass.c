@@ -424,13 +424,7 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 			pixman_region32_subtract(&region, &region, &core);
 			pixman_region32_fini(&core);
 		}
-		if (pixman_region32_not_empty(&plain)) {
-			setup_blending(pass, blend_mode);
-			glUseProgram(renderer->shaders.quad.program);
-			set_proj_matrix(renderer->shaders.quad.proj, pass->projection_matrix, &box);
-			glUniform4f(renderer->shaders.quad.color, color->r, color->g, color->b, color->a);
-			render(&box, &plain, renderer->shaders.quad.pos_attrib);
-		}
+		/* As with textures, draw disjoint blended edges before the opaque core. */
 		if (pixman_region32_not_empty(&region)) {
 			struct wlr_gles2_rounded_shader *shader =
 				&renderer->shaders.rounded[WLR_GLES2_ROUNDED_QUAD];
@@ -440,6 +434,13 @@ static void render_pass_add_rect(struct wlr_render_pass *wlr_pass,
 			set_proj_matrix(shader->proj, pass->projection_matrix, &box);
 			glUniform4f(shader->color, color->r, color->g, color->b, color->a);
 			render(&box, &region, shader->pos_attrib);
+		}
+		if (pixman_region32_not_empty(&plain)) {
+			setup_blending(pass, blend_mode);
+			glUseProgram(renderer->shaders.quad.program);
+			set_proj_matrix(renderer->shaders.quad.proj, pass->projection_matrix, &box);
+			glUniform4f(renderer->shaders.quad.color, color->r, color->g, color->b, color->a);
+			render(&box, &plain, renderer->shaders.quad.pos_attrib);
 		}
 		pixman_region32_fini(&region);
 		pixman_region32_fini(&plain);
