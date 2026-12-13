@@ -20,6 +20,7 @@
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_scene.h>
+#include "common/window-motion.h"
 #include "config/rcxml.h"
 #include "labwc.h"
 #include "output.h"
@@ -108,6 +109,48 @@ static void rendered_titlebar(struct view *view, struct wlr_scene_output *so) {
 	assert(wlr_output_commit_state(output, &state));
 	wlr_output_state_finish(&state);
 	puts("real SSD rendered title/text/button/hover: scale=1.5 negative/fractional moves, partial==full OK");
+}
+
+static void test_motion_clamped(void) {
+	float opacity, ref_opacity;
+	int offset, ref_offset;
+	/* Zero distance: no translation; opacity curve unchanged. */
+	for (double ms = 0; ms <= 250; ms += 50) {
+		motion_sample(ms, true, false, &ref_opacity, &ref_offset);
+		motion_sample_clamped(ms, true, false, 0, &opacity, &offset);
+		assert(offset == 0 && opacity == ref_opacity);
+		motion_sample_clamped(ms, true, true, 0, &opacity, &offset);
+		assert(offset == 0 && opacity == ref_opacity);
+		motion_sample_clamped(ms, false, true, 0, &opacity, &offset);
+		assert(offset == 0);
+		motion_sample_clamped(ms, false, false, 0, &opacity, &offset);
+		assert(offset == 0);
+	}
+	/* Distance 5 (< both 20 and 6): clamped to 5 in both directions. */
+	motion_sample_clamped(0, true, false, 5, &opacity, &offset);
+	assert(offset == 5);
+	motion_sample_clamped(0, true, true, 5, &opacity, &offset);
+	assert(offset == -5);
+	motion_sample_clamped(120, false, true, 5, &opacity, &offset);
+	assert(offset == -5);
+	motion_sample_clamped(120, false, false, 5, &opacity, &offset);
+	assert(offset == 5);
+	/* Distance 12 (< 20, >= 6): new clamped to 12, old stays at 6. */
+	motion_sample_clamped(0, true, false, 12, &opacity, &offset);
+	assert(offset == 12);
+	motion_sample_clamped(0, true, true, 12, &opacity, &offset);
+	assert(offset == -12);
+	motion_sample_clamped(120, false, true, 12, &opacity, &offset);
+	assert(offset == -6);
+	motion_sample_clamped(120, false, false, 12, &opacity, &offset);
+	assert(offset == 6);
+	/* Large or unclamped (-1): full 20 / 6 travel. */
+	motion_sample_clamped(0, true, false, 50, &opacity, &offset);
+	assert(offset == 20);
+	motion_sample_clamped(0, true, true, -1, &opacity, &offset);
+	assert(offset == -20);
+	motion_sample_clamped(120, false, true, -1, &opacity, &offset);
+	assert(offset == -6);
 }
 
 /*
@@ -492,6 +535,7 @@ int __wrap_main(void) {
 	wlr_seat_destroy(server.seat.wlr_seat);
 	wlr_allocator_destroy(allocator);
 	wlr_renderer_destroy(server.renderer); wl_display_destroy(server.wl_display);
+	test_motion_clamped();
 	puts("fractional labwc caller/SSD: movement, maximize, unsnap, layout reconnect, popup constraints, real focus, frame policy OK");
 	return 0;
 }

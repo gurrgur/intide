@@ -250,10 +250,14 @@ static bool crossfade(struct window_animation *animation, double elapsed) {
 		wlr_scene_node_set_enabled(&old->buffer->node, false);
 		if (!animation->fade_outside_buffer || !animation->fade_inside_buffer) goto fail;
 	}
+	int distance = animation->upward
+		? animation->frame.y - old->frame.y
+		: old->frame.y - animation->frame.y;
+	if (distance < 0) distance = 0;
 	float t, ignored;
 	int new_y, old_y;
-	motion_sample(elapsed, true, animation->upward, &t, &new_y);
-	motion_sample(elapsed, false, true, &ignored, &old_y);
+	motion_sample_clamped(elapsed, true, animation->upward, distance, &t, &new_y);
+	motion_sample_clamped(elapsed, false, !animation->upward, distance, &ignored, &old_y);
 	place_live(animation, t, new_y);
 	double px, py;
 	wlr_scene_node_coords_f(&parent->node, &px, &py);

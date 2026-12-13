@@ -28,11 +28,20 @@ static inline double motion_elapsed_ms(const struct timespec *start, const struc
 		((double)now->tv_nsec - start->tv_nsec) / 1000000;
 	return fmax(elapsed, 0);
 }
-static inline void motion_sample(double elapsed_ms, bool opening, bool upward,
-		float *opacity, int *offset_y) {
+static inline void motion_sample_clamped(double elapsed_ms, bool opening, bool upward,
+		int max_distance, float *opacity, int *offset_y) {
 	double value = motion_curve(elapsed_ms / (opening ? 250 : 120), opening);
 	double p = fmin(fmax(elapsed_ms / 250, 0), 1);
+	double travel = opening ? 20 : 6;
+	if (max_distance >= 0 && max_distance < travel) {
+		travel = max_distance;
+	}
 	*opacity = opening ? sqrt(p * (2 - p)) : 1 - value;
-	*offset_y = lround(opening ? (upward ? -20 : 20) * (1 - value) : (upward ? -6 : 6) * value);
+	*offset_y = lround(opening ? (upward ? -travel : travel) * (1 - value)
+		: (upward ? -travel : travel) * value);
+}
+static inline void motion_sample(double elapsed_ms, bool opening, bool upward,
+		float *opacity, int *offset_y) {
+	motion_sample_clamped(elapsed_ms, opening, upward, -1, opacity, offset_y);
 }
 #endif
