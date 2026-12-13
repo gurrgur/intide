@@ -73,10 +73,12 @@ ssd_titlebar_create(struct ssd *ssd)
 		wlr_scene_node_set_position(&subtree->corner_right->node,
 			width - corner_width, -rc.theme->border_width);
 
-		/* Title */
+		/*
+		 * Title: leave bg_pattern NULL so the buffer stays transparent and
+		 * blending the live window tree does not double-blend over subtree->bar.
+		 */
 		subtree->title = scaled_font_buffer_create_for_titlebar(
-			subtree->tree, ssd_titlebar_height(view),
-			theme->window[active].titlebar_pattern);
+			subtree->tree, ssd_titlebar_height(view), NULL);
 		assert(subtree->title);
 		node_descriptor_create(&subtree->title->scene_buffer->node,
 			LAB_NODE_TITLE, view, /*data*/ NULL);
@@ -507,7 +509,7 @@ ssd_update_title(struct ssd *ssd)
 			continue;
 		}
 
-		const float bg_color[4] = {0, 0, 0, 0}; /* ignored */
+		const float bg_color[4] = {0, 0, 0, 0}; /* transparent; bar paints background */
 		scaled_font_buffer_update(subtree->title, view->title,
 			title_bg_width, font,
 			text_color, bg_color);

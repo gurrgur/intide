@@ -100,7 +100,9 @@ scaled_font_buffer_create_for_titlebar(struct wlr_scene_tree *parent,
 	struct scaled_font_buffer *self = scaled_font_buffer_create(parent);
 	if (self) {
 		self->fixed_height = fixed_height;
-		self->bg_pattern = cairo_pattern_reference(bg_pattern);
+		if (bg_pattern) {
+			self->bg_pattern = cairo_pattern_reference(bg_pattern);
+		}
 	}
 	return self;
 }

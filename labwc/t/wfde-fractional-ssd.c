@@ -108,6 +108,45 @@ static void rendered_titlebar(struct view *view, struct wlr_scene_output *so) {
 	wlr_output_state_set_scale(&state, 1);
 	assert(wlr_output_commit_state(output, &state));
 	wlr_output_state_finish(&state);
+
+	/*
+	 * Blended titlebar: title text buffer must stay transparent so fading
+	 * the live view tree does not double-blend a painted titlebar background
+	 * over subtree->bar, while preserving fixed_height alignment.
+	 */
+	char *saved_title = view->title;
+	view->title = (char *)"   ";
+	ssd_update_title(view->ssd);
+	wlr_scene_node_set_position(&view->scene_tree->node, 20, 60);
+	for (int active = 0; active < 2; active++) {
+		ssd_set_active(view->ssd, active);
+		struct ssd_titlebar_subtree *tb = &view->ssd->titlebar.subtrees[active];
+		assert(!tb->title->bg_pattern);
+		assert(tb->title->height == ssd_titlebar_height(view));
+		wlr_scene_tree_set_opacity(view->scene_tree, 1.0f);
+		wlr_damage_ring_add_whole(&so->damage_ring);
+		uint32_t *opaque = capture_titlebar(so);
+		wlr_scene_tree_set_opacity(view->scene_tree, 0.5f);
+		wlr_damage_ring_add_whole(&so->damage_ring);
+		uint32_t *blended = capture_titlebar(so);
+		assert(tb->title->scene_buffer->buffer_width > 0);
+		double tx = 0, ty = 0;
+		assert(wlr_scene_node_coords_f(&tb->title->scene_buffer->node, &tx, &ty));
+		int inside_x = (int)lround(tx) + 1;
+		int inside_y = (int)lround(ty) + 1;
+		int outside_x = (int)lround(tx) + tb->title->width + 4;
+		uint32_t inside_px = blended[inside_y * output->width + inside_x];
+		uint32_t outside_px = blended[inside_y * output->width + outside_x];
+		uint32_t opaque_px = opaque[inside_y * output->width + outside_x];
+		assert(inside_px == outside_px);
+		assert(inside_px != 0 && inside_px != opaque_px);
+		free(opaque);
+		free(blended);
+	}
+	wlr_scene_tree_set_opacity(view->scene_tree, 1.0f);
+	view->title = saved_title;
+	ssd_update_title(view->ssd);
+
 	puts("real SSD rendered title/text/button/hover: scale=1.5 negative/fractional moves, partial==full OK");
 }
 
