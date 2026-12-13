@@ -578,10 +578,14 @@ def rendering(s):
         outside = image.getpixel((x-2, y-2))
         corner = image.getpixel((x+1, y+1))
         inside = image.getpixel((x+round(32*s.scale), y+round(32*s.scale)))
-        require(corner == outside and inside != outside, 'desktop card corner is not rounded')
+        require(inside != outside, 'desktop card is missing')
+        if s.args.renderer == 'gles2':
+            require(corner == outside, 'desktop card corner is not rounded')
+        else:
+            require(corner == inside, 'desktop card did not fall back to square corners')
     s.move(*[v/s.scale for v in center(pattern(image, RED))])
     selected = s.stable('overview-selected')
-    if s.radius:
+    if s.radius and s.args.renderer == 'gles2':
         # Read the native thumbnail accent from the copied fixture. Derive
         # its outer extent from straight stripes, so snapshot padding cannot hide
         # a square frame behind a rounded client or desktop card.

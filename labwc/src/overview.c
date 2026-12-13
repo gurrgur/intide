@@ -1043,10 +1043,16 @@ static void
 build_backgrounds(void)
 {
 	drop_backgrounds();
+	bool covers_card[2];
+	struct wlr_box output = state.layout_box;
 	for (int i = 0; i < 2; i++) {
 		/* NULL result (empty layer) is fine: the base color shows. */
 		wlr_scene_tree_snapshot_image(state.output->layer_tree[i], state.wlr_output,
 			state.scale, &state.wallpaper[i]);
+		struct wlr_fbox box = state.wallpaper[i].box;
+		covers_card[i] = state.wallpaper[i].opaque && box.x <= output.x && box.y <= output.y
+			&& box.x + box.width >= output.x + output.width
+			&& box.y + box.height >= output.y + output.height;
 	}
 
 	float base[4], card_color[4];
@@ -1065,6 +1071,10 @@ build_backgrounds(void)
 				if (card->wallpaper[k]) {
 					wlr_scene_buffer_set_filter_mode(card->wallpaper[k],
 						WLR_SCALE_FILTER_BILINEAR);
+					/* Don't blend the same rounded edge twice. */
+					if (covers_card[k]) {
+						wlr_scene_node_set_enabled(&card->fill->node, false);
+					}
 				}
 			}
 		}
@@ -1329,9 +1339,15 @@ apply(void)
 		struct rect origin = { rect.x, rect.y, 0, 0 };
 		wlr_scene_node_set_position(&card->tree->node,
 			state.layout_box.x + rect.x, state.layout_box.y + rect.y);
-		int w = (int)lround(rect.width), h = (int)lround(rect.height);
-		wlr_scene_node_set_position(&card->fill->node, 0, 0);
-		wlr_scene_rect_set_size(card->fill, w > 0 ? w : 1, h > 0 ? h : 1);
+		if (card->fill->node.enabled) {
+			wlr_scene_rect_set_size(card->fill, fmax(rect.width, 1), fmax(rect.height, 1));
+		}
+		if (state.renderer && state.renderer->features.rounded) {
+			/* Clip the fill and shared wallpaper textures in the render pass. */
+			float radius = fmin(rc.corner_radius * pc, fmin(rect.width, rect.height) / 2);
+			struct wlr_fbox clip = { 0, 0, rect.width, rect.height };
+			wlr_scene_tree_set_rounded_clip(card->tree, radius > 0 ? &clip : NULL, radius);
+		}
 		for (int k = 0; k < 2; k++) {
 			if (!card->wallpaper[k]) {
 				continue;
