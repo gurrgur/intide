@@ -9,28 +9,3 @@ Categories=GTK;Settings;
 Keywords=preferences;settings;control;panel;display;sound;network;bluetooth;wallpaper;
 StartupNotify=true
 OnlyShowIn=wfde;
-Actions=Display;Sound;Network;Bluetooth;Personalization;Taskbar;
-
-[Desktop Action Display]
-Name=Display
-Exec=wfde-settings display
-
-[Desktop Action Sound]
-Name=Sound
-Exec=wfde-settings sound
-
-[Desktop Action Network]
-Name=Network & internet
-Exec=wfde-settings net
-
-[Desktop Action Bluetooth]
-Name=Bluetooth
-Exec=wfde-settings bluetooth
-
-[Desktop Action Personalization]
-Name=Personalization
-Exec=wfde-settings personalization
-
-[Desktop Action Taskbar]
-Name=Taskbar
-Exec=wfde-settings taskbar

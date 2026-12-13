@@ -1,7 +1,6 @@
 wfde (0.1.0+wfde68) resolute; urgency=medium
 
   * Add automatic taskbar alignment for wide displays.
-  * Add page shortcuts to the Settings app icon context menu.
 
  -- gurrgur <marcus.gursch@gmail.com>  Sun, 13 Dec 2026 08:39:33 +0100
 

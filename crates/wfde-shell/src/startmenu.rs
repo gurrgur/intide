@@ -18,8 +18,6 @@ use wfde_services::power;
 
 use crate::surface::{Flyout, Side, TASKBAR_HEIGHT, clear};
 
-const MAX_DESKTOP_ACTIONS: usize = 6;
-
 /// (key, title, icon, special directory)
 const FOLDERS: &[(&str, &str, &str, Option<glib::UserDirectory>)] = &[
     ("documents", "Documents", "folder-documents-symbolic", Some(glib::UserDirectory::Documents)),
@@ -522,7 +520,7 @@ impl StartMenu {
 
     fn context(&self, widget: &gtk::Widget, app: &gio_unix::DesktopAppInfo) {
         let mut items: Vec<Item> = Vec::new();
-        for action in app.list_actions().iter().take(MAX_DESKTOP_ACTIONS) {
+        for action in app.list_actions().iter().take(6) {
             let (w, a, act) = (self.weak(), app.clone(), action.to_string());
             items.push(("", app.action_name(action).to_string(), Rc::new(move || {
                 if let Some(m) = w.upgrade() {
@@ -682,7 +680,7 @@ impl StartMenu {
         };
         add("document-open-symbolic", "Open", r.activate.clone());
         if let Some(a) = r.app.clone() {
-            for action in a.list_actions().iter().take(MAX_DESKTOP_ACTIONS) {
+            for action in a.list_actions().iter().take(5) {
                 let (w, app, act) = (self.weak(), a.clone(), action.to_string());
                 add("go-next-symbolic", &a.action_name(action), Rc::new(move || {
                     if let Some(m) = w.upgrade() {
