@@ -8,7 +8,7 @@ use std::time::Duration;
 use gio_unix::prelude::*;
 use gtk::prelude::*;
 use gtk::{gdk, gdk_pixbuf, gio, glib, pango};
-use gtk4_layer_shell::{Edge, KeyboardMode, Layer};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use wfde_common::apps::{self, Apps};
 use wfde_common::config::Config;
 use wfde_common::signal::Signal;
@@ -468,8 +468,12 @@ pub struct Banners {
 const MAX_BANNERS: usize = 3;
 
 impl Banners {
-    pub fn new(app: &adw::Application) -> Rc<Banners> {
-        let window = gtk::Window::builder().application(app).build();
+    pub fn new(app: &adw::Application) -> Option<Rc<Banners>> {
+        // Never let an unsolicited banner fall back to a focusable xdg_toplevel.
+        if !gtk4_layer_shell::is_supported() {
+            return None;
+        }
+        let window = gtk::Window::builder().focusable(false).build();
         layer_window(&window, LayerOptions {
             layer: Layer::Overlay,
             anchors: &[Edge::Bottom, Edge::Right],
@@ -478,6 +482,10 @@ impl Banners {
             margins: &[(Edge::Bottom, 12), (Edge::Right, 12)],
             ..Default::default()
         });
+        if !window.is_layer_window() {
+            return None;
+        }
+        window.set_application(Some(app));
         let list = gtk::Box::builder().orientation(gtk::Orientation::Vertical).spacing(8).valign(gtk::Align::End).build();
         window.set_child(Some(&list));
         let banners = Rc::new(Banners { window, list, cards: RefCell::new(Vec::new()), suppress: RefCell::new(Box::new(|| false)), weak: RefCell::new(Weak::new()) });
@@ -501,7 +509,7 @@ impl Banners {
                 b.drop_card(*id);
             }
         });
-        banners
+        Some(banners)
     }
 
     fn show_banner(&self, n: &Rc<Notification>, replace: bool) {

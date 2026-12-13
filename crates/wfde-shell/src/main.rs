@@ -164,17 +164,18 @@ impl Shell {
                 }
             }),
         }));
-        let banners = Banners::new(&self.app);
-        let w = self.weak();
-        *banners.suppress.borrow_mut() = Box::new(move || {
-            // No banners over fullscreen apps or while the notification center is open.
-            let Some(s) = w.upgrade() else { return false };
-            if s.calendar.borrow().as_ref().is_some_and(|c| c.flyout.is_open()) {
-                return true;
-            }
-            WindowTracker::get().active().is_some_and(|w| w.fullscreen)
-        });
-        *self.banners.borrow_mut() = Some(banners);
+        if let Some(banners) = Banners::new(&self.app) {
+            let w = self.weak();
+            *banners.suppress.borrow_mut() = Box::new(move || {
+                // No banners over fullscreen apps or while the notification center is open.
+                let Some(s) = w.upgrade() else { return false };
+                if s.calendar.borrow().as_ref().is_some_and(|c| c.flyout.is_open()) {
+                    return true;
+                }
+                WindowTracker::get().active().is_some_and(|w| w.fullscreen)
+            });
+            *self.banners.borrow_mut() = Some(banners);
+        }
         *self.osd.borrow_mut() = Some(Osd::new(&self.app));
         self.caffeine.restore();
 
