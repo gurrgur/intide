@@ -149,6 +149,7 @@ pub const THEME: &[(&str, &str)] = &[
     ("active_button_color", "window.active.button.unpressed.image.color"),
     ("inactive_button_color", "window.inactive.button.unpressed.image.color"),
     ("osd_background_color", "osd.bg.color"),
+    ("overview_background_color", "overview.bg.color"),
     ("osd_text_color", "osd.label.text.color"),
     ("osd_border_color", "osd.border.color"),
     ("switcher_selection_color", "osd.window-switcher.style-thumbnail.item.active.border.color"),
@@ -488,6 +489,7 @@ pub enum Error {
     Unsupported(String),
     /// The profile has not been created (no rc.xml).
     Missing(String),
+    Changed,
     Io(String),
 }
 
@@ -495,6 +497,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::Invalid(m) | Error::Unsupported(m) | Error::Missing(m) | Error::Io(m) => f.write_str(m),
+            Error::Changed => f.write_str("Labwc configuration changed; reopen Settings and retry"),
         }
     }
 }
@@ -1513,7 +1516,7 @@ lines.retain(|l| l.split(delimiter).next().map(str::trim) != Some(field));
         for name in FILES {
             let current = read_no_symlink(&self.directory.join(name)).map_err(read_error)?;
             if current != self.original[name] {
-                return Err(Error::Io("Labwc configuration changed; reopen Settings and retry".into()));
+                return Err(Error::Changed);
             }
         }
         for name in self.dirty.clone() {
@@ -1998,7 +2001,7 @@ mod tests {
         let (dir, mut c) = profile("<labwc_config/>");
         c.set("labwc", "corner_radius", 2).unwrap();
         fs::write(dir.path().join("rc.xml"), "<labwc_config><x/></labwc_config>").unwrap();
-        assert!(c.save_with(false).is_err());
+        assert!(matches!(c.save_with(false), Err(Error::Changed)));
     }
 
     #[test]

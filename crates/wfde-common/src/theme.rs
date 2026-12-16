@@ -216,9 +216,41 @@ pub fn sync_labwc(dark: bool, reload_compositor: bool) -> Result<(), labwc_confi
     config.save_with(reload_compositor)
 }
 
+pub fn taskbar_gray(dark: bool) -> u8 {
+    if dark { 28 } else { 236 }
+}
+
+fn apply_overview_backdrop(config: &mut LabwcConfig, dark: bool) -> Result<(), labwc_config::Error> {
+    let gray = taskbar_gray(dark);
+    let color = format!("#{gray:02x}{gray:02x}{gray:02x}");
+    // Managed by the shell, independently of the selected window theme.
+    let key = "overview_background_color";
+    if config.get("labwc", key).as_deref() != Some(color.as_str()) {
+        config.set("labwc", key, color)?;
+    }
+    Ok(())
+}
+
+pub fn sync_overview_backdrop(dark: bool) -> Result<(), labwc_config::Error> {
+    let sync = || {
+        let mut config = LabwcConfig::open()?;
+        apply_overview_backdrop(&mut config, dark)?;
+        config.save()
+    };
+    match sync() {
+        Err(labwc_config::Error::Changed) => sync(),
+        result => result,
+    }
+}
+
 /// Read existing GSettings before compositor startup; no GTK or reload signal.
 pub fn initialize_labwc_palette() -> Result<(), labwc_config::Error> {
-    sync_labwc(is_dark(), false)
+    let dark = is_dark();
+    let mut config = LabwcConfig::open()?;
+    apply_theme(&mut config, dark, &accent(), &title_font())?;
+    let shell = Config::new(paths::config_dir().join("shell.json"));
+    apply_overview_backdrop(&mut config, dark || shell.bool("appearance.dark_shell"))?;
+    config.save_with(false)
 }
 
 /// Runs in the shell: title bars follow the interface font, or the custom one,
@@ -295,6 +327,22 @@ mod tests {
         let mut c = LabwcConfig::open_at(dir, Some(false)).unwrap();
         c.set("labwc", key, value).unwrap();
         c.save_with(false).unwrap();
+    }
+
+    #[test]
+    fn overview_backdrop_is_independent_of_window_theme() {
+        let (_d, dir) = profile(USER);
+        let mut c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        apply_overview_backdrop(&mut c, true).unwrap();
+        c.save_with(false).unwrap();
+        sync(&dir, false, "blue");
+        assert_eq!(get(&dir, "overview_background_color").as_deref(), Some("#1c1c1c"));
+        assert_eq!(get(&dir, "osd_background_color").as_deref(), Some("#f3f3f3"));
+        let mut c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
+        apply_overview_backdrop(&mut c, false).unwrap();
+        c.save_with(false).unwrap();
+        assert_eq!(get(&dir, "overview_background_color").as_deref(), Some("#ececec"));
+        assert_eq!(get(&dir, "theme_name").as_deref(), Some("WFDE"));
     }
 
     #[test]

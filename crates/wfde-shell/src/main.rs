@@ -77,6 +77,7 @@ struct Shell {
     idle: RefCell<Option<Rc<Idle>>>,
     touch_keyboard: RefCell<Option<Rc<TouchKeyboard>>>,
     palette: gtk::CssProvider,
+    backdrop_pending: Cell<bool>,
     bt_dialog: RefCell<Option<adw::AlertDialog>>,
     _keep: RefCell<Vec<Box<dyn std::any::Any>>>,
     overview_initialized: Cell<bool>,
@@ -101,6 +102,7 @@ impl Shell {
             idle: RefCell::new(None),
             touch_keyboard: RefCell::new(None),
             palette: gtk::CssProvider::new(),
+            backdrop_pending: Cell::new(false),
             bt_dialog: RefCell::new(None),
             _keep: RefCell::new(Vec::new()),
             overview_initialized: Cell::new(false),
@@ -278,6 +280,7 @@ impl Shell {
         adw::StyleManager::default().connect_dark_notify(move |_| {
             if let Some(s) = w.upgrade() {
                 s.apply_palette();
+                s.queue_overview_backdrop();
             }
         });
         let w = self.weak();
@@ -294,6 +297,7 @@ impl Shell {
         });
         self.apply_color_scheme();
         self.apply_palette();
+        self.queue_overview_backdrop();
     }
 
     /// "Dark taskbar" option: force the whole shell dark, so libadwaita
@@ -307,12 +311,31 @@ impl Shell {
     }
 
     fn apply_palette(&self) {
-        let name = if adw::StyleManager::default().is_dark() { "shell-dark.css" } else { "shell-light.css" };
+        let dark = adw::StyleManager::default().is_dark();
+        let name = if dark { "shell-dark.css" } else { "shell-light.css" };
+        let gray = theme::taskbar_gray(dark);
         let mut css = std::fs::read_to_string(paths::data_path(name)).unwrap_or_default();
+        css.push_str(&format!("\nwindow.wfde-surface {{ --wfde-taskbar-bg: rgba({gray}, {gray}, {gray}, var(--wfde-alpha, 0.86)); }}"));
         if !Config::get().bool("appearance.transparency") {
             css.push_str("\n.wfde-surface { --wfde-alpha: 1; }");
         }
         self.palette.load_from_string(&css);
+    }
+
+    fn queue_overview_backdrop(&self) {
+        if self.backdrop_pending.replace(true) {
+            return;
+        }
+        // Let the initiating Settings process finish its window theme update.
+        let weak = self.weak();
+        glib::timeout_add_local_once(Duration::from_millis(150), move || {
+            let Some(shell) = weak.upgrade() else { return };
+            shell.backdrop_pending.set(false);
+            let dark = adw::StyleManager::default().is_dark();
+            if let Err(e) = theme::sync_overview_backdrop(dark) {
+                eprintln!("wfde: cannot update overview backdrop: {e}");
+            }
+        });
     }
 
     // ---- monitors --------------------------------------------------------

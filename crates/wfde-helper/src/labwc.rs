@@ -77,7 +77,7 @@ fn error_json(e: &Error) -> Value {
         Error::Invalid(_) => "invalid",
         Error::Unsupported(_) => "unsupported",
         Error::Missing(_) => "missing",
-        Error::Io(_) => "io",
+        Error::Changed | Error::Io(_) => "io",
     };
     json!({"result": "error", "kind": kind, "error": e.to_string()})
 }
