@@ -161,11 +161,11 @@ def pattern(image, color, opacity=1, background=(0, 0, 0)):
 
 class Session:
     def __init__(self, args, build_dir, out, animations=False, dark=False, scale=1, transform='normal', radius=0,
-                 backdrop=None):
+                 backdrop=None, shadows=False):
         self.args, self.build_dir, self.out = args, build_dir, out
         self.processes = []; self.counter = 0; self.animations = animations; self.dark = dark
         self.scale, self.transform = scale, transform
-        self.radius, self.backdrop = radius, backdrop
+        self.radius, self.backdrop, self.shadows = radius, backdrop, shadows
         out.mkdir()
         # AF_UNIX socket paths are limited to 108 bytes, independent of the
         # chosen artifact directory depth. Keep the owned runtime path short.
@@ -195,7 +195,7 @@ class Session:
 <core><decoration>client</decoration><windowAnimations>{'yes' if self.animations else 'no'}</windowAnimations>
 <overview><enabled>{'yes' if enabled else 'no'}</enabled><includeMinimized>{'yes' if include_minimized else 'no'}</includeMinimized>
 <middleClickClose>{'yes' if middle_close else 'no'}</middleClickClose><fingers>3</fingers><invert>no</invert><workspaceSwipe>yes</workspaceSwipe></overview></core>
-<theme><name>{'WFDE-Dark' if self.dark else 'WFDE'}</name><dropShadows>no</dropShadows><cornerRadius>{self.radius}</cornerRadius></theme>
+<theme><name>{'WFDE-Dark' if self.dark else 'WFDE'}</name><dropShadows>{'yes' if self.shadows else 'no'}</dropShadows><cornerRadius>{self.radius}</cornerRadius></theme>
 <desktops><popupTime>0</popupTime><names><name>ONE</name><name>TWO</name></names></desktops>
 <keyboard><keybind key="F12"><action name="ToggleOverview"/></keybind>
 <keybind key="F10"><action name="VirtualOutputAdd" output_name="OVERVIEW-SPARE"/></keybind></keyboard>
@@ -566,6 +566,16 @@ def rendering(s):
     if s.backdrop is not None:
         require(image.getpixel((40, 20)) == tuple(bytes.fromhex(s.backdrop)),
                 'overview did not use the backdrop override')
+    rounded = (s.args.renderer == 'gles2' and
+               'Rounded shapes unavailable' not in s.compositor.path.read_text())
+    if s.shadows:
+        # Sample across the top edge of the centered card, away from windows.
+        outer, far, near = (image.getpixel((round(640*s.scale), round(y*s.scale)))
+                            for y in (30, 45, 52))
+        if rounded:
+            require(near[0] < far[0] < outer[0], 'desktop card shadow is missing or has no falloff')
+        else:
+            require(near == far == outer, 'unsupported renderer drew a desktop card shadow')
     require(pattern(image, RED) != original[0], 'overview did not relocate rendered content')
     require(image.size == (round(1280*s.scale), round(720*s.scale)), 'capture unexpectedly rescaled')
     for color in (RED, GREEN):
@@ -585,13 +595,13 @@ def rendering(s):
         corner = image.getpixel((x+1, y+1))
         inside = image.getpixel((x+round(32*s.scale), y+round(32*s.scale)))
         require(inside != outside, 'desktop card is missing')
-        if s.args.renderer == 'gles2':
+        if rounded and not s.shadows:
             require(corner == outside, 'desktop card corner is not rounded')
-        else:
+        elif not rounded:
             require(corner == inside, 'desktop card did not fall back to square corners')
     s.move(*[v/s.scale for v in center(pattern(image, RED))])
     selected = s.stable('overview-selected')
-    if s.radius and s.args.renderer == 'gles2':
+    if s.radius and rounded and not s.shadows:
         # Read the native thumbnail accent from the copied fixture. Derive
         # its outer extent from straight stripes, so snapshot padding cannot hide
         # a square frame behind a rounded client or desktop card.
@@ -629,6 +639,21 @@ def rendering(s):
         s.key('F12')
         require(s.stable('light-taskbar').getpixel((40, 20)) == (236, 236, 236),
                 'overview did not pick up the changed backdrop')
+        s.key('Escape')
+    if s.shadows:
+        # Slide to the empty workspace, then reopen for a clean render at the same position.
+        s.open()
+        s.click(1270, 360)
+        s.expect('shadow-sliding', lambda im: require(
+            bounds(im, RED, False) is None, 'workspace slide did not finish'))
+        slid = s.stable('shadow-after-slide')
+        s.key('Escape')
+        s.stable('closed-after-slide')
+        s.key('F12')
+        reopened = s.stable('shadow-after-reopen')
+        strip = (0, 0, image.width, round(110*s.scale))
+        require(ImageChops.difference(slid.crop(strip), reopened.crop(strip)).getbbox() is None,
+                'workspace slide left shadow trails')
         s.key('Escape')
 
 
@@ -755,7 +780,8 @@ def main():
                 variants += [('dark', dict(dark=True)), ('animated', dict(animations=True)),
                              ('fractional', dict(scale=1.25)), ('rotate-90', dict(scale=1.25, transform='90')),
                              ('flip-180', dict(scale=1.5, transform='flipped-180')),
-                             ('rounded', dict(radius=12)), ('dark-taskbar', dict(backdrop='1c1c1c'))]
+                             ('rounded', dict(radius=12)), ('dark-taskbar', dict(backdrop='1c1c1c')),
+                             ('card-shadow', dict(shadows=True, radius=12, scale=1.25, animations=True))]
             for variant, options in variants:
                 label = f'{name}-{variant}'
                 try:

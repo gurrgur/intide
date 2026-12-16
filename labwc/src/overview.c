@@ -53,6 +53,8 @@
 /* Wayfire overview defaults; visual constants are not user settings. */
 #define CARD_SCALE 0.85
 #define WORKSPACE_GAP 32.0
+/* Keep the shadow within the gap so it cannot shade the next card. */
+#define CARD_SHADOW_SPREAD 18.0
 #define SPACING 32.0
 #define OUTER_MARGIN 48.0
 #define MAX_SCALE 1.0
@@ -117,6 +119,7 @@ struct item {
 struct card {
 	struct workspace *workspace;
 	struct wlr_scene_tree *tree;
+	struct wlr_scene_rect *shadow;
 	struct wlr_scene_rect *fill;
 	struct wlr_scene_buffer *wallpaper[2];
 };
@@ -1011,6 +1014,9 @@ destroy_cards(void)
 		if (card->tree) {
 			wlr_scene_node_destroy(&card->tree->node);
 		}
+		if (card->shadow) {
+			wlr_scene_node_destroy(&card->shadow->node);
+		}
 	}
 	free(state.cards);
 	state.cards = NULL;
@@ -1058,6 +1064,13 @@ build_backgrounds(void)
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
 		card->workspace = workspace_at(i);
+		if (rc.shadows_enabled && state.renderer->features.rounded) {
+			/* Below the card and outside its rounded clip. */
+			card->shadow = lab_wlr_scene_rect_create(state.cards_tree, 0, 0,
+				(float[4]){ 0 });
+			card->shadow->node.input_disabled = true;
+			wlr_scene_node_set_enabled(&card->shadow->node, false);
+		}
 		card->tree = lab_wlr_scene_tree_create(state.cards_tree);
 		card->fill = lab_wlr_scene_rect_create(card->tree, 1, 1, card_color);
 		for (int k = 0; k < 2; k++) {
@@ -1309,6 +1322,28 @@ overview_top_layer_reveal(struct output *output)
 }
 
 static void
+place_card_shadow(struct wlr_scene_rect *shadow, struct rect rect,
+		double output_width, double progress, float radius)
+{
+	const double spread = CARD_SHADOW_SPREAD;
+	bool visible = progress > 0 && rect.x - spread < output_width
+		&& rect.x + rect.width + spread > 0;
+	if (!visible) {
+		wlr_scene_node_set_enabled(&shadow->node, false);
+		return;
+	}
+	struct wlr_fbox box = {
+		state.layout_box.x + rect.x - spread, state.layout_box.y + rect.y - spread,
+		rect.width + 2 * spread, rect.height + 2 * spread,
+	};
+	struct wlr_fbox shape = { spread, spread, rect.width, rect.height };
+	/* The hole skips shading the card interior. */
+	wlr_scene_rect_place_shadow(shadow, &box, &shape, radius, spread / 3,
+		(float[4]){ 0, 0, 0, 0.48 * progress });
+	wlr_scene_node_set_enabled(&shadow->node, true);
+}
+
+static void
 apply(void)
 {
 	const double p = progress_value();
@@ -1321,6 +1356,10 @@ apply(void)
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
 		struct rect rect = card_rect(i, p, pos);
+		float radius = fmin(rc.corner_radius * pc, fmin(rect.width, rect.height) / 2);
+		if (card->shadow) {
+			place_card_shadow(card->shadow, rect, full.width, pc, radius);
+		}
 		bool visible = rect.x < full.width && rect.x + rect.width > 0;
 		wlr_scene_node_set_enabled(&card->tree->node, visible);
 		if (!visible) {
@@ -1335,7 +1374,6 @@ apply(void)
 		}
 		if (state.renderer && state.renderer->features.rounded) {
 			/* Clip the fill and shared wallpaper textures in the render pass. */
-			float radius = fmin(rc.corner_radius * pc, fmin(rect.width, rect.height) / 2);
 			struct wlr_fbox clip = { 0, 0, rect.width, rect.height };
 			wlr_scene_tree_set_rounded_clip(card->tree, radius > 0 ? &clip : NULL, radius);
 		}
