@@ -1031,6 +1031,34 @@ void wlr_scene_rect_set_shadow(struct wlr_scene_rect *rect,
 	}
 }
 
+void wlr_scene_rect_place_shadow(struct wlr_scene_rect *rect, const struct wlr_fbox *box,
+		const struct wlr_fbox *shape, float radius, float sigma, const float color[static 4]) {
+	assert(isfinite(box->x) && isfinite(box->y));
+	assert(isfinite(box->width) && isfinite(box->height) && box->width > 0 && box->height > 0);
+	assert(shape && isfinite(sigma) && sigma > 0);
+	struct wlr_scene_node *node = &rect->node;
+	bool changed = node->x != box->x || node->y != box->y;
+	if (changed) {
+		node->x = box->x;
+		node->y = box->y;
+		node->local_position_revision++;
+	}
+	changed |= rect->width != box->width || rect->height != box->height;
+	rect->width = box->width;
+	rect->height = box->height;
+	changed |= rounded_rect_set(&rect->rounded_hole, shape, radius);
+	changed |= rounded_rect_set(&rect->shadow, shape, radius);
+	changed |= rect->shadow_sigma != sigma;
+	rect->shadow_sigma = sigma;
+	if (memcmp(rect->color, color, sizeof(rect->color)) != 0) {
+		memcpy(rect->color, color, sizeof(rect->color));
+		changed = true;
+	}
+	if (changed) {
+		scene_node_update(node, NULL);
+	}
+}
+
 void wlr_scene_rect_set_color(struct wlr_scene_rect *rect, const float color[static 4]) {
 	if (memcmp(rect->color, color, sizeof(rect->color)) == 0) {
 		return;

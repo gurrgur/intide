@@ -735,6 +735,8 @@ struct wlr_renderer *wlr_gles2_renderer_create(struct wlr_egl *egl) {
 			goto error;
 		}
 		renderer->wlr_renderer.features.rounded = true;
+	} else {
+		wlr_log(WLR_INFO, "Rounded shapes unavailable: missing fragment highp");
 	}
 
 	pop_gles2_debug(renderer);

@@ -501,6 +501,10 @@ void wlr_scene_rect_set_rounded(struct wlr_scene_rect *rect,
 void wlr_scene_rect_set_shadow(struct wlr_scene_rect *rect,
 	const struct wlr_fbox *shape, float radius, float sigma);
 
+/* Update a standalone hollow shadow in one scene update. Shape is box-local. */
+void wlr_scene_rect_place_shadow(struct wlr_scene_rect *rect, const struct wlr_fbox *box,
+	const struct wlr_fbox *shape, float radius, float sigma, const float color[static 4]);
+
 /* Private: another node showing the pixels of snapshot @source, at its position. */
 struct wlr_scene_buffer *wlr_scene_buffer_snapshot_clone(struct wlr_scene_buffer *source,
 	struct wlr_scene_tree *parent, struct wlr_output *output);
