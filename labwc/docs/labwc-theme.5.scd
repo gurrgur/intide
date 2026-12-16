@@ -351,6 +351,10 @@ all are supported.
 	Background color of on-screen-display. Inherits
 	*window.active.title.bg.color* if not set.
 
+*overview.bg.color*
+	Opaque backdrop behind the desktop cards in Task View. Inherits
+	*osd.bg.color* if not set.
+
 *osd.border.color*
 	Border color of on-screen-display. Inherits *osd.label.text.color* if
 	not set.

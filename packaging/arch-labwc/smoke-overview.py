@@ -160,11 +160,12 @@ def pattern(image, color, opacity=1, background=(0, 0, 0)):
 
 
 class Session:
-    def __init__(self, args, build_dir, out, animations=False, dark=False, scale=1, transform='normal', radius=0):
+    def __init__(self, args, build_dir, out, animations=False, dark=False, scale=1, transform='normal', radius=0,
+                 backdrop=None):
         self.args, self.build_dir, self.out = args, build_dir, out
         self.processes = []; self.counter = 0; self.animations = animations; self.dark = dark
         self.scale, self.transform = scale, transform
-        self.radius = radius
+        self.radius, self.backdrop = radius, backdrop
         out.mkdir()
         # AF_UNIX socket paths are limited to 108 bytes, independent of the
         # chosen artifact directory depth. Keep the owned runtime path short.
@@ -175,6 +176,8 @@ class Session:
         shutil.copytree(ROOT / 'data/labwc/themes' / theme, out / 'data/themes' / theme)
         self.config = out / 'config'
         self.write_config()
+        if backdrop is not None:
+            (self.config / 'themerc-override').write_text(f'overview.bg.color: #{backdrop}\n')
         for name in ('autostart', 'shutdown', 'environment', 'xinitrc', 'menu.xml'):
             (self.config / name).write_text('')
         self.env = dict(PATH='/usr/bin:/bin', LANG='C.UTF-8', HOME=str(out / 'home'),
@@ -560,6 +563,9 @@ def rendering(s):
     s.key('F12')
     first = s.shot('open-first-frame')
     image = s.stable('overview')
+    if s.backdrop is not None:
+        require(image.getpixel((40, 20)) == tuple(bytes.fromhex(s.backdrop)),
+                'overview did not use the backdrop override')
     require(pattern(image, RED) != original[0], 'overview did not relocate rendered content')
     require(image.size == (round(1280*s.scale), round(720*s.scale)), 'capture unexpectedly rescaled')
     for color in (RED, GREEN):
@@ -615,6 +621,15 @@ def rendering(s):
     final = s.stable('restored')
     require([pattern(final, c) for c in (RED, GREEN)] == original, 'scale/transform exit changed native geometry')
     s.invariant([red, green], before)
+    if s.backdrop is not None:
+        # Wait for the reload via a capability change before toggling again.
+        s.reload(enabled=False)
+        (s.config / 'themerc-override').write_text('overview.bg.color: #ececec\n')
+        s.reload()
+        s.key('F12')
+        require(s.stable('light-taskbar').getpixel((40, 20)) == (236, 236, 236),
+                'overview did not pick up the changed backdrop')
+        s.key('Escape')
 
 
 def focus_changes(s):
@@ -740,7 +755,7 @@ def main():
                 variants += [('dark', dict(dark=True)), ('animated', dict(animations=True)),
                              ('fractional', dict(scale=1.25)), ('rotate-90', dict(scale=1.25, transform='90')),
                              ('flip-180', dict(scale=1.5, transform='flipped-180')),
-                             ('rounded', dict(radius=12))]
+                             ('rounded', dict(radius=12)), ('dark-taskbar', dict(backdrop='1c1c1c'))]
             for variant, options in variants:
                 label = f'{name}-{variant}'
                 try:

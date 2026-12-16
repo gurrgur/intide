@@ -1027,16 +1027,12 @@ drop_backgrounds(void)
 }
 
 static void
-theme_colors(float base[4], float card[4])
+card_fill_color(float card[4])
 {
-	struct theme *theme = rc.theme;
-	/* Solid backdrop from the active light/dark theme; card fill is a
-	 * separate shade so empty desktops stay distinguishable. */
 	for (int i = 0; i < 3; i++) {
-		base[i] = theme->osd_bg_color[i];
-		card[i] = fminf(1.0f, theme->osd_bg_color[i] * 0.85f + 0.05f);
+		card[i] = fminf(1.0f, rc.theme->osd_bg_color[i] * 0.85f + 0.05f);
 	}
-	base[3] = card[3] = 1.0f;
+	card[3] = 1.0f;
 }
 
 static void
@@ -1055,8 +1051,8 @@ build_backgrounds(void)
 			&& box.y + box.height >= output.y + output.height;
 	}
 
-	float base[4], card_color[4];
-	theme_colors(base, card_color);
+	float card_color[4];
+	card_fill_color(card_color);
 	state.nr_cards = wl_list_length(&server.workspaces.all);
 	state.cards = xzalloc(sizeof(*state.cards) * state.nr_cards);
 	for (int i = 0; i < state.nr_cards; i++) {
@@ -1320,11 +1316,6 @@ apply(void)
 	const double pos = pos_value();
 	struct rect full = full_rect();
 
-	/* Solid backdrop covering the whole output. */
-	float base[4], card_fill[4];
-	theme_colors(base, card_fill);
-	(void)card_fill;
-	wlr_scene_rect_set_color(state.base, base);
 	place_rect(state.base, full);
 
 	for (int i = 0; i < state.nr_cards; i++) {
@@ -1784,9 +1775,9 @@ start(struct output *output)
 	state.stage = lab_wlr_scene_tree_create(&server.scene->tree);
 	/* Above views, popups and unmanaged surfaces; below panels and OSDs. */
 	wlr_scene_node_place_below(&state.stage->node, &output->layer_tree[2]->node);
-	float base[4], card_color[4];
-	theme_colors(base, card_color);
-	state.base = lab_wlr_scene_rect_create(state.stage, 1, 1, base);
+	const float *bg = rc.theme->overview_bg_color;
+	state.base = lab_wlr_scene_rect_create(state.stage, 1, 1,
+		(float[4]){ bg[0], bg[1], bg[2], 1 });
 	float clear[4] = { 0 };
 	state.cards_tree = lab_wlr_scene_tree_create(state.stage);
 	state.windows_tree = lab_wlr_scene_tree_create(state.stage);

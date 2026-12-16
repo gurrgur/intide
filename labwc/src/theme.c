@@ -653,6 +653,7 @@ theme_builtin(struct theme *theme)
 
 	/* inherit settings in post_processing() if not set elsewhere */
 	theme->osd_bg_color[0] = FLT_MIN;
+	theme->overview_bg_color[0] = FLT_MIN;
 	theme->osd_border_width = INT_MIN;
 	theme->osd_border_color[0] = FLT_MIN;
 	theme->osd_label_text_color[0] = FLT_MIN;
@@ -1024,6 +1025,9 @@ entry(struct theme *theme, const char *key, const char *value)
 		parse_color(value, theme->menu_title_text_color);
 	}
 
+	if (match_glob(key, "overview.bg.color")) {
+		parse_color(value, theme->overview_bg_color);
+	}
 	if (match_glob(key, "osd.bg.color")) {
 		parse_color(value, theme->osd_bg_color);
 	}
@@ -1714,6 +1718,7 @@ post_processing(struct theme *theme)
 			theme->window[SSD_ACTIVE].title_bg.color,
 			sizeof(theme->osd_bg_color));
 	}
+	inherit_color(theme->overview_bg_color, theme->osd_bg_color);
 	if (theme->osd_border_width == INT_MIN) {
 		theme->osd_border_width = theme->border_width;
 	}
