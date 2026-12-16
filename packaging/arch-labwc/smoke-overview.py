@@ -563,17 +563,24 @@ def rendering(s):
     s.key('F12')
     first = s.shot('open-first-frame')
     image = s.stable('overview')
+    if not s.dark and s.backdrop is None and s.scale == 1:
+        require(image.getpixel((40, 20)) == (243, 243, 243) and
+                image.getpixel((640, 80)) in ((219, 219, 219), (220, 220, 220)),
+                'overview lost the default OSD backdrop and contrasting card fill')
     if s.backdrop is not None:
-        require(image.getpixel((40, 20)) == tuple(bytes.fromhex(s.backdrop)),
-                'overview did not use the backdrop override')
+        expected = tuple(bytes.fromhex(s.backdrop))
+        require(image.getpixel((40, 20)) == expected, 'overview did not use the backdrop override')
+        require(image.getpixel((640, 80)) == expected, 'uncovered desktop card did not use the backdrop override')
     rounded = (s.args.renderer == 'gles2' and
                'Rounded shapes unavailable' not in s.compositor.path.read_text())
-    if s.shadows:
+    if s.shadows or s.backdrop is not None:
         # Sample across the top edge of the centered card, away from windows.
         outer, far, near = (image.getpixel((round(640*s.scale), round(y*s.scale)))
                             for y in (30, 45, 52))
-        if rounded:
+        if s.shadows and rounded:
             require(near[0] < far[0] < outer[0], 'desktop card shadow is missing or has no falloff')
+        elif s.backdrop is not None:
+            require(near[0] > far[0] and far == outer, 'shadowless card edge is missing')
         else:
             require(near == far == outer, 'unsupported renderer drew a desktop card shadow')
     require(pattern(image, RED) != original[0], 'overview did not relocate rendered content')
@@ -637,10 +644,11 @@ def rendering(s):
         (s.config / 'themerc-override').write_text('overview.bg.color: #ececec\n')
         s.reload()
         s.key('F12')
-        require(s.stable('light-taskbar').getpixel((40, 20)) == (236, 236, 236),
-                'overview did not pick up the changed backdrop')
+        updated = s.stable('light-taskbar')
+        require(updated.getpixel((40, 20)) == updated.getpixel((640, 80)) == (236, 236, 236),
+                'overview backdrop or uncovered desktop card did not pick up the changed color')
         s.key('Escape')
-    if s.shadows:
+    if s.shadows and s.backdrop is None:
         # Slide to the empty workspace, then reopen for a clean render at the same position.
         s.open()
         s.click(1270, 360)
@@ -780,7 +788,8 @@ def main():
                 variants += [('dark', dict(dark=True)), ('animated', dict(animations=True)),
                              ('fractional', dict(scale=1.25)), ('rotate-90', dict(scale=1.25, transform='90')),
                              ('flip-180', dict(scale=1.5, transform='flipped-180')),
-                             ('rounded', dict(radius=12)), ('dark-taskbar', dict(backdrop='1c1c1c')),
+                             ('rounded', dict(radius=12)), ('dark-taskbar', dict(backdrop='1c1c1c', shadows=True)),
+                             ('dark-taskbar-no-shadows', dict(backdrop='1c1c1c')),
                              ('card-shadow', dict(shadows=True, radius=12, scale=1.25, animations=True))]
             for variant, options in variants:
                 label = f'{name}-{variant}'

@@ -120,6 +120,7 @@ struct card {
 	struct workspace *workspace;
 	struct wlr_scene_tree *tree;
 	struct wlr_scene_rect *shadow;
+	struct wlr_scene_rect *edge;
 	struct wlr_scene_rect *fill;
 	struct wlr_scene_buffer *wallpaper[2];
 };
@@ -1017,6 +1018,9 @@ destroy_cards(void)
 		if (card->shadow) {
 			wlr_scene_node_destroy(&card->shadow->node);
 		}
+		if (card->edge) {
+			wlr_scene_node_destroy(&card->edge->node);
+		}
 	}
 	free(state.cards);
 	state.cards = NULL;
@@ -1030,15 +1034,6 @@ drop_backgrounds(void)
 	for (int i = 0; i < 2; i++) {
 		wlr_scene_snapshot_image_finish(&state.wallpaper[i]);
 	}
-}
-
-static void
-card_fill_color(float card[4])
-{
-	for (int i = 0; i < 3; i++) {
-		card[i] = fminf(1.0f, rc.theme->osd_bg_color[i] * 0.85f + 0.05f);
-	}
-	card[3] = 1.0f;
 }
 
 static void
@@ -1057,8 +1052,9 @@ build_backgrounds(void)
 			&& box.y + box.height >= output.y + output.height;
 	}
 
-	float card_color[4];
-	card_fill_color(card_color);
+	const float *bg = rc.theme->overview_bg_color;
+	const float *fill = rc.theme->overview_card_fill_color;
+	bool same_color = memcmp(bg, fill, 3 * sizeof(float)) == 0;
 	state.nr_cards = wl_list_length(&server.workspaces.all);
 	state.cards = xzalloc(sizeof(*state.cards) * state.nr_cards);
 	for (int i = 0; i < state.nr_cards; i++) {
@@ -1070,9 +1066,16 @@ build_backgrounds(void)
 				(float[4]){ 0 });
 			card->shadow->node.input_disabled = true;
 			wlr_scene_node_set_enabled(&card->shadow->node, false);
+		} else if (same_color) {
+			/* Keep empty cards visible without tinting their fill. */
+			float tint = bg[0] + bg[1] + bg[2] < 1.5f ? 0.18f : 0;
+			card->edge = lab_wlr_scene_rect_create(state.cards_tree, 0, 0,
+				(float[4]){ tint, tint, tint, 0.18f });
+			card->edge->node.input_disabled = true;
 		}
 		card->tree = lab_wlr_scene_tree_create(state.cards_tree);
-		card->fill = lab_wlr_scene_rect_create(card->tree, 1, 1, card_color);
+		card->fill = lab_wlr_scene_rect_create(card->tree, 1, 1,
+			rc.theme->overview_card_fill_color);
 		for (int k = 0; k < 2; k++) {
 			if (state.wallpaper[k].buffer) {
 				card->wallpaper[k] = wlr_scene_snapshot_image_present(
@@ -1361,6 +1364,19 @@ apply(void)
 			place_card_shadow(card->shadow, rect, full.width, pc, radius);
 		}
 		bool visible = rect.x < full.width && rect.x + rect.width > 0;
+		if (card->edge) {
+			double inset = 2 * pc;
+			wlr_scene_node_set_enabled(&card->edge->node, visible && inset > 0);
+			if (visible && inset > 0) {
+				struct wlr_fbox box = { 0, 0, rect.width + 2 * inset, rect.height + 2 * inset };
+				wlr_scene_node_set_position(&card->edge->node,
+					state.layout_box.x + rect.x - inset, state.layout_box.y + rect.y - inset);
+				wlr_scene_rect_set_size(card->edge, box.width, box.height);
+				if (state.renderer->features.rounded && radius > 0) {
+					wlr_scene_rect_set_rounded(card->edge, &box, radius + inset, NULL, 0);
+				}
+			}
+		}
 		wlr_scene_node_set_enabled(&card->tree->node, visible);
 		if (!visible) {
 			continue;

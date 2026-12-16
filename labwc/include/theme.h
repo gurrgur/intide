@@ -183,6 +183,7 @@ struct theme {
 
 	float osd_bg_color[4];
 	float overview_bg_color[4];
+	float overview_card_fill_color[4];
 	float osd_border_color[4];
 	float osd_label_text_color[4];
 

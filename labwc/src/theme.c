@@ -1718,6 +1718,12 @@ post_processing(struct theme *theme)
 			theme->window[SSD_ACTIVE].title_bg.color,
 			sizeof(theme->osd_bg_color));
 	}
+	for (int i = 0; i < 3; i++) {
+		theme->overview_card_fill_color[i] = theme->overview_bg_color[0] == FLT_MIN
+			? fminf(1.0f, theme->osd_bg_color[i] * 0.85f + 0.05f)
+			: theme->overview_bg_color[i];
+	}
+	theme->overview_card_fill_color[3] = 1.0f;
 	inherit_color(theme->overview_bg_color, theme->osd_bg_color);
 	if (theme->osd_border_width == INT_MIN) {
 		theme->osd_border_width = theme->border_width;

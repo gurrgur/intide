@@ -352,8 +352,9 @@ all are supported.
 	*window.active.title.bg.color* if not set.
 
 *overview.bg.color*
-	Opaque backdrop behind the desktop cards in Task View. Inherits
-	*osd.bg.color* if not set.
+	Opaque backdrop in Task View, also used to fill uncovered areas in
+	desktop cards. Inherits *osd.bg.color* with a contrasting card fill
+	if not set.
 
 *osd.border.color*
 	Border color of on-screen-display. Inherits *osd.label.text.color* if
