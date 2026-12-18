@@ -562,6 +562,17 @@ int __wrap_main(void) {
 		ssd_update_margin(ssd); ssd_update_geometry(ssd);
 		assert(ssd->border.tree->node.enabled);
 	}
+	/* Shaded: the zero-height client rect lies on the titlebar bar's edge. */
+	view_set_shade(&view, true);
+	view.current.width++;
+	ssd_update_geometry(view.ssd);
+	assert(view.ssd->titlebar.subtrees[SSD_ACTIVE].bar->node.frame_reference
+		== &view.scene_tree->node);
+	uint32_t *shaded = capture_titlebar(output.scene_output);
+	assert(shaded);
+	free(shaded);
+	view.current.width--;
+	view_set_shade(&view, false);
 	ssd_destroy(view.ssd);
 	free(view.last_placement.output_name);
 	wlr_scene_node_destroy(&view.scene_tree->node);

@@ -209,7 +209,9 @@ static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr
 		wl_list_for_each_reverse(child, &tree->children, link) {
 			if (scene_project_reference_mode(child, client, output_x, output_y, scale, result, native_only)) return true;
 		}
-	} else if (root->type == WLR_SCENE_NODE_BUFFER && !root->animation_snapshot) {
+	} else if (root->type == WLR_SCENE_NODE_BUFFER && !root->animation_snapshot
+			&& !root->frame_reference) {
+		/* Decoration buffers project against the client, never themselves. */
 		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(root);
 		double width, height, x, y;
 		if (native_only && !scene_native_size(buffer, scale, &width, &height)) return false;
@@ -253,6 +255,9 @@ static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr
 
 static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
 		double output_x, double output_y, double scale, struct wlr_box *result) {
+	if (client.width <= 0 || client.height <= 0) {
+		return false;
+	}
 	return scene_project_reference_mode(root, client, output_x, output_y, scale, result, true) ||
 		scene_project_reference_mode(root, client, output_x, output_y, scale, result, false);
 }
