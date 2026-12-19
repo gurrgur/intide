@@ -23,7 +23,6 @@ packaging/ubuntu/out/
 packaging/ubuntu/cache/
 packaging/ubuntu/local/
 packaging/ubuntu/*.zip
-packaging/arch-labwc/
 packaging/*/pkg/
 packaging/*/src/
 packaging/*/work/
