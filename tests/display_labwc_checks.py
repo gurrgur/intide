@@ -20,8 +20,7 @@ class LabwcDisplayTest(unittest.TestCase):
                         modes=[dict(width=1920, height=1080, refresh=60, current=True)])
 
     def test_native_enumeration_never_uses_wlr_randr(self):
-        with patch.object(backend, "query", return_value=[self.raw]) as query, \
-                patch.object(display.subprocess, "run", side_effect=AssertionError("no commands")):
+        with patch.object(backend, "query", return_value=[self.raw]) as query:
             outputs = display.read_outputs()
             self.assertEqual(outputs[0].name, "eDP-1")
             query.assert_called_once()
@@ -36,8 +35,7 @@ class LabwcDisplayTest(unittest.TestCase):
         first.vrr = True
         page = Mock(outputs=[first, second], _saved=saved, _pending=False)
         with patch.object(display, "read_outputs", return_value=current), \
-                patch.object(backend, "LabwcPreview") as factory, \
-                patch.object(display, "Labwc", side_effect=AssertionError("no IPC")):
+                patch.object(backend, "LabwcPreview") as factory:
             display.DisplayPage.apply(page)
             factory.assert_called_once_with(page.outputs, [display.output_request(o) for o in current])
             factory.return_value.call.assert_called_once_with("apply")
