@@ -1,8 +1,0 @@
-usr/bin/
-usr/lib/*/libwayfire-blur-base.so
-usr/lib/*/wayfire/
-usr/share/man/man1/wayfire.1
-usr/share/wayfire/
-usr/share/wayland-sessions/
-usr/share/xdg-desktop-portal/wayfire-portals.conf
-usr/share/locale/

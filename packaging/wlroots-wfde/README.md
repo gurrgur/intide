@@ -1,14 +1,16 @@
 # wlroots-wfde
 
 Build on Arch with `makepkg -s` in this directory. The package provides and
-conflicts with `wlroots0.20`, keeps the `libwlroots-0.20.so` ABI, and works with
-the existing `wayfire-wfde` package. To install, run
+conflicts with `wlroots0.20` and keeps the `libwlroots-0.20.so` ABI. labwc-wfde
+links its own wlroots statically and takes this patch as
+`../arch-labwc/0015-async-cursor.patch`; this package carries the patch's unit
+tests. To install, run
 `sudo pacman -U ./wlroots-wfde-0.20.2-1-x86_64.pkg.tar.zst` and accept the
 replacement of `wlroots0.20`. Restore Arch's package with
 `sudo pacman -S wlroots0.20`.
 
-The experiment is off by default. Set `WLR_DRM_ASYNC_CURSOR=1` in Wayfire's
-environment **before starting it**, preferably in an isolated DRM session.
+The experiment is off by default. Set `WLR_DRM_ASYNC_CURSOR=1` in the
+compositor's environment **before starting it**, preferably in an isolated DRM session.
 This applies only to the primary GPU with wlroots' normal atomic DRM backend.
 Forced legacy, libliftoff and secondary GPUs keep their existing cursor path.
 
@@ -25,6 +27,4 @@ hide/rollback and busy move retry without opening a DRM device. For hardware
 validation, use `strace -e ioctl -yy -T` in the isolated session to check for
 position ioctls between output commits and correlate with AMD's
 `amdgpu_dm_atomic_update_cursor` tracepoint. The driver may synchronize an
-update even when the ioctl succeeds. See
-[the investigation](../../docs/async-cursor-investigation.md) for the hardware
-test matrix.
+update even when the ioctl succeeds.

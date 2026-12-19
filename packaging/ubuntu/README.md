@@ -21,10 +21,8 @@ only the pinned labwc/wlroots archives (upstream `0.20.2+wfde`, distinct from th
 published `0.20.2` patch-series orig); the fork patch and checks are in `debian/`. It
 statically links its patched wlroots; no private wlroots shared library, headers
 or pkg-config files are installed. It provides/replaces stock `labwc`.
-WFDE now depends on `labwc-wfde`, not Wayfire or the previous wlroots backport.
+WFDE depends on `labwc-wfde`.
 The swayidle backport preserves WFDE's existing lock/inhibition requirements.
-The old Wayfire packaging directories and existing archives are retained, but
-are not built or required by this workflow.
 
 ## Build
 
@@ -82,8 +80,7 @@ sudo apt install ./labwc-wfde_0.20.2+wfde-35~wfde26.04.1_amd64.deb \
 
 `labwc-wfde` conflicts with and replaces Ubuntu's stock `labwc`; review apt's
 transaction before confirming. Then select the WFDE session at the login screen.
-Do not install the old Wayfire/wlroots `.deb`s merely because they remain in
-`out/`. Avoid wildcard installs over all historical package versions.
+Avoid wildcard installs over all historical package versions in `out/`.
 
 Alternatively, copy the complete `out/` directory and use its local repository:
 

@@ -7,9 +7,6 @@ build-*/
 # Packaging output: keep manifests and patches, ignore build tree and binaries.
 packaging/arch/*
 !packaging/arch/PKGBUILD
-packaging/arch-wayfire/*
-!packaging/arch-wayfire/PKGBUILD
-!packaging/arch-wayfire/*.patch
 packaging/wlroots-wfde/*
 !packaging/wlroots-wfde/PKGBUILD
 !packaging/wlroots-wfde/*.patch

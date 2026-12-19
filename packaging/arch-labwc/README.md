@@ -235,8 +235,7 @@ overview layout/gesture/dispatch tests and the cursor-option check.
 `0016-drag-keyboard-focus.patch` keeps keyboard focus on a window during
 interactive move and resize. Stock labwc clears it when the grab starts, which
 sends `wl_keyboard.leave`: Qt then deactivates the window and closes its popups
-mid-drag. WFDE's Wayfire build has the same behavior through
-`../patches/wayfire/0004-preserve-keyboard-focus-during-pointer-grabs.patch`.
+mid-drag.
 Keys pressed during the drag still reach the window; menus, Alt+Tab and the
 overview still take keyboard focus as before.
 
@@ -393,7 +392,7 @@ otherwise idle GPU; host-load drift can dominate differences.
 
 ## Native overview (pkgrel 27)
 
-`0011-overview.patch` ports `plugin/overview` into the compositor: scaled live
+`0011-overview.patch` ports WFDE's former Wayfire overview plugin into the compositor: scaled live
 window snapshots, rounded desktop cards over a solid light/dark theme backdrop,
 hover titles and rounded accent highlights, minimized restore, keyboard/pointer/
 touch navigation, drag between desktops and continuous touchpad swipes. It adds

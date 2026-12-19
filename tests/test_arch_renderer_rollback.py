@@ -1,4 +1,4 @@
-"""Rollback packages must build against stock wlroots, without cached VulkanFX."""
+"""The WFDE package build wipes cached Meson state and forces no renderer."""
 import os
 from pathlib import Path
 import subprocess
@@ -26,14 +26,7 @@ build
                                     capture_output=True, text=True)
             return result, record.read_text().splitlines() if record.exists() else []
 
-    def test_compositor_disables_vulkanfx_and_clears_cached_options(self):
-        result, flags = self.build("packaging/arch-wayfire/PKGBUILD")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("-Dvulkan_effects=false", flags)
-        self.assertIn("-Duse_system_wlroots=enabled", flags)
-        self.assertIn("--wipe", flags)
-
-    def test_wfde_accepts_stock_wayfire_and_clears_cached_dependencies(self):
+    def test_wfde_clears_cached_dependencies(self):
         result, flags = self.build("packaging/arch/PKGBUILD")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--wipe", flags)

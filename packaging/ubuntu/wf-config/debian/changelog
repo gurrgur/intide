@@ -1,6 +1,0 @@
-wf-config (0.11.0-0wfde1) resolute; urgency=medium
-
-  * Backport wf-config 0.11.0 to Ubuntu 26.04 for wfde (Wayfire 0.11).
-  * Packaging based on Debian's wf-config 0.10.0-1.
-
- -- gurrgur <marcus.gursch@gmail.com>  Mon, 09 Nov 2026 12:00:00 +0100
