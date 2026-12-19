@@ -1,0 +1,301 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1250" viewBox="0 0 1200 1250" font-family="Noto Sans, sans-serif">
+<title>WFDE · Start button studies 09</title>
+<defs>
+<g id="wayleaf"><path d="M2 19Q1 3 22 2L8 13Z"/><path d="M5 22L15 11L22 5Q21 23 5 22Z"/></g>
+<g id="wade"><path d="M1 5H6L10 19H5Z M9 5H14L18 19H13Z"/><path d="M16 5H23L19.5 16Z"/></g>
+<g id="floe"><path d="M1 8L12 2L23 8L12 14Z"/><path d="M1 11L12 17L23 11V16L12 22L1 16Z"/></g>
+<g id="linden"><path d="M3 16C0 12 6 1 12 1S24 12 21 16Z"/><path d="M10 18H14L16 23H8Z"/></g>
+<g id="wren"><path d="M1 3L10 11L12 7Q16 1 20 7L23 9L20 10Q19 22 8 19L6 17L15 16L4 12Z"/><path d="M2 13L10 15Q4 18 2 13Z"/></g>
+<g id="wisp"><path d="M14 1C17 10 2 11 8 21C-5 11 13 7 14 1Z"/><path d="M19 6C24 15 11 16 15 23C4 16 20 13 19 6Z"/></g>
+<g id="wayfare"><path d="M2 3H8L15 13V22H10V15Z"/><path d="M22 3H16L13 8L16 12Z"/></g>
+<g id="vireo"><path d="M1 3Q10 5 12 13L9 19Z"/><path d="M11 21L16 6L23 3L15 21Z"/></g>
+<g id="hearth"><path d="M1 10L12 1L23 10V21H18V12L12 7L6 12V21H1Z"/><path d="M12 11C13 15 18 17 15 21C13 24 7 22 8 18L10 15L11 17Z"/></g>
+<g id="wfde"><path d="M1 4H11L10 11H3Z M5 13H10L9 20H7Z"/><path d="M13 4H23L20 11H12Z M12 13H19L16 20H11Z"/></g>
+<g id="plume"><path d="M6 23Q1 8 15 1Z"/><path d="M9 21L18 2Q21 6 19 11L14 13L18 14Q16 20 9 21Z"/></g>
+<g id="cairn"><path d="M3 16H19Q22 16 23 21H1Q1 18 3 16Z M8 3Q15 0 17 7H6Z"/><path d="M7 9H17L20 14H4Z"/></g>
+<g id="waystone"><path d="M2 7L12 1L22 7L13 10L10 19Z"/><path d="M22 10V17L12 23L15 12Z"/></g>
+<g id="clover"><path d="M11 11H6A5 5 0 1 1 11 6Z M13 13H18A5 5 0 1 1 13 18Z"/><path d="M13 11V6A5 5 0 1 1 18 11Z M11 13V18A5 5 0 1 1 6 13Z"/></g>
+<g id="vela"><path d="M13 1Q14 11 23 19H13Z"/><path d="M10 6V22H1Q8 16 10 6Z"/></g>
+<g id="ember"><path d="M2 8L8 14L15 5L16 13L21 9Q24 22 12 23Q1 23 2 8Z"/><path d="M8 10L5 4L12 1Z"/></g>
+</defs>
+<rect x="0" y="0" width="1200" height="1250" rx="0" fill="#0d1119"/>
+<text x="36" y="40" font-size="12" fill="#8ab4ff" font-weight="700" letter-spacing="2">WFDE    /    IDENTITY STUDIES    +    09</text>
+<text x="34" y="90" font-size="39" fill="#eef3ff" font-weight="700" letter-spacing="0">Start button shortlist</text>
+<text x="36" y="122" font-size="15" fill="#a8b6ce" font-weight="400" letter-spacing="0">16 original marks   /   24-unit grid   /   22 px panel icons at 100% zoom</text>
+<text x="766" y="58" font-size="11" fill="#8ab4ff" font-weight="700" letter-spacing="1.5">BUTTON PREVIEWS    /    LEFT TO RIGHT</text>
+<text x="766" y="87" font-size="16" fill="#eef3ff" font-weight="600" letter-spacing="0">Idle   ·   Hover   ·   Pressed   ·   Light</text>
+<text x="766" y="115" font-size="13" fill="#a8b6ce" font-weight="400" letter-spacing="0">44 × 36 px targets     ·     86% pressed scale</text>
+<g transform="translate(36 156)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">01</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#62e5ae" d="M2 19Q1 3 22 2L8 13Z"/><path fill="#62e5ae" opacity="0.68" d="M5 22L15 11L22 5Q21 23 5 22Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Wayleaf</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">A path through a folded leaf</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#wayleaf" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wayleaf" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wayleaf" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#wayleaf" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(322 156)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">02</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#85b4ff" d="M1 5H6L10 19H5Z M9 5H14L18 19H13Z"/><path fill="#85b4ff" opacity="0.68" d="M16 5H23L19.5 16Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">WADE</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">A W stepping across water</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#wade" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wade" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wade" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#wade" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(608 156)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">03</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#76d8ff" d="M1 8L12 2L23 8L12 14Z"/><path fill="#76d8ff" opacity="0.68" d="M1 11L12 17L23 11V16L12 22L1 16Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">FLOE</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Ice split above the waterline</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#floe" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#floe" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#floe" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#floe" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(894 156)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">04</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#c4e780" d="M3 16C0 12 6 1 12 1S24 12 21 16Z"/><path fill="#c4e780" opacity="0.68" d="M10 18H14L16 23H8Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Linden</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">A linden in silhouette</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#linden" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#linden" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#linden" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#linden" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(36 416)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">05</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#ffb779" d="M1 3L10 11L12 7Q16 1 20 7L23 9L20 10Q19 22 8 19L6 17L15 16L4 12Z"/><path fill="#ffb779" opacity="0.68" d="M2 13L10 15Q4 18 2 13Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Wren</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">A cocked tail and a tiny beak</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#wren" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wren" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wren" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#wren" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(322 416)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">06</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#bda6ff" d="M14 1C17 10 2 11 8 21C-5 11 13 7 14 1Z"/><path fill="#bda6ff" opacity="0.68" d="M19 6C24 15 11 16 15 23C4 16 20 13 19 6Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Wisp</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Two curls of rising smoke</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#wisp" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wisp" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wisp" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#wisp" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(608 416)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">07</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#f6cd71" d="M2 3H8L15 13V22H10V15Z"/><path fill="#f6cd71" opacity="0.68" d="M22 3H16L13 8L16 12Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Wayfare</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">A fork in the road</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#wayfare" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wayfare" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wayfare" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#wayfare" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(894 416)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">08</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#56dace" d="M1 3Q10 5 12 13L9 19Z"/><path fill="#56dace" opacity="0.68" d="M11 21L16 6L23 3L15 21Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Vireo</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Wings forming a V</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#vireo" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#vireo" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#vireo" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#vireo" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(36 676)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">09</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#ff907d" d="M1 10L12 1L23 10V21H18V12L12 7L6 12V21H1Z"/><path fill="#ff907d" opacity="0.68" d="M12 11C13 15 18 17 15 21C13 24 7 22 8 18L10 15L11 17Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Hearth</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">A flame under a roof</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#hearth" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#hearth" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#hearth" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#hearth" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(322 676)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">10</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#8ab4ff" d="M1 4H11L10 11H3Z M5 13H10L9 20H7Z"/><path fill="#8ab4ff" opacity="0.68" d="M13 4H23L20 11H12Z M12 13H19L16 20H11Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">WFDE</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Four panes in a wind gust</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#wfde" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wfde" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#wfde" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#wfde" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(608 676)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">11</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#f6a8ce" d="M6 23Q1 8 15 1Z"/><path fill="#f6a8ce" opacity="0.68" d="M9 21L18 2Q21 6 19 11L14 13L18 14Q16 20 9 21Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Plume</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Quill with a clipped vane</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#plume" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#plume" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#plume" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#plume" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(894 676)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">12</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#edbe92" d="M3 16H19Q22 16 23 21H1Q1 18 3 16Z M8 3Q15 0 17 7H6Z"/><path fill="#edbe92" opacity="0.68" d="M7 9H17L20 14H4Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Cairn</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Three balanced stones</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#cairn" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#cairn" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#cairn" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#cairn" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(36 936)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">13</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#92c7ff" d="M2 7L12 1L22 7L13 10L10 19Z"/><path fill="#92c7ff" opacity="0.68" d="M22 10V17L12 23L15 12Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Waystone</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Compass cut from stone</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#waystone" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#waystone" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#waystone" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#waystone" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(322 936)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">14</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#92e3ab" d="M11 11H6A5 5 0 1 1 11 6Z M13 13H18A5 5 0 1 1 13 18Z"/><path fill="#92e3ab" opacity="0.68" d="M13 11V6A5 5 0 1 1 18 11Z M11 13V18A5 5 0 1 1 6 13Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Clover</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Four leaves, four workspaces</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#clover" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#clover" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#clover" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#clover" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(608 936)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">15</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#8ee3ee" d="M13 1Q14 11 23 19H13Z"/><path fill="#8ee3ee" opacity="0.68" d="M10 6V22H1Q8 16 10 6Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Vela</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">Two sails on a shared mast</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#vela" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#vela" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#vela" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#vela" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<g transform="translate(894 936)">
+<rect x="0" y="0" width="270" height="244" rx="16" fill="#19212f"/>
+<text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">16</text>
+<g transform="translate(93 13) scale(3.5)"><path fill="#ff9c67" d="M2 8L8 14L15 5L16 13L21 9Q24 22 12 23Q1 23 2 8Z"/><path fill="#ff9c67" opacity="0.68" d="M8 10L5 4L12 1Z"/></g>
+<g text-anchor="middle">
+<text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700" letter-spacing="0">Ember</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3" font-weight="400" letter-spacing="0">A spark escaping the fire</text>
+</g>
+<rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
+<rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
+<rect x="143" y="181" width="44" height="36" rx="6" fill="#334664"/>
+<rect x="204" y="170" width="52" height="58" rx="10" fill="#e5ebf5"/>
+<use xlink:href="#ember" fill="#8ab4ff" transform="translate(45 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#ember" fill="#8ab4ff" transform="translate(105 199) scale(0.9166667) translate(-12 -12)"/>
+<use xlink:href="#ember" fill="#8ab4ff" transform="translate(165 199) scale(0.7883333) translate(-12 -12)"/>
+<use xlink:href="#ember" fill="#192638" transform="translate(230 199) scale(0.9166667) translate(-12 -12)"/>
+</g>
+<text x="36" y="1220" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">CONCEPTS ONLY     /     No shell changes</text>
+</svg>
