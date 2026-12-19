@@ -1,0 +1,168 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="880" viewBox="0 0 1120 880" font-family="Inter, Noto Sans, sans-serif">
+<title>Symbolic start icons · fresh names · batch 14</title>
+<defs>
+<g id="cornice"><path d="M2.0 2.4 H22.0 V5.8 H21.0 V8.2 H20.1 V10.8 H17.7 V8.2 H15.5 V10.8 H13.1 V8.2 H10.9 V10.8 H8.5 V8.2 H6.3 V10.8 H3.9 V8.2 H3.0 V5.8 H2.0 Z" fill-rule="nonzero" />
+  <path d="M5.5 12.6 H18.5 V21.0 H5.5 Z" fill-rule="nonzero" />
+</g>
+<g id="pergola"><path fill-rule="nonzero" d="M4 8 H20 V10.2 H4 Z M5.2 9.8 H7.6 V21.5 H5.2 Z M16.4 9.8 H18.8 V21.5 H16.4 Z M4.6 2.5 H21.2 V4.3 H4.6 Z M6 2.5 H8 L4.7 8.5 H2.7 Z M10.4 2.5 H12.4 L9.1 8.5 H7.1 Z M14.8 2.5 H16.8 L13.5 8.5 H11.5 Z M19.2 2.5 H21.2 L17.9 8.5 H15.9 Z" />
+</g>
+<g id="plinth"><path d="M9.2 2.4 H14.8 V5.0 H9.2 Z" fill-rule="nonzero" />
+<path d="M9.6 4.8 H14.4 V11.4 H9.6 Z" fill-rule="nonzero" />
+<path d="M5.4 11.0 H18.6 V14.0 H5.4 Z" fill-rule="nonzero" />
+<path d="M3.2 13.6 H20.8 V21.4 H3.2 Z M6.8 15.6 H17.2 V19.2 H6.8 Z" fill-rule="evenodd" />
+</g>
+<g id="finial"><path fill-rule="evenodd" d="M12 1.8 L14.2 5.2 L15.6 7.8 L13.8 10.4 L15.8 12.2 V14.6 H13.6 V16.4 H10.4 V14.6 H8.2 V12.2 L10.2 10.4 L8.4 7.8 L9.8 5.2 Z" />
+  <path fill-rule="evenodd" d="M2.2 21.8 L12 13.4 L21.8 21.8 Z" />
+</g>
+<g id="mantel"><path fill-rule="evenodd" d="M2.5 2.6 H21.5 L22.1 3.2 V4.1 L21.5 4.7 H2.5 L1.9 4.1 V3.2 Z" />
+  <path fill-rule="evenodd" d="M4.2 4.6 H19.8 V20.6 H4.2 Z M7.4 20.6 V13.1 A4.6 4.6 0 0 1 16.6 13.1 V20.6 Z" />
+  <path fill-rule="evenodd" d="M2.6 20.4 H21.4 V22 H2.6 Z" />
+  <path fill-rule="evenodd" d="M13.2 11.1 C13 12.8 14.5 14.2 14.5 16.4 A2.5 2.5 0 1 1 9.5 16.4 C9.5 14.9 10.6 13.9 11.6 12.6 C12.3 11.8 12.9 11.5 13.2 11.1 Z" />
+</g>
+<g id="skein"><path d="M11.4 2.9 A8.2 8.2 0 1 0 11.4 19.3 A8.2 8.2 0 1 0 11.4 2.9 Z M5.74 14.42 Q12.66 12.72 15.99 6.41 A1.25 1.25 0 0 0 13.76 5.28 Q11.12 10.75 5.18 11.98 A1.25 1.25 0 0 1 5.74 14.42 Z M6.55 16.51 Q13.57 17.07 18.59 12.13 A1.25 1.25 0 0 0 16.81 10.38 Q12.72 14.72 6.8 14.02 A1.25 1.25 0 0 1 6.55 16.51 Z" fill-rule="evenodd" /><path d="M12 17.32 C13.53 21.61 18.9 22.6 21.63 19.45 A1.05 1.05 0 0 0 19.97 18.15 C18.3 20.6 14.87 19.99 14 16.68 Z" /></g>
+<g id="quire"><path fill-rule="nonzero" d="M4.55 2.9 A2.25 2.25 0 0 1 6.8 5.15 V18.85 A2.25 2.25 0 0 1 4.55 21.1 A2.25 2.25 0 0 1 2.3 18.85 V5.15 A2.25 2.25 0 0 1 4.55 2.9 Z" />
+<path fill-rule="nonzero" d="M5.4 2.9 H16.6 A1 1 0 0 1 17.6 3.9 V6.5 A1 1 0 0 1 16.6 7.5 H5.4 Z" />
+<path fill-rule="nonzero" d="M5.4 9.7 H18.7 A1 1 0 0 1 19.7 10.7 V13.3 A1 1 0 0 1 18.7 14.3 H5.4 Z" />
+<path fill-rule="nonzero" d="M5.4 16.5 H20.8 A1 1 0 0 1 21.8 17.5 V20.1 A1 1 0 0 1 20.8 21.1 H5.4 Z" />
+</g>
+<g id="ogee"><path fill-rule="evenodd" d="M12 2.2 C10.2 6.2 8.8 8.6 6.6 10.2 C3.4 12.2 2.8 15.4 4.8 17.8 C5.4 18.8 5.4 20.4 4.4 21.4 Q12 19.4 19.6 21.4 C18.6 20.4 18.6 18.8 19.2 17.8 C21.2 15.4 20.6 12.2 17.4 10.2 C15.2 8.6 13.8 6.2 12 2.2 Z M12 5.2 C14.4 8.8 15.6 12 14.8 15 C14 17.6 10 17.6 9.2 15 C8.4 12 9.6 8.8 12 5.2 Z" />
+</g>
+<g id="fresco"><path d="M3.0 21.4 V12 A9 9 0 0 1 21 12 V21.4 Z M6.54 15.71 C6.94 15.02 7.42 13.58 8.27 12.55 C9.11 11.52 10.15 10.25 11.61 9.53 C13.06 8.82 16.70 7.96 17.00 8.25 C17.30 8.54 14.19 10.17 13.41 11.28 C12.63 12.40 13.17 13.77 12.31 14.93 C11.45 16.10 9.13 17.69 8.26 18.29 C7.39 18.89 7.45 18.59 7.10 18.52 C6.74 18.45 6.31 18.16 6.11 17.86 C5.91 17.56 5.81 17.05 5.88 16.70 C5.95 16.34 6.14 16.40 6.54 15.71 Z" fill-rule="evenodd" /></g>
+<g id="cameo"><path d="M12 2 A9 10 0 1 0 12 22 A9 10 0 1 0 12 2 Z M12 4 A7 8 0 1 1 12 20 A7 8 0 1 1 12 4 Z M12.07 6.01 C13.19 6.01 14.21 6.66 14.68 7.69 C14.96 8.34 14.96 8.99 14.58 9.36 C15.23 9.73 16.44 10.29 16.54 11.03 C16.44 11.50 15.79 11.69 14.86 11.59 C15.05 12.06 15.05 12.52 14.77 12.80 C15.42 13.17 15.79 13.82 15.61 14.38 C15.42 14.75 14.86 14.94 13.28 15.13 L13.00 15.87 C13.00 16.52 13.93 16.89 15.05 17.17 C15.42 17.36 15.61 17.54 15.61 17.73 C14.40 17.92 13.09 18.01 11.70 18.01 C10.30 18.01 9.00 17.92 7.79 17.73 C7.79 17.45 7.98 17.27 8.44 17.17 C9.19 16.89 9.65 16.52 9.65 15.87 L9.47 15.22 C8.54 14.57 7.79 13.45 7.70 11.96 C7.51 8.80 9.28 6.01 12.07 6.01 Z" /></g>
+<g id="mica"><path d="M2.4 20.3 L14.6 20.3 L19.2 16.9 L7.0 16.9 Z M3.6 13.7 L15.8 13.7 L20.4 10.3 L8.2 10.3 Z M4.8 7.1 L17.0 7.1 L21.6 3.7 L9.4 3.7 Z" fill-rule="nonzero" />
+</g>
+<g id="shoal"><path d="M 13.12 6.41 C 12.15 4.72 9.5 3.9 7.49 3.79 L 3.16 2.42 L 2.94 3.7 L 5.73 5.11 L 2.62 5.47 L 2.4 6.75 L 6.93 6.95 C 8.86 7.54 11.63 7.67 13.12 6.41 Z" fill-rule="nonzero" />
+<path d="M 21.6 12.25 C 20.35 10.75 17.6 10.4 15.6 10.65 L 11.1 10.05 L 11.1 11.35 L 14.1 12.25 L 11.1 13.15 L 11.1 14.45 L 15.6 13.85 C 17.6 14.1 20.35 13.75 21.6 12.25 Z" fill-rule="nonzero" />
+<path d="M 13.12 17.59 C 11.63 16.33 8.86 16.46 6.93 17.05 L 2.4 17.25 L 2.62 18.53 L 5.73 18.89 L 2.94 20.3 L 3.16 21.58 L 7.49 20.21 C 9.5 20.1 12.15 19.28 13.12 17.59 Z" fill-rule="nonzero" />
+</g>
+</defs>
+<rect width="1120" height="880" fill="#f5f6f8"/>
+<text x="48" y="54" font-size="18" fill="#11151c" font-weight="700" letter-spacing="-0.2">Symbolic start icons</text>
+<text x="242" y="54" font-size="13" fill="#6b7485" font-weight="500">12 fresh names · monochrome marks · 24 px grid · shown at 56 px, 22 px, 16 px</text>
+<line x1="48" y1="74" x2="1072" y2="74" stroke="#dde1e8" stroke-width="1"/>
+<line x1="304" y1="92" x2="304" y2="836" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="560" y1="92" x2="560" y2="836" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="816" y1="92" x2="816" y2="836" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="48" y1="340" x2="1072" y2="340" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="48" y1="588" x2="1072" y2="588" stroke="#e3e6ec" stroke-width="1"/>
+<text x="66" y="118" font-size="11" fill="#8b94a5" font-weight="600">01</text>
+<use xlink:href="#cornice" fill="#14181f" transform="translate(176 168) scale(2.33333) translate(-12 -12)"/>
+<text x="176" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Cornice</text>
+<text x="176" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Dentilled cornice over a wall</text>
+<rect x="84" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="176" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#cornice" fill="#14181f" transform="translate(113 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#cornice" fill="#14181f" transform="translate(151 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#cornice" fill="#eef2f8" transform="translate(205 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#cornice" fill="#eef2f8" transform="translate(243 291) scale(0.66667) translate(-12 -12)"/>
+<text x="322" y="118" font-size="11" fill="#8b94a5" font-weight="600">02</text>
+<use xlink:href="#pergola" fill="#14181f" transform="translate(432 168) scale(2.33333) translate(-12 -12)"/>
+<text x="432" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Pergola</text>
+<text x="432" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Slatted crossbeam canopy on two posts</text>
+<rect x="340" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="432" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#pergola" fill="#14181f" transform="translate(369 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#pergola" fill="#14181f" transform="translate(407 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#pergola" fill="#eef2f8" transform="translate(461 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#pergola" fill="#eef2f8" transform="translate(499 291) scale(0.66667) translate(-12 -12)"/>
+<text x="578" y="118" font-size="11" fill="#8b94a5" font-weight="600">03</text>
+<use xlink:href="#plinth" fill="#14181f" transform="translate(688 168) scale(2.33333) translate(-12 -12)"/>
+<text x="688" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Plinth</text>
+<text x="688" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Stepped plinth beneath a short column</text>
+<rect x="596" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="688" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#plinth" fill="#14181f" transform="translate(625 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#plinth" fill="#14181f" transform="translate(663 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#plinth" fill="#eef2f8" transform="translate(717 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#plinth" fill="#eef2f8" transform="translate(755 291) scale(0.66667) translate(-12 -12)"/>
+<text x="834" y="118" font-size="11" fill="#8b94a5" font-weight="600">04</text>
+<use xlink:href="#finial" fill="#14181f" transform="translate(944 168) scale(2.33333) translate(-12 -12)"/>
+<text x="944" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Finial</text>
+<text x="944" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Pointed finial crowning a gabled roof</text>
+<rect x="852" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="944" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#finial" fill="#14181f" transform="translate(881 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#finial" fill="#14181f" transform="translate(919 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#finial" fill="#eef2f8" transform="translate(973 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#finial" fill="#eef2f8" transform="translate(1011 291) scale(0.66667) translate(-12 -12)"/>
+<text x="66" y="366" font-size="11" fill="#8b94a5" font-weight="600">05</text>
+<use xlink:href="#mantel" fill="#14181f" transform="translate(176 416) scale(2.33333) translate(-12 -12)"/>
+<text x="176" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Mantel</text>
+<text x="176" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Arched fireplace with mantel shelf</text>
+<rect x="84" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="176" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#mantel" fill="#14181f" transform="translate(113 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#mantel" fill="#14181f" transform="translate(151 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#mantel" fill="#eef2f8" transform="translate(205 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#mantel" fill="#eef2f8" transform="translate(243 539) scale(0.66667) translate(-12 -12)"/>
+<text x="322" y="366" font-size="11" fill="#8b94a5" font-weight="600">06</text>
+<use xlink:href="#skein" fill="#14181f" transform="translate(432 416) scale(2.33333) translate(-12 -12)"/>
+<text x="432" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Skein</text>
+<text x="432" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Wound yarn ball with trailing loose thread</text>
+<rect x="340" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="432" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#skein" fill="#14181f" transform="translate(369 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#skein" fill="#14181f" transform="translate(407 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#skein" fill="#eef2f8" transform="translate(461 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#skein" fill="#eef2f8" transform="translate(499 539) scale(0.66667) translate(-12 -12)"/>
+<text x="578" y="366" font-size="11" fill="#8b94a5" font-weight="600">07</text>
+<use xlink:href="#quire" fill="#14181f" transform="translate(688 416) scale(2.33333) translate(-12 -12)"/>
+<text x="688" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Quire</text>
+<text x="688" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Rounded spine and three stepped page edges</text>
+<rect x="596" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="688" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#quire" fill="#14181f" transform="translate(625 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#quire" fill="#14181f" transform="translate(663 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#quire" fill="#eef2f8" transform="translate(717 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#quire" fill="#eef2f8" transform="translate(755 539) scale(0.66667) translate(-12 -12)"/>
+<text x="834" y="366" font-size="11" fill="#8b94a5" font-weight="600">08</text>
+<use xlink:href="#ogee" fill="#14181f" transform="translate(944 416) scale(2.33333) translate(-12 -12)"/>
+<text x="944" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Ogee</text>
+<text x="944" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Ogee arch profile with teardrop aperture</text>
+<rect x="852" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="944" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#ogee" fill="#14181f" transform="translate(881 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#ogee" fill="#14181f" transform="translate(919 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#ogee" fill="#eef2f8" transform="translate(973 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#ogee" fill="#eef2f8" transform="translate(1011 539) scale(0.66667) translate(-12 -12)"/>
+<text x="66" y="614" font-size="11" fill="#8b94a5" font-weight="600">09</text>
+<use xlink:href="#fresco" fill="#14181f" transform="translate(176 664) scale(2.33333) translate(-12 -12)"/>
+<text x="176" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Fresco</text>
+<text x="176" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Arched panel with tapered brush stroke</text>
+<rect x="84" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="176" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#fresco" fill="#14181f" transform="translate(113 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#fresco" fill="#14181f" transform="translate(151 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#fresco" fill="#eef2f8" transform="translate(205 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#fresco" fill="#eef2f8" transform="translate(243 787) scale(0.66667) translate(-12 -12)"/>
+<text x="322" y="614" font-size="11" fill="#8b94a5" font-weight="600">10</text>
+<use xlink:href="#cameo" fill="#14181f" transform="translate(432 664) scale(2.33333) translate(-12 -12)"/>
+<text x="432" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Cameo</text>
+<text x="432" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Profile bust inside an oval frame ring</text>
+<rect x="340" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="432" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#cameo" fill="#14181f" transform="translate(369 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#cameo" fill="#14181f" transform="translate(407 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#cameo" fill="#eef2f8" transform="translate(461 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#cameo" fill="#eef2f8" transform="translate(499 787) scale(0.66667) translate(-12 -12)"/>
+<text x="578" y="614" font-size="11" fill="#8b94a5" font-weight="600">11</text>
+<use xlink:href="#mica" fill="#14181f" transform="translate(688 664) scale(2.33333) translate(-12 -12)"/>
+<text x="688" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Mica</text>
+<text x="688" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Three slanted sheets in offset stack</text>
+<rect x="596" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="688" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#mica" fill="#14181f" transform="translate(625 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#mica" fill="#14181f" transform="translate(663 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#mica" fill="#eef2f8" transform="translate(717 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#mica" fill="#eef2f8" transform="translate(755 787) scale(0.66667) translate(-12 -12)"/>
+<text x="834" y="614" font-size="11" fill="#8b94a5" font-weight="600">12</text>
+<use xlink:href="#shoal" fill="#14181f" transform="translate(944 664) scale(2.33333) translate(-12 -12)"/>
+<text x="944" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Shoal</text>
+<text x="944" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Three fish in a compact V school</text>
+<rect x="852" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="944" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#shoal" fill="#14181f" transform="translate(881 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#shoal" fill="#14181f" transform="translate(919 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#shoal" fill="#eef2f8" transform="translate(973 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#shoal" fill="#eef2f8" transform="translate(1011 787) scale(0.66667) translate(-12 -12)"/>
+</svg>
