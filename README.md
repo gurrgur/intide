@@ -1,11 +1,10 @@
-# WFDE — experimental labwc desktop
+# WFDE
 
-WFDE is a Windows-style GTK 4 / libadwaita desktop on
-[labwc](https://labwc.github.io/).
-**It is experimental.** See
-[port status and limitations](docs/labwc-port.md) before installing.
+A Windows-style desktop environment built on GTK 4 and libadwaita, running on a fork of [labwc](https://labwc.github.io/).
 
-## Desktop
+**Status: experimental preview.** WFDE requires its patched `labwc-wfde` compositor from this repository; stock labwc runs the shell with Task View and overview-specific features disabled. See [port status and limitations](docs/labwc-port.md) and [CHANGELOG.md](CHANGELOG.md).
+
+## Features
 
 WFDE supplies the taskbar, Start menu, notification server and calendar,
 StatusNotifier tray, quick settings, wallpaper, lock-screen styling and Settings.
@@ -65,37 +64,35 @@ and Kirigami apps use Union's Qt Quick output (`org.kde.union`) with the same
 style. Without Union (including on stock Ubuntu 26.04), WFDE leaves Qt's
 default widget style in place and still applies the KDE palette.
 
-## Build local Arch packages
+## Install
 
-The compositor build pins stable labwc 0.20.2 and wlroots 0.20.2, with local
-rounding, decoration, outline, animation and overview patches.
-Private wlroots is statically linked; system shared wlroots is not replaced.
-See [fractional geometry](docs/labwc-fractional-scaling.md)
-for the rendering contract and isolated regression commands.
+Packages are attached to GitHub releases (`labwc-wfde`, `wfde`, and the Ubuntu `.deb`s). No distribution repository is provided yet.
+
+### Arch Linux (from source)
+
+The compositor build pins stable labwc 0.20.2 and wlroots 0.20.2 with local rounding, decoration, outline, animation and overview patches. Private wlroots is statically linked; the system wlroots is not replaced. See [fractional geometry](docs/labwc-fractional-scaling.md) for the rendering contract.
 
 ```sh
 cd packaging/arch-labwc
 makepkg
 ```
 
-See [package notes](packaging/arch-labwc/README.md) for exact pins and local
-patches.
-Building does not install anything. **Installing this package replaces
-stock labwc or the earlier `labwc-pr3767` package; keep a working alternative
-session available.** Local patches remain experimental.
-
-After deliberately installing the compositor package and WFDE's dependencies:
+**Installing `labwc-wfde` replaces stock `labwc`; keep a working alternative session available.** Then, after installing the compositor package and WFDE's dependencies (`packaging/DEPENDENCIES.md`):
 
 ```sh
 cd ../arch
 makepkg
 ```
 
-Install the resulting WFDE package and choose **wfde** at the login screen.
-Do not switch compositor binaries underneath a running session.
+Install the resulting WFDE package and choose **wfde** at the login screen. Do not switch compositor binaries underneath a running session. Package reference: [labwc-wfde README](packaging/arch-labwc/README.md); release notes: [CHANGELOG.md](CHANGELOG.md).
 
-Generic source build from the repository root (requires Meson, Ninja, C/C++ compiler, Wayland development
-files and `wayland-scanner`):
+### Ubuntu
+
+See [packaging/ubuntu/README.md](packaging/ubuntu/README.md).
+
+### Build from source
+
+Requires Meson, Ninja, Cargo, a C compiler, Wayland development files and `wayland-scanner`, plus the libraries listed in `packaging/arch/PKGBUILD`: GTK 4, gtk4-layer-shell, libadwaita, WirePlumber, Python/PyGObject (Settings), json-c, cairo, pango, librsvg. `wlopm` and `kanshi` power output and display profiles; `gtklock` locks the session.
 
 ```sh
 meson setup build-labwc --prefix=/usr
@@ -104,12 +101,7 @@ meson compile -C build-labwc
 DESTDIR="$PWD/stage" meson install -C build-labwc
 ```
 
-The shell, lock screen and session helper are Rust (`crates/`, built by meson
-through cargo); Settings is Python. Building needs cargo. Runtime dependencies
-are listed in `packaging/arch/PKGBUILD`: GTK 4, gtk4-layer-shell, libadwaita,
-WirePlumber and Python/PyGObject (Settings) are required. `wlopm` supplies output
-power control for swayidle; `kanshi` manages confirmed display profiles;
-`gtklock` performs session locking/PAM authentication.
+The shell, lock screen and session helper are Rust (`crates/`, built through cargo); Settings is Python. A new login is required after installation.
 
 ## Session and configuration
 
@@ -151,15 +143,17 @@ Bindings live in `data/labwc/rc.xml` (copied once into the session config).
 | Print / Super+Shift+S | Screenshot / region screenshot |
 | Volume / brightness / media keys | Shell actions with OSD |
 
-## Checks
-
-See [input-to-presentation latency findings](docs/labwc-latency.md) for the
-current labwc/wlroots scheduling investigation and measurement limits.
+## Tests
 
 ```sh
-python3 -m unittest discover -s tests -v
-meson compile -C build-labwc
-meson test -C build-labwc --print-errorlogs
+python3 -m unittest discover -s tests -v   # headless Python tests
+cargo test --workspace                      # Rust shell, lock and helper
+meson setup build-labwc --prefix=/usr && meson compile -C build-labwc
+meson test -C build-labwc --print-errorlogs # native helper and Python checks
 ```
 
-A passing unit suite does not prove animation, multi-monitor hardware behavior or display recovery.
+A passing unit suite does not prove animation, multi-monitor hardware behavior or display recovery; see [labwc-port.md](docs/labwc-port.md) for status and limitations.
+
+## License
+
+WFDE is MIT licensed; see [LICENSE](LICENSE). The vendored `labwc/` fork and the changes in `packaging/arch-labwc/0001-wfde.patch` are GPL-2.0. Third-party notices are in [NOTICE](NOTICE); contribution guidelines in [CONTRIBUTING.md](CONTRIBUTING.md).

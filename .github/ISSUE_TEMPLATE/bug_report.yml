@@ -1,0 +1,32 @@
+name: Bug report
+description: Report a problem with WFDE or labwc-wfde
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: WFDE and labwc-wfde package versions, distribution and GPU/Mesa version.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant logs (e.g. `journalctl --user -b`, compositor log). Remove private data.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues first.
+          required: true
+        - label: This is not a security report (see SECURITY.md for private reporting).
+          required: true

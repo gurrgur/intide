@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel meson ninja cargo git \
+            python python-gobject gtk4 gtk4-layer-shell libadwaita libnm \
+            json-c wayland wayland-protocols cairo pango librsvg glib2 \
+            gsettings-desktop-schemas qt6-base qt6-wayland
+      - uses: actions/checkout@v4
+      - name: Rust tests
+        run: cargo test --workspace
+      - name: Configure and build
+        run: |
+          meson setup build-labwc --prefix=/usr
+          meson compile -C build-labwc
+      - name: Meson tests
+        run: meson test -C build-labwc --print-errorlogs
+      - name: Headless Python tests
+        run: python3 -m unittest discover -s tests -v
