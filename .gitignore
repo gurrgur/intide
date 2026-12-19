@@ -39,3 +39,6 @@ log.txt
 
 # Rust build output
 /target/
+
+# Local dev tools built outside the tree
+dev/vpointer/
