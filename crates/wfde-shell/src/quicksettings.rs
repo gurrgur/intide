@@ -230,7 +230,7 @@ pub struct QuickSettings {
     m_play: gtk::Button,
     pages: RefCell<Vec<(&'static str, SubPage)>>,
     expanded_ssid: RefCell<Option<String>>,
-    _iface: gio::Settings,
+    _iface: Option<gio::Settings>,
     weak: RefCell<Weak<QuickSettings>>,
 }
 
@@ -429,12 +429,14 @@ impl QuickSettings {
         connect(&Media::get().changed, QuickSettings::update_media);
         connect(&self.caffeine.changed, QuickSettings::update_caffeine);
         connect(&net.access_points_changed, QuickSettings::fill_wifi);
-        let w = self.weak();
-        self._iface.connect_changed(Some("color-scheme"), move |_, _| {
-            if let Some(q) = w.upgrade() {
-                q.update_toggles();
-            }
-        });
+        if let Some(iface) = &self._iface {
+            let w = self.weak();
+            iface.connect_changed(Some("color-scheme"), move |_, _| {
+                if let Some(q) = w.upgrade() {
+                    q.update_toggles();
+                }
+            });
+        }
         let w = self.weak();
         *self.flyout.on_open.borrow_mut() = Some(Box::new(move || {
             if let Some(q) = w.upgrade() {

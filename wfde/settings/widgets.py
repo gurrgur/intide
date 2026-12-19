@@ -156,10 +156,9 @@ class IniKey(Binding):
 class GSetting(Binding):
     def __init__(self, schema, key):
         self.key = key
-        try:
-            self.s = Gio.Settings.new(schema)
-        except Exception:
-            self.s = None
+        source = Gio.SettingsSchemaSource.get_default()
+        schema_obj = source.lookup(schema, True) if source is not None else None
+        self.s = Gio.Settings.new_full(schema_obj, None, None) if schema_obj is not None else None
 
     @property
     def available(self):

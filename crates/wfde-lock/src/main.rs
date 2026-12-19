@@ -59,7 +59,7 @@ fn user_name() -> String {
 }
 
 fn use_24h() -> bool {
-    gio::Settings::new("org.gnome.desktop.interface").string("clock-format") != "12h"
+    theme::settings().map_or(true, |s| s.string("clock-format") != "12h")
 }
 
 fn gtk3_theme() -> &'static str {

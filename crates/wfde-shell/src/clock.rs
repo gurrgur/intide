@@ -4,15 +4,16 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use gtk::prelude::*;
-use gtk::{gio, glib};
+use gtk::glib;
 use gtk4_layer_shell::KeyboardMode;
 use wfde_common::config::Config;
+use wfde_common::theme;
 
 use crate::notifications::{NotificationList, NotificationServer};
 use crate::surface::{Flyout, Side};
 
 fn use_24h() -> bool {
-    gio::Settings::new("org.gnome.desktop.interface").string("clock-format") != "12h"
+    theme::settings().map_or(true, |s| s.string("clock-format") != "12h")
 }
 
 pub struct Clock {

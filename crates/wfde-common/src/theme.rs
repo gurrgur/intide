@@ -35,8 +35,14 @@ pub fn accent_hex(name: &str) -> &'static str {
     ACCENT_HEX.iter().find(|(n, _)| *n == name).map(|(_, h)| *h).unwrap_or("#3584e4")
 }
 
-pub fn settings() -> gio::Settings {
-    gio::Settings::new(IFACE)
+fn settings_from_source(source: &gio::SettingsSchemaSource, iface: &str) -> Option<gio::Settings> {
+    let schema = source.lookup(iface, true)?;
+    Some(gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None))
+}
+
+/// `None` when the GNOME schemas are not installed; callers fall back to defaults.
+pub fn settings() -> Option<gio::Settings> {
+    settings_from_source(&gio::SettingsSchemaSource::default()?, IFACE)
 }
 
 fn has_key(settings: &gio::Settings, key: &str) -> bool {
@@ -50,25 +56,26 @@ fn theme_exists(name: &str) -> bool {
 }
 
 pub fn is_dark() -> bool {
-    settings().string("color-scheme") == "prefer-dark"
+    settings().is_some_and(|s| s.string("color-scheme") == "prefer-dark")
 }
 
 pub fn set_dark(dark: bool) -> Result<(), labwc_config::Error> {
-    let s = settings();
-    let _ = s.set_string("color-scheme", if dark { "prefer-dark" } else { "prefer-light" });
-    let gtk = s.string("gtk-theme");
-    if gtk.starts_with("adw-gtk3") || matches!(gtk.as_str(), "Adwaita" | "Adwaita-dark" | "Default") {
-        let want = if dark { "adw-gtk3-dark" } else { "adw-gtk3" };
-        let theme = if theme_exists(want) { want } else if dark { "Adwaita-dark" } else { "Adwaita" };
-        let _ = s.set_string("gtk-theme", theme);
+    if let Some(s) = settings() {
+        let _ = s.set_string("color-scheme", if dark { "prefer-dark" } else { "prefer-light" });
+        let gtk = s.string("gtk-theme");
+        if gtk.starts_with("adw-gtk3") || matches!(gtk.as_str(), "Adwaita" | "Adwaita-dark" | "Default") {
+            let want = if dark { "adw-gtk3-dark" } else { "adw-gtk3" };
+            let theme = if theme_exists(want) { want } else if dark { "Adwaita-dark" } else { "Adwaita" };
+            let _ = s.set_string("gtk-theme", theme);
+        }
+        let icons = s.string("icon-theme");
+        if icons.starts_with("Papirus") {
+            let _ = s.set_string("icon-theme", if dark { "Papirus-Dark" } else { "Papirus" });
+        } else if icons.starts_with("breeze") {
+            let _ = s.set_string("icon-theme", if dark { "breeze-dark" } else { "breeze" });
+        }
+        sync_settings_ini(&s.string("gtk-theme"), &s.string("icon-theme"));
     }
-    let icons = s.string("icon-theme");
-    if icons.starts_with("Papirus") {
-        let _ = s.set_string("icon-theme", if dark { "Papirus-Dark" } else { "Papirus" });
-    } else if icons.starts_with("breeze") {
-        let _ = s.set_string("icon-theme", if dark { "breeze-dark" } else { "breeze" });
-    }
-    sync_settings_ini(&s.string("gtk-theme"), &s.string("icon-theme"));
     sync_labwc(dark, true)
 }
 
@@ -104,17 +111,19 @@ fn sync_settings_ini(gtk_theme: &str, icon_theme: &str) {
 }
 
 pub fn accent() -> String {
-    let s = settings();
-    if has_key(&s, "accent-color") { s.string("accent-color").into() } else { "blue".into() }
+    settings()
+        .and_then(|s| has_key(&s, "accent-color").then(|| s.string("accent-color").into()))
+        .unwrap_or_else(|| "blue".into())
 }
 
 pub fn set_accent(name: &str) -> Result<(), labwc_config::Error> {
     if !ACCENTS.contains(&name) {
         return Err(labwc_config::Error::Invalid(format!("Unknown accent: {name}")));
     }
-    let s = settings();
-    if has_key(&s, "accent-color") {
-        let _ = s.set_string("accent-color", name);
+    if let Some(s) = settings() {
+        if has_key(&s, "accent-color") {
+            let _ = s.set_string("accent-color", name);
+        }
     }
     sync_labwc(is_dark(), true)
 }
@@ -128,7 +137,7 @@ pub fn title_font() -> String {
     if !follow && !custom.is_empty() {
         return custom;
     }
-    let font = settings().string("font-name");
+    let font = settings().map(|s| s.string("font-name")).unwrap_or_default();
     if font.is_empty() { "Segoe UI 9".into() } else { font.into() }
 }
 
@@ -256,7 +265,7 @@ pub fn initialize_labwc_palette() -> Result<(), labwc_config::Error> {
 /// Runs in the shell: title bars follow the interface font, or the custom one,
 /// whichever process changes them.
 pub struct TitleFontSync {
-    _settings: gio::Settings,
+    _settings: Option<gio::Settings>,
 }
 
 impl TitleFontSync {
@@ -278,8 +287,10 @@ impl TitleFontSync {
                 });
             })
         };
-        let q = queue.clone();
-        settings.connect_changed(Some("font-name"), move |_, _| q());
+        if let Some(settings) = &settings {
+            let q = queue.clone();
+            settings.connect_changed(Some("font-name"), move |_, _| q());
+        }
         Config::get().connect_changed(move |key| {
             if key.starts_with("appearance.title_font") {
                 queue();
@@ -381,6 +392,31 @@ mod tests {
         assert_eq!(c.root.find("windowRules/windowRule").unwrap().attrs.len(), 2);
         assert!(c.outline_rules().unwrap().is_empty());
         assert!(!dir.join("themerc-override").exists());
+    }
+
+    #[test]
+    fn missing_schema_falls_back() {
+        if std::env::var_os("WFDE_TEST_MISSING_SCHEMA").is_none() {
+            let dir = tempfile::tempdir().unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "theme::tests::missing_schema_falls_back", "--nocapture"])
+                .env("WFDE_TEST_MISSING_SCHEMA", "1")
+                .env("HOME", dir.path())
+                .env("XDG_CONFIG_HOME", dir.path())
+                .env("XDG_DATA_HOME", dir.path())
+                .env("XDG_DATA_DIRS", dir.path())
+                .env("XDG_CACHE_HOME", dir.path())
+                .env("GSETTINGS_BACKEND", "memory")
+                .env_remove("GSETTINGS_SCHEMA_DIR")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        assert!(settings().is_none());
+        assert!(!is_dark());
+        assert_eq!(accent(), "blue");
+        assert_eq!(title_font(), "Segoe UI 9");
     }
 
     #[test]

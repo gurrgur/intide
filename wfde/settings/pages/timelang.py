@@ -6,6 +6,7 @@ import subprocess
 
 from gi.repository import Adw, Gio, GLib, Gtk
 
+from wfde.common import theme
 from wfde.settings import widgets as W
 from wfde.settings.widgets import ConfigKey, GSetting
 
@@ -25,7 +26,8 @@ def _zones():
 
 
 def _clock_24h():
-    return Gio.Settings.new("org.gnome.desktop.interface").get_string("clock-format") != "12h"
+    s = theme.settings()
+    return s is None or s.get_string("clock-format") != "12h"
 
 
 def _tz(td):

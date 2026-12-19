@@ -132,8 +132,10 @@ def colors():
             theme.set_dark(v == "dark")
 
         def watch(self, cb):
-            self._s = Gio.Settings.new(theme.IFACE)
-            self._s.connect("changed::color-scheme", lambda *_: cb())
+            s = theme.settings()
+            if s is not None:
+                self._s = s
+                self._s.connect("changed::color-scheme", lambda *_: cb())
     W.combo_row(g, "Choose your mode", Mode(), [("light", "Light"), ("dark", "Dark")])
     W.switch_row(g, "Dark taskbar and Start", ConfigKey("appearance.dark_shell"),
                  subtitle="Keep the taskbar, Start and their popups dark in light mode")

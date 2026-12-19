@@ -593,16 +593,18 @@ pub fn notify(changed: &BTreeMap<String, Vec<String>>, bus: Option<&gio::DBusCon
 /// Keeps kdeglobals in step with WFDE's mode, schemes, accent, icon theme,
 /// fonts and frame colors. Runs in the shell.
 pub struct Sync {
-    _settings: gio::Settings,
+    _settings: Option<gio::Settings>,
     _monitor: Option<gio::FileMonitor>,
 }
 
-fn sync_now(settings: &gio::Settings) {
+fn sync_now(settings: Option<&gio::Settings>) {
     let config = Config::get();
     let accent = config.bool("appearance.qt_accent").then(|| theme::accent_hex(&theme::accent()));
     let dark = theme::is_dark();
-    let icons = settings.string("icon-theme");
-    let fonts = kde_fonts(&settings.string("font-name"), &settings.string("monospace-font-name"));
+    let icons = settings.map(|s| s.string("icon-theme")).unwrap_or_default();
+    let fonts = settings
+        .map(|s| kde_fonts(&s.string("font-name"), &s.string("monospace-font-name")))
+        .unwrap_or_default();
     let light_id = config.string("appearance.qt_light_scheme");
     let dark_id = config.string("appearance.qt_dark_scheme");
     let result = apply(
@@ -638,15 +640,17 @@ impl Sync {
                 let (settings, pending) = (settings.clone(), pending.clone());
                 glib::timeout_add_local_once(Duration::from_millis(150), move || {
                     pending.set(false);
-                    sync_now(&settings);
+                    sync_now(settings.as_ref());
                 });
             })
         };
-        let schema = settings.settings_schema();
-        for key in ["color-scheme", "icon-theme", "accent-color", "font-name", "monospace-font-name"] {
-            if schema.as_ref().is_some_and(|s| s.has_key(key)) {
-                let q = queue.clone();
-                settings.connect_changed(Some(key), move |_, _| q());
+        if let Some(settings) = &settings {
+            let schema = settings.settings_schema();
+            for key in ["color-scheme", "icon-theme", "accent-color", "font-name", "monospace-font-name"] {
+                if schema.as_ref().is_some_and(|s| s.has_key(key)) {
+                    let q = queue.clone();
+                    settings.connect_changed(Some(key), move |_, _| q());
+                }
             }
         }
         let q = queue.clone();
@@ -663,7 +667,7 @@ impl Sync {
             let q = queue.clone();
             m.connect_changed(move |_, _, _, _| q());
         }
-        sync_now(&settings);
+        sync_now(settings.as_ref());
         Sync { _settings: settings, _monitor: monitor }
     }
 }

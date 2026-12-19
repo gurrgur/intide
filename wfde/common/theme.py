@@ -28,8 +28,10 @@ ACCENT_HEX = {
 }
 
 
-def _settings():
-    return Gio.Settings.new(IFACE)
+def settings(schema_id=IFACE):
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source.lookup(schema_id, True) if source is not None else None
+    return Gio.Settings.new_full(schema, None, None) if schema is not None else None
 
 
 def _theme_exists(name):
@@ -39,25 +41,27 @@ def _theme_exists(name):
 
 
 def is_dark():
-    return _settings().get_string("color-scheme") == "prefer-dark"
+    s = settings()
+    return s is not None and s.get_string("color-scheme") == "prefer-dark"
 
 
 def set_dark(dark):
-    s = _settings()
-    s.set_string("color-scheme", "prefer-dark" if dark else "prefer-light")
-    gtk = s.get_string("gtk-theme")
-    if gtk.startswith("adw-gtk3") or gtk in ("Adwaita", "Adwaita-dark", "Default"):
-        want = "adw-gtk3-dark" if dark else "adw-gtk3"
-        if _theme_exists(want):
-            s.set_string("gtk-theme", want)
-        else:
-            s.set_string("gtk-theme", "Adwaita-dark" if dark else "Adwaita")
-    icons = s.get_string("icon-theme")
-    if icons.startswith("Papirus"):
-        s.set_string("icon-theme", "Papirus-Dark" if dark else "Papirus")
-    elif icons.startswith("breeze"):
-        s.set_string("icon-theme", "breeze-dark" if dark else "breeze")
-    _sync_settings_ini(s.get_string("gtk-theme"), s.get_string("icon-theme"))
+    s = settings()
+    if s is not None:
+        s.set_string("color-scheme", "prefer-dark" if dark else "prefer-light")
+        gtk = s.get_string("gtk-theme")
+        if gtk.startswith("adw-gtk3") or gtk in ("Adwaita", "Adwaita-dark", "Default"):
+            want = "adw-gtk3-dark" if dark else "adw-gtk3"
+            if _theme_exists(want):
+                s.set_string("gtk-theme", want)
+            else:
+                s.set_string("gtk-theme", "Adwaita-dark" if dark else "Adwaita")
+        icons = s.get_string("icon-theme")
+        if icons.startswith("Papirus"):
+            s.set_string("icon-theme", "Papirus-Dark" if dark else "Papirus")
+        elif icons.startswith("breeze"):
+            s.set_string("icon-theme", "breeze-dark" if dark else "breeze")
+        _sync_settings_ini(s.get_string("gtk-theme"), s.get_string("icon-theme"))
     _sync_labwc(dark)
 
 
@@ -85,8 +89,8 @@ def _sync_settings_ini(gtk_theme, icon_theme):
 
 
 def accent():
-    s = _settings()
-    if "accent-color" in s.props.settings_schema.list_keys():
+    s = settings()
+    if s is not None and "accent-color" in s.props.settings_schema.list_keys():
         return s.get_string("accent-color")
     return "blue"
 
@@ -99,7 +103,8 @@ def title_font():
     custom = cfg.lookup("appearance.title_font", "")
     if not cfg.lookup("appearance.title_font_follow", True) and custom:
         return custom
-    return _settings().get_string("font-name") or "Segoe UI 9"
+    s = settings()
+    return (s.get_string("font-name") if s is not None else "") or "Segoe UI 9"
 
 
 def _sync_labwc(dark=None):
@@ -114,7 +119,7 @@ def _sync_labwc(dark=None):
 def set_accent(name):
     if name not in ACCENT_HEX:
         raise ValueError(f"Unknown accent: {name}")
-    s = _settings()
-    if "accent-color" in s.props.settings_schema.list_keys():
+    s = settings()
+    if s is not None and "accent-color" in s.props.settings_schema.list_keys():
         s.set_string("accent-color", name)
     _sync_labwc(is_dark())
