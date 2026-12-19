@@ -96,7 +96,7 @@ class OutlineAppsTest(unittest.TestCase):
             {"id": 3, "role": "background", "app-id": "panel", "title": "", "pid": 12},
             {"id": OWN, "role": "toplevel", "app-id": "org.wfde.Settings", "title": "Settings", "pid": os.getpid()},
         ]
-        p = patch.object(outline, "Wayfire", FakeWayfire)
+        p = patch.object(outline, "Labwc", FakeWayfire)
         p.start()
         self.addCleanup(p.stop)
         p = patch.object(outline.W, "toast", lambda widget, text: self.toasts.append(text))

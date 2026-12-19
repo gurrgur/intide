@@ -166,11 +166,6 @@ def lock():
 
 
 def logout():
-    from wfde.common.ipc import Wayfire
-    ipc = Wayfire.get()
-    if ipc.supports("exit"):
-        ipc.try_call("wfde/exit")
-        return
     # Pin the inherited process before checking identity; never target a recycled PID.
     raw_pid = os.environ.get("LABWC_PID", "")
     session = os.environ.get("XDG_SESSION_ID")

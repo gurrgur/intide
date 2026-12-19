@@ -27,7 +27,7 @@ class DisplayTest(unittest.TestCase):
     def setUp(self):
         self.client = Mock()
         self.client.call.return_value = {"result": "ok"}
-        patcher = patch.object(display, "Wayfire", return_value=self.client)
+        patcher = patch.object(display, "Labwc", return_value=self.client)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.directory = tempfile.TemporaryDirectory()

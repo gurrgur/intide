@@ -86,7 +86,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         return next(r for r in LabwcConfig().app_rules() if r['identifier'] == pattern)
 
     def test_app_rule_add_edit_remove(self):
-        with patch.object(outline.Wayfire, 'get', side_effect=AssertionError('windows are listed only on demand')):
+        with patch.object(outline.Labwc, 'get', side_effect=AssertionError('windows are listed only on demand')):
             page = self.build()
         identifier = 'my.app[1]?*'
         self.assertIsNone(self.dialog_error(self.add(page, identifier)))
@@ -184,7 +184,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
 
     def choose(self, page, views, trigger):
         """Open the window chooser with fake windows and pick the first app."""
-        with patch.object(outline.Wayfire, 'get') as get, patch.object(outline.Adw.Dialog, 'present'):
+        with patch.object(outline.Labwc, 'get') as get, patch.object(outline.Adw.Dialog, 'present'):
             get.return_value.list_views.return_value = views
             trigger()
         dialogs = [d for d in self.dialogs]

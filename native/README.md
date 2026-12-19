@@ -1,9 +1,8 @@
 # labwc bridge
 
-`wfde-labwc-helper` is a Wayland client, not a compositor plugin. Meson builds it
-with wayland-client, wayland-scanner and json-c, and installs it in WFDE's
-libexec directory. Python selects it with `WFDE_COMPOSITOR=labwc`; the old
-`Wayfire` import remains an alias. `WFDE_LABWC_HELPER` overrides the executable
+`wfde-labwc-helper` is a Wayland client. Meson builds it with wayland-client,
+wayland-scanner and json-c, and installs it in WFDE's libexec directory; Python's
+`wfde.common.ipc.Labwc` runs it. `WFDE_LABWC_HELPER` overrides the executable
 for development/tests. The generated `_native_paths.py` preserves custom prefixes.
 
 Protocol: one JSON object per line on stdin/stdout. Requests contain `seq`,

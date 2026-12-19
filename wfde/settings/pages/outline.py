@@ -18,7 +18,7 @@ from gi.repository import Adw, Gio, GLib, Gtk
 
 from wfde.common import view_rules as R
 from wfde.common.apps import Apps, icon_for
-from wfde.common.ipc import IPCError, Wayfire
+from wfde.common.ipc import IPCError, Labwc
 from wfde.settings import widgets as W
 from wfde.settings.widgets import IniKey
 from wfde.common.ini import is_labwc
@@ -42,7 +42,7 @@ RULE_LABELS = {
 
 
 def _own_view_id():
-    for v in Wayfire.get().list_views():
+    for v in Labwc.get().list_views():
         if v.get("pid") == os.getpid() and v.get("role") == "toplevel":
             return v.get("id")
     return None
@@ -50,7 +50,7 @@ def _own_view_id():
 
 def _open_apps():
     seen = {}
-    for v in Wayfire.get().list_views():
+    for v in Labwc.get().list_views():
         app_id = v.get("app-id") or ""
         if v.get("role") != "toplevel" or not app_id or v.get("pid") == os.getpid():
             continue
@@ -139,14 +139,14 @@ def build():
             return
         token = random.randint(1, 2**31 - 1)
         own = _own_view_id()
-        ipc = Wayfire()
+        ipc = Labwc()
 
         def on_event(_ipc, name, msg):
             if name != "wfde-pick#" or msg.get("token") != token:
                 return
             end_pick()
             if own is not None:
-                Wayfire.get().try_call("wfde/activate", {"id": own})
+                Labwc.get().try_call("wfde/activate", {"id": own})
             if not msg.get("cancelled") and msg.get("app-id"):
                 add_app(msg["app-id"])
             elif not msg.get("cancelled"):
@@ -172,7 +172,7 @@ def build():
             return
         pick_btn.set_sensitive(False)
         if own is not None:
-            Wayfire.get().try_call("wfde/minimize", {"id": own, "state": True})
+            Labwc.get().try_call("wfde/minimize", {"id": own, "state": True})
 
     pick_btn.connect("clicked", pick)
     p.connect("unrealize", lambda *_: end_pick())
@@ -309,7 +309,7 @@ SETTINGS_APP_ID = "org.wfde.Settings"
 def _open_windows():
     """(app ID, title) of open windows, one per app, Settings itself excluded."""
     seen = {}
-    for view in Wayfire.get().list_views():
+    for view in Labwc.get().list_views():
         app_id = view.get("app-id") or ""
         if view.get("role") != "toplevel" or not app_id or app_id == SETTINGS_APP_ID:
             continue

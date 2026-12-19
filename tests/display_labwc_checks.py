@@ -40,7 +40,7 @@ class LabwcDisplayTest(unittest.TestCase):
         page = Mock(outputs=[first, second], _saved=saved, _pending=False)
         with patch.object(display, "read_outputs", return_value=current), \
                 patch.object(backend, "LabwcPreview") as factory, \
-                patch.object(display, "Wayfire", side_effect=AssertionError("no Wayfire")):
+                patch.object(display, "Labwc", side_effect=AssertionError("no IPC")):
             display.DisplayPage.apply(page)
             factory.assert_called_once_with(page.outputs, [display.output_request(o) for o in current])
             factory.return_value.call.assert_called_once_with("apply")

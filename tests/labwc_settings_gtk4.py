@@ -104,7 +104,7 @@ class LabwcSettingsTest(unittest.TestCase):
         self.assertEqual(self.labwc.hups(), base)
 
     def test_outline_and_multitasking_do_not_use_picker(self):
-        with patch.object(outline.Wayfire, "get", side_effect=AssertionError("no picker IPC")):
+        with patch.object(outline.Labwc, "get", side_effect=AssertionError("no picker IPC")):
             for builder in (outline.build, system.multitasking):
                 page = builder()
                 self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow, Adw.EntryRow, Gtk.SearchEntry))
@@ -153,7 +153,7 @@ class LabwcSettingsTest(unittest.TestCase):
         output = display.Output({"name": "DP-1", "modes": [
             {"width": 2560, "height": 1440, "refresh": 60, "current": True}]})
         with patch.object(display, "read_outputs", return_value=[output]) as enumerate_outputs, \
-                patch.object(display, "Wayfire", side_effect=AssertionError("no display IPC")), \
+                patch.object(display, "Labwc", side_effect=AssertionError("no display IPC")), \
                 patch.object(system, "night_light_group"):
             page = display.DisplayPage()
             enumerate_outputs.assert_called_once()

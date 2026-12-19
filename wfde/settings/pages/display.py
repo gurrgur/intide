@@ -11,7 +11,7 @@ import subprocess
 from gi.repository import Adw, Gdk, GLib, Gtk
 
 from wfde.common.ini import WayfireIni, is_labwc
-from wfde.common.ipc import IPCError, Wayfire
+from wfde.common.ipc import IPCError, Labwc
 from wfde.settings import widgets as W
 
 # 133% and 167% are exact in the fractional-scale protocol (1/120 steps) and
@@ -114,7 +114,7 @@ def read_outputs():
             return [Output(d) for d in query()]
         except (IPCError, OSError, ValueError, KeyError, TypeError):
             return None
-    client = Wayfire(timeout=5)
+    client = Labwc(timeout=5)
     try:
         reply = client.call("wfde/list-outputs", retry=False)
         if not isinstance(reply, dict) or reply.get("result") != "ok" or not isinstance(reply.get("outputs"), list):
@@ -172,7 +172,7 @@ class DisplayPreview:
             raise NotImplementedError("Use LabwcPreview for watchdog-managed labwc display previews")
         self.outputs = outputs
         self.profile_outputs = profile_outputs if profile_outputs is not None else outputs
-        self.ipc = Wayfire(timeout=5)
+        self.ipc = Labwc(timeout=5)
         self.ini = None
         self.original_options = None
 
