@@ -1,6 +1,5 @@
 """Generate WFDE's taskbar marks from the user's Wayfire matte design.
 
-Geometry/materials adapted from ~/Downloads/generate_wayfire.py.
 Run from any directory; only the two checked-in taskbar SVGs are written.
 """
 from pathlib import Path

@@ -5,7 +5,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("wayfire_icons", ROOT / "design/generate_wayfire.py")
+spec = importlib.util.spec_from_file_location("logo_icons", ROOT / "design/generate_logo.py")
 icons = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(icons)
 NS = {"svg": "http://www.w3.org/2000/svg"}
