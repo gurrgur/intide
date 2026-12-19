@@ -2,7 +2,7 @@
 #ifndef LABWC_OVERVIEW_GESTURE_H
 #define LABWC_OVERVIEW_GESTURE_H
 
-/* Pure Wayfire/GNOME swipe math. No compositor or clock dependencies. */
+/* Pure swipe math with Wayfire/GNOME-style activation thresholds. No compositor or clock dependencies. */
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
