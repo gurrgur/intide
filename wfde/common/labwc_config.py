@@ -102,11 +102,16 @@ class LabwcConfig:
         self._rules = [dict(rule) for rule in state["app_rules"]]
         self._tablets = [dict(t) for t in state.get("tablets", [])]
         self._touch = [tuple(item) for item in state.get("touch_outputs", [])]
+        self._shortcuts = state.get("shortcuts", {})
+        self._custom = state.get("custom_shortcuts", [])
         self._set = []
         self._remove = []
         self._new_rules = None
         self._new_tablets = None
         self._new_touch = []
+        self._new_shortcuts = []
+        self._new_custom = None
+        self._unbind = []
 
     def supports(self, section, key):
         return f"{section}/{key}" in self._supported
@@ -206,10 +211,53 @@ class LabwcConfig:
         self._check({"touch_outputs": [item]})
         self._new_touch.append(item)
 
+    def shortcuts(self):
+        """{id: {"keys", "default", "is_default"}} of the shortcuts labwc can
+        bind as read; ids are wfde.common.keybinds.SHORTCUTS. Pending changes
+        show their keys; is_default is known after save()."""
+        result = {sid: dict(s) for sid, s in self._shortcuts.items()}
+        for sid, keys in self._new_shortcuts:
+            result[sid]["keys"] = list(keys)
+        return result
+
+    def set_shortcut(self, shortcut, keys):
+        """Bind a shortcut to labwc keys ("W-e"); no keys disables it."""
+        item = [shortcut, list(keys)]
+        self._check({"shortcuts": [item]})
+        self._new_shortcuts.append(item)
+
+    def unbind_default(self, key):
+        """Unbind one of labwc's own keybinds (a conflict with labwc_default),
+        so another shortcut can have its key; applied before shortcut changes."""
+        self._check({"unbind_defaults": [key]})
+        self._unbind.append(key)
+
+    def custom_shortcuts(self):
+        """Custom shortcuts in order: dicts of name, command and key (None: unbound)."""
+        custom = self._custom if self._new_custom is None else self._new_custom
+        return [dict(s) for s in custom]
+
+    def set_custom_shortcuts(self, shortcuts):
+        """Replace every custom shortcut; the n-th one is written over the n-th
+        existing one."""
+        shortcuts = [{"name": s["name"], "command": s["command"], "key": s.get("key")} for s in shortcuts]
+        self._check({"custom_shortcuts": shortcuts})
+        self._new_custom = shortcuts
+
+    def conflicts(self, keys, shortcut=None, custom=None):
+        """For each key, the keybind binding it as labwc compares keys (as
+        read), apart from the shortcut id or custom shortcut index being
+        edited: a dict of key (as written), shortcut (id or None), custom
+        (index or None), labwc_default (one of labwc's own keybinds) and
+        action (of those and other bindings), or None."""
+        request = {"conflicts": {"keys": list(keys), "shortcut": shortcut, "custom": custom}}
+        return _run(["apply", *self._args, "--dry-run", "--no-reload"], request)["conflicts"]
+
     @property
     def dirty(self):
         return bool(self._set or self._remove or self._new_rules is not None
-                    or self._new_tablets is not None or self._new_touch)
+                    or self._new_tablets is not None or self._new_touch
+                    or self._new_shortcuts or self._new_custom is not None or self._unbind)
 
     def save(self, *, reload_compositor=True):
         if not self.dirty:
@@ -221,6 +269,12 @@ class LabwcConfig:
             request["tablets"] = self._new_tablets
         if self._new_touch:
             request["touch_outputs"] = self._new_touch
+        if self._unbind:
+            request["unbind_defaults"] = self._unbind
+        if self._new_shortcuts:
+            request["shortcuts"] = self._new_shortcuts
+        if self._new_custom is not None:
+            request["custom_shortcuts"] = self._new_custom
         args = list(self._args) + ([] if reload_compositor else ["--no-reload"])
         _run(["apply", *args], request)
         self.reload()
