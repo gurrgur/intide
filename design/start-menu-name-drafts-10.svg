@@ -2,13 +2,13 @@
 <title>Start button studies 10 · rename shortlist</title>
 <defs>
 <g id="mullion"><path d="M2 22V11A10 10 0 0 1 11 2.05V22Z"/><path d="M13 2.05A10 10 0 0 1 22 11V22H13Z"/></g>
-<g id="pane"><path d="M3 3H21V8L8 21H3Z M21 14V21H14Z"/><path d="M21 10V12L12 21H10Z"/></g>
+<g id="pane"><path d="M3 3H21V9L9 21H3Z M21 15V21H15Z"/></g>
 <g id="fenestra"><path d="M3 2H8V22H3Z"/><path d="M10 2H21V9H10Z M10 11H17V17H10Z"/></g>
 <g id="casement"><path d="M2 3H11V21H2Z"/><path d="M13 3L22 6V18L13 21Z"/></g>
 <g id="sill"><path d="M5 2H19V15H5Z"/><path d="M2 17H22L20 21H4Z"/></g>
 <g id="transom"><path d="M2 11A10 10 0 0 1 22 11H16A4 4 0 0 0 8 11Z"/><path d="M4 13H20V22H4Z"/></g>
-<g id="oriel"><path d="M8 3H16V21H8Z"/><path d="M2 5L6 3V21L2 19Z M18 3L22 5V19L18 21Z"/></g>
-<g id="glazier"><path d="M12 1L18 12L12 23L6 12Z"/><path d="M0 12L2.5 7L5 12L2.5 17Z M19 12L21.5 7L24 12L21.5 17Z"/></g>
+<g id="oriel"><path d="M8.5 3H15.5V21H8.5Z"/><path d="M2 5L6 3V21L2 19Z M18 3L22 5V19L18 21Z"/></g>
+<g id="glazier"><path d="M12 2L18 12L12 22L6 12Z"/></g>
 <g id="waypane"><path d="M3 3H21V11Q16.5 7 12 11T3 11Z"/><path d="M3 14Q7.5 18 12 14T21 14V21H3Z"/></g>
 <g id="wayframe"><path d="M1 1H7V3.5H3.5V7H1Z M23 23H17V20.5H20.5V17H23Z"/><path d="M4 6H7.5L9.5 13.5L11 8.5H13L14.5 13.5L16.5 6H20L16 18H13L12 14.5L11 18H8Z"/></g>
 <g id="wayfront"><path d="M2 3H22V8Q19.5 11 17 8Q14.5 11 12 8Q9.5 11 7 8Q4.5 11 2 8Z"/><path d="M7 22V14Q7 12 9 12H15Q17 12 17 14V22Z"/></g>
@@ -45,10 +45,10 @@
 <g transform="translate(322 156)">
 <rect width="270" height="244" rx="16" fill="#19212f"/>
 <text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">02</text>
-<g transform="translate(93 13) scale(3.5)" fill="#7fd6ff"><path d="M3 3H21V8L8 21H3Z M21 14V21H14Z"/><path opacity="0.68" d="M21 10V12L12 21H10Z"/></g>
+<g transform="translate(93 13) scale(3.5)" fill="#7fd6ff"><path d="M3 3H21V9L9 21H3Z M21 15V21H15Z"/></g>
 <g text-anchor="middle">
 <text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700">Pane</text>
-<text x="135" y="149" font-size="13" fill="#b3bfd3">One pane catching a glint</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3">One pane cut by a glint</text>
 </g>
 <rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
 <rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
@@ -130,7 +130,7 @@
 <g transform="translate(608 418)">
 <rect width="270" height="244" rx="16" fill="#19212f"/>
 <text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">07</text>
-<g transform="translate(93 13) scale(3.5)" fill="#6fe3d0"><path d="M8 3H16V21H8Z"/><path opacity="0.68" d="M2 5L6 3V21L2 19Z M18 3L22 5V19L18 21Z"/></g>
+<g transform="translate(93 13) scale(3.5)" fill="#6fe3d0"><path d="M8.5 3H15.5V21H8.5Z"/><path opacity="0.68" d="M2 5L6 3V21L2 19Z M18 3L22 5V19L18 21Z"/></g>
 <g text-anchor="middle">
 <text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700">Oriel</text>
 <text x="135" y="149" font-size="13" fill="#b3bfd3">A bay window in three facets</text>
@@ -147,10 +147,10 @@
 <g transform="translate(894 418)">
 <rect width="270" height="244" rx="16" fill="#19212f"/>
 <text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">08</text>
-<g transform="translate(93 13) scale(3.5)" fill="#c792ea"><path d="M12 1L18 12L12 23L6 12Z"/><path opacity="0.68" d="M0 12L2.5 7L5 12L2.5 17Z M19 12L21.5 7L24 12L21.5 17Z"/></g>
+<g transform="translate(93 13) scale(3.5)" fill="#c792ea"><path d="M12 2L18 12L12 22L6 12Z"/></g>
 <g text-anchor="middle">
 <text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700">Glazier</text>
-<text x="135" y="149" font-size="13" fill="#b3bfd3">Leaded diamond glass</text>
+<text x="135" y="149" font-size="13" fill="#b3bfd3">A single leaded diamond</text>
 </g>
 <rect x="14" y="170" width="182" height="58" rx="10" fill="#0c111b"/>
 <rect x="83" y="181" width="44" height="36" rx="6" fill="#2b3443"/>
