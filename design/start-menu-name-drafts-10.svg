@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1250" viewBox="0 0 1200 1250" font-family="Noto Sans, sans-serif" fill-rule="evenodd">
 <title>Start button studies 10 · rename shortlist</title>
 <defs>
-<g id="mullion"><path d="M2 22V11A10 10 0 0 1 11 2.05V22Z"/><path d="M13 2.05A10 10 0 0 1 22 11V22H13Z"/></g>
+<g id="mullion"><path d="M2 22V12A10 10 0 0 1 10.5 2.113V22Z"/><path d="M13.5 2.113A10 10 0 0 1 22 12V22H13.5Z"/></g>
 <g id="pane"><path d="M3 3H21V9L9 21H3Z M21 15V21H15Z"/></g>
 <g id="fenestra"><path d="M3 2H8V22H3Z"/><path d="M10 2H21V9H10Z M10 11H17V17H10Z"/></g>
 <g id="casement"><path d="M2 3H11V21H2Z"/><path d="M13 3L22 6V18L13 21Z"/></g>
@@ -28,7 +28,7 @@
 <g transform="translate(36 156)">
 <rect width="270" height="244" rx="16" fill="#19212f"/>
 <text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">01</text>
-<g transform="translate(93 13) scale(3.5)" fill="#8ab4ff"><path d="M2 22V11A10 10 0 0 1 11 2.05V22Z"/><path opacity="0.68" d="M13 2.05A10 10 0 0 1 22 11V22H13Z"/></g>
+<g transform="translate(93 13) scale(3.5)" fill="#8ab4ff"><path d="M2 22V12A10 10 0 0 1 10.5 2.113V22Z"/><path opacity="0.68" d="M13.5 2.113A10 10 0 0 1 22 12V22H13.5Z"/></g>
 <g text-anchor="middle">
 <text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700">Mullion</text>
 <text x="135" y="149" font-size="13" fill="#b3bfd3">An arched window split by its mullion</text>
