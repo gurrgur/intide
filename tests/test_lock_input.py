@@ -7,16 +7,21 @@ Run with an isolated GTK3 Broadway display:
 Stop that Broadway process after testing.
 """
 import os
-import unittest
-
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gtk
-
 import subprocess
+import unittest
 from pathlib import Path
+
+# Importing Gdk 3 alongside the GTK4 modules used by other tests breaks gi, so
+# bind it only for the isolated Broadway run.
+broadway = os.environ.get("GDK_BACKEND") == "broadway"
+if broadway:
+    import gi
+
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+    from gi.repository import Gdk, Gtk
+else:
+    Gdk = Gtk = None
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,8 +34,7 @@ def layout(name, has_avatar):
                           capture_output=True, text=True, check=True).stdout
 
 
-@unittest.skipUnless(os.environ.get("GDK_BACKEND") == "broadway",
-                     "requires isolated Broadway display; do not use the live desktop")
+@unittest.skipUnless(broadway, "requires isolated Broadway display; do not use the live desktop")
 class LockInputTest(unittest.TestCase):
     def setUp(self):
         builder = Gtk.Builder.new_from_string(layout("Test User", False), -1)
