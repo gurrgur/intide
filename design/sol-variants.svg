@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1160" height="820" viewBox="0 0 1160 820" font-family="Inter, Noto Sans, sans-serif">
+<title>Sol rebrand · 8 refined name &amp; symbolic start-icon variants</title>
+<defs>
+<g id="solen"><path d="M3.00 12.00 A9.00 9.00 0 0 1 21.00 12.00 Z"/><path d="M3.13 13.50 L20.87 13.50 A9.00 9.00 0 0 1 19.79 16.50 L4.21 16.50 A9.00 9.00 0 0 1 3.13 13.50 Z"/><path d="M5.29 18.00 L18.71 18.00 A9.00 9.00 0 0 1 5.29 18.00 Z"/></g>
+<g id="solace"><path d="M3.13 13.50 A9.00 9.00 0 1 1 20.87 13.50 Z"/><path d="M4.21 16.50 L19.79 16.50 A9.00 9.00 0 0 1 4.21 16.50 Z"/></g>
+<g id="sola"><path d="M3.13 13.50 A9.00 9.00 0 1 1 20.87 13.50 L17.19 13.50 A5.40 5.40 0 1 0 6.81 13.50 Z"/><path d="M4.21 16.50 L19.79 16.50 A9.00 9.00 0 0 1 4.21 16.50 Z"/></g>
+<g id="solmere"><path d="M4.50 12.00 A7.50 7.50 0 0 1 19.50 12.00 Z"/><path d="M4.50 13.50 H19.50 A1.50 1.50 0 0 1 19.50 16.50 H4.50 A1.50 1.50 0 0 1 4.50 13.50 Z"/><path d="M9.00 18.00 H15.00 A1.50 1.50 0 0 1 15.00 21.00 H9.00 A1.50 1.50 0 0 1 9.00 18.00 Z"/></g>
+<g id="solway"><path d="M3.02 12.60 A9.00 9.00 0 1 1 20.98 12.60 C17.4 14.4 14.8 14.4 12.0 12.6 C9.2 10.8 6.6 10.8 3.02 12.60 Z"/><path d="M3.75 15.60 C6.8 13.8 9.2 13.8 12.0 15.6 C14.8 17.4 17.2 17.4 20.25 15.60 A9.00 9.00 0 0 1 3.75 15.60 Z"/></g>
+<g id="solea"><path d="M3.00 13.50 A9.00 9.00 0 1 1 21.00 13.50 L18.60 13.50 A6.60 6.60 0 1 0 5.40 13.50 Z"/><path d="M7.80 13.50 A4.20 4.20 0 1 1 16.20 13.50 Z"/><path d="M4.50 16.50 H19.50 A1.50 1.50 0 0 1 19.50 19.50 H4.50 A1.50 1.50 0 0 1 4.50 16.50 Z"/></g>
+<g id="solcrest"><path d="M3.27 14.20 A9.00 9.00 0 1 1 20.73 14.20 L12.0 10.5 Z"/><path d="M4.65 17.20 L12.0 13.7 L19.35 17.20 A9.00 9.00 0 0 1 4.65 17.20 Z"/></g>
+<g id="solward"><path d="M8.00 14.50 A4.00 4.00 0 1 1 16.00 14.50 Z"/><path d="M6.55 12.24 L2.48 10.56 A10.30 10.30 0 0 1 5.31 6.67 L8.17 10.01 A5.90 5.90 0 0 0 6.55 12.24 Z"/><path d="M10.62 8.76 L9.60 4.48 A10.30 10.30 0 0 1 14.40 4.48 L13.38 8.76 A5.90 5.90 0 0 0 10.62 8.76 Z"/><path d="M15.83 10.01 L18.69 6.67 A10.30 10.30 0 0 1 21.52 10.56 L17.45 12.24 A5.90 5.90 0 0 0 15.83 10.01 Z"/><path d="M4.50 16.50 H19.50 A1.50 1.50 0 0 1 19.50 19.50 H4.50 A1.50 1.50 0 0 1 4.50 16.50 Z"/></g>
+</defs>
+<rect width="1160" height="820" fill="#f5f5f3"/>
+<text x="52" y="54" font-size="19" fill="#111214" font-weight="700" letter-spacing="-0.3">Sol rebrand · refined start-icon variants</text>
+<text x="1108" y="54" font-size="12.5" fill="#6f7176" text-anchor="end">8 distinct concepts · 24 u grid (18 u envelope) · 64 / 22 / 16 px</text>
+<line x1="52" y1="74" x2="1108" y2="74" stroke="#deded9" stroke-width="1"/>
+<line x1="52" y1="354" x2="1108" y2="354" stroke="#e6e6e1" stroke-width="1"/>
+<line x1="316" y1="104" x2="316" y2="600" stroke="#e6e6e1" stroke-width="1"/>
+<line x1="580" y1="104" x2="580" y2="600" stroke="#e6e6e1" stroke-width="1"/>
+<line x1="844" y1="104" x2="844" y2="600" stroke="#e6e6e1" stroke-width="1"/>
+<text x="70" y="116" font-size="10.5" fill="#95979c" font-weight="600">01</text>
+<use xlink:href="#solen" fill="#111214" transform="translate(184 172) scale(2.66667) translate(-12 -12)"/>
+<text x="184" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Solen</text>
+<text x="184" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Circular-cut dome &amp; snapped horizon bands</text>
+<rect x="94" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="184" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#solen" fill="#111214" transform="translate(122 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solen" fill="#111214" transform="translate(158 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solen" fill="#f0f2f5" transform="translate(212 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solen" fill="#f0f2f5" transform="translate(248 300) scale(0.66667) translate(-12 -12)"/>
+<text x="334" y="116" font-size="10.5" fill="#95979c" font-weight="600">02</text>
+<use xlink:href="#solace" fill="#111214" transform="translate(448 172) scale(2.66667) translate(-12 -12)"/>
+<text x="448" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Solace</text>
+<text x="448" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Two-piece solar dome &amp; horizon base</text>
+<rect x="358" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="448" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#solace" fill="#111214" transform="translate(386 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solace" fill="#111214" transform="translate(422 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solace" fill="#f0f2f5" transform="translate(476 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solace" fill="#f0f2f5" transform="translate(512 300) scale(0.66667) translate(-12 -12)"/>
+<text x="598" y="116" font-size="10.5" fill="#95979c" font-weight="600">03</text>
+<use xlink:href="#sola" fill="#111214" transform="translate(712 172) scale(2.66667) translate(-12 -12)"/>
+<text x="712" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Sola</text>
+<text x="712" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Open solar arch over horizon base</text>
+<rect x="622" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="712" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#sola" fill="#111214" transform="translate(650 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#sola" fill="#111214" transform="translate(686 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#sola" fill="#f0f2f5" transform="translate(740 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#sola" fill="#f0f2f5" transform="translate(776 300) scale(0.66667) translate(-12 -12)"/>
+<text x="862" y="116" font-size="10.5" fill="#95979c" font-weight="600">04</text>
+<use xlink:href="#solmere" fill="#111214" transform="translate(976 172) scale(2.66667) translate(-12 -12)"/>
+<text x="976" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Solmere</text>
+<text x="976" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Solar dome over full horizon &amp; reflection</text>
+<rect x="886" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="976" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#solmere" fill="#111214" transform="translate(914 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solmere" fill="#111214" transform="translate(950 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solmere" fill="#f0f2f5" transform="translate(1004 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solmere" fill="#f0f2f5" transform="translate(1040 300) scale(0.66667) translate(-12 -12)"/>
+<text x="70" y="378" font-size="10.5" fill="#95979c" font-weight="600">05</text>
+<use xlink:href="#solway" fill="#111214" transform="translate(184 434) scale(2.66667) translate(-12 -12)"/>
+<text x="184" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Solway</text>
+<text x="184" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Solar disk split by sweeping tide channel</text>
+<rect x="94" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="184" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#solway" fill="#111214" transform="translate(122 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solway" fill="#111214" transform="translate(158 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solway" fill="#f0f2f5" transform="translate(212 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solway" fill="#f0f2f5" transform="translate(248 562) scale(0.66667) translate(-12 -12)"/>
+<text x="334" y="378" font-size="10.5" fill="#95979c" font-weight="600">06</text>
+<use xlink:href="#solea" fill="#111214" transform="translate(448 434) scale(2.66667) translate(-12 -12)"/>
+<text x="448" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Solea</text>
+<text x="448" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Concentric rising halo &amp; flat horizon bar</text>
+<rect x="358" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="448" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#solea" fill="#111214" transform="translate(386 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solea" fill="#111214" transform="translate(422 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solea" fill="#f0f2f5" transform="translate(476 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solea" fill="#f0f2f5" transform="translate(512 562) scale(0.66667) translate(-12 -12)"/>
+<text x="598" y="378" font-size="10.5" fill="#95979c" font-weight="600">07</text>
+<use xlink:href="#solcrest" fill="#111214" transform="translate(712 434) scale(2.66667) translate(-12 -12)"/>
+<text x="712" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Solcrest</text>
+<text x="712" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Rising sun crowning an upward ridge</text>
+<rect x="622" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="712" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#solcrest" fill="#111214" transform="translate(650 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solcrest" fill="#111214" transform="translate(686 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solcrest" fill="#f0f2f5" transform="translate(740 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solcrest" fill="#f0f2f5" transform="translate(776 562) scale(0.66667) translate(-12 -12)"/>
+<text x="862" y="378" font-size="10.5" fill="#95979c" font-weight="600">08</text>
+<use xlink:href="#solward" fill="#111214" transform="translate(976 434) scale(2.66667) translate(-12 -12)"/>
+<text x="976" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Solward</text>
+<text x="976" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Three-beam sunburst crown &amp; horizon bar</text>
+<rect x="886" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="976" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#solward" fill="#111214" transform="translate(914 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solward" fill="#111214" transform="translate(950 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solward" fill="#f0f2f5" transform="translate(1004 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solward" fill="#f0f2f5" transform="translate(1040 562) scale(0.66667) translate(-12 -12)"/>
+<line x1="52" y1="628" x2="1108" y2="628" stroke="#deded9" stroke-width="1"/>
+<text x="52" y="656" font-size="12" fill="#6f7176" font-weight="600">Panel context · 16 px start-menu slot (dark &amp; light taskbar)</text>
+<rect x="52" y="672" width="1056" height="36" rx="8" fill="#14161a"/>
+<rect x="52" y="720" width="1056" height="36" rx="8" fill="#ffffff" stroke="#e2e2dc" stroke-width="1"/>
+<rect x="72" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#solen" fill="#f0f2f5" transform="translate(86 690) scale(0.66667) translate(-12 -12)"/>
+<text x="108" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Solen</text>
+<rect x="72" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#solen" fill="#14161a" transform="translate(86 738) scale(0.66667) translate(-12 -12)"/>
+<text x="108" y="742" font-size="11" fill="#5e6470" font-weight="500">Solen</text>
+<rect x="188" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#solace" fill="#f0f2f5" transform="translate(202 690) scale(0.66667) translate(-12 -12)"/>
+<text x="224" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Solace</text>
+<rect x="188" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#solace" fill="#14161a" transform="translate(202 738) scale(0.66667) translate(-12 -12)"/>
+<text x="224" y="742" font-size="11" fill="#5e6470" font-weight="500">Solace</text>
+<rect x="304" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#sola" fill="#f0f2f5" transform="translate(318 690) scale(0.66667) translate(-12 -12)"/>
+<text x="340" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Sola</text>
+<rect x="304" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#sola" fill="#14161a" transform="translate(318 738) scale(0.66667) translate(-12 -12)"/>
+<text x="340" y="742" font-size="11" fill="#5e6470" font-weight="500">Sola</text>
+<rect x="420" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#solmere" fill="#f0f2f5" transform="translate(434 690) scale(0.66667) translate(-12 -12)"/>
+<text x="456" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Solmere</text>
+<rect x="420" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#solmere" fill="#14161a" transform="translate(434 738) scale(0.66667) translate(-12 -12)"/>
+<text x="456" y="742" font-size="11" fill="#5e6470" font-weight="500">Solmere</text>
+<rect x="536" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#solway" fill="#f0f2f5" transform="translate(550 690) scale(0.66667) translate(-12 -12)"/>
+<text x="572" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Solway</text>
+<rect x="536" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#solway" fill="#14161a" transform="translate(550 738) scale(0.66667) translate(-12 -12)"/>
+<text x="572" y="742" font-size="11" fill="#5e6470" font-weight="500">Solway</text>
+<rect x="652" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#solea" fill="#f0f2f5" transform="translate(666 690) scale(0.66667) translate(-12 -12)"/>
+<text x="688" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Solea</text>
+<rect x="652" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#solea" fill="#14161a" transform="translate(666 738) scale(0.66667) translate(-12 -12)"/>
+<text x="688" y="742" font-size="11" fill="#5e6470" font-weight="500">Solea</text>
+<rect x="768" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#solcrest" fill="#f0f2f5" transform="translate(782 690) scale(0.66667) translate(-12 -12)"/>
+<text x="804" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Solcrest</text>
+<rect x="768" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#solcrest" fill="#14161a" transform="translate(782 738) scale(0.66667) translate(-12 -12)"/>
+<text x="804" y="742" font-size="11" fill="#5e6470" font-weight="500">Solcrest</text>
+<rect x="884" y="678" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#solward" fill="#f0f2f5" transform="translate(898 690) scale(0.66667) translate(-12 -12)"/>
+<text x="920" y="694" font-size="11" fill="#9aa1ad" font-weight="500">Solward</text>
+<rect x="884" y="726" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#solward" fill="#14161a" transform="translate(898 738) scale(0.66667) translate(-12 -12)"/>
+<text x="920" y="742" font-size="11" fill="#5e6470" font-weight="500">Solward</text>
+<text x="1088" y="694" font-size="11.5" fill="#cdd3dd" font-weight="600" text-anchor="end">18:04</text>
+<text x="1088" y="742" font-size="11.5" fill="#22262e" font-weight="600" text-anchor="end">18:04</text>
+<text x="52" y="792" font-size="11" fill="#8c8f96">Names checked against Linux DEs &amp; Wayland compositors (zero direct clashes; Solace shares name with enterprise messaging middleware).</text>
+</svg>
