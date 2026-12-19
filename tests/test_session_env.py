@@ -29,7 +29,7 @@ EMPTY=
         self.assertEqual(warnings, [])
 
     def test_refuses_session_variables_and_bad_lines(self):
-        text = "WAYLAND_DISPLAY=x\nWAYFIRE_PLUGIN_PATH=/tmp\nDBUS_SESSION_BUS_ADDRESS=x\n1BAD=x\nno equals\nOK=1\n"
+        text = "WAYLAND_DISPLAY=x\nLABWC_PID=1\nDBUS_SESSION_BUS_ADDRESS=x\n1BAD=x\nno equals\nOK=1\n"
         variables, warnings = session_env(text, {})
         self.assertEqual(variables, [("OK", "1")])
         self.assertEqual(len(warnings), 5)
@@ -83,7 +83,7 @@ EMPTY=
             self.assertEqual(run(), "<wfde-union> <wfde-win11> <org.kde.union>")
 
     def test_refuses_labwc_session_policy(self):
-        names = ["WFDE_COMPOSITOR", "WFDE_LABWC_CONFIG", "LABWC_PID", "LABWC_CONFIG_DIR", "XDG_SESSION_ID"]
+        names = ["WFDE_LABWC_CONFIG", "LABWC_PID", "LABWC_CONFIG_DIR", "XDG_SESSION_ID"]
         variables, warnings = session_env("\n".join(f"{name}=override" for name in names), {})
         self.assertEqual(variables, [])
         self.assertEqual(len(warnings), len(names))

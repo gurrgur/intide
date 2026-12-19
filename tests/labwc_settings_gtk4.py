@@ -37,7 +37,7 @@ class LabwcSettingsTest(unittest.TestCase):
         self.rc.write_text('<labwc_config><keyboard><default/></keyboard><mouse><default/></mouse></labwc_config>')
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.environment = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc", "WFDE_HELPER": helper(),
+        self.environment = patch.dict(os.environ, {"WFDE_HELPER": helper(),
                           "WFDE_LABWC_CONFIG": self.directory.name, "LABWC_PID": self.labwc.pid,
                           "GSETTINGS_BACKEND": "memory"})
         self.environment.start()

@@ -33,10 +33,7 @@ class LabwcSessionTest(unittest.TestCase):
                         DBUS_SESSION_BUS_ADDRESS="test-no-real-bus", PYTHONPATH=str(ROOT),
                         RECORD=str(self.directory / "record.json"),
                         LOG=str(self.directory / "commands.log"),
-                        WAYFIRE_SOCKET="stale", WFDE_WAYFIRE_CONFIG="/untrusted",
-                        WAYFIRE_CONFIG_FILE="/untrusted", WAYFIRE_DEFAULT_CONFIG_BACKEND="custom",
-                        WAYFIRE_PLUGIN_PATH="/untrusted", WAYFIRE_PLUGIN_XML_PATH="/untrusted",
-                        WFDE_LABWC_CONFIG="/untrusted", WFDE_COMPOSITOR="wayfire", LABWC_PID="123",
+                        WFDE_LABWC_CONFIG="/untrusted", LABWC_PID="123", LABWC_SOCKET="stale",
                         SESSION_MANAGER="stale")
         self.script("labwc", f"#!{sys.executable}\nimport json, os, sys\n"
                     "with open(os.environ['RECORD'], 'w') as f:\n"
@@ -58,30 +55,23 @@ class LabwcSessionTest(unittest.TestCase):
     def record(self):
         return json.loads(Path(self.env["RECORD"]).read_text())
 
-    def test_launch_seeds_separate_profile_and_preserves_wayfire(self):
+    def test_launch_seeds_separate_profile(self):
         base = Path(self.env["XDG_CONFIG_HOME"]) / "wfde"
         base.mkdir(parents=True)
-        wayfire = base / "wayfire.ini"
-        original = "[core]\nplugins = custom move\n[output:DP-1]\nscale = 1.5\n"
-        wayfire.write_text(original)
         (base / "environment").write_text("CUSTOM_VALUE=hello\nPATH=$HOME/bin:$PATH\n")
         result = self.launch("--debug")
         self.assertEqual(result.returncode, 0, result.stderr)
         record = self.record()
         config = base / "labwc"
         self.assertEqual(record["args"], ["-C", str(config), "--debug"])
-        self.assertEqual(record["env"]["WFDE_COMPOSITOR"], "labwc")
         self.assertEqual(record["env"]["WFDE_LABWC_CONFIG"], str(config))
         self.assertEqual(record["env"]["LABWC_UPDATE_ACTIVATION_ENV"], "0")
         self.assertEqual(record["env"]["CUSTOM_VALUE"], "hello")
         self.assertEqual(record["env"]["PATH"], str(self.fakebin) + ":" + self.env["PATH"])
         self.assertEqual(record["env"]["XDG_CURRENT_DESKTOP"], "wfde")
         self.assertEqual(record["env"]["GNOME_DESKTOP_SESSION_ID"], "this-is-deprecated")
-        for name in ("SESSION_MANAGER", "WAYFIRE_SOCKET", "WFDE_WAYFIRE_CONFIG", "LABWC_PID",
-                     "WAYFIRE_CONFIG_FILE", "WAYFIRE_DEFAULT_CONFIG_BACKEND", "WAYFIRE_PLUGIN_PATH",
-                     "WAYFIRE_PLUGIN_XML_PATH"):
+        for name in ("SESSION_MANAGER", "LABWC_PID", "LABWC_SOCKET"):
             self.assertNotIn(name, record["env"])
-        self.assertEqual(wayfire.read_text(), original)
         self.assertEqual((config / "rc.xml").read_bytes(), (ROOT / "data/labwc/rc.xml").read_bytes())
         self.assertTrue((config / "autostart").is_file())
         self.assertEqual((config.stat().st_mode & 0o777), 0o700)
@@ -94,7 +84,7 @@ class LabwcSessionTest(unittest.TestCase):
         self.assertIn("styles enable", log)
         self.assertIn("styles disable", log)
         self.assertIn("stop wfde-session.target wfde-shell.service wfde-polkit-agent.service", log)
-        self.assertIn("LABWC_PID LABWC_SOCKET WFDE_COMPOSITOR WFDE_LABWC_CONFIG", log)
+        self.assertIn("LABWC_PID LABWC_SOCKET WFDE_LABWC_CONFIG", log)
         self.assertNotIn("start wfde-session.target", log)
 
     def test_theme_and_switcher_defaults(self):
@@ -165,13 +155,13 @@ class LabwcSessionTest(unittest.TestCase):
 
     def test_autostart_publishes_environment_before_starting_services(self):
         starter = ROOT / "session/wfde-session-start"
-        self.env.update(WAYLAND_DISPLAY="wayland-test", LABWC_PID="456", WFDE_COMPOSITOR="labwc")
+        self.env.update(WAYLAND_DISPLAY="wayland-test", LABWC_PID="456")
         subprocess.run(["sh", str(starter)], env=self.env, check=True, capture_output=True)
         lines = Path(self.env["LOG"]).read_text().splitlines()
         publish = next(i for i, line in enumerate(lines) if line.startswith("systemctl --user import-environment"))
         start = lines.index("systemctl --user start wfde-session.target")
         self.assertLess(publish, start)
-        self.assertIn("LABWC_PID LABWC_SOCKET WFDE_COMPOSITOR WFDE_LABWC_CONFIG", lines[publish])
+        self.assertIn("LABWC_PID LABWC_SOCKET WFDE_LABWC_CONFIG", lines[publish])
         self.assertIn("systemctl --user stop wfde-shell.service wfde-polkit-agent.service wfde-kanshi.service", lines)
         autostart = (ROOT / "data/labwc/autostart").read_text()
         self.assertIn("exec @libexecdir@/wfde-session-start", autostart)

@@ -74,7 +74,7 @@ class TabletConfigTest(unittest.TestCase):
         self.path.write_text('<labwc_config><tablet><map button="Tip" to="Left"/></tablet></labwc_config>')
         labwc = FakeLabwc()
         self.addCleanup(labwc.close)
-        env = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc", "WFDE_LABWC_CONFIG": str(self.directory),
+        env = patch.dict(os.environ, {"WFDE_LABWC_CONFIG": str(self.directory),
                                       "WFDE_HELPER": helper(), "LABWC_PID": labwc.pid, "WAYLAND_DISPLAY": ""})
         env.start()
         self.addCleanup(env.stop)

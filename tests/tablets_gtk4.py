@@ -53,7 +53,7 @@ class TabletPageTest(unittest.TestCase):
         self.path.write_text('<labwc_config><tablet><map button="Tip" to="Left"/></tablet></labwc_config>')
         labwc = FakeLabwc()
         self.addCleanup(labwc.close)
-        env = patch.dict(os.environ, {'WFDE_COMPOSITOR': 'labwc', 'WFDE_LABWC_CONFIG': temp.name,
+        env = patch.dict(os.environ, {'WFDE_LABWC_CONFIG': temp.name,
                                       'WFDE_HELPER': helper(), 'LABWC_PID': labwc.pid,
                                       'GSETTINGS_BACKEND': 'memory', 'WAYLAND_DISPLAY': ''})
         env.start()

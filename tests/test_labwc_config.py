@@ -1,4 +1,4 @@
-"""Labwc settings never write the legacy profile or replace native bindings."""
+"""Labwc settings never replace native bindings."""
 import os
 from pathlib import Path
 import signal
@@ -28,12 +28,10 @@ class LabwcConfigTest(unittest.TestCase):
         self.directory = Path(self.temporary.name)
         self.rc = self.directory / "rc.xml"
         self.rc.write_text(PROFILE)
-        self.legacy = self.directory / "wayfire.ini"
-        self.legacy.write_text("[input]\nmouse_cursor_speed = 0.8\n")
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.env = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc", "WFDE_HELPER": helper(),
-            "WFDE_LABWC_CONFIG": str(self.directory), "WFDE_WAYFIRE_CONFIG": str(self.legacy),
+        self.env = patch.dict(os.environ, {"WFDE_HELPER": helper(),
+            "WFDE_LABWC_CONFIG": str(self.directory),
             "LABWC_PID": self.labwc.pid, "WAYLAND_DISPLAY": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -75,7 +73,6 @@ class LabwcConfigTest(unittest.TestCase):
         for option, expected in options.items():
             self.assertEqual(compositor_config().get(*option.split("/")), expected)
         self.assertEqual(self.labwc.hups(), 1)
-        self.assertEqual(self.legacy.read_text(), "[input]\nmouse_cursor_speed = 0.8\n")
 
     def test_seeded_session_bindings_survive_settings_save(self):
         seed = Path(__file__).resolve().parents[1] / "data/labwc/rc.xml"
@@ -262,8 +259,11 @@ print(accent)
         with self.assertRaisesRegex(OSError, "changed"):
             ini.save()
         self.assertEqual(self.rc.read_text(), PROFILE + "\n")
+        target = self.directory.parent / (self.directory.name + "-target.xml")
+        target.write_text(PROFILE)
+        self.addCleanup(target.unlink)
         self.rc.unlink()
-        self.rc.symlink_to(self.legacy)
+        self.rc.symlink_to(target)
         with self.assertRaisesRegex(ValueError, "symlink"):
             compositor_config()
 
@@ -277,7 +277,7 @@ print(accent)
         finally:
             self.directory.chmod(0o755)
         self.assertEqual(self.rc.read_text(), PROFILE)
-        self.assertEqual(sorted(p.name for p in self.directory.iterdir()), ["rc.xml", "wayfire.ini"])
+        self.assertEqual(sorted(p.name for p in self.directory.iterdir()), ["rc.xml"])
         self.assertEqual(self.labwc.hups(), 0)
 
     def test_missing_pid_is_explicit_saved_not_applied_error(self):

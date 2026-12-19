@@ -27,10 +27,10 @@ use regex::{Captures, Regex};
 /// The session sets these, or they select WFDE's policy; overriding them breaks the session.
 const RESERVED: &[&str] = &[
     "WAYLAND_DISPLAY", "DISPLAY", "XDG_RUNTIME_DIR", "XDG_SESSION_ID", "DBUS_SESSION_BUS_ADDRESS",
-    "WFDE_WAYFIRE_CONFIG", "WFDE_LABWC_CONFIG", "WFDE_COMPOSITOR", "WFDE_SESSION_VARS", "WAYFIRE_SOCKET",
+    "WFDE_LABWC_CONFIG", "WFDE_SESSION_VARS",
     "QT_STYLE_OVERRIDE", "UNION_STYLE_NAME", "QT_QUICK_CONTROLS_STYLE",
 ];
-const RESERVED_PREFIXES: &[&str] = &["WAYFIRE_", "LABWC_"];
+const RESERVED_PREFIXES: &[&str] = &["LABWC_"];
 
 fn reserved(name: &str) -> bool {
     RESERVED.contains(&name) || RESERVED_PREFIXES.iter().any(|p| name.starts_with(p))

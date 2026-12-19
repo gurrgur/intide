@@ -40,7 +40,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         (self.directory / 'rc.xml').write_text('<labwc_config><keyboard><default/></keyboard></labwc_config>')
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.env = patch.dict(os.environ, {'WFDE_COMPOSITOR': 'labwc', 'WFDE_LABWC_CONFIG': str(self.directory),
+        self.env = patch.dict(os.environ, {'WFDE_LABWC_CONFIG': str(self.directory),
                                          'WFDE_HELPER': helper(), 'LABWC_PID': self.labwc.pid,
                                          'GSETTINGS_BACKEND': 'memory', 'WAYLAND_DISPLAY': ''})
         self.env.start()

@@ -27,7 +27,7 @@ class FrameConfigTest(unittest.TestCase):
                             'serverDecoration="no"/></windowRules></labwc_config>')
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.env = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc", "WFDE_LABWC_CONFIG": str(self.directory),
+        self.env = patch.dict(os.environ, {"WFDE_LABWC_CONFIG": str(self.directory),
                                            "WFDE_HELPER": helper(), "LABWC_PID": self.labwc.pid, "WAYLAND_DISPLAY": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -205,8 +205,7 @@ class TitleFontTest(unittest.TestCase):
         self.path = self.directory / "rc.xml"
         self.path.write_text('<labwc_config><theme><font name="sans" size="9"/>'
                              '</theme></labwc_config>')
-        patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc",
-                                "WFDE_LABWC_CONFIG": str(self.directory)}).start()
+        patch.dict(os.environ, {"WFDE_LABWC_CONFIG": str(self.directory)}).start()
         self.addCleanup(patch.stopall)
 
     def test_title_font_follows_interface_unless_custom(self):

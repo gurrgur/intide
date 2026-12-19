@@ -15,9 +15,6 @@ from tests.labwc_support import FakeLabwc, helper
 
 class LabwcDisplayTest(unittest.TestCase):
     def setUp(self):
-        environment = patch.dict(os.environ, WFDE_COMPOSITOR="labwc")
-        environment.start()
-        self.addCleanup(environment.stop)
         self.raw = dict(name="eDP-1", enabled=True, position={"x": 0, "y": 0},
                         scale=1, transform="normal", adaptive_sync=False, vrr_available=True,
                         modes=[dict(width=1920, height=1080, refresh=60, current=True)])
@@ -73,7 +70,7 @@ class TearingModeRowTest(unittest.TestCase):
         path.write_text("<labwc_config><core><allowTearing>fullscreenForced</allowTearing></core></labwc_config>")
         labwc = FakeLabwc()
         self.addCleanup(labwc.close)
-        env = patch.dict(os.environ, {"WFDE_COMPOSITOR": "labwc", "WFDE_LABWC_CONFIG": temp.name,
+        env = patch.dict(os.environ, {"WFDE_LABWC_CONFIG": temp.name,
                                       "WFDE_HELPER": helper(), "LABWC_PID": labwc.pid, "WAYLAND_DISPLAY": ""})
         env.start()
         self.addCleanup(env.stop)

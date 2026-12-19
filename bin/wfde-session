@@ -65,15 +65,13 @@ if [ -r "@qt6_plugindir@/styles/UnionWidgetsStyle.so" ] &&
     fi
 fi
 
-# Neither environment overrides nor an old Wayfire session select policy.
-unset WAYFIRE_DEFAULT_CONFIG_BACKEND WAYFIRE_CONFIG_FILE WAYFIRE_PLUGIN_PATH WAYFIRE_PLUGIN_XML_PATH
-unset WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG LABWC_PID LABWC_SOCKET
-export WFDE_COMPOSITOR=labwc
+# A parent session's compositor is never this session's.
+unset LABWC_PID LABWC_SOCKET
 export WFDE_LABWC_CONFIG="$config_dir/labwc"
 # WFDE publishes the complete environment only from labwc's autostart.
 export LABWC_UPDATE_ACTIVATION_ENV=0
 
-# Seed separate labwc defaults, never migrate or touch the user's wayfire.ini.
+# Seed WFDE's own labwc profile; existing files are kept.
 (umask 077; mkdir -p "$WFDE_LABWC_CONFIG") || exit $?
 for file in rc.xml autostart; do
     if [ ! -e "$WFDE_LABWC_CONFIG/$file" ] && [ ! -L "$WFDE_LABWC_CONFIG/$file" ]; then
@@ -99,8 +97,8 @@ if command -v systemctl >/dev/null; then
     # unset-environment rejects the whole list if a name repeats, which happens
     # when ~/.config/wfde/environment sets one of the fixed variables.
     unique=
-    for var in WAYLAND_DISPLAY DISPLAY WAYFIRE_SOCKET WFDE_WAYFIRE_CONFIG \
-               LABWC_PID LABWC_SOCKET WFDE_COMPOSITOR WFDE_LABWC_CONFIG LABWC_UPDATE_ACTIVATION_ENV \
+    for var in WAYLAND_DISPLAY DISPLAY \
+               LABWC_PID LABWC_SOCKET WFDE_LABWC_CONFIG LABWC_UPDATE_ACTIVATION_ENV \
                XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_ID GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME \
                QT_STYLE_OVERRIDE UNION_STYLE_NAME QT_QUICK_CONTROLS_STYLE WFDE_SESSION_VARS \
                ${WFDE_SESSION_VARS:-}; do
