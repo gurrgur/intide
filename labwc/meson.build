@@ -231,6 +231,10 @@ test('wfde-overview-proxy', executable('wfde-overview-proxy',
   't/wfde-overview-proxy.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
 
+test('wfde-overview-swipe', executable('wfde-overview-swipe',
+  't/wfde-overview-swipe.c', dependencies: [wlroots, math],
+  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
+
 test('wfde-fractional-scene', executable('wfde-fractional-scene',
   't/wfde-fractional-scene.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
