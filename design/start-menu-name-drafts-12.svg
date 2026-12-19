@@ -3,8 +3,8 @@
 <defs>
 <g id="loggia"><path d="M1 5H23V22H1Z M4 22V12A3.25 3.25 0 0 1 10.5 12V22Z M13.5 22V12A3.25 3.25 0 0 1 20 12V22Z"/><path d="M0 1H24V3.5H0Z"/></g>
 <g id="clerestory"><path d="M1 22V13H6V5H18V13H23V22Z M8 7.5H11V11H8Z M13 7.5H16V11H13Z"/></g>
-<g id="alcove"><path d="M2 2H22V22H2Z M7 19V10A5 5 0 0 1 17 10V19Z"/><path d="M10.5 13.5H13.5V17H10.5Z"/></g>
-<g id="postern"><path d="M2 22V4H6V7H10V4H14V7H18V4H22V22Z M9 22V16A3 3 0 0 1 15 16V22Z"/></g>
+<g id="alcove"><path d="M2 2H22V22H2Z M6 20V10A6 6 0 0 1 18 10V20Z"/><path d="M9.5 12.5H14.5V17.5H9.5Z"/></g>
+<g id="postern"><path d="M1 22V8H4.5V11H8.5V8H15.5V11H19.5V8H23V22Z M8.5 22V17A3.5 3.5 0 0 1 15.5 17V22Z"/></g>
 <g id="tessera"><path d="M2 2H14.5V8.5H2Z M16 2H22V14.5H16Z M9.5 16H22V22H9.5Z M2 10H8V22H2Z"/><path d="M9.5 10H14.5V14.5H9.5Z"/></g>
 <g id="gnomon"><path d="M6 2L18 16.5H6Z"/><path d="M2 19H22Q21 22.5 12 22.5T2 19Z"/></g>
 <g id="sconce"><path d="M3 2H6V22H3Z M6 15H15Q17 15 17 13V12H20V13Q20 18 15 18H6Z"/><path d="M18.5 2Q22 6 20.5 9Q19.5 10.5 18.5 10.5Q17.5 10.5 16.5 9Q15 6 18.5 2Z"/></g>
@@ -62,7 +62,7 @@
 <g transform="translate(608 156)">
 <rect width="270" height="244" rx="16" fill="#19212f"/>
 <text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">03</text>
-<g transform="translate(93 13) scale(3.5)" fill="#6fe3d0"><path d="M2 2H22V22H2Z M7 19V10A5 5 0 0 1 17 10V19Z"/><path opacity="0.68" d="M10.5 13.5H13.5V17H10.5Z"/></g>
+<g transform="translate(93 13) scale(3.5)" fill="#6fe3d0"><path d="M2 2H22V22H2Z M6 20V10A6 6 0 0 1 18 10V20Z"/><path opacity="0.68" d="M9.5 12.5H14.5V17.5H9.5Z"/></g>
 <g text-anchor="middle">
 <text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700">Alcove</text>
 <text x="135" y="149" font-size="13" fill="#b3bfd3">A lamp set in a wall niche</text>
@@ -79,7 +79,7 @@
 <g transform="translate(894 156)">
 <rect width="270" height="244" rx="16" fill="#19212f"/>
 <text x="19" y="28" font-size="12" fill="#93a3bc" font-weight="600" letter-spacing="1">04</text>
-<g transform="translate(93 13) scale(3.5)" fill="#e3b341"><path d="M2 22V4H6V7H10V4H14V7H18V4H22V22Z M9 22V16A3 3 0 0 1 15 16V22Z"/></g>
+<g transform="translate(93 13) scale(3.5)" fill="#e3b341"><path d="M1 22V8H4.5V11H8.5V8H15.5V11H19.5V8H23V22Z M8.5 22V17A3.5 3.5 0 0 1 15.5 17V22Z"/></g>
 <g text-anchor="middle">
 <text x="135" y="126" font-size="21" fill="#eef3ff" font-weight="700">Postern</text>
 <text x="135" y="149" font-size="13" fill="#b3bfd3">A small gate in a castle wall</text>
