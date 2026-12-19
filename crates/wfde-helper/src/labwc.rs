@@ -11,18 +11,32 @@
 //!        "tablets": [{"name": "...", "output": "", "rotate": 0, "mouse_emulation": false,
 //!                     "relative": false, "sensitivity": 1.0, "min_pressure": 0.0,
 //!                     "max_pressure": 1.0}, ...],
-//!        "touch_outputs": [["touch device", "output"], ...]}
+//!        "touch_outputs": [["touch device", "output"], ...],
+//!        "shortcuts": {"id": {"keys": ["W-e", ...], "default": ["W-e", ...], "is_default": true}, ...},
+//!        "custom_shortcuts": [{"name": "...", "command": "...", "key": "W-S-e" | null}, ...]}
 //! wfde-helper labwc apply [--dir DIR] [--overview yes|no] [--no-reload] [--dry-run]
 //!     stdin: {"revision": "...", "set": [["section/key", "value"], ...],
 //!             "remove": ["section/key", ...], "outline_rules": [["pattern", true], ...],
 //!             "app_rules": [{"identifier": "...", "frame": "outline", ...}, ...]}
 //!             "tablets": [{"name": "...", ...}, ...],
-//!             "touch_outputs": [["touch device", "output or \"\""], ...]}
+//!             "touch_outputs": [["touch device", "output or \"\""], ...],
+//!             "shortcuts": [["id", ["key", ...]], ...],
+//!             "custom_shortcuts": [{"name": "...", "command": "...", "key": "..." | null}, ...],
+//!             "unbind_defaults": ["key", ...],
+//!             "conflicts": {"keys": ["W-e", ...], "shortcut": "id" | null, "custom": index | null}}
 //!     (missing app rule settings are "default", a missing touchpad_scroll 1.0,
 //!      a missing or null outline_radius the theme's;
 //!      "tablets" replaces every per-device entry, missing fields are defaults;
-//!      an empty touch output clears the mapping)
-//!     → {"result": "ok"} or
+//!      an empty touch output clears the mapping;
+//!      a shortcut without keys is disabled;
+//!      "custom_shortcuts" replaces every custom shortcut;
+//!      "unbind_defaults" unbinds keys of labwc's own keybinds, before the
+//!      shortcut changes;
+//!      "conflicts" asks which keybind already binds each key, apart from the
+//!      shortcut or custom shortcut being edited, after the other changes)
+//!     → {"result": "ok"} (with "conflicts": [{"key": "as written", "shortcut": "id" | null,
+//!        "custom": index | null, "labwc_default": false, "action": "command or action name"} | null, ...]
+//!        when asked) or
 //!       {"result": "error", "kind": "invalid|unsupported|missing|io", "error": "..."}
 //!
 //! `revision` (from `query`) makes `apply` refuse a profile changed since it
@@ -37,7 +51,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use wfde_common::labwc_config::{self, AppRule, Error, LabwcConfig, TabletDevice};
+use wfde_common::labwc_config::{self, AppRule, CustomShortcut, Error, KeybindOwner, LabwcConfig, TabletDevice, SHORTCUTS};
 
 struct Options {
     dir: Option<PathBuf>,
@@ -123,15 +137,24 @@ fn query(o: &Options) -> Result<Value, Error> {
         })
         .collect();
     let touch: Vec<Value> = c.touch_outputs().into_iter().map(|(d, o)| json!([d, o])).collect();
+    let mut shortcuts = Map::new();
+    for (id, _, _, defaults) in SHORTCUTS.iter().filter(|s| c.supports_shortcut(s.0)) {
+        let (keys, is_default) = c.shortcut_keys(id);
+        shortcuts.insert(id.to_string(), json!({"keys": keys, "default": defaults, "is_default": is_default}));
+    }
+    let custom: Vec<Value> =
+        c.custom_shortcuts().into_iter().map(|s| json!({"name": s.name, "command": s.command, "key": s.key})).collect();
     Ok(json!({"revision": c.revision(), "options": options, "supported": supported, "outline_rules": rules,
-              "app_rules": app_rules, "tablets": tablets, "touch_outputs": touch}))
+              "app_rules": app_rules, "tablets": tablets, "touch_outputs": touch, "shortcuts": shortcuts,
+              "custom_shortcuts": custom}))
 }
 
 fn split(name: &str) -> Result<(&str, &str), Error> {
     name.split_once('/').ok_or_else(|| Error::Invalid(format!("Expected section/key, got {name}")))
 }
 
-fn apply(o: &Options, request: &Value) -> Result<(), Error> {
+/// Apply a request; the reply's extra fields (conflicts) when asked.
+fn apply(o: &Options, request: &Value) -> Result<Map<String, Value>, Error> {
     let mut c = open(o)?;
     let invalid = |m: &str| Error::Invalid(m.to_owned());
     if let Some(revision) = request.get("revision").and_then(Value::as_str) {
@@ -218,10 +241,75 @@ fn apply(o: &Options, request: &Value) -> Result<(), Error> {
             }
         }
     }
-    if o.dry_run {
-        return Ok(());
+    if let Some(keys) = request.get("unbind_defaults") {
+        for key in keys.as_array().ok_or_else(|| invalid("unbind_defaults: expected a list"))? {
+            c.unbind_labwc_default(key.as_str().ok_or_else(|| invalid("unbind_defaults: expected keys"))?)?;
+        }
     }
-    c.save_with(o.reload)
+    if let Some(shortcuts) = request.get("shortcuts") {
+        for item in shortcuts.as_array().ok_or_else(|| invalid("shortcuts: expected a list"))? {
+            let keys = item.get(1).and_then(Value::as_array).and_then(|keys| {
+                keys.iter().map(|k| k.as_str().map(str::to_owned)).collect::<Option<Vec<_>>>()
+            });
+            match (item.get(0).and_then(Value::as_str), keys) {
+                (Some(id), Some(keys)) => c.set_shortcut(id, &keys)?,
+                _ => return Err(invalid("shortcuts: expected [\"id\", [\"key\", ...]] pairs")),
+            }
+        }
+    }
+    if let Some(custom) = request.get("custom_shortcuts") {
+        let parsed = custom
+            .as_array()
+            .ok_or_else(|| invalid("custom_shortcuts: expected a list"))?
+            .iter()
+            .map(|s| {
+                let text = |k: &str| s.get(k).and_then(Value::as_str).map(str::to_owned);
+                let key = match s.get("key") {
+                    None | Some(Value::Null) => None,
+                    Some(Value::String(k)) => Some(k.clone()),
+                    Some(_) => return Err(invalid("custom_shortcuts: key must be a string or null")),
+                };
+                match (text("name"), text("command")) {
+                    (Some(name), Some(command)) => Ok(CustomShortcut { name, command, key }),
+                    _ => Err(invalid("custom_shortcuts: every shortcut needs a name and a command")),
+                }
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        c.set_custom_shortcuts(&parsed)?;
+    }
+    let mut reply = Map::new();
+    if let Some(check) = request.get("conflicts") {
+        let wrong = || invalid("conflicts: expected {\"keys\": [...], \"shortcut\": id or null, \"custom\": index or null}");
+        let exclude = match (check.get("shortcut").and_then(Value::as_str), check.get("custom").and_then(Value::as_u64)) {
+            (Some(id), _) => Some(KeybindOwner::Shortcut(
+                SHORTCUTS.iter().find(|s| s.0 == id).ok_or_else(|| invalid(&format!("conflicts: unknown shortcut {id}")))?.0,
+            )),
+            (None, Some(n)) => Some(KeybindOwner::Custom(n as usize)),
+            _ => None,
+        };
+        let mut found = Vec::new();
+        for key in check.get("keys").and_then(Value::as_array).ok_or_else(wrong)? {
+            let key = key.as_str().ok_or_else(wrong)?;
+            labwc_config::validate_key(key)?;
+            found.push(match c.conflict(key, exclude.as_ref()) {
+                None => Value::Null,
+                Some((key, owner)) => {
+                    let (shortcut, custom, labwc_default, action) = match owner {
+                        KeybindOwner::Shortcut(id) => (Some(id), None, false, String::new()),
+                        KeybindOwner::Custom(n) => (None, Some(n), false, String::new()),
+                        KeybindOwner::LabwcDefault(action) => (None, None, true, action),
+                        KeybindOwner::Other(action) => (None, None, false, action),
+                    };
+                    json!({"key": key, "shortcut": shortcut, "custom": custom, "labwc_default": labwc_default, "action": action})
+                }
+            });
+        }
+        reply.insert("conflicts".into(), Value::Array(found));
+    }
+    if !o.dry_run {
+        c.save_with(o.reload)?;
+    }
+    Ok(reply)
 }
 
 fn parse_tablet(v: &Value) -> Result<TabletDevice, Error> {
@@ -275,7 +363,10 @@ pub fn run(args: &[&str]) -> ExitCode {
                 _ => return reply(error_json(&Error::Invalid("Expected a JSON object on stdin".into())), false),
             };
             match apply(&o, &request) {
-                Ok(()) => reply(json!({"result": "ok"}), true),
+                Ok(mut extra) => {
+                    extra.insert("result".into(), json!("ok"));
+                    reply(Value::Object(extra), true)
+                }
                 Err(e) => reply(error_json(&e), false),
             }
         }
@@ -348,5 +439,47 @@ mod tests {
         let q = query(&o).unwrap();
         assert_eq!(q["tablets"], json!([]));
         assert_eq!(q["touch_outputs"], json!([]));
+    }
+
+    #[test]
+    fn shortcuts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("rc.xml"), r#"<labwc_config><keyboard><keybind key="S-W-e"><action name="Execute" command="mine" /></keybind></keyboard></labwc_config>"#).unwrap();
+        let o = Options { dir: Some(dir.path().to_owned()), overview: Some(false), reload: false, dry_run: false };
+        apply(&o, &json!({"shortcuts": [["file_manager", ["W-f"]], ["search", []]],
+                          "custom_shortcuts": [{"name": "Editor", "command": "gedit", "key": "W-C-e"},
+                                               {"name": "Off", "command": "true", "key": null}]})).unwrap();
+        let q = query(&o).unwrap();
+        assert_eq!(q["shortcuts"]["file_manager"], json!({"keys": ["W-f"], "default": ["W-e"], "is_default": false}));
+        assert_eq!(q["shortcuts"]["search"]["keys"], json!([]));
+        assert!(q["shortcuts"]["task_view"].is_null());
+        assert_eq!(q["custom_shortcuts"][1], json!({"name": "Off", "command": "true", "key": null}));
+let check = |keys: Value, shortcut: Value, custom: Value| {
+            let dry = Options { dir: o.dir.clone(), dry_run: true, ..o };
+            apply(&dry, &json!({"conflicts": {"keys": keys, "shortcut": shortcut, "custom": custom}})).unwrap()["conflicts"].clone()
+        };
+        assert_eq!(check(json!(["W-S-e", "W-f", "W-C-e", "W-q"]), json!(null), json!(null)), json!([
+            {"key": "S-W-e", "shortcut": null, "custom": null, "labwc_default": false, "action": "mine"},
+            {"key": "W-f", "shortcut": "file_manager", "custom": null, "labwc_default": false, "action": ""},
+            {"key": "W-C-e", "shortcut": null, "custom": 0, "labwc_default": false, "action": ""},
+            null,
+        ]));
+        assert_eq!(check(json!(["W-f"]), json!("file_manager"), json!(null)), json!([null]));
+        assert_eq!(check(json!(["W-C-e"]), json!(null), json!(0)), json!([null]));
+        for bad in [json!({"shortcuts": [["search", "W-s"]]}), json!({"shortcuts": [["search", ["W-s s"]]]}),
+                    json!({"custom_shortcuts": [{"name": "x"}]}), json!({"custom_shortcuts": [{"name": "x", "command": "y", "key": 1}]})] {
+            assert_eq!(error_json(&apply(&o, &bad).unwrap_err())["kind"], "invalid");
+        }
+        let e = apply(&o, &json!({"shortcuts": [["task_view", ["W-Tab"]]]})).unwrap_err();
+        assert_eq!(error_json(&e)["kind"], "unsupported");
+        let e = apply(&o, &json!({"conflicts": {"keys": ["W-f"], "shortcut": "bogus"}})).unwrap_err();
+        assert_eq!(error_json(&e)["kind"], "invalid");
+
+        // labwc's own keybinds can be unbound for another shortcut's key.
+        std::fs::write(dir.path().join("rc.xml"), "<labwc_config><keyboard><default /></keyboard></labwc_config>").unwrap();
+        assert_eq!(check(json!(["W-Return"]), json!(null), json!(null))[0]["labwc_default"], true);
+        assert_eq!(error_json(&apply(&o, &json!({"unbind_defaults": ["A-F4"]})).unwrap_err())["kind"], "invalid");
+        apply(&o, &json!({"unbind_defaults": ["W-Return"], "shortcuts": [["terminal", ["W-Return"]]]})).unwrap();
+        assert_eq!(query(&o).unwrap()["shortcuts"]["terminal"]["keys"], json!(["W-Return"]));
     }
 }
