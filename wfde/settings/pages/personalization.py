@@ -9,7 +9,6 @@ from wfde.common import theme, thumbnails
 from wfde.common.config import Config
 from wfde.settings import widgets as W
 from wfde.settings.widgets import ConfigKey, GSetting, IniKey
-from wfde.common.ini import is_labwc
 
 IMG_EXT = (".jpg", ".jpeg", ".png", ".webp", ".jxl", ".avif")
 
@@ -236,33 +235,6 @@ def _theme_names(kind):
     return sorted(names, key=str.lower)
 
 
-def _title_font_row(g):
-    """windeco's title font: family and face go to windeco/font (a Pango font
-    string without size), the size in points to windeco/font_size."""
-    from gi.repository import Pango
-    family = IniKey("windeco/font", str, "Segoe UI")
-    size = IniKey("windeco/font_size", float, 9.0)
-    r = W.row(Adw.ActionRow, "Title bar font")
-    desc = Pango.FontDescription.from_string(family.get() or "Segoe UI")
-    desc.set_size(int(round((size.get() or 9.0) * Pango.SCALE)))
-    btn = Gtk.FontDialogButton(dialog=Gtk.FontDialog(), valign=Gtk.Align.CENTER,
-                               level=Gtk.FontLevel.FONT, use_font=True, use_size=True)
-    btn.set_font_desc(desc)
-
-    def changed(b, _):
-        d = b.get_font_desc()
-        if not d:
-            return
-        pt = d.get_size() / Pango.SCALE if d.get_size() else 9.0
-        d = d.copy()
-        d.unset_fields(Pango.FontMask.SIZE)
-        family.set(d.to_string())
-        size.set(min(32.0, max(4.0, pt)))
-    btn.connect("notify::font-desc", changed)
-    r.add_suffix(btn)
-    g.add(r)
-
-
 def _labwc_title_font_rows(g):
     """Title bars follow the interface font unless a custom font is chosen."""
     from gi.repository import Pango
@@ -325,30 +297,20 @@ def themes():
 
         def set(self, v):
             GSetting(iface, "cursor-size").set(int(v))
-            if is_labwc():
-                from wfde.common.ini import set_options
-                set_options({"input/cursor_size": int(v),
-                             "input/cursor_theme": GSetting(iface, "cursor-theme").get() or "default"})
-            else:
-                IniKey("input/cursor_size", int).set(int(v))
+            from wfde.common.ini import set_options
+            set_options({"input/cursor_size": int(v),
+                         "input/cursor_theme": GSetting(iface, "cursor-theme").get() or "default"})
     W.combo_row(g, "Mouse pointer", Cursor(), [(c, c) for c in cursors])
     W.combo_row(g, "Pointer size", CursorSize(), [(24, "Default (24)"), (32, "Large (32)"), (48, "Larger (48)"),
                                                   (64, "Largest (64)")])
 
-    frames = W.group(p, "Window frames", "For windows decorated by the compositor")
-    if is_labwc():
-        frames.set_description("Windows 11 native frames. Colors follow Personalization → Colors with the WFDE theme. "
-                               "App rules set outline-only frames, title bar colors and more per app.")
-        W.spin_row(frames, "Corner radius (px)", IniKey("labwc/corner_radius", int, 8), 0, 16, 1)
-        _labwc_title_font_rows(frames)
-        W.nav_row(frames, "App rules", "Frame, title bar color and fullscreen refresh rate per app",
-                  None, lambda: p.get_root().open_page("outline-apps"))
-    else:
-        W.combo_row(frames, "Frame style", IniKey("windeco/style", str, "win10"),
-                    [("win10", "Windows 10"), ("win11", "Windows 11")])
-        _title_font_row(frames)
-        W.nav_row(frames, "Outline-only apps", "Apps that draw their own title bar, like Chrome or VS Code",
-                  None, lambda: p.get_root().open_page("outline-apps"))
+    frames = W.group(p, "Window frames",
+                     "Windows 11 native frames. Colors follow Personalization → Colors with the WFDE theme. "
+                     "App rules set outline-only frames, title bar colors and more per app.")
+    W.spin_row(frames, "Corner radius (px)", IniKey("labwc/corner_radius", int, 8), 0, 16, 1)
+    _labwc_title_font_rows(frames)
+    W.nav_row(frames, "App rules", "Frame, title bar color and fullscreen refresh rate per app",
+              None, lambda: p.get_root().open_page("outline-apps"))
 
     f = W.group(p, "Fonts")
 
@@ -382,13 +344,12 @@ def taskbar():
     p = W.page()
     g = W.group(p, "Taskbar items")
     task_view = W.switch_row(g, "Task view", ConfigKey("taskbar.task_view"))
-    if is_labwc():
-        from wfde.common.overview import observe
-        def update(row, supported, enabled):
-            row.set_sensitive(supported and enabled)
-            row.set_subtitle("" if supported and enabled else
-                             "Unavailable: overview is disabled or unsupported by the running compositor")
-        observe(task_view, update)
+    from wfde.common.overview import observe
+    def update(row, supported, enabled):
+        row.set_sensitive(supported and enabled)
+        row.set_subtitle("" if supported and enabled else
+                         "Unavailable: overview is disabled or unsupported by the running compositor")
+    observe(task_view, update)
     g2 = W.group(p, "Taskbar behaviors")
     W.combo_row(g2, "Taskbar alignment", ConfigKey("taskbar.alignment"),
                 [("left", "Left"), ("center", "Center"), ("auto", "Auto (center on displays wider than 16:9)")])
@@ -398,9 +359,8 @@ def taskbar():
                 [("all", "All taskbars"), ("own", "Taskbar where the window is open")])
     workspace = W.switch_row(g2, "Show windows of the current desktop only", ConfigKey("taskbar.current_workspace_only"))
     W.switch_row(g2, "Select the far corner of the taskbar to show the desktop", ConfigKey("taskbar.show_desktop"))
-    if is_labwc():
-        workspace.set_sensitive(False)
-        workspace.set_subtitle("Unavailable: labwc does not expose window workspace membership")
+    workspace.set_sensitive(False)
+    workspace.set_subtitle("Unavailable: labwc does not expose window workspace membership")
     W.switch_row(g2, "Show seconds in the system tray clock", ConfigKey("taskbar.seconds"))
     g3 = W.group(p, "System tray")
     W.switch_row(g3, "Hide icons in the overflow menu", ConfigKey("taskbar.tray_overflow"),

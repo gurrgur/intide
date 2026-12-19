@@ -1,5 +1,5 @@
 """Bluetooth & devices: Bluetooth, mouse, touchpad, keyboard.
-Input options are Wayfire's [input] section (applies live)."""
+Input options are saved to the labwc profile, which is reconfigured."""
 
 import os
 import re
@@ -8,7 +8,6 @@ from gi.repository import Adw, GLib, Gtk
 
 from wfde.settings import widgets as W
 from wfde.settings.widgets import ConfigKey, IniKey
-from wfde.common.ini import is_labwc
 
 
 def bluetooth():
@@ -91,8 +90,7 @@ def bluetooth():
 
 def mouse():
     p = W.page()
-    g = W.group(p, description=("Saved labwc preferences; device support and acceptance are not verified."
-                                if is_labwc() else None))
+    g = W.group(p, description="Saved labwc preferences; device support and acceptance are not verified.")
     W.combo_row(g, "Primary mouse button", IniKey("input/left_handed_mode", bool, False),
                 [(False, "Left"), (True, "Right")])
     W.scale_row(g, "Mouse pointer speed", IniKey("input/mouse_cursor_speed", float, 0.0), -1, 1, 0.05,
@@ -111,8 +109,7 @@ def mouse():
 
 def touchpad():
     p = W.page()
-    g = W.group(p, description=("Saved labwc preferences; device support and acceptance are not verified."
-                                if is_labwc() else None))
+    g = W.group(p, description="Saved labwc preferences; device support and acceptance are not verified.")
     W.switch_row(g, "Disable touchpad while typing", IniKey("input/disable_touchpad_while_typing", bool, False))
     W.switch_row(g, "Disable touchpad when a mouse is connected",
                  IniKey("input/disable_touchpad_while_mouse", bool, False))
@@ -141,15 +138,11 @@ def touchpad():
     W.combo_row(g4, "Three-finger drag", IniKey("input/3fg_drag", str, "default"),
                 [("default", "Device default"), ("3fg-drag-enabled-3fg", "Drag with three fingers"),
                  ("3fg-drag-enabled-4fg", "Drag with four fingers"), ("3fg-drag-disabled", "Off")])
-    if is_labwc():
-        from wfde.common.overview import observe
-        def update(group, supported, enabled):
-            group.set_description("Configure overview swipes in System → Multitasking." if supported and enabled
-                                  else "Overview swipes are unavailable or disabled in the running compositor.")
-        observe(g4, update)
-        return p
-    g4.add(W.row(Adw.ActionRow, "Three-finger swipe up / down", subtitle="Task view (overview) / close it"))
-    g4.add(W.row(Adw.ActionRow, "Three-finger swipe left / right", subtitle="Switch desktops"))
+    from wfde.common.overview import observe
+    def update(group, supported, enabled):
+        group.set_description("Configure overview swipes in System → Multitasking." if supported and enabled
+                              else "Overview swipes are unavailable or disabled in the running compositor.")
+    observe(g4, update)
     return p
 
 
@@ -189,8 +182,7 @@ def keyboard():
     layouts = _xkb_layouts()
     desc = {(l, v): d for l, v, d in layouts}
     g = W.group(p, "Keyboard layouts", "The first layout is the default. Switch with the shortcut below."
-                + (" Labwc preferences are saved and reconfigure is requested; hardware acceptance is not verified."
-                   if is_labwc() else ""))
+                " Labwc preferences are saved and reconfigure is requested; hardware acceptance is not verified.")
     rows = []
 
     def current():
@@ -272,19 +264,18 @@ def keyboard():
     W.combo_row(g2, "Compose key", OptKey("compose:"),
                 [("", "None"), ("compose:ralt", "Right Alt"), ("compose:rctrl", "Right Ctrl"),
                  ("compose:menu", "Menu"), ("compose:caps", "Caps Lock")])
-    W.scale_row(g2, "Repeat delay", IniKey("input/kb_repeat_delay", int, 600 if is_labwc() else 400), 150, 1000, 10,
+    W.scale_row(g2, "Repeat delay", IniKey("input/kb_repeat_delay", int, 600), 150, 1000, 10,
                 fmt=lambda v: f"{int(v)} ms")
-    W.scale_row(g2, "Repeat rate", IniKey("input/kb_repeat_rate", int, 25 if is_labwc() else 40), 5, 80, 1,
+    W.scale_row(g2, "Repeat rate", IniKey("input/kb_repeat_rate", int, 25), 5, 80, 1,
                 fmt=lambda v: f"{int(v)}/s")
     W.switch_row(g2, "Num Lock on at sign-in", IniKey("input/kb_numlock_default_state", bool, False),
-                 subtitle="Applies to newly recognized keyboards" if is_labwc() else None)
+                 subtitle="Applies to newly recognized keyboards")
     test = W.row(Adw.EntryRow, "Type here to test")
     g2.add(test)
-    if is_labwc():
-        touch = W.group(p, "Touch keyboard")
-        W.switch_row(touch, "Show the touch keyboard when tapping a text field",
-                     ConfigKey("touch_keyboard.show_on_tap"),
-                     subtitle="With a finger or a pen. The taskbar button and Win+Ctrl+O always open it")
+    touch = W.group(p, "Touch keyboard")
+    W.switch_row(touch, "Show the touch keyboard when tapping a text field",
+                 ConfigKey("touch_keyboard.show_on_tap"),
+                 subtitle="With a finger or a pen. The taskbar button and Win+Ctrl+O always open it")
     g3 = W.group(p, "Shortcuts")
     W.nav_row(g3, "Keyboard shortcuts", "View and customize keyboard shortcuts", None,
               lambda: p.get_root().push("shortcuts"))

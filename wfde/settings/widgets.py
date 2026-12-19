@@ -1,4 +1,4 @@
-"""Builders for settings rows bound to wfde config, wayfire.ini or GSettings."""
+"""Builders for settings rows bound to wfde config, the labwc profile or GSettings."""
 
 import gi
 

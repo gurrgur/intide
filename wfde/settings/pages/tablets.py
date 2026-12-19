@@ -7,7 +7,6 @@ touchscreen follows the pen to the same display.
 from gi.repository import Adw, GLib, Gtk
 
 from wfde.common import tablets as T
-from wfde.common.ini import is_labwc
 from wfde.settings import widgets as W
 from wfde.settings.widgets import IniKey
 
@@ -39,9 +38,6 @@ def _outputs():
 
 def build():
     p = W.page()
-    if not is_labwc():
-        W.group(p, description="Pen and tablet settings need the WFDE labwc session.")
-        return p
     refresh_button = Gtk.Button(icon_name="view-refresh-symbolic", valign=Gtk.Align.CENTER,
                                 tooltip_text="Look for tablets again")
     refresh_button.add_css_class("flat")

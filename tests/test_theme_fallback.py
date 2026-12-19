@@ -25,7 +25,7 @@ theme.set_dark(True)
             env = {**os.environ, "HOME": directory, "XDG_CONFIG_HOME": directory,
                    "XDG_DATA_HOME": directory, "XDG_DATA_DIRS": directory,
                    "XDG_CACHE_HOME": directory, "GSETTINGS_BACKEND": "memory",
-                   "WFDE_COMPOSITOR": "wayfire"}
+                   "WFDE_HELPER": "true"}
             env.pop("GSETTINGS_SCHEMA_DIR", None)
             result = subprocess.run([sys.executable, "-c", script, str(ROOT)],
                                     env=env, capture_output=True, text=True, timeout=15)

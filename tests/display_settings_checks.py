@@ -1,9 +1,5 @@
 """No real IPC, output commands, windows or session config writes."""
 import copy
-import os
-from pathlib import Path
-import subprocess
-import tempfile
 import types
 import unittest
 from unittest.mock import Mock, patch
@@ -24,21 +20,6 @@ def output(name="eDP-1", hdr=False, hdr_available=False):
 
 
 class DisplayTest(unittest.TestCase):
-    def setUp(self):
-        self.client = Mock()
-        self.client.call.return_value = {"result": "ok"}
-        patcher = patch.object(display, "Labwc", return_value=self.client)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
-        self.path = Path(self.directory.name) / "wayfire.ini"
-        self.original = "# preserved\n[output:eDP-1]\nmode = auto\nscale = 2\n[other]\nkey = value\n"
-        self.path.write_text(self.original)
-        patcher = patch.dict(os.environ, WFDE_WAYFIRE_CONFIG=str(self.path))
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
     def test_resolution_callback_keeps_identity_scale_and_valid_rate(self):
         o = output()
         page = Mock(_busy=False, selected=o, outputs=[o], _res_list=[(2880, 1800), (1920, 1080)])
@@ -84,129 +65,12 @@ class DisplayTest(unittest.TestCase):
         self.assertFalse(output().hdr_available)
         self.assertFalse(output(hdr_available=True).hdr)
 
-    def test_hdr_is_persisted_with_a_10_bit_depth(self):
-        o = output(hdr_available=True)
-        o.hdr = True
-        preview = display.DisplayPreview([o])
-        preview.persist()
-        text = self.path.read_text()
-        self.assertIn("hdr = true", text)
-        self.assertIn("depth = 10", text)
-        # Turning it back off removes the depth wfde added.
-        o.hdr = False
-        display.write_outputs([o])
-        text = self.path.read_text()
-        self.assertIn("hdr = false", text)
-        self.assertNotIn("depth", text)
-
-    def test_unsupported_hdr_never_persists(self):
-        self.client.call.side_effect = IPCError("HDR (BT2020/PQ) is not supported")
-        preview = display.DisplayPreview([output()])
-        with self.assertRaisesRegex(IPCError, "HDR .* not supported"):
-            preview.call("apply")
-        self.assertEqual(self.path.read_text(), self.original)
-
-    def test_preview_does_not_persist_until_keep(self):
-        o = output()
-        o.width, o.height, o.refresh, o.vrr = 1920, 1080, 60.001, True
-        preview = display.DisplayPreview([o])
-        preview.call("apply")
-        self.assertEqual(self.path.read_text(), self.original)
-        method, data = self.client.call.call_args.args
-        self.assertEqual(method, "wfde/configure-outputs")
-        self.assertEqual(data["outputs"], [dict(name="eDP-1", enabled=True, width=1920, height=1080,
-            refresh=60001, x=30, y=50, scale=2.0, transform=0, vrr=True, hdr=False)])
-        preview.persist()
-        text = self.path.read_text()
-        self.assertIn("mode = 1920x1080@60001", text)
-        self.assertIn("vrr = true", text)
-        self.assertIn("hdr = false", text)
-        self.assertNotIn("depth", text)
-        self.assertIn("key = value", text)
-        preview.call("keep")
-        preview.close()
-        self.client.close.assert_called_once()
-
-    def test_revert_restores_only_output_keys_and_native_state(self):
-        preview = display.DisplayPreview([output()])
-        preview.persist()
-        self.path.write_text(self.path.read_text().replace("key = value", "key = new"))
-        preview.revert()
-        self.assertEqual(self.path.read_text(), self.original.replace("key = value", "key = new"))
-        self.assertEqual(self.client.call.call_args.args[1], {"action": "revert"})
-
-    def test_old_plugin_actionable_and_fail_closed(self):
-        self.client.call.side_effect = IPCError("No such method")
-        preview = display.DisplayPreview([output()])
-        with self.assertRaisesRegex(IPCError, "updated wfde plugin.*new session"):
-            preview.call("apply")
-        self.assertEqual(self.path.read_text(), self.original)
-
-    def test_rejected_resolution_and_vrr_never_persist(self):
-        for error in ("Mode is not advertised", "VRR is not supported", "Compositor/backend did not apply"):
-            self.client.call.side_effect = IPCError(error)
-            preview = display.DisplayPreview([output()])
-            with self.assertRaisesRegex(IPCError, error):
-                preview.call("apply")
-            self.assertEqual(self.path.read_text(), self.original)
-
-    def test_invalid_reply_and_timeout_are_not_success(self):
-        preview = display.DisplayPreview([output()])
-        self.client.call.return_value = None
-        with self.assertRaisesRegex(IPCError, "Invalid"):
-            preview.call("apply")
-        self.client.call.side_effect = TimeoutError("timeout")
-        with self.assertRaises(TimeoutError):
-            preview.call("apply")
-
-    def test_persistence_checks_hardware_first(self):
-        self.client.call.side_effect = IPCError("Display preview expired")
-        preview = display.DisplayPreview([output()])
-        with self.assertRaisesRegex(IPCError, "expired"):
-            preview.persist()
-        self.assertEqual(self.path.read_text(), self.original)
-
-    def test_persistence_and_rollback_failures_surface(self):
-        preview = display.DisplayPreview([output()])
-        with patch.object(display.WayfireIni, "save", side_effect=OSError("disk full")):
-            with self.assertRaisesRegex(OSError, "disk full"):
-                preview.persist()
-            self.client.call.side_effect = IPCError("rollback rejected")
-            with self.assertRaisesRegex(IPCError, "disk full.*rollback rejected"):
-                preview.revert()
-
-    def test_unreadable_config_is_not_replaced(self):
-        preview = display.DisplayPreview([output()])
-        with patch("builtins.open", side_effect=PermissionError("denied")):
-            with self.assertRaisesRegex(OSError, "denied"):
-                preview.persist()
-        self.assertEqual(self.path.read_text(), self.original)
-
     def page(self):
         o = output()
         saved = o.snapshot()
         current = copy.deepcopy(o)
         o.vrr = True
         return Mock(_pending=False, outputs=[o], _saved=[saved]), current
-
-    def test_apply_failure_no_confirmation_or_write(self):
-        page, current = self.page()
-        self.client.call.side_effect = IPCError("VRR rejected")
-        with patch.object(display, "read_outputs", return_value=[current]):
-            display.DisplayPage.apply(page)
-        page._confirm.assert_not_called()
-        page._error.assert_called_once_with("VRR rejected")
-        self.assertEqual(self.path.read_text(), self.original)
-        self.client.close.assert_called_once()
-
-    def test_apply_success_freezes_controls_and_confirms(self):
-        page, current = self.page()
-        with patch.object(display, "read_outputs", return_value=[current]):
-            display.DisplayPage.apply(page)
-        self.assertTrue(page._pending)
-        page.set_sensitive.assert_called_once_with(False)
-        page._confirm.assert_called_once()
-        self.assertEqual(self.path.read_text(), self.original)
 
     def test_stale_or_disconnected_outputs_rejected_before_apply(self):
         for current in (None, []):
@@ -215,12 +79,6 @@ class DisplayTest(unittest.TestCase):
                 display.DisplayPage.apply(page)
             page._error.assert_called_once()
             page._confirm.assert_not_called()
-        self.client.call.assert_not_called()
-
-    def test_read_output_command_failure_is_not_empty_success(self):
-        with patch.object(display.shutil, "which", return_value="/fake/wlr-randr"), patch.object(
-                display.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "wlr-randr")):
-            self.assertIsNone(display.read_outputs())
 
     def test_keep_post_reload_mismatch_reverts_and_reports_failure(self):
         page, _ = self.page()
@@ -235,26 +93,12 @@ class DisplayTest(unittest.TestCase):
         page._error.assert_called_once_with("hardware mismatch")
         self.assertFalse(page._pending)
 
-    def test_native_discovery_includes_capabilities_without_external_command(self):
-        self.client.call.return_value = {"result": "ok", "outputs": [dict(
-            name="DP-1", enabled=False, vrr_available=False, transform="flipped-90")]}
-        with patch.object(display.subprocess, "run") as command:
-            outputs = display.read_outputs()
-        command.assert_not_called()
-        self.client.call.assert_called_once_with("wfde/list-outputs", retry=False)
-        self.client.close.assert_called_once()
-        self.assertFalse(outputs[0].enabled)
-        self.assertFalse(outputs[0].vrr_available)
-        self.assertEqual(outputs[0].transform, "flipped-90")
-
-    def test_all_eight_transforms_can_be_requested_and_persisted(self):
+    def test_all_eight_transforms_can_be_requested(self):
         o = output()
         self.assertEqual(len(display.TRANSFORMS), 8)
         for index, (transform, _) in enumerate(display.TRANSFORMS):
             o.transform = transform
             self.assertEqual(display.output_request(o)["transform"], index)
-            display.write_outputs([o])
-            self.assertIn(f"transform = {transform}", self.path.read_text())
 
     def test_confirmed_profile_save_failure_does_not_rollback_kept_hardware(self):
         page, _ = self.page()

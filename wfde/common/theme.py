@@ -1,16 +1,14 @@
 """Light/dark mode and accent color, applied the way GNOME does it.
 
 - org.gnome.desktop.interface color-scheme: GTK4/libadwaita, portals, Firefox,
-  Chromium/Electron, Wayfire decorations (windeco follows it).
+  Chromium/Electron, labwc frames (synced through wfde-helper).
 - gtk-theme: GTK3 apps (adw-gtk3 / adw-gtk3-dark when installed).
 - icon-theme: Papirus / Papirus-Dark follow the mode if one of them is in use.
 - gtk-3.0/4.0 settings.ini: if they name a theme, it follows too. GTK 3 reads
-  them at startup, and tools that can't use the portal (e.g. the windeco
-  plugin's fallback) look there.
+  them at startup, and tools that can't use the portal look there.
 
 Light mode is written as "prefer-light", not "default": the portal turns
-"default" into "no preference", which apps and the windeco plugin may
-resolve from other hints (such as a dark GTK theme name).
+"default" into "no preference", which apps may resolve from other hints (such as a dark GTK theme name).
 """
 
 import os
@@ -110,10 +108,8 @@ def title_font():
 def _sync_labwc(dark=None):
     """labwc theme name, palette and title font follow GSettings and the
     title font choice. The Rust editor in wfde-helper writes the profile."""
-    from wfde.common.ini import is_labwc
-    if is_labwc():
-        from wfde.common.labwc_config import sync_theme
-        sync_theme()
+    from wfde.common.labwc_config import sync_theme
+    sync_theme()
 
 
 def set_accent(name):

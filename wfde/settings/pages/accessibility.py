@@ -6,8 +6,8 @@ import shutil
 from gi.repository import Adw, Gio, GLib, Gtk
 
 from wfde.settings import widgets as W
-from wfde.settings.widgets import GSetting, IniKey
-from wfde.common.ini import is_labwc, set_options
+from wfde.settings.widgets import GSetting
+from wfde.common.ini import set_options
 
 IFACE = "org.gnome.desktop.interface"
 
@@ -24,11 +24,8 @@ def accessibility():
 
         def set(self, v):
             GSetting(IFACE, "cursor-size").set(int(v))
-            if is_labwc():
-                set_options({"input/cursor_size": int(v),
-                             "input/cursor_theme": GSetting(IFACE, "cursor-theme").get() or "default"})
-            else:
-                IniKey("input/cursor_size", int).set(int(v))
+            set_options({"input/cursor_size": int(v),
+                         "input/cursor_theme": GSetting(IFACE, "cursor-theme").get() or "default"})
     W.combo_row(g, "Mouse pointer size", CursorSize(),
                 [(24, "Default"), (32, "Large"), (48, "Larger"), (64, "Largest")])
     W.switch_row(g, "Animation effects", GSetting(IFACE, "enable-animations"),

@@ -52,7 +52,7 @@ class LabwcSettingsTest(unittest.TestCase):
             self.assertIsInstance(page, Adw.PreferencesPage)
         page = W.page()
         group = W.group(page)
-        row = W.switch_row(group, "Wayfire plugin", W.IniKey("overview/invert", bool, False))
+        row = W.switch_row(group, "Unsupported option", W.IniKey("overview/invert", bool, False))
         self.assertFalse(row.get_sensitive())
         self.assertIn("Unavailable", row.get_subtitle())
         row = W.switch_row(group, "Tap", W.IniKey("input/tap_to_click", bool, False))
@@ -60,17 +60,12 @@ class LabwcSettingsTest(unittest.TestCase):
         self.assertIn("<tap>yes</tap>", self.rc.read_text())
         self.assertEqual(self.labwc.hups(), 1)
 
-    def test_keyboard_defaults_follow_selected_compositor(self):
-        legacy = Path(self.directory.name) / "wayfire.ini"
-        legacy.write_text("[input]\n")
-        for compositor, delay, rate in (("labwc", 600, 25), ("wayfire", 400, 40)):
-            with self.subTest(compositor=compositor), patch.dict(os.environ, {
-                    "WFDE_COMPOSITOR": compositor, "WFDE_WAYFIRE_CONFIG": str(legacy)}):
-                page = devices.keyboard()
-                rows = {w.get_title(): w for w in descendants(page) if isinstance(w, Adw.ActionRow)}
-                for title, expected in (("Repeat delay", delay), ("Repeat rate", rate)):
-                    scale = next(w for w in descendants(rows[title]) if isinstance(w, Gtk.Scale))
-                    self.assertEqual(scale.get_value(), expected)
+    def test_keyboard_defaults_are_labwc_defaults(self):
+        page = devices.keyboard()
+        rows = {w.get_title(): w for w in descendants(page) if isinstance(w, Adw.ActionRow)}
+        for title, expected in (("Repeat delay", 600), ("Repeat rate", 25)):
+            scale = next(w for w in descendants(rows[title]) if isinstance(w, Gtk.Scale))
+            self.assertEqual(scale.get_value(), expected)
         self.assertEqual(self.labwc.hups(), 0)
 
     def test_numeric_controls_restore_persisted_values_after_save_failure(self):
@@ -149,11 +144,10 @@ class LabwcSettingsTest(unittest.TestCase):
             update(row, supported, enabled)
             self.assertEqual(row.get_sensitive(), expected)
 
-    def test_managed_display_enumeration_no_wayfire_ipc(self):
+    def test_display_page_enumerates_through_backend(self):
         output = display.Output({"name": "DP-1", "modes": [
             {"width": 2560, "height": 1440, "refresh": 60, "current": True}]})
         with patch.object(display, "read_outputs", return_value=[output]) as enumerate_outputs, \
-                patch.object(display, "Labwc", side_effect=AssertionError("no display IPC")), \
                 patch.object(system, "night_light_group"):
             page = display.DisplayPage()
             enumerate_outputs.assert_called_once()
@@ -161,10 +155,6 @@ class LabwcSettingsTest(unittest.TestCase):
             self.assertTrue(hasattr(page, "arr"))
             self.assertFalse(page.apply_btn.get_sensitive())
             self.assertTrue(any(isinstance(w, (Adw.SwitchRow, Adw.ComboRow)) for w in descendants(page)))
-            with self.assertRaises(NotImplementedError):
-                display.DisplayPreview([output])
-            with self.assertRaises(NotImplementedError):
-                display.write_outputs([output])
         self.assertEqual(self.labwc.hups(), 0)
 
     def test_theme_updates_labwc_palette(self):

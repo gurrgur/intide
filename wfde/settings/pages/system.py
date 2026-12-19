@@ -11,7 +11,6 @@ from wfde import VERSION
 from wfde.common.config import Config
 from wfde.settings import widgets as W
 from wfde.settings.widgets import ConfigKey, IniKey
-from wfde.common.ini import is_labwc
 
 # ---- night light (shown on the Display page) ----------------------------------------
 
@@ -187,19 +186,6 @@ def notifications():
 
 # ---- power ------------------------------------------------------------------------------
 
-class _DpmsKey(W.Binding):
-    """Screen off is Wayfire's idle plugin; keep shell.json in sync for display."""
-
-    def get(self):
-        v = IniKey("idle/dpms_timeout", int, -1).get()
-        return 0 if v is None or v < 0 else v
-
-    def set(self, value):
-        IniKey("idle/dpms_timeout", int).set(value if value > 0 else -1)
-        IniKey("idle/screensaver_timeout", int).set(-1)
-        Config.get().set("power.screen_off_after", value)
-
-
 def power():
     from wfde.services.power import Power
     pw = Power.get()
@@ -228,7 +214,7 @@ def power():
 
     g = W.group(p, "Screen and sleep")
     W.combo_row(g, "Turn off my screen after",
-                ConfigKey("power.screen_off_after") if is_labwc() else _DpmsKey(), W.TIMEOUTS)
+                ConfigKey("power.screen_off_after"), W.TIMEOUTS)
     W.combo_row(g, "Lock after", ConfigKey("power.lock_after"), W.TIMEOUTS)
     W.combo_row(g, "Put my device to sleep after" + (" (plugged in)" if pw.has_battery else ""),
                 ConfigKey("power.suspend_after"), W.TIMEOUTS)
@@ -245,8 +231,7 @@ def power():
 
 def _overview_controls(p):
     g = W.group(p, "Task view", "Show windows side by side with Super+Tab or a touchpad swipe")
-    if is_labwc():
-        W.switch_row(g, "Enable Task view", IniKey("overview/enabled", bool, True))
+    W.switch_row(g, "Enable Task view", IniKey("overview/enabled", bool, True))
     W.switch_row(g, "Include minimized windows", IniKey("overview/include_minimized", bool, True))
     W.switch_row(g, "Middle-click a window to close it", IniKey("overview/middle_click_close", bool, True))
     W.spin_row(g, "Fingers for touchpad swipes", IniKey("overview/fingers", int, 3), 2, 5, 1)
@@ -259,62 +244,34 @@ def _overview_controls(p):
 
 def multitasking():
     p = W.page()
-    if is_labwc():
-        switcher = W.group(p, "Alt+Tab", "Labwc's native window switcher and previews.")
-        W.combo_row(switcher, "Show windows as", IniKey("labwc/switcher_style", str, "classic"),
-                    [("thumbnail", "Compact preview grid"), ("classic", "Icon and title list")])
-        W.combo_row(switcher, "Windows from", IniKey("labwc/switcher_workspace", str, "current"),
-                    [("current", "This desktop"), ("all", "All desktops")],
-                    subtitle="Minimized windows are included")
-        W.combo_row(switcher, "Displays", IniKey("labwc/switcher_output", str, "all"),
-                    [("all", "All displays"), ("focused", "Only the display I'm using")],
-                    subtitle="The display of the window in focus. Alt+` switches between windows "
-                             "of the app in focus with the same choices.")
-        W.group(p, "Labwc window management",
-                "Wayfire snapping/plugin controls are unavailable. "
-                "Native Super+arrow snapping and Super+Ctrl+arrow desktop bindings remain active. "
-                "Configure native behavior in the labwc rc.xml profile.")
-        controls = W.group(p, "Task view")
-        unavailable = W.group(p, "Task view unavailable",
-                              "The running compositor has not advertised WFDE overview support.")
-        p._overview_controls = controls
-        p._overview_unavailable = unavailable
-        from wfde.common.overview import observe
-        def update(page, supported, enabled):
-            page.remove(page._overview_controls)
-            page._overview_controls = _overview_controls(page) if supported else W.group(page, "Task view")
-            page._overview_controls.set_visible(supported)
-            page._overview_unavailable.set_visible(not supported)
-            page._overview_controls.set_description(
-                "Super+W / Super+Tab or touchpad swipe" if enabled else
-                "Enable Task view to use overview shortcuts and gestures.")
-        observe(p, update)
-        return p
-    g = W.group(p, "Snap windows")
-    W.switch_row(g, "Snap windows", IniKey("snapping/enable_snap", bool, True),
-                 subtitle="Drag a window to a screen edge or corner to snap it")
-    g = W.group(p, "Desktops")
-
-    class Grid(W.Binding):
-        def get(self):
-            return IniKey("core/vwidth", int, 3).get()
-
-        def set(self, v):
-            from wfde.common.ini import set_options
-            set_options({"core/vwidth": int(v), "core/vheight": 1})
-    W.spin_row(g, "Number of desktops", Grid(), 1, 9, 1)
-    W.switch_row(g, "On the taskbar, show only windows of the current desktop",
-                 ConfigKey("taskbar.current_workspace_only"))
-    g = W.group(p, "Alt+Tab")
-    W.combo_row(g, "Show windows as", IniKey("alttab/style", str, "thumbnails"),
-                [("thumbnails", "Live thumbnails"), ("icons", "App icons")])
-    W.switch_row(g, "Alt+Tab shows windows of all desktops", IniKey("alttab/all_workspaces", bool, False))
-    W.switch_row(g, "Alt+Tab includes minimized windows", IniKey("alttab/include_minimized", bool, True))
-    W.spin_row(g, "Delay before showing Alt+Tab (ms)", IniKey("alttab/delay", int, 100), 0, 1000, 10,
-               subtitle="Quick Alt+Tab switches windows without showing the panel")
-
-    _overview_controls(p)
-
+    switcher = W.group(p, "Alt+Tab", "Labwc's native window switcher and previews.")
+    W.combo_row(switcher, "Show windows as", IniKey("labwc/switcher_style", str, "classic"),
+                [("thumbnail", "Compact preview grid"), ("classic", "Icon and title list")])
+    W.combo_row(switcher, "Windows from", IniKey("labwc/switcher_workspace", str, "current"),
+                [("current", "This desktop"), ("all", "All desktops")],
+                subtitle="Minimized windows are included")
+    W.combo_row(switcher, "Displays", IniKey("labwc/switcher_output", str, "all"),
+                [("all", "All displays"), ("focused", "Only the display I'm using")],
+                subtitle="The display of the window in focus. Alt+` switches between windows "
+                         "of the app in focus with the same choices.")
+    W.group(p, "Window management",
+            "Super+arrow snapping and Super+Ctrl+arrow desktop bindings are active. "
+            "Configure native behavior in the labwc rc.xml profile.")
+    controls = W.group(p, "Task view")
+    unavailable = W.group(p, "Task view unavailable",
+                          "The running compositor has not advertised WFDE overview support.")
+    p._overview_controls = controls
+    p._overview_unavailable = unavailable
+    from wfde.common.overview import observe
+    def update(page, supported, enabled):
+        page.remove(page._overview_controls)
+        page._overview_controls = _overview_controls(page) if supported else W.group(page, "Task view")
+        page._overview_controls.set_visible(supported)
+        page._overview_unavailable.set_visible(not supported)
+        page._overview_controls.set_description(
+            "Super+W / Super+Tab or touchpad swipe" if enabled else
+            "Enable Task view to use overview shortcuts and gestures.")
+    observe(p, update)
     return p
 
 
@@ -367,17 +324,6 @@ def _gpus():
     return names
 
 
-def _wayfire_version():
-    if is_labwc():
-        return "labwc"
-    try:
-        import subprocess
-        out = subprocess.run(["wayfire", "--version"], capture_output=True, text=True, timeout=3).stdout
-        return "Wayfire " + out.split()[0].split("-")[0] if out.strip() else "Wayfire"
-    except OSError:
-        return "?"
-
-
 def about():
     p = W.page()
     g = W.group(p, "Device specifications")
@@ -407,7 +353,7 @@ def about():
     W.info_row(g2, "Operating system", osr.get("PRETTY_NAME", "Linux"))
     W.info_row(g2, "Kernel", platform.release())
     W.info_row(g2, "Desktop", f"wfde {VERSION}")
-    W.info_row(g2, "Compositor", _wayfire_version())
+    W.info_row(g2, "Compositor", "labwc")
     W.info_row(g2, "Session", os.environ.get("XDG_SESSION_TYPE", "wayland"))
     copy = Gtk.Button(label="Copy", valign=Gtk.Align.CENTER)
 

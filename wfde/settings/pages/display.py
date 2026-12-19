@@ -1,17 +1,12 @@
 """Display settings: arrangement, resolution, refresh rate, scale,
 orientation, adaptive sync. Previewed through verified native output IPC;
-persisted only after confirmation. Labwc uses an independent rollback watchdog;
-Wayfire uses compositor-owned rollback."""
+persisted only after confirmation, with an independent rollback watchdog."""
 
-import json
 import math
-import shutil
-import subprocess
 
 from gi.repository import Adw, Gdk, GLib, Gtk
 
-from wfde.common.ini import WayfireIni, is_labwc
-from wfde.common.ipc import IPCError, Labwc
+from wfde.common.ipc import IPCError
 from wfde.settings import widgets as W
 
 # 133% and 167% are exact in the fractional-scale protocol (1/120 steps) and
@@ -108,53 +103,11 @@ class Output:
 
 
 def read_outputs():
-    if is_labwc():
-        from wfde.common.display_backend import query
-        try:
-            return [Output(d) for d in query()]
-        except (IPCError, OSError, ValueError, KeyError, TypeError):
-            return None
-    client = Labwc(timeout=5)
+    from wfde.common.display_backend import query
     try:
-        reply = client.call("wfde/list-outputs", retry=False)
-        if not isinstance(reply, dict) or reply.get("result") != "ok" or not isinstance(reply.get("outputs"), list):
-            raise IPCError("Invalid native output list")
-        return [Output(d) for d in reply["outputs"]]
+        return [Output(d) for d in query()]
     except (IPCError, OSError, ValueError, KeyError, TypeError):
-        pass  # Older plugins can still enumerate through output-management.
-    finally:
-        client.close()
-    if not shutil.which("wlr-randr"):
         return None
-    try:
-        out = subprocess.run(["wlr-randr", "--json"], capture_output=True, text=True, timeout=5, check=True).stdout
-        return [Output(d) for d in json.loads(out)]
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        return None
-
-
-def write_outputs(outputs, ini=None):
-    if is_labwc():
-        raise NotImplementedError("Use LabwcPreview to persist confirmed labwc output profiles")
-    ini = ini if ini is not None else WayfireIni()
-    for o in outputs:
-        sec = f"output:{o.name}"
-        if not o.enabled:
-            ini.set(sec, "mode", "off")
-            continue
-        rate = f"@{int(round(o.refresh * 1000))}" if o.refresh > 0 else ""
-        ini.set(sec, "mode", f"{o.width}x{o.height}{rate}")
-        ini.set(sec, "position", f"{int(o.x)},{int(o.y)}")
-        ini.set(sec, "scale", scale_text(o.scale))
-        ini.set(sec, "transform", o.transform)
-        ini.set(sec, "vrr", "true" if o.vrr else "false")
-        ini.set(sec, "hdr", "true" if o.hdr else "false")
-        # HDR is applied to a 10-bit render format (Wayfire option `depth`).
-        if o.hdr:
-            ini.set(sec, "depth", "10")
-        else:
-            ini.remove(sec, "depth")
-    ini.save()
 
 
 def output_request(o):
@@ -162,83 +115,6 @@ def output_request(o):
     return dict(name=o.name, enabled=o.enabled, width=o.width, height=o.height,
                 refresh=int(round(o.refresh * 1000)), x=int(o.x), y=int(o.y), scale=o.scale,
                 transform=transforms.index(o.transform), vrr=o.vrr, hdr=o.hdr)
-
-
-class DisplayPreview:
-    """Wayfire compositor-owned transaction; labwc uses its separate watchdog backend."""
-
-    def __init__(self, outputs, profile_outputs=None):
-        if is_labwc():
-            raise NotImplementedError("Use LabwcPreview for watchdog-managed labwc display previews")
-        self.outputs = outputs
-        self.profile_outputs = profile_outputs if profile_outputs is not None else outputs
-        self.ipc = Labwc(timeout=5)
-        self.ini = None
-        self.original_options = None
-
-    def call(self, action):
-        data = {"action": action}
-        if action == "apply":
-            data["outputs"] = [output_request(o) for o in self.outputs]
-        try:
-            reply = self.ipc.call("wfde/configure-outputs", data, retry=False)
-        except IPCError as error:
-            if "method" in str(error).lower():
-                raise IPCError("Display control needs the updated wfde plugin. Install it and start a new session.") from error
-            raise
-        if not isinstance(reply, dict) or reply.get("result") != "ok":
-            raise IPCError("Invalid display-control reply")
-
-    def persist(self):
-        self.call("check")
-        self.ini = WayfireIni()
-        # Unlike the generic editor, display persistence must not hide read errors.
-        with open(self.ini.path) as config:
-            self.ini.lines = config.read().splitlines()
-        self.original_options = {
-            f"output:{o.name}": {key: self.ini.get(f"output:{o.name}", key)
-                                for key in ("mode", "position", "scale", "transform", "vrr", "hdr",
-                                            "depth")}
-            for o in self.outputs}
-        original_lines = self.ini.lines[:]
-        try:
-            write_outputs(self.outputs, self.ini)
-        except OSError as error:
-            self.ini.lines = original_lines
-            try:
-                self.ini.save()
-            except OSError as restore_error:
-                raise OSError(f"Could not save display config: {error}; could not restore file: {restore_error}") from error
-            raise
-
-    def save_profile(self):
-        from wfde.common.display_profiles import save
-        save([output_request(o) for o in self.profile_outputs])
-
-    def revert(self):
-        errors = []
-        if self.original_options is not None:
-            try:
-                with open(self.ini.path) as config:
-                    self.ini.lines = config.read().splitlines()
-                for section, options in self.original_options.items():
-                    for key, value in options.items():
-                        if value is None:
-                            self.ini.remove(section, key)
-                        else:
-                            self.ini.set(section, key, value)
-                self.ini.save()
-            except OSError as error:
-                errors.append(f"Could not restore display config: {error}")
-        try:
-            self.call("revert")
-        except (IPCError, OSError) as error:
-            errors.append(f"Could not verify display rollback: {error}")
-        if errors:
-            raise IPCError("; ".join(errors))
-
-    def close(self):
-        self.ipc.close()
 
 
 class Arrangement(Gtk.DrawingArea):
@@ -404,15 +280,13 @@ class DisplayPage(Adw.PreferencesPage):
         if not self.outputs:
             g = W.group(self)
             g.add(W.row(Adw.ActionRow, "Can't read display information",
-                                subtitle=("Native output-management helper is needed to list monitors."
-                                          if is_labwc() else "The updated wfde plugin or wlr-randr is needed to list monitors.")))
+                                subtitle="Native output-management helper is needed to list monitors."))
             return
-        if is_labwc():
-            W.group(self, "Preview safety",
-                    "A separate watchdog restores settings if Settings closes or confirmation expires. "
-                    "Compositor crashes, watchdog termination or hardware rollback failures cannot be recovered automatically. "
-                    "Other display managers must be stopped. "
-                    "Confirmed layouts are saved for each connected display combination.")
+        W.group(self, "Preview safety",
+                "A separate watchdog restores settings if Settings closes or confirmation expires. "
+                "Compositor crashes, watchdog termination or hardware rollback failures cannot be recovered automatically. "
+                "Other display managers must be stopped. "
+                "Confirmed layouts are saved for each connected display combination.")
         self._saved = [o.snapshot() for o in self.outputs]
 
         g = W.group(self, "Arrangement", "Drag displays to rearrange them. Select a display to change its settings.")
@@ -463,9 +337,8 @@ class DisplayPage(Adw.PreferencesPage):
                                  subtitle="Adaptive sync (FreeSync / G-Sync compatible) for games and video")
         self.vrr.connect("notify::active", lambda *_: self._set("vrr", self.vrr.get_active()))
         ag.add(self.vrr)
-        if is_labwc():
-            ag.add(vrr_mode_row(self))
-            ag.add(tearing_mode_row(self))
+        ag.add(vrr_mode_row(self))
+        ag.add(tearing_mode_row(self))
         self.hdr = W.row(Adw.SwitchRow, "High dynamic range",
                          subtitle="10-bit output for HDR video; other apps are tone-mapped to it")
         self.hdr.connect("notify::active", lambda *_: self._set("hdr", self.hdr.get_active()))
@@ -499,13 +372,9 @@ class DisplayPage(Adw.PreferencesPage):
         self.orient.set_selected(next((i for i, (t, _) in enumerate(TRANSFORMS) if t == o.transform), 0))
         self.vrr.set_active(o.vrr)
         self.vrr.set_sensitive(o.vrr_available)
-        if is_labwc():
-            self.vrr.set_subtitle("Allow adaptive sync (FreeSync / G-Sync compatible); "
-                                  "hardware support is checked when applying" if o.vrr_available else
-                                  "Compositor does not expose adaptive-sync control")
-        else:
-            self.vrr.set_subtitle("Hardware support is checked when applying" if o.vrr_available else
-                                  "Adaptive sync is unavailable on this display")
+        self.vrr.set_subtitle("Allow adaptive sync (FreeSync / G-Sync compatible); "
+                              "hardware support is checked when applying" if o.vrr_available else
+                              "Compositor does not expose adaptive-sync control")
         self.hdr.set_active(o.hdr)
         self.hdr.set_sensitive(o.hdr_available)
         self.hdr.set_subtitle("10-bit output for HDR video; other apps are tone-mapped to it"
@@ -603,11 +472,8 @@ class DisplayPage(Adw.PreferencesPage):
             return
         preview = None
         try:
-            if is_labwc():
-                from wfde.common.display_backend import LabwcPreview
-                preview = LabwcPreview(self.outputs, [output_request(o) for o in current])
-            else:
-                preview = DisplayPreview(changed, self.outputs)
+            from wfde.common.display_backend import LabwcPreview
+            preview = LabwcPreview(self.outputs, [output_request(o) for o in current])
             preview.call("apply")
         except (IPCError, OSError, ValueError) as error:
             if preview is not None:
@@ -693,7 +559,7 @@ class DisplayPage(Adw.PreferencesPage):
             else:
                 self._finish_preview(preview)
         d.connect("response", response)
-        # Present after Wayfire applied the change (the window may move or rescale).
+        # Present after the compositor applied the change (the window may move or rescale).
         GLib.timeout_add(600, lambda: (d.present(self), False)[1])
 
 
