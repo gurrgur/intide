@@ -48,7 +48,7 @@ frame.
 Theme assets live in `data/labwc/themes/{WFDE,WFDE-Dark}/labwc/` and install under
 `/usr/share/themes/`. Light/dark mode follows GSettings; custom themes are kept.
 Segoe UI is requested when available; fontconfig supplies a fallback otherwise.
-Shadows use labwc's native size/color model, not windeco's exact blur/offset.
+Shadows use labwc's native size/color model.
 Pkgrel 6 antialiases client corners and outlines on GLES2/Pixman SDR outputs,
 compositing only small corner tiles. Native SSD top corners remain unchanged.
 Vulkan, HDR and unsupported formats retain hard clipping; input retains its
@@ -157,9 +157,8 @@ fails, automatic profiles may remain paused rather than racing a pending revert.
 Settings manages outline selection with explicit application IDs or supported
 glob patterns. Native matching is case-insensitive. Exact IDs escape glob
 metacharacters; unrelated labwc rules are preserved. A matching CSD app keeps its
-own titlebar; the compositor adds only the outline/corners/shadow. The outline
-picker API from Wayfire is not available; selection does not pretend to pick a
-window using unsupported IPC.
+own titlebar; the compositor adds only the outline/corners/shadow. Selection does not
+pretend to pick a window by clicking it; labwc has no picker API.
 
 Alt+Tab uses labwc's native thumbnail OSD, with a readable title, matched
 light/dark palette and accent selection. Preview/outline side effects are
@@ -169,15 +168,15 @@ layout, desktop cards and continuous touchpad swipes. WFDE negotiates support
 with the running compositor before exposing the button/settings; stock/older
 compositors keep the unavailable fallback. Labwc desktops switch globally across
 outputs. HDR/Vulkan outputs refuse overview entry rather than showing blank
-previews. See the overview page for safe legacy import and validation limits.
+previews. See the overview page for validation limits.
 
 ## Session and configuration safety
 
-- Existing `~/.config/wfde/wayfire.ini` and `~/.config/labwc` are not overwritten.
+- Existing `~/.config/labwc` is not overwritten.
   WFDE uses `~/.config/wfde/labwc` and preserves existing bindings/preferences.
 - Shell preferences remain in `~/.config/wfde/shell.json`.
 - Environment overrides are parsed data, not executed scripts. Session-owned
-  `LABWC_*`, `WFDE_COMPOSITOR`, `WFDE_LABWC_CONFIG` and session identity variables
+  `LABWC_*`, `WFDE_LABWC_CONFIG` and session identity variables
   cannot be overridden through that file.
 - Systemd services are stopped after compositor exit. The non-systemd supervisor
   owns its fallback process group and prevents shell restart after logout.
@@ -201,7 +200,6 @@ monitor bounds and scroll as needed. Shrinking back to one row also shrinks the
 popup and resets scrolling; the native thumbnail limit does not truncate this list. Opening another flyout/context menu, dragging, unmapping the
 anchor/output or losing the backend cancels it. The ordinary non-grabbing GTK
 popup stays under session-lock surfaces; hovering does not steal keyboard focus.
-Wayfire's existing native preview path is retained when supported.
 
 ## Remaining gaps
 
@@ -209,8 +207,6 @@ Wayfire's existing native preview path is retained when supported.
   fork's [native overview](labwc-overview-port.md) on supported SDR outputs).
 - Per-window workspace metadata/control and geometry unavailable through the
   foreign-toplevel protocol; current-desktop filtering does not invent them.
-- Old kinetic animations and custom Wayfire snapping controller (native labwc
-  switching/snapping remains available).
 - Fully atomic compositor-owned output transactions.
 
 ### Caffeine

@@ -1,8 +1,7 @@
 # Native labwc overview
 
-WFDE's Wayfire `plugin/overview` has been ported into the private labwc fork.
-The legacy plugin remains reference code; labwc does not load it. The packaged
-implementation is `packaging/arch-labwc/0011-overview.patch`.
+WFDE's Task View is a port of its former Wayfire overview plugin into the
+private labwc fork. The packaged implementation is `packaging/arch-labwc/0011-overview.patch`.
 
 ## Ownership and behavior
 

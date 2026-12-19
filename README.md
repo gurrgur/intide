@@ -1,8 +1,8 @@
 # WFDE — experimental labwc desktop
 
-This branch (`experimental/labwc`) ports WFDE's Windows-style GTK 4 / libadwaita
-desktop from Wayfire to [labwc](https://labwc.github.io/).
-**The port is experimental and not feature-equivalent yet.** See
+WFDE is a Windows-style GTK 4 / libadwaita desktop on
+[labwc](https://labwc.github.io/).
+**It is experimental.** See
 [port status and limitations](docs/labwc-port.md) before installing.
 
 ## Desktop
@@ -17,14 +17,11 @@ logind idle-inhibitor support. Manual locking, sleep and lid-close policy stay
 unchanged. It stays on across session restarts and reboots until turned off. It
 requires swayidle 1.9.1+ and does not cancel commands already dispatched.
 
-Window control uses labwc's native foreign-toplevel Wayland protocol rather than
-Wayfire's IPC. Taskbar windows can be grouped, activated, minimized and closed.
+Window control uses labwc's native foreign-toplevel Wayland protocol. Taskbar windows can be grouped, activated, minimized and closed.
 Monitor membership is available; per-window workspace membership is not.
 Current-desktop filtering must not hide windows based on invented metadata.
 
-The old Wayfire plugins are retained as reference, **not loaded by labwc**.
-Compositor-rendered taskbar previews and custom Wayfire snapping remain
-unavailable. The local compositor fork supplies a native, gesture-driven Task
+Compositor-rendered taskbar previews are unavailable. The local compositor fork supplies a native, gesture-driven Task
 View; [overview behavior, configuration and limits](docs/labwc-overview-port.md)
 are documented separately. Stock/older compositors keep Task View disabled. Hovering a running taskbar icon instead opens a scrollable list of
 its windows: click a title to restore/focus it, or its Close button to close it.
@@ -113,12 +110,11 @@ are listed in `packaging/arch/PKGBUILD`: GTK 4, gtk4-layer-shell, libadwaita,
 WirePlumber and Python/PyGObject (Settings) are required. `wlopm` supplies output
 power control for swayidle; `kanshi` manages confirmed display profiles;
 `gtklock` performs session locking/PAM authentication.
-Old Ubuntu/Wayfire packaging is historical and has not been ported on this branch.
 
 ## Session and configuration
 
 - `wfde-session` starts labwc with `~/.config/wfde/labwc` as its private config
-  directory; it does not overwrite `~/.config/labwc` or migrate `wayfire.ini`.
+  directory; it does not overwrite `~/.config/labwc`.
 - Labwc autostart publishes the session environment and starts
   `wfde-session.target`, shell, polkit agent and private kanshi controller.
   Logout stops the services.
@@ -133,8 +129,7 @@ Old Ubuntu/Wayfire packaging is historical and has not been ported on this branc
 - GTK/Chromium/Gecko session styling remains session-scoped; existing user styles
   are preserved. See [GTK 3 styling notes](docs/gtk3-mousepad.md).
 
-`WFDE_COMPOSITOR=labwc` selects the native backend. `WFDE_LABWC_CONFIG` names the
-owned config directory. A new login is required after installation.
+`WFDE_LABWC_CONFIG` names the owned config directory. A new login is required after installation.
 
 ## Shortcuts
 
@@ -167,6 +162,4 @@ meson compile -C build-labwc
 meson test -C build-labwc --print-errorlogs
 ```
 
-Old `native_task_preview.py`, Wayfire rendering tests and bundled-plugin checks
-test the retained Wayfire implementation, not labwc. A passing unit suite does
-not prove animation, multi-monitor hardware behavior or display recovery.
+A passing unit suite does not prove animation, multi-monitor hardware behavior or display recovery.
