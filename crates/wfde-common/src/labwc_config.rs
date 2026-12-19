@@ -951,8 +951,10 @@ impl LabwcConfig {
                 return invalid(format!("Invalid value for labwc/{key}: {value}"));
             }
         }
-        // Alt+Tab from labwc's <default/> bindings carries no filter: bind it here.
-        if value.is_some_and(|v| v != default) {
+        // Alt+Tab from labwc's <default/> bindings carries no filter: bind it
+        // here. Without defaults, a missing Alt+Tab was cleared on purpose.
+        let defaults = self.root.find("keyboard/default").is_some() || self.root.find("keyboard/keybind").is_none();
+        if defaults && value.is_some_and(|v| v != default) {
             let occupied: HashSet<String> = self.root.find_all("keyboard/keybind").iter()
                 .map(|b| canonical_binding(b.attr("key").unwrap_or_default())).collect();
             let keyboard = self.root.child_or_insert("keyboard");
@@ -2683,6 +2685,10 @@ mod tests {
         // Only a modifier alone fires on release.
         c.set_shortcut("start_menu", &["W-x".into()]).unwrap();
         assert_eq!(c.root.find("keyboard/keybind[@key='W-x']").unwrap().attr("onRelease"), None);
+        // A cleared Alt+Tab stays cleared when filters change.
+        c.set_shortcut("next_window", &[]).unwrap();
+        c.set("labwc", "switcher_output", "focused").unwrap();
+        assert!(c.root.find("keyboard/keybind[@key='A-Tab']").is_none());
     }
 
     #[test]
