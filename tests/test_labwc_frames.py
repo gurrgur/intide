@@ -213,7 +213,7 @@ class TitleFontTest(unittest.TestCase):
         fake = type("Cfg", (), {"lookup": lambda self, k, d=None: cfg.get(k, d)})()
         settings = type("S", (), {"get_string": lambda self, k: "Roboto 9"})()
         with patch("wfde.common.config.Config.get", return_value=fake), \
-                patch.object(theme, "_settings", return_value=settings):
+                patch.object(theme, "settings", return_value=settings):
             self.assertEqual(theme.title_font(), "Roboto 9")
             cfg["appearance.title_font_follow"] = False
             self.assertEqual(theme.title_font(), "Inter Bold 11")

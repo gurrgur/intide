@@ -326,7 +326,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
         cfg = FakeConfig()
         with patch('wfde.settings.widgets.Config.get', return_value=cfg), \
                 patch('wfde.common.config.Config.get', return_value=cfg), \
-                patch.object(personalization.theme, '_settings') as settings:
+                patch.object(personalization.theme, 'settings') as settings:
             settings.return_value.get_string.return_value = 'Roboto 9'
             frames = personalization.themes()
             rows = {w.get_title(): w for w in descendants(frames) if isinstance(w, Adw.ActionRow)}
