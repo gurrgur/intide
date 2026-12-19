@@ -151,7 +151,7 @@ const XML: &[((&str, &str), &str)] = &[
     (("input", "kb_repeat_rate"), "keyboard/repeatRate"),
     (("input", "kb_repeat_delay"), "keyboard/repeatDelay"),
     (("input", "kb_numlock_default_state"), "keyboard/numlock"),
-    (("windeco", "shadows"), "theme/dropShadows"),
+    (("labwc", "shadows"), "theme/dropShadows"),
     (("labwc", "corner_radius"), "theme/cornerRadius"),
     (("labwc", "theme_name"), "theme/name"),
     (("labwc", "switcher_style"), "windowSwitcher/osd/@style"),
@@ -1574,7 +1574,7 @@ impl LabwcConfig {
         if removed > 0 {
             self.dirty.insert("rc.xml");
         }
-        for (section, key, value) in [("labwc", "theme_name", "WFDE"), ("windeco", "shadows", "true")] {
+        for (section, key, value) in [("labwc", "theme_name", "WFDE"), ("labwc", "shadows", "true")] {
             if self.get(section, key).is_none() {
                 self.set(section, key, value)?;
             }
@@ -2171,7 +2171,7 @@ mod tests {
         let (dir, mut c) = profile("<labwc_config><!-- mine --><theme><cornerRadius>4</cornerRadius></theme></labwc_config>");
         assert_eq!(c.get("labwc", "corner_radius").as_deref(), Some("4"));
         c.set("labwc", "corner_radius", 8).unwrap();
-        c.set("windeco", "shadows", "true").unwrap();
+        c.set("labwc", "shadows", "true").unwrap();
         c.set("labwc", "switcher_style", "classic").unwrap();
         c.set("input", "kb_numlock_default_state", "true").unwrap();
         c.set("input", "return_pointer", false).unwrap();
@@ -2186,7 +2186,7 @@ mod tests {
         assert!(text.contains("<numlock>on</numlock>"));
         assert!(text.contains("<returnPointer>no</returnPointer>"));
         assert_eq!(c.get("input", "return_pointer").as_deref(), Some("false"));
-        assert_eq!(c.get("windeco", "shadows").as_deref(), Some("true"));
+        assert_eq!(c.get("labwc", "shadows").as_deref(), Some("true"));
         c.remove("labwc", "switcher_style").unwrap();
         assert_eq!(c.get("labwc", "switcher_style"), None);
     }

@@ -80,7 +80,7 @@ class LabwcConfigTest(unittest.TestCase):
         original = ET.parse(self.rc).getroot()
         bindings = [ET.tostring(node) for node in original.findall("keyboard/keybind")]
         set_options({"input/kb_repeat_delay": 500, "input/xkb_layout": "us",
-                     "windeco/shadows": "true", "labwc/border_width": 2})
+                     "labwc/shadows": "true", "labwc/border_width": 2})
         current = ET.parse(self.rc).getroot()
         self.assertEqual([ET.tostring(node) for node in current.findall("keyboard/keybind")], bindings)
         self.assertIsNotNone(current.find("mouse/default"))
@@ -115,7 +115,7 @@ class LabwcConfigTest(unittest.TestCase):
                      "input/xkb_options": "grp:win_space_toggle", "input/cursor_size": 32,
                      "input/cursor_theme": "Adwaita", "labwc/border_width": 3,
                      "labwc/active_border_color": "#123abc", "labwc/corner_radius": 6,
-                     "windeco/shadows": "true"})
+                     "labwc/shadows": "true"})
         environment = (self.directory / "environment").read_text()
         self.assertIn("OTHER=value", environment)
         self.assertIn("# custom", environment)
@@ -125,7 +125,7 @@ class LabwcConfigTest(unittest.TestCase):
         self.assertIn("menu.border.width: 7", (self.directory / "themerc-override").read_text())
         ini = compositor_config()
         self.assertEqual(ini.get("labwc", "border_width"), "3")
-        self.assertEqual(ini.get("windeco", "shadows"), "true")
+        self.assertEqual(ini.get("labwc", "shadows"), "true")
         self.assertEqual(ini.get("input", "xkb_variant"), ",intl")
 
     def test_category_creation_copies_fallback_without_changing_it(self):
@@ -226,9 +226,9 @@ print(accent)
 
     def test_unsupported_and_invalid_values_do_not_mutate(self):
         ini = compositor_config()
-        for section, key, value in [("windeco", "outline_views", "app_id is foo"),
+        for section, key, value in [("labwc", "unknown_option", "x"),
                                     ("overview", "fingers", "3"), ("idle", "dpms_timeout", "10"),
-                                    ("output:DP-1", "scale", "2"), ("windeco", "style", "win11")]:
+                                    ("output:DP-1", "scale", "2"), ("unknown", "style", "win11")]:
             with self.assertRaises(NotImplementedError):
                 ini.set(section, key, value)
         for section, key, value in [("input", "mouse_cursor_speed", "nan"),

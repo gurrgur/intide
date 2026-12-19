@@ -385,7 +385,7 @@ mod tests {
         sync(&dir, true, "red");
         let c = LabwcConfig::open_at(&dir, Some(false)).unwrap();
         assert_eq!(c.get("labwc", "theme_name").as_deref(), Some("Custom"));
-        assert_eq!(c.get("windeco", "shadows").as_deref(), Some("false"));
+        assert_eq!(c.get("labwc", "shadows").as_deref(), Some("false"));
         assert_eq!(c.root.find_text("theme/font/name").as_deref(), Some("My Font"));
         assert_eq!(c.root.find("windowSwitcher").unwrap().attr("preview"), Some("yes"));
         assert_eq!(c.get("labwc", "switcher_style").as_deref(), Some("classic"));
