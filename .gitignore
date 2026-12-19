@@ -1,6 +1,4 @@
-dev/nested.log
 dev/share/overview-validation/
-dev/.nested.pid
 build/
 __pycache__/
 *.pyc
