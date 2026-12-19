@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="880" viewBox="0 0 1120 880" font-family="Inter, Noto Sans, sans-serif">
+<title>Symbolic start icons · 12 proposals</title>
+<defs>
+<g id="loom"><path d="M10.8 3 L19.6 3 A1.4 1.4 0 0 1 21 4.4 L21 6 A1.4 1.4 0 0 1 19.6 7.4 L10.8 7.4 A1.4 1.4 0 0 1 9.4 6 L9.4 4.4 A1.4 1.4 0 0 1 10.8 3 Z" fill-rule="nonzero"/><path d="M21 10.8 L21 19.6 A1.4 1.4 0 0 1 19.6 21 L18 21 A1.4 1.4 0 0 1 16.6 19.6 L16.6 10.8 A1.4 1.4 0 0 1 18 9.4 L19.6 9.4 A1.4 1.4 0 0 1 21 10.8 Z" fill-rule="nonzero"/><path d="M13.2 21 L4.4 21 A1.4 1.4 0 0 1 3 19.6 L3 18 A1.4 1.4 0 0 1 4.4 16.6 L13.2 16.6 A1.4 1.4 0 0 1 14.6 18 L14.6 19.6 A1.4 1.4 0 0 1 13.2 21 Z" fill-rule="nonzero"/><path d="M3 13.2 L3 4.4 A1.4 1.4 0 0 1 4.4 3 L6 3 A1.4 1.4 0 0 1 7.4 4.4 L7.4 13.2 A1.4 1.4 0 0 1 6 14.6 L4.4 14.6 A1.4 1.4 0 0 1 3 13.2 Z" fill-rule="nonzero"/></g>
+<g id="vesper"><path d="M12 1.8 Q13.4 10.6 22.2 12 Q13.4 13.4 12 22.2 Q10.6 13.4 1.8 12 Q10.6 10.6 12 1.8 Z M12 8.8 L15.2 12 L12 15.2 L8.8 12 Z" fill-rule="evenodd"/></g>
+<g id="solstice"><path d="M2.63 12.8 A9.4 9.4 0 1 1 21.37 12.8 Z" fill-rule="nonzero"/><path d="M3.49 14.8 H20.51 A1.2 1.2 0 0 1 20.51 17.2 H3.49 A1.2 1.2 0 0 1 3.49 14.8 Z" fill-rule="nonzero"/><path d="M7.23 19.0 H16.77 A1.1 1.1 0 0 1 16.77 21.2 H7.23 A1.1 1.1 0 0 1 7.23 19.0 Z" fill-rule="nonzero"/></g>
+<g id="kestrel"><path d="M2.0 6.2 C5.8 6.0 9.4 7.6 12.0 10.6 C14.6 7.6 18.2 6.0 22.0 6.2 C19.6 9.8 16.8 12.2 13.8 13.6 L16.2 20.4 L12.0 17.8 L7.8 20.4 L10.2 13.6 C7.2 12.2 4.4 9.8 2.0 6.2 Z" fill-rule="nonzero"/></g>
+<g id="facet"><path d="M12 8.5 L15.03 10.25 L15.03 13.75 L12 15.5 L8.97 13.75 L8.97 10.25 Z" fill-rule="nonzero"/><path d="M13.08 2.82 L20.49 7.1 L20.49 15.65 L16.89 13.57 L16.89 9.18 L13.08 6.98 Z" fill-rule="nonzero"/><path d="M19.4 17.52 L12 21.8 L4.6 17.52 L8.19 15.45 L12 17.65 L15.81 15.45 Z" fill-rule="nonzero"/><path d="M3.51 15.65 L3.51 7.1 L10.92 2.82 L10.92 6.98 L7.11 9.18 L7.11 13.57 Z" fill-rule="nonzero"/></g>
+<g id="meridian"><path d="M12 2.4 A9.6 9.6 0 1 0 12 21.6 A9.6 9.6 0 1 0 12 2.4 Z M12 4.9 A7.1 7.1 0 1 1 12 19.1 A7.1 7.1 0 1 1 12 4.9 Z" fill-rule="evenodd"/><path d="M3.6 10.8 H20.4 V13.2 H3.6 Z" fill-rule="nonzero"/><path d="M12 3.2 A4.7 8.8 0 1 0 12 20.8 A4.7 8.8 0 1 0 12 3.2 Z M12 5.4 A2.6 6.6 0 1 1 12 18.6 A2.6 6.6 0 1 1 12 5.4 Z" fill-rule="evenodd"/></g>
+<g id="prism"><path d="M12 2.4 L21.8 20.2 H2.2 Z M12 7.4 L6.4 17.6 H17.6 Z" fill-rule="evenodd"/><path d="M7.2 15.2 L15.4 10.6 L16.7 12.9 L8.5 17.5 Z" fill-rule="nonzero"/></g>
+<g id="sextant"><path d="M3.84 18.46 A15.4 15.4 0 0 0 20.16 18.46 L18.73 16.17 A12.7 12.7 0 0 1 5.27 16.17 Z" fill-rule="nonzero"/><path d="M9.58 7.29 L4.18 17.44 L6.39 18.61 L11.79 8.46 Z" fill-rule="nonzero"/><path d="M12.21 8.46 L17.61 18.61 L19.82 17.44 L14.42 7.29 Z" fill-rule="nonzero"/><path d="M11.35 8.32 L13.23 21.69 L15.31 21.4 L13.43 8.03 Z" fill-rule="nonzero"/><path d="M12 2.1 A3.3 3.3 0 1 0 12 8.7 A3.3 3.3 0 1 0 12 2.1 Z M12 4.0 A1.4 1.4 0 1 1 12 6.8 A1.4 1.4 0 1 1 12 4.0 Z" fill-rule="evenodd"/></g>
+<g id="vernier"><path d="M3 3 H15.5 V6.6 H6.6 V15.5 H3 Z" fill-rule="nonzero"/><path d="M21 21 H8.5 V17.4 H17.4 V8.5 H21 Z" fill-rule="nonzero"/><path d="M9.4 9.4 H14.6 V14.6 H9.4 Z" fill-rule="nonzero"/></g>
+<g id="astrolabe"><path d="M12 4.4 A8.6 8.6 0 1 0 12 21.6 A8.6 8.6 0 1 0 12 4.4 Z M12 6.8 A6.2 6.2 0 1 1 12 19.2 A6.2 6.2 0 1 1 12 6.8 Z" fill-rule="evenodd"/><path d="M12 6.4 A4.4 4.4 0 1 0 12 15.2 A4.4 4.4 0 1 0 12 6.4 Z M12 8.6 A2.2 2.2 0 1 1 12 13.0 A2.2 2.2 0 1 1 12 8.6 Z" fill-rule="evenodd"/><path d="M10.2 1.8 H13.8 V4.8 H10.2 Z" fill-rule="nonzero"/><path d="M7.2 17.6 L16.4 8.4 L17.9 9.9 L8.7 19.1 Z" fill-rule="nonzero"/></g>
+<g id="halcyon"><path d="M12 4.2 A2.8 2.8 0 1 0 12 9.8 A2.8 2.8 0 1 0 12 4.2 Z" fill-rule="nonzero"/><path d="M2.2 10.4 C5.2 10.4 9.4 12.6 11.2 17.2 L11.2 20.6 C8.4 16.4 5.0 14.4 2.2 13.8 Z" fill-rule="nonzero"/><path d="M21.8 10.4 C18.8 10.4 14.6 12.6 12.8 17.2 L12.8 20.6 C15.6 16.4 19.0 14.4 21.8 13.8 Z" fill-rule="nonzero"/></g>
+<g id="stele"><path d="M7.2 5.4 L10.9 2.2 V17.2 H5.6 Z" fill-rule="nonzero"/><path d="M16.8 5.4 L13.1 2.2 V17.2 H18.4 Z" fill-rule="nonzero"/><path d="M3.4 19.2 H20.6 V21.8 H3.4 Z" fill-rule="nonzero"/></g>
+</defs>
+<rect width="1120" height="880" fill="#f5f6f8"/>
+<text x="48" y="54" font-size="18" fill="#11151c" font-weight="700" letter-spacing="-0.2">Symbolic start icons</text>
+<text x="242" y="54" font-size="13" fill="#6b7485" font-weight="500">12 monochrome marks · 24 px grid · shown at 56 px, 22 px, 16 px</text>
+<line x1="48" y1="74" x2="1072" y2="74" stroke="#dde1e8" stroke-width="1"/>
+<line x1="304" y1="92" x2="304" y2="836" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="560" y1="92" x2="560" y2="836" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="816" y1="92" x2="816" y2="836" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="48" y1="340" x2="1072" y2="340" stroke="#e3e6ec" stroke-width="1"/>
+<line x1="48" y1="588" x2="1072" y2="588" stroke="#e3e6ec" stroke-width="1"/>
+<text x="66" y="118" font-size="11" fill="#8b94a5" font-weight="600">01</text>
+<use xlink:href="#loom" fill="#14181f" transform="translate(176 168) scale(2.33333) translate(-12 -12)"/>
+<text x="176" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Loom</text>
+<text x="176" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Interlocking four-ribbon weave</text>
+<rect x="84" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="176" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#loom" fill="#14181f" transform="translate(113 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#loom" fill="#14181f" transform="translate(151 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#loom" fill="#eef2f8" transform="translate(205 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#loom" fill="#eef2f8" transform="translate(243 291) scale(0.66667) translate(-12 -12)"/>
+<text x="322" y="118" font-size="11" fill="#8b94a5" font-weight="600">02</text>
+<use xlink:href="#vesper" fill="#14181f" transform="translate(432 168) scale(2.33333) translate(-12 -12)"/>
+<text x="432" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Vesper</text>
+<text x="432" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Four-point astroid with diamond aperture</text>
+<rect x="340" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="432" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#vesper" fill="#14181f" transform="translate(369 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#vesper" fill="#14181f" transform="translate(407 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#vesper" fill="#eef2f8" transform="translate(461 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#vesper" fill="#eef2f8" transform="translate(499 291) scale(0.66667) translate(-12 -12)"/>
+<text x="578" y="118" font-size="11" fill="#8b94a5" font-weight="600">03</text>
+<use xlink:href="#solstice" fill="#14181f" transform="translate(688 168) scale(2.33333) translate(-12 -12)"/>
+<text x="688" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Solstice</text>
+<text x="688" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Rising solar disk over horizon bands</text>
+<rect x="596" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="688" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#solstice" fill="#14181f" transform="translate(625 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solstice" fill="#14181f" transform="translate(663 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#solstice" fill="#eef2f8" transform="translate(717 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#solstice" fill="#eef2f8" transform="translate(755 291) scale(0.66667) translate(-12 -12)"/>
+<text x="834" y="118" font-size="11" fill="#8b94a5" font-weight="600">04</text>
+<use xlink:href="#kestrel" fill="#14181f" transform="translate(944 168) scale(2.33333) translate(-12 -12)"/>
+<text x="944" y="228" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Kestrel</text>
+<text x="944" y="247" font-size="11.5" fill="#687283" text-anchor="middle">Swept falcon silhouette</text>
+<rect x="852" y="270" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="944" y="270" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#kestrel" fill="#14181f" transform="translate(881 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#kestrel" fill="#14181f" transform="translate(919 291) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#kestrel" fill="#eef2f8" transform="translate(973 291) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#kestrel" fill="#eef2f8" transform="translate(1011 291) scale(0.66667) translate(-12 -12)"/>
+<text x="66" y="366" font-size="11" fill="#8b94a5" font-weight="600">05</text>
+<use xlink:href="#facet" fill="#14181f" transform="translate(176 416) scale(2.33333) translate(-12 -12)"/>
+<text x="176" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Facet</text>
+<text x="176" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Hexagonal brilliant-cut crystal</text>
+<rect x="84" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="176" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#facet" fill="#14181f" transform="translate(113 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#facet" fill="#14181f" transform="translate(151 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#facet" fill="#eef2f8" transform="translate(205 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#facet" fill="#eef2f8" transform="translate(243 539) scale(0.66667) translate(-12 -12)"/>
+<text x="322" y="366" font-size="11" fill="#8b94a5" font-weight="600">06</text>
+<use xlink:href="#meridian" fill="#14181f" transform="translate(432 416) scale(2.33333) translate(-12 -12)"/>
+<text x="432" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Meridian</text>
+<text x="432" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Sphere with prime meridian and equator</text>
+<rect x="340" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="432" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#meridian" fill="#14181f" transform="translate(369 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#meridian" fill="#14181f" transform="translate(407 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#meridian" fill="#eef2f8" transform="translate(461 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#meridian" fill="#eef2f8" transform="translate(499 539) scale(0.66667) translate(-12 -12)"/>
+<text x="578" y="366" font-size="11" fill="#8b94a5" font-weight="600">07</text>
+<use xlink:href="#prism" fill="#14181f" transform="translate(688 416) scale(2.33333) translate(-12 -12)"/>
+<text x="688" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Prism</text>
+<text x="688" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Equilateral prism with refracted beam</text>
+<rect x="596" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="688" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#prism" fill="#14181f" transform="translate(625 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#prism" fill="#14181f" transform="translate(663 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#prism" fill="#eef2f8" transform="translate(717 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#prism" fill="#eef2f8" transform="translate(755 539) scale(0.66667) translate(-12 -12)"/>
+<text x="834" y="366" font-size="11" fill="#8b94a5" font-weight="600">08</text>
+<use xlink:href="#sextant" fill="#14181f" transform="translate(944 416) scale(2.33333) translate(-12 -12)"/>
+<text x="944" y="476" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Sextant</text>
+<text x="944" y="495" font-size="11.5" fill="#687283" text-anchor="middle">Sixty-degree navigation arc and index</text>
+<rect x="852" y="518" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="944" y="518" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#sextant" fill="#14181f" transform="translate(881 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#sextant" fill="#14181f" transform="translate(919 539) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#sextant" fill="#eef2f8" transform="translate(973 539) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#sextant" fill="#eef2f8" transform="translate(1011 539) scale(0.66667) translate(-12 -12)"/>
+<text x="66" y="614" font-size="11" fill="#8b94a5" font-weight="600">09</text>
+<use xlink:href="#vernier" fill="#14181f" transform="translate(176 664) scale(2.33333) translate(-12 -12)"/>
+<text x="176" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Vernier</text>
+<text x="176" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Interlocking stepped caliper jaws</text>
+<rect x="84" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="176" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#vernier" fill="#14181f" transform="translate(113 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#vernier" fill="#14181f" transform="translate(151 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#vernier" fill="#eef2f8" transform="translate(205 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#vernier" fill="#eef2f8" transform="translate(243 787) scale(0.66667) translate(-12 -12)"/>
+<text x="322" y="614" font-size="11" fill="#8b94a5" font-weight="600">10</text>
+<use xlink:href="#astrolabe" fill="#14181f" transform="translate(432 664) scale(2.33333) translate(-12 -12)"/>
+<text x="432" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Astrolabe</text>
+<text x="432" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Eccentric celestial rings and alidade</text>
+<rect x="340" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="432" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#astrolabe" fill="#14181f" transform="translate(369 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#astrolabe" fill="#14181f" transform="translate(407 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#astrolabe" fill="#eef2f8" transform="translate(461 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#astrolabe" fill="#eef2f8" transform="translate(499 787) scale(0.66667) translate(-12 -12)"/>
+<text x="578" y="614" font-size="11" fill="#8b94a5" font-weight="600">11</text>
+<use xlink:href="#halcyon" fill="#14181f" transform="translate(688 664) scale(2.33333) translate(-12 -12)"/>
+<text x="688" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Halcyon</text>
+<text x="688" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Swept horizon wings and sun disk</text>
+<rect x="596" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="688" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#halcyon" fill="#14181f" transform="translate(625 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#halcyon" fill="#14181f" transform="translate(663 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#halcyon" fill="#eef2f8" transform="translate(717 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#halcyon" fill="#eef2f8" transform="translate(755 787) scale(0.66667) translate(-12 -12)"/>
+<text x="834" y="614" font-size="11" fill="#8b94a5" font-weight="600">12</text>
+<use xlink:href="#stele" fill="#14181f" transform="translate(944 664) scale(2.33333) translate(-12 -12)"/>
+<text x="944" y="724" font-size="16" fill="#11151c" font-weight="700" text-anchor="middle">Stele</text>
+<text x="944" y="743" font-size="11.5" fill="#687283" text-anchor="middle">Split chamfered monolith on plinth</text>
+<rect x="852" y="766" width="92" height="42" fill="#ffffff" stroke="#e2e6ed" stroke-width="1"/>
+<rect x="944" y="766" width="92" height="42" fill="#14181f"/>
+<use xlink:href="#stele" fill="#14181f" transform="translate(881 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#stele" fill="#14181f" transform="translate(919 787) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#stele" fill="#eef2f8" transform="translate(973 787) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#stele" fill="#eef2f8" transform="translate(1011 787) scale(0.66667) translate(-12 -12)"/>
+</svg>
