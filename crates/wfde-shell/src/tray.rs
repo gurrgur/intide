@@ -454,6 +454,14 @@ impl TrayModel {
     }
 }
 
+fn unparent_popover_on_destroy(button: &gtk::Button, popover: Rc<RefCell<Option<gtk::PopoverMenu>>>) {
+    button.connect_destroy(move |_| {
+        if let Some(popover) = popover.borrow_mut().take() {
+            popover.unparent();
+        }
+    });
+}
+
 fn tray_icon(item: &Rc<TrayItem>) -> gtk::Button {
     let button = gtk::Button::new();
     button.add_css_class("tray-icon");
@@ -513,6 +521,7 @@ fn tray_icon(item: &Rc<TrayItem>) -> gtk::Button {
     let id = item.changed.connect(move |_| update());
     let it = item.clone();
     button.connect_destroy(move |_| it.changed.disconnect(id));
+    unparent_popover_on_destroy(&button, popover);
     button
 }
 
@@ -575,5 +584,28 @@ impl Tray {
         }
         self.overflow.set_max_children_per_line(hidden.clamp(1, 4));
         self.chevron.set_visible(hidden > 0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn popover_unparented_when_button_destroyed() {
+        if gtk::init().is_err() {
+            return;
+        }
+        let button = gtk::Button::new();
+        let menu = gio::Menu::new();
+        let popover = gtk::PopoverMenu::from_model(Some(&menu));
+        popover.set_parent(&button);
+        let observer = popover.clone();
+        let holder = Rc::new(RefCell::new(Some(popover)));
+        let retained = holder.clone();
+        unparent_popover_on_destroy(&button, holder);
+        drop(button);
+        assert!(retained.borrow().is_none());
+        assert!(observer.parent().is_none());
     }
 }
