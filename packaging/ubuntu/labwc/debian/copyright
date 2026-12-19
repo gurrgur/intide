@@ -25,6 +25,15 @@ Copyright: 2017-2018 Drew DeVault
            2018-2021 Simon Ser, Simon Zeni
 License: MIT
 
+Files: src/overview.c src/overview-layout.c include/overview.h
+       include/input/overview-gesture.h
+Copyright: 2018 Iliya Bozhinov
+           2026 Marcus Gursch and the WFDE contributors
+License: MIT
+Comment: Ported from WFDE's former Wayfire overview plugin, whose stage
+ rendering derives from Wayfire. The notice is also installed as
+ LICENSE.wayfire.
+
 Files: subprojects/wlroots/*
 Copyright: 2017-2018 Drew DeVault
            2014 Jari Vetoniemi

@@ -25,14 +25,16 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         "wlroots-${_wlroots}.tar.gz::https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${_wlroots}/wlroots-${_wlroots}.tar.gz"
         '0001-wfde.patch'
         'test-overview-gesture.c' 'test-overview-dispatch.h'
-        'test-overview-touch-dispatch.h' 'test-overview-layout.c')
+        'test-overview-touch-dispatch.h' 'test-overview-layout.c'
+        'LICENSE.wayfire')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             'ceda3dbe2751026cd3381dc277f25a5989ce7b665a2fa2a0dc7d08a0f243c98b'
             'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
             'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
             'e212e8d4bee16fc29acd4a0639d1d5d8b36d6586871cd2fde95bb9db5ea4a8bb'
-            '037776ee25360d877c38ceee12e9652191b96832e736b36ae5465cd63ac60afc')
+            '037776ee25360d877c38ceee12e9652191b96832e736b36ae5465cd63ac60afc'
+            '833efb8728c9ee6aacfbe9477ea7d62852a0845c45a5e6d2500b3184ed69ac8b')
 
 prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
@@ -73,4 +75,6 @@ package() {
   # No wlroots shared library/headers: the patched scene ABI remains private.
   DESTDIR="$pkgdir" meson install -C build --no-rebuild --skip-subprojects
   install -Dm644 "wlroots-${_wlroots}/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/wlroots-LICENSE"
+  # The overview is ported from MIT-licensed Wayfire code.
+  install -Dm644 LICENSE.wayfire "$pkgdir/usr/share/licenses/$pkgname/LICENSE.wayfire"
 }

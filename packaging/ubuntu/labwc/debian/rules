@@ -19,6 +19,7 @@ endif
 override_dh_auto_install:
 	DESTDIR=$(CURDIR)/debian/labwc-wfde meson install -C build --no-rebuild --skip-subprojects
 	install -Dm644 subprojects/wlroots/LICENSE debian/labwc-wfde/usr/share/doc/labwc-wfde/wlroots-LICENSE
+	install -Dm644 LICENSE.wayfire debian/labwc-wfde/usr/share/doc/labwc-wfde/LICENSE.wayfire
 
 # A private static subproject must never leak development or runtime artifacts.
 override_dh_missing:
