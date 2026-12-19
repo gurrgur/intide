@@ -23,10 +23,6 @@ foreach check : ['labwc_backend', 'labwc_config', 'labwc_overview', 'labwc_setti
          env: test_env, timeout: 120)
 endforeach
 
-if get_option('plugin')
-    subdir('plugin')
-endif
-
 qt6_plugindir = prefix / get_option('libdir') / 'qt6' / 'plugins'
 qtwidgets = dependency('qt6', modules: ['Widgets'], required: false)
 if qtwidgets.found()
@@ -90,12 +86,6 @@ conf.set('pkgdatadir', pkgdatadir)
 conf.set('libexecdir', libexecdir)
 conf.set('polkit_agent', get_option('polkit_agent'))
 conf.set('python', python.full_path())
-conf.set('wfde_config_backend', '')
-if get_option('plugin')
-    conf.set('wfde_config_backend', plugindir / 'libwfde-config-backend.so')
-    conf.set('wayfire_plugindir', plugindir)
-    conf.set('wayfire_metadatadir', metadatadir)
-endif
 
 # Python package
 install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directories: [
@@ -116,11 +106,6 @@ foreach prog : ['wfde-settings', 'wfde-session', 'wfde-mousepad']
     configure_file(input: 'bin' / prog, output: prog, configuration: conf,
                    install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 endforeach
-if get_option('plugin')
-    configure_file(input: 'bin/wfde-migrate-plugins', output: 'wfde-migrate-plugins',
-                   configuration: conf, install: true, install_dir: bindir,
-                   install_mode: 'rwxr-xr-x')
-endif
 install_data('bin/wfde-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
 install_data('bin/wfde-perf', install_dir: bindir, install_mode: 'rwxr-xr-x')
 install_data('session/wfde-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
@@ -135,10 +120,6 @@ install_subdir('data/caption-icons', install_dir: pkgdatadir)
 install_data('data/color-schemes/WFDELight.colors', 'data/color-schemes/WFDEDark.colors',
              install_dir: datadir / 'color-schemes')
 install_subdir('data/union/styles/wfde-win11', install_dir: datadir / 'union' / 'styles')
-if get_option('plugin')
-    configure_file(input: 'data/wayfire.ini', output: 'wayfire.ini', configuration: conf,
-                   install: true, install_dir: pkgdatadir)
-endif
 install_subdir('data/labwc/themes', install_dir: datadir)
 install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
 install_data('data/libinput/90-wfde-tablet.quirks', install_dir: datadir / 'libinput')

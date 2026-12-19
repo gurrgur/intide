@@ -8,7 +8,6 @@ export PYBUILD_NAME = wfde
 
 override_dh_auto_configure:
 	dh_auto_configure -- \
-		-Dplugin=false \
 		-Dpolkit_agent=/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1
 
 # Run headless unit/native checks; GTK UI and nested compositor checks stay opt-in.

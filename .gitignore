@@ -2,9 +2,6 @@ dev/share/overview-validation/
 build/
 __pycache__/
 *.pyc
-subprojects/*/
-!subprojects/*.wrap
-subprojects/.wraplock
 build-*/
 
 # Packaging output: keep manifests and patches, ignore build tree and binaries.

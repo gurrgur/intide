@@ -29,7 +29,7 @@ build() {
   # in /tmp, which is often a small (quota-limited) tmpfs.
   mkdir -p "$srcdir/tmp"
   export TMPDIR="$srcdir/tmp"
-  arch-meson "$startdir/../.." build --wipe -Dplugin=false
+  arch-meson "$startdir/../.." build --wipe
   meson compile -C build
 }
 

@@ -1,4 +1,4 @@
-/* Protocol checkerboard adapted from tests/fractional_scale.py. */
+/* Protocol checkerboard client for fractional-scale sharpness checks. */
 #define _GNU_SOURCE
 #include <math.h>
 #include <poll.h>

@@ -101,7 +101,7 @@ Generic source build from the repository root (requires Meson, Ninja, C/C++ comp
 files and `wayland-scanner`):
 
 ```sh
-meson setup build-labwc --prefix=/usr -Dplugin=false
+meson setup build-labwc --prefix=/usr
 meson compile -C build-labwc
 # Optional, after reviewing the staged files:
 DESTDIR="$PWD/stage" meson install -C build-labwc

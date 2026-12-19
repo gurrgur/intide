@@ -1,8 +1,0 @@
-<?xml version="1.0"?>
-<wayfire>
-	<plugin name="edge-clamp">
-		<_short>Edge Clamp</_short>
-		<_long>Keeps the pointer slightly further inside the right and bottom screen edges, so that apps based on Chromium/Electron (VS Code, Obsidian, ...) still react to it on the last pixel.</_long>
-		<category>Utility</category>
-	</plugin>
-</wayfire>

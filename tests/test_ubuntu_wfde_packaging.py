@@ -48,7 +48,6 @@ class UbuntuWfdePackagingTest(unittest.TestCase):
 
     def test_build_runs_registered_headless_checks(self):
         rules = (DEBIAN / "rules").read_text()
-        self.assertIn("-Dplugin=false", rules)
         self.assertIn("--with python3", rules)
         self.assertIn("-Dpolkit_agent=/usr/lib/policykit-1-gnome/"
                       "polkit-gnome-authentication-agent-1", rules)

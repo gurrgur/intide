@@ -86,4 +86,4 @@ Description: Windows 10/11 style desktop environment on the labwc compositor
  GTK 4 and libadwaita.
  .
  It includes a managed labwc session, native Wayland window and display
- helpers, and kanshi display profiles. Legacy Wayfire plugins are not built.
+ helpers, and kanshi display profiles.
