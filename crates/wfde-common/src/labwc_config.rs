@@ -23,6 +23,8 @@ const OVERVIEW_MARKER: &str = "wfde:overview-defaults-v1";
 const APP_WINDOWS_MARKER: &str = "wfde:app-windows-binding-v1";
 const TOUCH_KEYBOARD_MARKER: &str = "wfde:touch-keyboard-binding-v1";
 const STYLUS3_MARKER: &str = "wfde:stylus3-map-v1";
+/// Comment opening a custom shortcut's keybind, followed by its name.
+const CUSTOM_SHORTCUT_MARKER: &str = "wfde:custom-shortcut";
 
 /// Window switcher actions whose filters the switcher settings set.
 const SWITCHER_ACTIONS: &[&str] = &["NextWindow", "PreviousWindow", "NextWindowImmediate", "PreviousWindowImmediate"];
@@ -33,6 +35,84 @@ const SWITCHER_ACTIONS: &[&str] = &["NextWindow", "PreviousWindow", "NextWindowI
 const SWITCHER_FILTERS: &[(&str, (&str, &str, &[&str]))] = &[
     ("switcher_workspace", ("workspace", "current", &["current", "all"])),
     ("switcher_output", ("output", "all", &["all", "focused"])),
+];
+
+/// Shortcuts Settings edits: (id, action name, action attributes, keys
+/// data/labwc/rc.xml or the editor binds). A keybind belongs to one when it
+/// holds nothing but that action; switcher filters may be added to it.
+pub const SHORTCUTS: &[(&str, &str, &[(&str, &str)], &[&str])] = &[
+    ("start_menu", "Execute", &[("command", "wfde-ctl start-menu")], &["Super_L", "Super_R"]),
+    ("search", "Execute", &[("command", "wfde-ctl search")], &["W-s"]),
+    ("quick_settings", "Execute", &[("command", "wfde-ctl quick-settings")], &["W-a"]),
+    ("notification_center", "Execute", &[("command", "wfde-ctl notification-center")], &["W-n"]),
+    ("settings", "Execute", &[("command", "wfde-ctl settings")], &["W-i"]),
+    ("run", "Execute", &[("command", "wfde-ctl run")], &["W-r"]),
+    ("power_menu", "Execute", &[("command", "wfde-ctl power-menu")], &["C-A-Delete"]),
+    ("lock", "Execute", &[("command", "wfde-ctl lock")], &["W-l"]),
+    ("task_manager", "Execute", &[("command", "wfde-ctl task-manager")], &["C-S-Escape"]),
+    ("touch_keyboard", "Execute", &[("command", "wfde-ctl touch-keyboard")], &["W-C-o"]),
+    ("file_manager", "Execute", &[("command", "wfde-ctl file-manager")], &["W-e"]),
+    ("terminal", "Execute", &[("command", "wfde-ctl terminal")], &["C-A-t"]),
+    ("screenshot", "Execute", &[("command", "wfde-ctl screenshot")], &["Print"]),
+    ("snip", "Execute", &[("command", "wfde-ctl screenshot area")], &["W-S-s"]),
+    ("close", "Close", &[], &["A-F4"]),
+    ("toggle_maximize", "ToggleMaximize", &[], &[]),
+    ("toggle_fullscreen", "ToggleFullscreen", &[], &[]),
+    ("always_on_top", "ToggleAlwaysOnTop", &[], &[]),
+    ("show_desktop", "ToggleShowDesktop", &[], &["W-d"]),
+    ("task_view", "ToggleOverview", &[], &["W-w", "W-Tab"]),
+    ("next_window", "NextWindow", &[], &["A-Tab"]),
+    ("previous_window", "PreviousWindow", &[], &["A-S-Tab"]),
+    ("next_app_window", "NextWindow", &[("identifier", "current")], &["A-grave"]),
+    ("previous_app_window", "PreviousWindow", &[("identifier", "current")], &["A-S-grave"]),
+    ("snap_left", "SnapToEdge", &[("direction", "left")], &["W-Left"]),
+    ("snap_right", "SnapToEdge", &[("direction", "right")], &["W-Right"]),
+    ("maximize", "Maximize", &[], &["W-Up"]),
+    ("restore", "UnMaximize", &[], &["W-Down"]),
+    ("snap_up_left", "SnapToEdge", &[("direction", "up-left")], &[]),
+    ("snap_up", "SnapToEdge", &[("direction", "up")], &[]),
+    ("snap_up_right", "SnapToEdge", &[("direction", "up-right")], &[]),
+    ("snap_down_left", "SnapToEdge", &[("direction", "down-left")], &[]),
+    ("snap_down", "SnapToEdge", &[("direction", "down")], &[]),
+    ("snap_down_right", "SnapToEdge", &[("direction", "down-right")], &[]),
+    ("previous_desktop", "GoToDesktop", &[("to", "left"), ("wrap", "yes")], &["W-C-Left"]),
+    ("next_desktop", "GoToDesktop", &[("to", "right"), ("wrap", "yes")], &["W-C-Right"]),
+    ("send_previous_desktop", "SendToDesktop", &[("to", "left")], &[]),
+    ("send_next_desktop", "SendToDesktop", &[("to", "right")], &[]),
+    ("previous_display", "MoveToOutput", &[("direction", "left")], &[]),
+    ("next_display", "MoveToOutput", &[("direction", "right")], &[]),
+];
+
+/// labwc's own keybinds, loaded where `<keyboard>` holds `<default/>`
+/// (labwc/include/config/default-bindings.h): (key, action, attributes).
+const LABWC_DEFAULT_KEYBINDS: &[(&str, &str, &[(&str, &str)])] = &[
+    ("A-Tab", "NextWindow", &[]),
+    ("A-S-Tab", "PreviousWindow", &[]),
+    ("W-Return", "Execute", &[("command", "lab-sensible-terminal")]),
+    ("A-F4", "Close", &[]),
+    ("W-a", "ToggleMaximize", &[]),
+    ("W-d", "ToggleShowDesktop", &[]),
+    ("W-Left", "SnapToEdge", &[("direction", "left"), ("combine", "yes")]),
+    ("W-Right", "SnapToEdge", &[("direction", "right"), ("combine", "yes")]),
+    ("W-Up", "SnapToEdge", &[("direction", "up"), ("combine", "yes")]),
+    ("W-Down", "SnapToEdge", &[("direction", "down"), ("combine", "yes")]),
+    ("A-Space", "ShowMenu", &[("menu", "client-menu"), ("atCursor", "no")]),
+    ("XF86AudioLowerVolume", "Execute", &[("command", "pactl set-sink-volume @DEFAULT_SINK@ -5%")]),
+    ("XF86AudioRaiseVolume", "Execute", &[("command", "pactl set-sink-volume @DEFAULT_SINK@ +5%")]),
+    ("XF86AudioMute", "Execute", &[("command", "pactl set-sink-mute @DEFAULT_SINK@ toggle")]),
+    ("XF86MonBrightnessUp", "Execute", &[("command", "brightnessctl set +10%")]),
+    ("XF86MonBrightnessDown", "Execute", &[("command", "brightnessctl set 10%-")]),
+];
+
+/// labwc reads at most 255 bytes of a key; real ones are far shorter.
+const KEY_MAX: usize = 64;
+const CUSTOM_NAME_MAX: usize = 256;
+const CUSTOM_COMMAND_MAX: usize = 4096;
+
+/// Modifier keys bound alone, which fire on release (like Start on Super).
+const MODIFIER_KEYSYMS: &[&str] = &[
+    "Super_L", "Super_R", "Alt_L", "Alt_R", "Control_L", "Control_R", "Shift_L", "Shift_R",
+    "Meta_L", "Meta_R", "Hyper_L", "Hyper_R",
 ];
 
 pub const DEFAULT_OUTLINE_PATTERNS: &[&str] = &[
@@ -431,6 +511,207 @@ pub fn is_glob(pattern: &str) -> bool {
     false
 }
 
+/// What a keybind does, for Settings: a [`SHORTCUTS`] id, the n-th custom
+/// shortcut, one of labwc's own keybinds, or anything else (a user binding);
+/// the last two are described by their command or action.
+#[derive(Clone, Debug, PartialEq)]
+pub enum KeybindOwner {
+    Shortcut(&'static str),
+    Custom(usize),
+    LabwcDefault(String),
+    Other(String),
+}
+
+/// A command run by a key, written by Settings and marked as such. A custom
+/// shortcut without a key is kept but bound to nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CustomShortcut {
+    pub name: String,
+    pub command: String,
+    pub key: Option<String>,
+}
+
+impl CustomShortcut {
+    fn validate(&self) -> Result<()> {
+        let name = self.name.trim();
+        // The name lives in an XML comment, which cannot hold "--".
+        if name.is_empty() || name.len() > CUSTOM_NAME_MAX || name.chars().any(char::is_control) || name.contains("--") {
+            return invalid(format!("Custom shortcut names must be single-line text without \"--\", at most {CUSTOM_NAME_MAX} bytes"));
+        }
+        let command = self.command.trim();
+        if command.is_empty() || command.len() > CUSTOM_COMMAND_MAX || command.chars().any(char::is_control) {
+            return invalid(format!("The command for {name} must be single-line text, at most {CUSTOM_COMMAND_MAX} bytes"));
+        }
+        if let Some(key) = &self.key {
+            validate_key(key)?;
+        }
+        Ok(())
+    }
+
+    /// Parse a keybind; `None` for anything Settings did not write.
+    fn from_element(bind: &Element) -> Option<CustomShortcut> {
+        let mut nodes = significant(bind);
+        let (Some(Node::Comment(marker)), Some(Node::Element(action)), None) = (nodes.next(), nodes.next(), nodes.next()) else {
+            return None;
+        };
+        let name = marker.trim().strip_prefix(CUSTOM_SHORTCUT_MARKER)?.strip_prefix(' ')?.trim();
+        let execute = action.name == "action" && significant(action).next().is_none()
+            && action.attr("name").is_some_and(|n| n.eq_ignore_ascii_case("Execute"))
+            && action.attrs.iter().all(|(k, _)| k == "name" || k == "command");
+        if name.is_empty() || !execute {
+            return None;
+        }
+        Some(CustomShortcut { name: name.to_owned(), command: action.attr("command")?.to_owned(), key: bind.attr("key").map(str::to_owned) })
+    }
+
+    /// Write into a keybind, keeping its other attributes.
+    fn write(&self, bind: &mut Element) {
+        match &self.key {
+            Some(key) => set_key(bind, key),
+            None => {
+                if bind.attr("key").is_some_and(|k| MODIFIER_KEYSYMS.contains(&k)) {
+                    bind.remove_attr("onRelease");
+                }
+                bind.remove_attr("key");
+            }
+        }
+        bind.children = vec![
+            Node::Comment(format!(" {CUSTOM_SHORTCUT_MARKER} {} ", self.name.trim())),
+            Node::Element(Element::with_attrs("action", &[("name", "Execute"), ("command", self.command.trim())])),
+        ];
+    }
+}
+
+/// Set a keybind's key: a modifier alone fires on release (else every
+/// combination with it would fire too), anything else on press.
+fn set_key(bind: &mut Element, key: &str) {
+    let was_modifier = bind.attr("key").is_some_and(|k| MODIFIER_KEYSYMS.contains(&k));
+    bind.set_attr("key", key);
+    if MODIFIER_KEYSYMS.contains(&key) {
+        bind.set_attr("onRelease", "yes");
+    } else if was_modifier {
+        bind.remove_attr("onRelease");
+    }
+}
+
+/// `<action name=... attrs/>`.
+fn default_action(name: &str, attrs: &[(&str, &str)]) -> Element {
+    let mut action = Element::with_attrs("action", &[("name", name)]);
+    for (k, v) in attrs {
+        action.set_attr(k, v);
+    }
+    action
+}
+
+/// Child nodes other than whitespace.
+fn significant(e: &Element) -> impl Iterator<Item = &Node> {
+    e.children.iter().filter(|n| !matches!(n, Node::Text(t) if t.trim().is_empty()))
+}
+
+/// The [`SHORTCUTS`] id of a keybind holding only that shortcut's action.
+fn shortcut_of(bind: &Element) -> Option<&'static str> {
+    let mut nodes = significant(bind);
+    let (Some(Node::Element(action)), None) = (nodes.next(), nodes.next()) else { return None };
+    shortcut_of_action(action)
+}
+
+fn shortcut_of_action(action: &Element) -> Option<&'static str> {
+    let name = action.attr("name")?;
+    if action.name != "action" || significant(action).next().is_some() {
+        return None;
+    }
+    let switcher = SWITCHER_ACTIONS.iter().any(|s| s.eq_ignore_ascii_case(name));
+    SHORTCUTS.iter().find(|(_, wanted, attrs, _)| {
+        name.eq_ignore_ascii_case(wanted)
+            && attrs.iter().all(|(k, v)| action.attr(k) == Some(*v))
+            && action.attrs.iter().all(|(k, _)| {
+                k == "name" || attrs.iter().any(|(a, _)| a == k)
+                    || (switcher && SWITCHER_FILTERS.iter().any(|(_, (f, _, _))| f == k))
+                    // labwc's own snapping keybinds combine directions into corners.
+                    || (k == "combine" && name.eq_ignore_ascii_case("SnapToEdge"))
+            })
+    }).map(|s| s.0)
+}
+
+/// The parts of a labwc key, split as labwc does: "-" separates them, and
+/// an empty part is the minus key ("W--" is Super and minus).
+fn key_parts(key: &str) -> Vec<&str> {
+    if key.is_empty() {
+        return Vec::new(); // g_strsplit("") has no parts.
+    }
+    let parts: Vec<&str> = key.split('-').collect();
+    parts.iter().enumerate().filter_map(|(i, part)| match *part {
+        "" if parts.get(i + 1).is_some_and(|next| next.is_empty()) => None,
+        "" => Some("-"),
+        part => Some(part),
+    }).collect()
+}
+
+fn is_modifier(part: &str) -> bool {
+    matches!(part, "S" | "C" | "A" | "W" | "H" | "M" | "Mod1" | "Mod3" | "Mod4" | "Mod5")
+}
+
+/// A labwc key: modifiers (S, C, A, W, H, M or Mod1/3/4/5) and one keysym
+/// name or character, like "W-S-s", "XF86AudioMute" or "W--". Keysyms are
+/// checked as labwc reads them where libxkbcommon is available.
+pub fn validate_key(key: &str) -> Result<()> {
+    let parts = key_parts(key);
+    let (keysym, mods) = parts.split_last().unwrap_or((&"", &[]));
+    let keysym_ok = !keysym.is_empty() && !is_modifier(keysym)
+        && !keysym.chars().any(|c| c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '&' | '"' | '\''));
+    if key.len() > KEY_MAX || !keysym_ok || !mods.iter().all(|m| is_modifier(m)) {
+        return invalid(format!("Invalid key combination: {key}"));
+    }
+    if xkb().is_some() && keysym_value(keysym).is_none() {
+        return invalid(format!("Unknown key in {key}: {keysym}"));
+    }
+    Ok(())
+}
+
+type KeysymFromName = unsafe extern "C" fn(*const libc::c_char, libc::c_int) -> u32;
+type KeysymMap = unsafe extern "C" fn(u32) -> u32;
+
+/// libxkbcommon, which labwc itself resolves keys with, opened at run time
+/// (no build dependency): xkb_keysym_from_name, xkb_keysym_to_lower and
+/// xkb_utf32_to_keysym.
+fn xkb() -> Option<(KeysymFromName, KeysymMap, KeysymMap)> {
+    static XKB: std::sync::OnceLock<Option<(KeysymFromName, KeysymMap, KeysymMap)>> = std::sync::OnceLock::new();
+    *XKB.get_or_init(|| unsafe {
+        let lib = libc::dlopen(c"libxkbcommon.so.0".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+        if lib.is_null() {
+            eprintln!("wfde: libxkbcommon.so.0 unavailable; keys are compared by name and unknown keys accepted");
+            return None;
+        }
+        let from_name = libc::dlsym(lib, c"xkb_keysym_from_name".as_ptr());
+        let to_lower = libc::dlsym(lib, c"xkb_keysym_to_lower".as_ptr());
+        let from_utf32 = libc::dlsym(lib, c"xkb_utf32_to_keysym".as_ptr());
+        if from_name.is_null() || to_lower.is_null() || from_utf32.is_null() {
+            return None;
+        }
+        Some((
+            std::mem::transmute::<*mut libc::c_void, KeysymFromName>(from_name),
+            std::mem::transmute::<*mut libc::c_void, KeysymMap>(to_lower),
+            std::mem::transmute::<*mut libc::c_void, KeysymMap>(from_utf32),
+        ))
+    })
+}
+
+/// The keysym labwc binds for a name (keybind_create: case-insensitive,
+/// single characters by code point, lowered); `None` when unknown or
+/// libxkbcommon is unavailable.
+fn keysym_value(name: &str) -> Option<u32> {
+    const CASE_INSENSITIVE: libc::c_int = 1;
+    let (from_name, to_lower, from_utf32) = xkb()?;
+    let text = std::ffi::CString::new(name).ok()?;
+    let mut sym = unsafe { from_name(text.as_ptr(), CASE_INSENSITIVE) };
+    let mut chars = name.chars();
+    if let (0, Some(c), None) = (sym, chars.next(), chars.next()) {
+        sym = unsafe { from_utf32(c as u32) };
+    }
+    let sym = unsafe { to_lower(sym) };
+    (sym != 0).then_some(sym)
+}
+
 pub const TITLE_FONT_PLACES: &[&str] = &["ActiveWindow", "InactiveWindow"];
 pub const FONT_WEIGHTS: &[&str] = &[
     "thin", "ultralight", "light", "semilight", "book", "normal", "medium",
@@ -456,22 +737,24 @@ fn is_color(value: &str) -> bool {
     RE.get_or_init(|| Regex::new(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$").unwrap()).is_match(value)
 }
 
-/// Compare native modifier order/case without rewriting user bindings.
+/// A key as labwc compares keybinds, without rewriting user bindings:
+/// modifiers (case-sensitive and anywhere, like labwc's) sorted with their
+/// aliases resolved, then the keysyms labwc resolves the names to ("Prior" and
+/// "Page_Up" are one key). Without libxkbcommon, names compare
+/// case-insensitively and aliases differ.
 pub fn canonical_binding(key: &str) -> String {
-    let folded = key.to_lowercase();
-    let mut parts: Vec<&str> = folded.split('-').collect();
-    let last = parts.pop().unwrap_or_default();
-    // labwc's modifier aliases name the same key: Mod1 is A, Mod3 H, Mod4 W.
-    for part in &mut parts {
-        *part = match *part {
-            "mod1" => "a",
-            "mod3" => "h",
-            "mod4" => "w",
-            other => other,
-        };
-    }
+    let (mods, keysyms): (Vec<&str>, Vec<&str>) = key_parts(key).into_iter().partition(|p| is_modifier(p));
+    // labwc's modifier aliases name the same key: Mod1 is A, Mod3 H, Mod4 W, Mod5 M.
+    let mut parts: Vec<String> = mods.into_iter().map(|part| match part {
+        "Mod1" => "A",
+        "Mod3" => "H",
+        "Mod4" => "W",
+        "Mod5" => "M",
+        other => other,
+    }.to_owned()).collect();
     parts.sort_unstable();
-    parts.push(last);
+    parts.dedup();
+    parts.extend(keysyms.into_iter().map(|k| keysym_value(k).map(|sym| format!("{sym:#x}")).unwrap_or_else(|| k.to_lowercase())));
     parts.join("-")
 }
 
@@ -687,6 +970,319 @@ impl LabwcConfig {
                 }
             }
         }
+        self.dirty.insert("rc.xml");
+        Ok(())
+    }
+
+    /// (attribute, value) of every switcher filter set, for new switcher actions.
+    fn switcher_filters(&self) -> Vec<(&'static str, String)> {
+        SWITCHER_FILTERS.iter()
+            .filter_map(|(_, (attribute, _, _))| self.switcher_filter(attribute).map(|v| (*attribute, v)))
+            .collect()
+    }
+
+    // ---- keyboard shortcuts --------------------------------------------
+
+    /// (index among root children of its keyboard, index in it) of the last
+    /// `<default/>`, after which keybinds replace labwc's own.
+    fn last_default(&self) -> Option<(usize, usize)> {
+        self.root.children.iter().enumerate().rev().find_map(|(ki, n)| match n {
+            Node::Element(k) if k.name == "keyboard" => {
+                k.children.iter().rposition(|c| matches!(c, Node::Element(d) if d.name == "default")).map(|di| (ki, di))
+            }
+            _ => None,
+        })
+    }
+
+    /// labwc loads its own keybinds when the file binds no key at all:
+    /// spell that out as `<default/>` before writing the first one.
+    fn materialize_defaults(&mut self) {
+        let binds_any = self.root.find_all("keyboard/keybind").iter().any(|b| b.attr("key").is_some());
+        if !binds_any && self.last_default().is_none() {
+            let keyboard = self.root.child_or_insert("keyboard");
+            keyboard.children.insert(0, Node::Element(Element::new("default")));
+            self.dirty.insert("rc.xml");
+        }
+    }
+
+    /// The keys labwc binds, as it reads rc.xml: keybinds in document order,
+    /// its own at each `<default/>` (or all of them when the file binds no
+    /// key), the last keybind per key wins and an action-less one unbinds
+    /// it. (key, owner, whether it is one of labwc's own), in file order.
+    /// Keybinds of shortcuts labwc cannot run now count as other bindings.
+    fn effective_keybinds(&self) -> Vec<(String, KeybindOwner, bool)> {
+        let describe = |action: Option<&Element>| {
+            action.and_then(|a| a.attr("command").or(a.attr("name"))).unwrap_or_default().to_owned()
+        };
+        let shortcut = |action: &Element| shortcut_of_action(action).filter(|id| self.supports_shortcut(id));
+        let labwc = |entries: &mut Vec<(String, Option<KeybindOwner>, bool)>| {
+            for (key, name, attrs) in LABWC_DEFAULT_KEYBINDS {
+                let action = default_action(name, attrs);
+                let owner = match shortcut(&action) {
+                    Some(id) => KeybindOwner::Shortcut(id),
+                    None => KeybindOwner::LabwcDefault(describe(Some(&action))),
+                };
+                entries.push((key.to_string(), Some(owner), true));
+            }
+        };
+        let mut entries = Vec::new();
+        let mut custom = 0;
+        for keyboard in self.root.elements().filter(|e| e.name == "keyboard") {
+            for e in keyboard.elements() {
+                if e.name == "default" {
+                    labwc(&mut entries);
+                    continue;
+                }
+                if e.name != "keybind" {
+                    continue;
+                }
+                let is_custom = CustomShortcut::from_element(e).is_some();
+                custom += is_custom as usize;
+                let Some(key) = e.attr("key") else { continue };
+                let action = e.find("action");
+                let owner = if is_custom {
+                    Some(KeybindOwner::Custom(custom - 1))
+                } else if let Some(id) = shortcut_of(e).and_then(|_| action).and_then(shortcut) {
+                    Some(KeybindOwner::Shortcut(id))
+                } else {
+                    action.map(|a| KeybindOwner::Other(describe(Some(a))))
+                };
+                entries.push((key.to_owned(), owner, false));
+            }
+        }
+        if entries.is_empty() {
+            labwc(&mut entries);
+        }
+        let last: HashMap<String, usize> = entries.iter().enumerate().map(|(i, (k, _, _))| (canonical_binding(k), i)).collect();
+        entries.into_iter().enumerate()
+            .filter(|(i, (k, _, _))| last[&canonical_binding(k)] == *i)
+            .filter_map(|(_, (k, owner, labwc))| Some((k, owner?, labwc)))
+            .collect()
+    }
+
+    /// Every key labwc binds (see `effective_keybinds`) and what it does.
+    pub fn keybinds(&self) -> Vec<(String, KeybindOwner)> {
+        self.effective_keybinds().into_iter().map(|(k, owner, _)| (k, owner)).collect()
+    }
+
+    /// The keybind (key as written, owner) binding `key` as labwc compares
+    /// keys, other than `exclude`'s.
+    pub fn conflict(&self, key: &str, exclude: Option<&KeybindOwner>) -> Option<(String, KeybindOwner)> {
+        let wanted = canonical_binding(key);
+        self.keybinds().into_iter().find(|(k, owner)| Some(owner) != exclude && canonical_binding(k) == wanted)
+    }
+
+    /// A shortcut's keys as written, and whether they are its defaults.
+    pub fn shortcut_keys(&self, id: &str) -> (Vec<String>, bool) {
+        let keys: Vec<String> = self.keybinds().into_iter()
+            .filter(|(_, o)| matches!(o, KeybindOwner::Shortcut(s) if *s == id))
+            .map(|(k, _)| k)
+            .collect();
+        let defaults = SHORTCUTS.iter().find(|s| s.0 == id).map(|s| s.3).unwrap_or_default();
+        let set = |keys: &mut dyn Iterator<Item = &str>| keys.map(canonical_binding).collect::<BTreeSet<_>>();
+        let is_default = set(&mut keys.iter().map(String::as_str)) == set(&mut defaults.iter().copied());
+        (keys, is_default)
+    }
+
+    /// Whether a [`SHORTCUTS`] id can be bound now (Task view needs the overview).
+    pub fn supports_shortcut(&self, id: &str) -> bool {
+        SHORTCUTS.iter().any(|s| s.0 == id && (s.1 != "ToggleOverview" || self.supports("overview", "enabled")))
+    }
+
+    /// Unbind a key with an action-less keybind after the last `<default/>`.
+    fn unbind_after_defaults(&mut self, key: &str) {
+        self.materialize_defaults();
+        let (ki, _) = self.last_default().expect("defaults");
+        let Node::Element(keyboard) = &mut self.root.children[ki] else { unreachable!() };
+        keyboard.sub("keybind", &[("key", key)]);
+        self.dirty.insert("rc.xml");
+    }
+
+    /// Unbind one of labwc's own keybinds (not a shortcut's), so another
+    /// shortcut can have its key.
+    pub fn unbind_labwc_default(&mut self, key: &str) -> Result<()> {
+        validate_key(key)?;
+        let wanted = canonical_binding(key);
+        let own = self.effective_keybinds().into_iter()
+            .any(|(k, owner, labwc)| labwc && matches!(owner, KeybindOwner::LabwcDefault(_)) && canonical_binding(&k) == wanted);
+        if !own {
+            return invalid(format!("{key} is not one of labwc's own key bindings"));
+        }
+        self.unbind_after_defaults(key);
+        Ok(())
+    }
+
+    /// Make Settings' keybinds for these keys (canonical) win as labwc
+    /// reads them: drop action-less keybinds for them, and move those a
+    /// later `<default/>` would replace right behind the last one.
+    fn settle_keybinds(&mut self, keys: &HashSet<String>) {
+        let default_keys: HashSet<String> = LABWC_DEFAULT_KEYBINDS.iter().map(|d| canonical_binding(d.0)).collect();
+        let last = self.last_default();
+        let mut moved = Vec::new();
+        for (ki, node) in self.root.children.iter_mut().enumerate() {
+            let Node::Element(keyboard) = node else { continue };
+            if keyboard.name != "keyboard" {
+                continue;
+            }
+            let mut ci = 0;
+            keyboard.children.retain(|n| {
+                let before = last.is_some_and(|(dki, di)| ki < dki || (ki == dki && ci < di));
+                ci += 1;
+                let Node::Element(b) = n else { return true };
+                let Some(key) = b.attr("key").map(canonical_binding).filter(|k| b.name == "keybind" && keys.contains(k)) else {
+                    return true;
+                };
+                if b.find("action").is_none() {
+                    return false;
+                }
+                let mine = shortcut_of(b).is_some() || CustomShortcut::from_element(b).is_some();
+                if before && mine && default_keys.contains(&key) {
+                    moved.push(Node::Element(b.clone()));
+                    return false;
+                }
+                true
+            });
+        }
+        if let (false, Some((ki, di))) = (moved.is_empty(), self.last_default()) {
+            let Node::Element(keyboard) = &mut self.root.children[ki] else { unreachable!() };
+            keyboard.children.splice(di + 1..di + 1, moved);
+        }
+    }
+
+    /// Bind a shortcut to these keys; none disables it. Its last keybind for
+    /// a key that stays is kept as it is; new keys copy the first keybind's
+    /// attributes and place. labwc's own keybinds of the shortcut are
+    /// unbound with an action-less keybind, and its keybinds go where labwc
+    /// keeps them.
+    pub fn set_shortcut(&mut self, id: &str, keys: &[String]) -> Result<()> {
+        let Some(&(id, action, attrs, _)) = SHORTCUTS.iter().find(|s| s.0 == id) else {
+            return invalid(format!("Unknown shortcut: {id}"));
+        };
+        if !self.supports_shortcut(id) {
+            return Err(Error::Unsupported(format!("The {id} shortcut is unavailable with labwc")));
+        }
+        let mut wanted: Vec<(&str, String)> = Vec::new();
+        for key in keys {
+            validate_key(key)?;
+            let canonical = canonical_binding(key);
+            if !wanted.iter().any(|(_, c)| *c == canonical) {
+                wanted.push((key, canonical));
+            }
+        }
+        let wanted_keys: HashSet<String> = wanted.iter().map(|(_, c)| c.clone()).collect();
+        self.materialize_defaults();
+        let effective = self.effective_keybinds();
+        // The last of the shortcut's keybinds per key is the one labwc keeps.
+        let mut last = HashMap::new();
+        for (ki, node) in self.root.children.iter().enumerate() {
+            let Node::Element(keyboard) = node else { continue };
+            for (ci, child) in keyboard.children.iter().enumerate() {
+                if let Node::Element(b) = child {
+                    if keyboard.name == "keyboard" && b.name == "keybind" && shortcut_of(b) == Some(id) {
+                        last.insert(canonical_binding(b.attr("key").unwrap_or_default()), (ki, ci));
+                    }
+                }
+            }
+        }
+        let filters = self.switcher_filters();
+        let mut first = None;
+        let mut kept = HashSet::new();
+        let mut removed = Vec::new();
+        for (ki, node) in self.root.children.iter_mut().enumerate() {
+            let Node::Element(keyboard) = node else { continue };
+            if keyboard.name != "keyboard" {
+                continue;
+            }
+            let (mut ci, mut index) = (0, 0);
+            keyboard.children.retain(|n| {
+                let here = (ki, ci);
+                ci += 1;
+                let keep = match n {
+                    Node::Element(b) if b.name == "keybind" && shortcut_of(b) == Some(id) => {
+                        let key = b.attr("key").map(canonical_binding);
+                        let keep = key.as_ref().is_some_and(|k| wanted_keys.contains(k) && last.get(k) == Some(&here));
+                        if keep {
+                            kept.insert(key.unwrap());
+                        } else if let Some(key) = b.attr("key") {
+                            removed.push(key.to_owned());
+                        }
+                        first.get_or_insert_with(|| (ki, index + keep as usize, b.clone()));
+                        keep
+                    }
+                    _ => true,
+                };
+                index += keep as usize;
+                keep
+            });
+        }
+        let (ki, mut at, template) = match first {
+            Some(found) => found,
+            None => {
+                let mut bind = Element::new("keybind");
+                let element = bind.push(default_action(action, attrs));
+                if SWITCHER_ACTIONS.contains(&action) {
+                    for (k, v) in &filters {
+                        element.set_attr(k, v);
+                    }
+                }
+                let len = self.root.child_or_insert("keyboard").children.len();
+                (self.root.position("keyboard").expect("keyboard"), len, bind)
+            }
+        };
+        let Node::Element(keyboard) = &mut self.root.children[ki] else { unreachable!() };
+        for (key, _) in wanted.iter().filter(|(_, c)| !kept.contains(c)) {
+            let mut bind = template.clone();
+            set_key(&mut bind, key);
+            keyboard.children.insert(at, Node::Element(bind));
+            at += 1;
+        }
+        for (key, owner, labwc) in effective {
+            if labwc && owner == KeybindOwner::Shortcut(id) && !wanted_keys.contains(&canonical_binding(&key)) {
+                self.unbind_after_defaults(&key);
+            }
+        }
+        self.settle_keybinds(&wanted_keys);
+        // Without any key bound, labwc would load its own keybinds again.
+        let binds_any = self.root.find_all("keyboard/keybind").iter().any(|b| b.attr("key").is_some());
+        if let (false, None, Some(key)) = (binds_any, self.last_default(), removed.first()) {
+            self.root.child_or_insert("keyboard").sub("keybind", &[("key", key)]);
+        }
+        self.dirty.insert("rc.xml");
+        Ok(())
+    }
+
+    /// Custom shortcuts in file order.
+    pub fn custom_shortcuts(&self) -> Vec<CustomShortcut> {
+        self.root.find_all("keyboard/keybind").into_iter().filter_map(CustomShortcut::from_element).collect()
+    }
+
+    /// Replace the custom shortcuts: the n-th is written over the n-th
+    /// existing one (keeping its place and other attributes), extra ones are
+    /// removed, new ones appended; one a `<default/>` would replace moves
+    /// behind it. Other keybinds are never touched.
+    pub fn set_custom_shortcuts(&mut self, shortcuts: &[CustomShortcut]) -> Result<()> {
+        for s in shortcuts {
+            s.validate()?;
+        }
+        self.materialize_defaults();
+        let mut n = 0;
+        for keyboard in self.root.elements_mut().filter(|e| e.name == "keyboard") {
+            keyboard.children.retain_mut(|node| {
+                let Node::Element(bind) = node else { return true };
+                if bind.name != "keybind" || CustomShortcut::from_element(bind).is_none() {
+                    return true;
+                }
+                n += 1;
+                shortcuts.get(n - 1).map(|s| s.write(bind)).is_some()
+            });
+        }
+        if shortcuts.len() > n {
+            let keyboard = self.root.child_or_insert("keyboard");
+            for s in &shortcuts[n..] {
+                s.write(keyboard.sub("keybind", &[]));
+            }
+        }
+        self.settle_keybinds(&shortcuts.iter().filter_map(|s| s.key.as_deref()).map(canonical_binding).collect());
         self.dirty.insert("rc.xml");
         Ok(())
     }
@@ -1027,9 +1623,7 @@ impl LabwcConfig {
         if self.root.has_comment(APP_WINDOWS_MARKER) {
             return;
         }
-        let filters: Vec<(&str, String)> = SWITCHER_FILTERS.iter()
-            .filter_map(|(_, (attribute, _, _))| self.switcher_filter(attribute).map(|v| (*attribute, v)))
-            .collect();
+        let filters = self.switcher_filters();
         let occupied: HashSet<String> = self.root.find_all("keyboard/keybind").iter()
             .map(|b| canonical_binding(b.attr("key").unwrap_or_default())).collect();
         let keyboard = self.root.child_or_insert("keyboard");
@@ -1934,6 +2528,9 @@ mod tests {
         assert_eq!(canonical_binding("Mod1-S-grave"), canonical_binding("S-A-grave"));
         assert_eq!(canonical_binding("Mod4-Tab"), canonical_binding("W-Tab"));
         assert_ne!(canonical_binding("A-Tab"), canonical_binding("W-Tab"));
+        assert_eq!(canonical_binding("Mod5-x"), canonical_binding("M-x"));
+        assert_eq!(canonical_binding("S-W--"), canonical_binding("W-S--"));
+        assert_eq!(canonical_binding("W-"), canonical_binding("W--"));
     }
 
     #[test]
@@ -2006,6 +2603,276 @@ mod tests {
 
     #[test]
     fn canonical() {
-        assert_eq!(canonical_binding("W-S-a"), canonical_binding("s-w-A"));
+        assert_eq!(canonical_binding("W-S-a"), canonical_binding("S-W-a"));
+        // labwc modifiers are case-sensitive ("s" and "w" are keys) and go anywhere.
+        assert_ne!(canonical_binding("W-S-a"), canonical_binding("s-w-A"));
+        assert_eq!(canonical_binding("w-W"), canonical_binding("W-w"));
+        assert_eq!(canonical_binding("W---"), canonical_binding("W--"));
+        assert_eq!(canonical_binding("W-S-W-a"), canonical_binding("W-S-a"));
+        if xkb().is_some() {
+            // Keys compare as the keysyms labwc resolves.
+            assert_eq!(canonical_binding("W--"), canonical_binding("W-minus"));
+            assert_eq!(canonical_binding("A-Prior"), canonical_binding("A-Page_Up"));
+            assert_eq!(canonical_binding("W-Return"), canonical_binding("W-return"));
+            assert_ne!(canonical_binding("W-KP_7"), canonical_binding("W-KP_Home"));
+            assert!(validate_key("W-NoSuchKey").is_err());
+            assert!(validate_key("W-\u{f6}").is_ok());
+        }
+        assert!(validate_key(&format!("W-{}", "a".repeat(KEY_MAX))).is_err());
+    }
+
+    const KEYBINDS: &str = r#"<labwc_config><keyboard>
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="wfde-ctl start-menu" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="wfde-ctl file-manager" /></keybind>
+    <keybind key="A-Tab"><action name="NextWindow" workspace="all" /></keybind>
+    <keybind key="A-grave"><action name="NextWindow" identifier="current" workspace="all" /></keybind>
+    <keybind key="W-x"><action name="Execute" command="wfde-ctl file-manager" /><action name="Raise" /></keybind>
+    <keybind key="W-S-e"><!-- wfde:custom-shortcut Editor --><action name="Execute" command="gedit" /></keybind>
+    <keybind key="S-W-a"><action name="Execute" command="mine" /></keybind>
+</keyboard></labwc_config>"#;
+
+    #[test]
+    fn keybind_owners_and_conflicts() {
+        let (_d, c) = profile(KEYBINDS);
+        let owners = c.keybinds();
+        assert_eq!(owners[0], ("Super_L".into(), KeybindOwner::Shortcut("start_menu")));
+        assert_eq!(owners[1], ("W-e".into(), KeybindOwner::Shortcut("file_manager")));
+        // Switcher filters do not hide a shortcut; other attributes tell actions apart.
+        assert_eq!(owners[2].1, KeybindOwner::Shortcut("next_window"));
+        assert_eq!(owners[3].1, KeybindOwner::Shortcut("next_app_window"));
+        // Several actions are a user binding, not the file manager shortcut.
+        assert_eq!(owners[4].1, KeybindOwner::Other("wfde-ctl file-manager".into()));
+        assert_eq!(owners[5].1, KeybindOwner::Custom(0));
+        assert_eq!(owners[6].1, KeybindOwner::Other("mine".into()));
+        // Conflicts compare keys as labwc reads them.
+        assert_eq!(canonical_binding(&owners[6].0), canonical_binding("W-S-a"));
+        assert_eq!(c.conflict("W-S-a", None), Some(("S-W-a".into(), KeybindOwner::Other("mine".into()))));
+        assert_eq!(c.conflict("W-e", Some(&KeybindOwner::Shortcut("file_manager"))), None);
+        assert_eq!(c.conflict("W-S-e", None).unwrap().1, KeybindOwner::Custom(0));
+        assert_eq!(c.custom_shortcuts(), vec![CustomShortcut { name: "Editor".into(), command: "gedit".into(), key: Some("W-S-e".into()) }]);
+    }
+
+    #[test]
+    fn set_shortcut_replaces_only_its_keybinds() {
+        let (dir, mut c) = profile(KEYBINDS);
+        c.set_shortcut("file_manager", &["W-f".into()]).unwrap();
+        c.set_shortcut("next_window", &["W-Tab".into(), "A-Tab".into()]).unwrap();
+        c.set_shortcut("start_menu", &["Super_R".into()]).unwrap();
+        c.save_with(false).unwrap();
+        let text = fs::read_to_string(dir.path().join("rc.xml")).unwrap();
+        assert!(!text.contains("key=\"W-e\""));
+        // In place, keeping attributes and filters.
+        assert!(text.contains(r#"<keybind key="Super_R" onRelease="yes"><action name="Execute" command="wfde-ctl start-menu" /></keybind>
+    <keybind key="W-f">"#));
+        assert!(text.contains(r#"<keybind key="A-Tab"><action name="NextWindow" workspace="all" /></keybind><keybind key="W-Tab"><action name="NextWindow" workspace="all" /></keybind>"#));
+        // User bindings are untouched.
+        assert!(text.contains(r#"<keybind key="W-x"><action name="Execute" command="wfde-ctl file-manager" /><action name="Raise" /></keybind>"#));
+        assert!(text.contains("key=\"S-W-a\""));
+
+        // Disabled, then bound again from scratch with the current filters.
+        c.set_shortcut("next_window", &[]).unwrap();
+        assert!(!c.keybinds().iter().any(|(_, o)| *o == KeybindOwner::Shortcut("next_window")));
+        c.set_shortcut("next_window", &["A-Tab".into()]).unwrap();
+        c.set_shortcut("toggle_fullscreen", &["W-S-Return".into()]).unwrap();
+        c.set_shortcut("start_menu", &["Super_L".into()]).unwrap();
+        let binds = c.root.find_all("keyboard/keybind");
+        let tab = binds.iter().find(|b| b.attr("key") == Some("A-Tab")).unwrap();
+        assert_eq!(tab.find("action").unwrap().attrs, [("name".to_owned(), "NextWindow".to_owned()), ("workspace".to_owned(), "all".to_owned())]);
+        assert!(binds.iter().any(|b| b.attr("key") == Some("W-S-Return") && b.find("action[@name='ToggleFullscreen']").is_some()));
+        assert_eq!(c.keybinds()[0], ("Super_L".into(), KeybindOwner::Shortcut("start_menu")));
+        // Only a modifier alone fires on release.
+        c.set_shortcut("start_menu", &["W-x".into()]).unwrap();
+        assert_eq!(c.root.find("keyboard/keybind[@key='W-x']").unwrap().attr("onRelease"), None);
+    }
+
+    #[test]
+    fn set_shortcut_validates() {
+        let (_d, mut c) = profile("<labwc_config/>");
+        for bad in ["", "w-e", "W-e f", "W-<e>", "X-e", "W-e\"", "W-S", "A", "W-\u{1}", "e-W"] {
+            assert!(matches!(c.set_shortcut("search", &[bad.into()]), Err(Error::Invalid(_))), "{bad}");
+        }
+        assert!(matches!(c.set_shortcut("bogus", &[]), Err(Error::Invalid(_))));
+        for good in ["Print", "XF86AudioMute", "W-C-A-S-KP_7", "Mod4-1", "W--", "W-", "W-ö"] {
+            validate_key(good).unwrap();
+        }
+        c.set_shortcut("task_view", &["W-Tab".into()]).unwrap();
+        c.overview_available = Some(false);
+        assert!(!c.supports_shortcut("task_view"));
+        assert!(matches!(c.set_shortcut("task_view", &[]), Err(Error::Unsupported(_))));
+    }
+
+    #[test]
+    fn custom_shortcuts_round_trip() {
+        let (dir, mut c) = profile(KEYBINDS);
+        let editor = CustomShortcut { name: "Editor".into(), command: "gedit --new".into(), key: None };
+        let notes = CustomShortcut { name: "Notes".into(), command: "wfde-ctl search".into(), key: Some("W-C-n".into()) };
+        c.set_custom_shortcuts(&[editor.clone(), notes.clone()]).unwrap();
+        c.save_with(false).unwrap();
+        assert_eq!(c.custom_shortcuts(), vec![editor, notes.clone()]);
+        let text = fs::read_to_string(dir.path().join("rc.xml")).unwrap();
+        // The first keeps its place; disabled means no key.
+        assert!(text.contains(r#"<keybind><!-- wfde:custom-shortcut Editor --><action name="Execute" command="gedit --new" /></keybind>
+    <keybind key="S-W-a">"#));
+        // A command shared with a built-in shortcut stays custom.
+        assert_eq!(c.keybinds().last().unwrap().1, KeybindOwner::Custom(1));
+        let super_alone = CustomShortcut { key: Some("Super_L".into()), ..notes.clone() };
+        c.set_custom_shortcuts(&[super_alone]).unwrap();
+        assert_eq!(c.root.find("keyboard/keybind[@key='Super_L']").unwrap().attr("onRelease"), Some("yes"));
+        c.set_custom_shortcuts(&[CustomShortcut { key: None, ..notes.clone() }]).unwrap();
+        c.set_custom_shortcuts(&[notes.clone()]).unwrap();
+        assert_eq!(c.root.find("keyboard/keybind[@key='W-C-n']").unwrap().attr("onRelease"), None);
+        c.set_custom_shortcuts(&[notes.clone()]).unwrap();
+        assert_eq!(c.custom_shortcuts(), vec![notes.clone()]);
+        assert_eq!(c.root.find_all("keyboard/keybind").len(), 7);
+        for bad in [
+            CustomShortcut { name: "a--b".into(), ..notes.clone() },
+            CustomShortcut { name: " ".into(), ..notes.clone() },
+            CustomShortcut { command: "a\nb".into(), ..notes.clone() },
+            CustomShortcut { name: "a\u{1b}b".into(), ..notes.clone() },
+            CustomShortcut { key: Some("W-S".into()), ..notes.clone() },
+        ] {
+            assert!(matches!(c.set_custom_shortcuts(&[bad]), Err(Error::Invalid(_))));
+        }
+        c.set_custom_shortcuts(&[]).unwrap();
+        assert!(c.custom_shortcuts().is_empty());
+        assert_eq!(c.root.find_all("keyboard/keybind").len(), 6);
+    }
+
+    #[test]
+    fn shipped_bindings_are_shortcuts() {
+        let rc = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/labwc/rc.xml")).unwrap();
+        let (_d, mut c) = profile(&rc);
+        c.initialize_overview();
+        let owners = c.keybinds();
+        for (id, _, _, defaults) in SHORTCUTS {
+            let keys: Vec<&str> = owners.iter().filter(|(_, o)| *o == KeybindOwner::Shortcut(id)).map(|(k, _)| k.as_str()).collect();
+            assert_eq!(keys, *defaults, "{id}");
+        }
+    }
+
+    #[test]
+    fn unsupported_shortcut_keys_are_other_bindings() {
+        let (_d, mut c) = profile(r#"<labwc_config><keyboard><keybind key="W-Tab"><action name="ToggleOverview" /></keybind></keyboard></labwc_config>"#);
+        assert_eq!(c.keybinds()[0].1, KeybindOwner::Shortcut("task_view"));
+        c.overview_available = Some(false);
+        assert_eq!(c.keybinds()[0].1, KeybindOwner::Other("ToggleOverview".into()));
+        assert_eq!(c.conflict("W-Tab", None).unwrap().1, KeybindOwner::Other("ToggleOverview".into()));
+    }
+
+    #[test]
+    fn set_shortcut_keeps_binds_and_dedupes() {
+        let (_d, mut c) = profile(r#"<labwc_config><keyboard>
+<keybind key="W-w" allowWhenLocked="yes"><action name="ToggleOverview" /></keybind>
+</keyboard><keyboard>
+<keybind key="W-Tab" overrideInhibition="yes"><action name="ToggleOverview" /></keybind>
+</keyboard></labwc_config>"#);
+        c.set_shortcut("task_view", &["W-o".into(), "W-Tab".into(), "Mod4-Tab".into(), "W-o".into()]).unwrap();
+        let binds = c.root.find_all("keyboard/keybind");
+        let keys: Vec<_> = binds.iter().map(|b| b.attr("key").unwrap()).collect();
+        assert_eq!(keys, ["W-o", "W-Tab"]);
+        // The kept bind keeps its own attributes in the second keyboard; new keys copy the first.
+        assert_eq!(binds[1].attr("overrideInhibition"), Some("yes"));
+        assert_eq!(binds[0].attr("allowWhenLocked"), Some("yes"));
+        assert_eq!(c.shortcut_keys("task_view"), (vec!["W-o".into(), "W-Tab".into()], false));
+        c.set_shortcut("task_view", &["W-Tab".into(), "W-w".into()]).unwrap();
+        assert!(c.shortcut_keys("task_view").1);
+    }
+
+    #[test]
+    fn labwc_default_keybinds() {
+        let (_d, mut c) = profile(r#"<labwc_config><keyboard><default /><keybind key="W-a"><action name="Execute" command="wfde-ctl quick-settings" /></keybind></keyboard></labwc_config>"#);
+        let owners = c.keybinds();
+        // labwc's own keybinds count, unless a later keybind has the key.
+        assert!(owners.contains(&("A-F4".into(), KeybindOwner::Shortcut("close"))));
+        assert!(owners.contains(&("W-Left".into(), KeybindOwner::Shortcut("snap_left"))));
+        assert!(owners.contains(&("W-Return".into(), KeybindOwner::LabwcDefault("lab-sensible-terminal".into()))));
+        assert_eq!(owners.iter().filter(|(k, _)| k == "W-a").collect::<Vec<_>>(), [&("W-a".into(), KeybindOwner::Shortcut("quick_settings"))]);
+        assert_eq!(c.conflict("A-Space", None).unwrap().1, KeybindOwner::LabwcDefault("ShowMenu".into()));
+        assert_eq!(c.shortcut_keys("snap_left"), (vec!["W-Left".into()], true));
+        // Disabling unbinds labwc's keybind after <default/>.
+        c.set_shortcut("close", &[]).unwrap();
+        assert_eq!(c.shortcut_keys("close").0, Vec::<String>::new());
+        assert!(c.conflict("A-F4", None).is_none());
+        let keyboard = c.root.find("keyboard").unwrap();
+        assert!(matches!(keyboard.children.last(), Some(Node::Element(b)) if b.attr("key") == Some("A-F4") && b.children.is_empty()));
+        // Binding it again drops that, after <default/> so it wins.
+        c.set_shortcut("close", &["A-F4".into()]).unwrap();
+        let keyboard = c.root.find("keyboard").unwrap();
+        let names: Vec<_> = keyboard.elements().map(|e| (e.name.as_str(), e.attr("key"))).collect();
+        assert_eq!(names, [("default", None), ("keybind", Some("W-a")), ("keybind", Some("A-F4"))]);
+        assert_eq!(c.shortcut_keys("close"), (vec!["A-F4".into()], true));
+        // One of labwc's own keybinds is unbound for another shortcut's key.
+        assert!(c.unbind_labwc_default("A-F4").is_err());
+        c.unbind_labwc_default("W-Return").unwrap();
+        assert!(c.conflict("W-Return", None).is_none());
+        c.set_custom_shortcuts(&[CustomShortcut { name: "T".into(), command: "foot".into(), key: Some("W-Return".into()) }]).unwrap();
+        assert_eq!(c.conflict("W-Return", None).unwrap().1, KeybindOwner::Custom(0));
+    }
+
+    #[test]
+    fn labwc_keybind_order() {
+        // A keybind before <default/> loses to labwc's; the last of two wins;
+        // every <default/> loads labwc's keybinds again.
+        let (_d, mut c) = profile(r#"<labwc_config><keyboard>
+<keybind key="W-a"><action name="Execute" command="wfde-ctl quick-settings" /></keybind>
+<keybind key="A-Space" />
+<default />
+<keybind key="W-q"><action name="Execute" command="one" /></keybind>
+<keybind key="W-q"><action name="Execute" command="two" /></keybind>
+</keyboard></labwc_config>"#);
+        assert_eq!(c.conflict("W-a", None).unwrap().1, KeybindOwner::Shortcut("toggle_maximize"));
+        assert!(c.shortcut_keys("quick_settings").0.is_empty());
+        assert_eq!(c.conflict("A-Space", None).unwrap().1, KeybindOwner::LabwcDefault("ShowMenu".into()));
+        assert_eq!(c.conflict("W-q", None).unwrap().1, KeybindOwner::Other("two".into()));
+        // The shortcut's dead keybind moves behind <default/> to win.
+        c.set_shortcut("quick_settings", &["W-a".into()]).unwrap();
+        assert_eq!(c.conflict("W-a", None).unwrap().1, KeybindOwner::Shortcut("quick_settings"));
+        assert!(c.shortcut_keys("toggle_maximize").0.is_empty());
+        let keys: Vec<_> = c.root.find("keyboard").unwrap().elements().map(|e| e.attr("key").unwrap_or(&e.name).to_owned()).collect();
+        assert_eq!(keys, ["A-Space", "default", "W-a", "W-q", "W-q"]);
+
+        let (_d, c) = profile(r#"<labwc_config><keyboard><default /><keybind key="A-F4" /></keyboard><keyboard><default /></keyboard></labwc_config>"#);
+        assert_eq!(c.conflict("A-F4", None).unwrap().1, KeybindOwner::Shortcut("close"));
+    }
+
+    #[test]
+    fn no_keybinds_load_labwc_defaults() {
+        let (_d, mut c) = profile("<labwc_config/>");
+        assert_eq!(c.conflict("W-Return", None).unwrap().1, KeybindOwner::LabwcDefault("lab-sensible-terminal".into()));
+        c.set_shortcut("search", &["W-s".into()]).unwrap();
+        // Spelled out: binding a key no longer drops labwc's.
+        assert!(c.root.find("keyboard/default").is_some());
+        assert!(c.conflict("W-Return", None).is_some());
+
+        // Removing the last keybind keeps labwc from loading its own.
+        let (_d, mut c) = profile(r#"<labwc_config><keyboard><keybind key="W-s"><action name="Execute" command="wfde-ctl search" /></keybind></keyboard></labwc_config>"#);
+        c.set_shortcut("search", &[]).unwrap();
+        assert!(c.keybinds().is_empty());
+        assert!(c.root.find("keyboard/keybind[@key='W-s']").is_some_and(|b| b.children.is_empty()));
+    }
+
+    #[test]
+    fn labwc_default_keybinds_match_labwc() {
+        let header = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../labwc/include/config/default-bindings.h")).unwrap();
+        let body = &header[header.find("key_combos[]").unwrap()..];
+        let body = &body[..body.find(".binding = NULL").unwrap()];
+        let quoted = |line: &str| line.split('"').nth(1).map(str::to_owned);
+        let mut parsed: Vec<(String, String, Vec<(String, String)>)> = Vec::new();
+        let mut name = None;
+        for line in body.lines().map(str::trim) {
+            if line.starts_with(".binding") {
+                parsed.push((quoted(line).unwrap(), String::new(), Vec::new()));
+            } else if line.starts_with(".action") {
+                parsed.last_mut().unwrap().1 = quoted(line).unwrap();
+            } else if line.starts_with(".name") {
+                name = quoted(line);
+            } else if line.starts_with(".value") {
+                parsed.last_mut().unwrap().2.push((name.take().unwrap(), quoted(line).unwrap()));
+            }
+        }
+        let ours: Vec<(String, String, Vec<(String, String)>)> = LABWC_DEFAULT_KEYBINDS.iter()
+            .map(|(k, a, attrs)| (k.to_string(), a.to_string(), attrs.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect()))
+            .collect();
+        assert_eq!(ours, parsed);
     }
 }
