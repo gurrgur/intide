@@ -125,7 +125,7 @@ The shell, lock screen and session helper are Rust (`crates/`, built through car
 
 ## Tides wallpaper
 
-Select **Settings → Background → Tides**. Lunation centers the Sun by day and the Moon by night. Lowrise keeps them nearer the water. Almanac maps both bodies onto a 360° panorama (east on the left, south in the middle, west on the right). Disk sizes are illustrative. Light, moon phase and orientation follow the real sky, so a moonless night is possible.
+Fresh installations use **Lowrise** by default. Change it in **Settings → Background → Tides**. Lunation centers the Sun by day and the Moon by night. Lowrise keeps them nearer the water. Almanac maps both bodies onto a 360° panorama (east on the left, south in the middle, west on the right). Disk sizes are illustrative. Light, moon phase and orientation follow the real sky, so a moonless night is possible.
 
 The default location is an offline estimate from the time zone’s representative city. If unavailable, Intide uses the equator and UTC offset. For local sunrise and moonrise, enter latitude and longitude in degrees (north and east positive). Coordinates are saved in `~/.config/intide/shell.json`.
 

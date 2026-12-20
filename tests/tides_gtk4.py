@@ -28,11 +28,11 @@ class TidesTest(unittest.TestCase):
             patch.object(personalization, '_wallpapers', list),
             patch.object(personalization.thumbnails, 'load') as load,
         ):
-            cfg = config.Config.get()
-            self.addCleanup(cfg._monitor.cancel)
             picture = str(Path(directory) / 'photo.jpg')
             Path(picture).touch()
-            cfg.set('appearance.wallpaper', picture)
+            (Path(directory) / 'shell.json').write_text(json.dumps({'appearance': {'wallpaper': picture}}))
+            cfg = config.Config.get()
+            self.addCleanup(cfg._monitor.cancel)
             page = personalization.background()
             widgets = list(descendants(page))
             kind, mode, location, motion, weather = [w for w in widgets if isinstance(w, Adw.ComboRow)][:5]
@@ -112,11 +112,13 @@ class TidesTest(unittest.TestCase):
             Adw.init()
             cfg = config.Config.get()
             self.addCleanup(cfg._monitor.cancel)
-            cfg.set('appearance.wallpaper_solid', True)
-            cfg.set('appearance.tides', 'lowrise')
             page = personalization.background()
-            kind = next(w for w in descendants(page) if isinstance(w, Adw.ComboRow))
+            kind, mode = [w for w in descendants(page) if isinstance(w, Adw.ComboRow)][:2]
             self.assertEqual(kind.get_selected(), 2)
+            self.assertEqual(mode.get_selected(), 1)
+            cfg.set('appearance.wallpaper_solid', True)
+            cfg._load()
+            self.assertEqual(cfg['appearance.tides'], 'lowrise')
             cfg.set('appearance.tides', 'off')
             self.assertEqual(kind.get_selected(), 1)
             scan.assert_not_called()

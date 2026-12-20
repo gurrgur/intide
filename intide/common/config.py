@@ -136,6 +136,9 @@ class Config(GObject.Object):
         try:
             with open(self.path) as f:
                 self._user = json.load(f)
+        except FileNotFoundError:
+            # Seed new profiles only. Existing profiles without a Tides key keep their wallpaper.
+            self._user = {"appearance": {"tides": "lowrise"}}
         except (OSError, ValueError):
             self._user = {}
         self._data = _merge(DEFAULTS, self._user)
