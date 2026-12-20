@@ -74,7 +74,8 @@
       <div><p>Intide · Start menu</p><h1>Solstice / Tides</h1></div>
     </div>
     <div class="controls">
-      <label><input id="reload" type="checkbox" checked> Reload Snap &amp; Daybreak</label>
+      <label><input id="mirror" type="checkbox"> Mirror Snap &amp; Daybreak</label>
+      <label><input id="reload" type="checkbox" checked> Reload on hover</label>
       <label><input id="sound" type="checkbox"> Click sound</label>
       <button id="preview">Preview all</button>
     </div>
@@ -136,7 +137,7 @@
     sun.setAttribute('d', $('#original path').getAttribute('d'));
     const line = (i, d) => water.children[i].setAttribute('d', d);
     bands.forEach(([a,b,y], i) => line(i, `M${a} ${y}H${b}`));
-    return {element, sun, line, orb};
+    return {element, sun, water, line, orb};
   }
 
   // Upper limb and elliptical terminator of a sphere. Phase 0 = full, 1 = new.
@@ -184,7 +185,8 @@
     riseSun(mark, h, ms);
     bands.forEach(([a,b,y], i) => {
       const t = ms - 45 - 70*i;
-      const spread = (i ? 1.65 : .95) * (bell(t/240) - .35 * bell((t-220)/235));
+      const spread = i ? 2.3 * h * settle(ms-36, 52, .35)
+                       : .95 * (bell(t/240) - .35 * bell((t-220)/235));
       mark.line(i, `M${a-spread} ${y}H${b+spread}`);
     });
   }
@@ -250,6 +252,12 @@
       else animate(1, true, true);
     });
     if (magnetic) {
+      const mirror = $('#mirror');
+      function orient() {
+        mark.water.setAttribute('transform', mirror.checked ? 'translate(24 0) scale(-1 1)' : '');
+      }
+      mirror.addEventListener('change', orient);
+      orient();
       travel.addEventListener('input', () => {
         cancelAnimationFrame(frame);
         pressing = false;
@@ -269,7 +277,7 @@
   };
   action('Snap', 'Horizontal snap · fixed sun', snap);
   action('Daybreak', 'Rising sun · horizontal snap', daybreak);
-  action('Rise', 'Lift · dip · spring back', rise);
+  action('Rise', 'Lift · dip · symmetric rebound', rise);
 
   // One quiet beat after the pulse. The second reflection always arrives later.
   function glide({line}, t, mode) {
