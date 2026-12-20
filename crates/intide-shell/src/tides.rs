@@ -3,7 +3,6 @@
 mod location;
 mod scene;
 mod sky;
-mod weather;
 
 use crate::windows::WindowTracker;
 use gdk::subclass::prelude::*;
@@ -149,12 +148,10 @@ impl Background {
         let state = self.imp();
         state.working.set(true);
         let reconfigured = state.stale.replace(false);
-        let config = Config::get();
-        let (lat, lon) = location::coordinates(&config);
-        let weather = weather::current(&config.string("appearance.tides_weather"), lat, lon);
+        let (lat, lon) = location::coordinates(&Config::get());
         let job = gio::spawn_blocking(move || {
             let sky = sky::at(at as f64, lat, lon);
-            let scene = Scene::new(w, h, mode, sky, weather);
+            let scene = Scene::new(w, h, mode, sky);
             scene.paint().map(|pixels| (scene, pixels))
         });
         let weak = self.downgrade();
@@ -285,17 +282,8 @@ pub fn apply(picture: &gtk::Picture, monitor: &gdk::Monitor) -> bool {
     let mode = match Config::get().string("appearance.tides").as_str() {
         "lunation" => Mode::Lunation,
         "lowrise" => Mode::Lowrise,
-        "almanac" => Mode::Almanac,
-        _ => {
-            if picture.paintable().is_some_and(|p| p.is::<Background>()) {
-                weather::cancel();
-            }
-            return false;
-        }
+        _ => return false,
     };
-    if Config::get().string("appearance.tides_weather") != "live" {
-        weather::cancel();
-    }
     let bg = picture
         .paintable()
         .and_then(|p| p.downcast::<Background>().ok())

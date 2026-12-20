@@ -67,12 +67,6 @@ def _tides_settings(p):
             cancel()
             pending = GLib.timeout_add(400, commit)
 
-        def flush():
-            if pending:
-                # Propagate save errors to the weather row before enabling Live.
-                binding.set(round(row.get_value(), 4))
-                cancel()
-
         def unrealize(*args):
             if pending:
                 cancel()
@@ -83,17 +77,10 @@ def _tides_settings(p):
         refresh()
         binding.watch(refresh)
         g.add(row)
-        return row, flush
+        return row
 
-    lat, flush_lat = coordinate(_("Latitude (°)"), "appearance.tides_latitude", 90)
-    lon, flush_lon = coordinate(_("Longitude (°)"), "appearance.tides_longitude", 180)
-
-    class WeatherKey(ConfigKey):
-        def set(self, value):
-            if value == "live":
-                flush_lat()
-                flush_lon()
-            super().set(value)
+    lat = coordinate(_("Latitude (°)"), "appearance.tides_latitude", 90)
+    lon = coordinate(_("Longitude (°)"), "appearance.tides_longitude", 180)
 
     def show_coordinates(*args):
         manual = location.get_selected() == 1
@@ -106,14 +93,6 @@ def _tides_settings(p):
                 [("auto", _("Automatic")), ("static", _("Static"))],
                 subtitle=_("Automatic slows animation on battery and stops it on low power. "
                            "Static still follows daylight."))
-    W.combo_row(g, _("Weather"), WeatherKey("appearance.tides_weather"),
-                [("clear", _("Clear")), ("overcast", _("Overcast")), ("rain", _("Rain")),
-                 ("snow", _("Snow")), ("live", _("Live"))],
-                subtitle=_("Only Live sends coordinates rounded to 0.1° to Open-Meteo via curl. "
-                           "If unavailable, skies stay clear."))
-    credit = Gtk.LinkButton.new_with_label("https://open-meteo.com/", _("Weather data by Open-Meteo"))
-    credit.set_halign(Gtk.Align.START)
-    g.add(credit)
     return g
 
 
@@ -126,12 +105,12 @@ def background():
     preview.set_overflow(Gtk.Overflow.HIDDEN)
     g.add(preview)
 
-    modes = ("lunation", "lowrise", "almanac")
+    modes = ("lunation", "lowrise")
     kind = W.row(Adw.ComboRow, _("Personalize your background"))
     kind.set_model(Gtk.StringList.new([_("Picture"), _("Solid color"), _("Tides")]))
     g.add(kind)
     mode = W.row(Adw.ComboRow, _("Mode"))
-    mode.set_model(Gtk.StringList.new([_("Lunation"), _("Lowrise"), _("Almanac")]))
+    mode.set_model(Gtk.StringList.new([_("Lunation"), _("Lowrise")]))
     g.add(mode)
 
     def update_preview():
@@ -226,7 +205,6 @@ def background():
         mode.set_subtitle((
             _("Centered Sun or Moon following local time and the actual lunar phase."),
             _("The centered Sun or Moon stays lower in the sky, following local time and lunar phase."),
-            _("Panoramic sky with the Sun and Moon at their true azimuth and elevation."),
         )[mode.get_selected()])
         update_preview()
 

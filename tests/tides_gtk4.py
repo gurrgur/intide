@@ -35,46 +35,42 @@ class TidesTest(unittest.TestCase):
             self.addCleanup(cfg._monitor.cancel)
             page = personalization.background()
             widgets = list(descendants(page))
-            kind, mode, location, motion, weather = [w for w in widgets if isinstance(w, Adw.ComboRow)][:5]
+            self.assertNotIn('Weather', [w.get_title() for w in widgets if isinstance(w, Adw.ComboRow)])
+            kind, mode, location, motion = [w for w in widgets if isinstance(w, Adw.ComboRow)][:4]
+            self.assertEqual(mode.get_model().get_n_items(), 2)
+            self.assertEqual([mode.get_model().get_string(i) for i in range(2)], ['Lunation', 'Lowrise'])
             lat, lon = [w for w in widgets if isinstance(w, Adw.SpinRow)]
             preview = next(w for w in widgets if isinstance(w, Gtk.Picture))
             self.assertTrue(preview.get_visible())
             kind.set_selected(2)
             self.assertFalse(preview.get_visible())
             self.assertEqual(cfg['appearance.tides'], 'lunation')
-            self.assertEqual(cfg['appearance.tides_weather'], 'clear')
             self.assertEqual(cfg['appearance.wallpaper'], picture)
             self.assertFalse(lat.get_visible())
             location.set_selected(1)
             self.assertTrue(lat.get_visible())
             lat.set_value(-33.8688)
             lon.set_value(151.2093)
-            mode.set_selected(2)
+            mode.set_selected(1)
             motion.set_selected(1)
-            live_coords = []
-
-            def capture(c, key):
-                if key == 'appearance.tides_weather':
-                    live_coords.append((c['appearance.tides_latitude'], c['appearance.tides_longitude']))
-
-            cfg.connect('changed', capture)
             self.assertEqual(cfg['appearance.tides_latitude'], 0.0)
+            self.assertEqual(cfg['appearance.tides_longitude'], 0.0)
             with patch.object(cfg, 'set', side_effect=OSError('read-only')) as save:
-                weather.set_selected(4)
+                lat.emit('unrealize')
                 save.assert_called_once_with('appearance.tides_latitude', -33.8688)
-                self.assertEqual(weather.get_selected(), 0)
-            weather.set_selected(4)
-            self.assertEqual(live_coords, [(-33.8688, 151.2093)])
+                self.assertEqual(lat.get_value(), 0.0)
+            lat.set_value(-33.8688)
+            lat.emit('unrealize')
+            lon.emit('unrealize')
             cfg._load()
             self.assertEqual(cfg['appearance.tides_latitude'], -33.8688)
             self.assertEqual(cfg['appearance.tides_longitude'], 151.2093)
-            self.assertEqual(cfg['appearance.tides'], 'almanac')
+            self.assertEqual(cfg['appearance.tides'], 'lowrise')
             self.assertEqual(cfg['appearance.tides_motion'], 'static')
-            self.assertEqual(cfg['appearance.tides_weather'], 'live')
             with patch.object(config.os, 'replace', side_effect=OSError('read-only')):
-                weather.set_selected(0)
-                self.assertEqual(weather.get_selected(), 4)
-                self.assertEqual(cfg['appearance.tides_weather'], 'live')
+                motion.set_selected(0)
+                self.assertEqual(motion.get_selected(), 1)
+                self.assertEqual(cfg['appearance.tides_motion'], 'static')
             for row, limit in ((lat, 90), (lon, 180)):
                 self.assertEqual(row.get_adjustment().get_lower(), -limit)
                 self.assertEqual(row.get_adjustment().get_upper(), limit)
@@ -82,6 +78,9 @@ class TidesTest(unittest.TestCase):
             self.assertEqual(cfg['appearance.tides'], 'off')
             self.assertTrue(preview.get_visible())
             self.assertEqual(load.call_args.args[0], picture)
+            kind.set_selected(2)
+            mode.set_selected(0)
+            self.assertEqual(cfg['appearance.tides'], 'lunation')
             path = Path(cfg.path)
             data = json.loads(path.read_text())
             data['appearance'].update(tides='lowrise', tides_latitude=42.123456, tides_longitude=-900)
@@ -99,6 +98,10 @@ class TidesTest(unittest.TestCase):
             self.assertTrue(cfg['appearance.wallpaper_solid'])
             kind.set_selected(0)
             self.assertFalse(cfg['appearance.wallpaper_solid'])
+            self.assertTrue(preview.get_visible())
+            kind.set_selected(2)
+            cfg.set('appearance.tides', 'unknown')
+            self.assertEqual(kind.get_selected(), 0)
             self.assertTrue(preview.get_visible())
 
     def test_picture_scan_deferred(self):

@@ -9,18 +9,18 @@ from intide.common import config
 
 
 class ConfigTest(unittest.TestCase):
-    def test_failed_weather_save_leaves_no_pending_change(self):
+    def test_failed_setting_save_leaves_no_pending_change(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(config, "CONFIG_DIR", directory):
             cfg = config.Config()
             self.addCleanup(cfg._monitor.cancel)
             with patch.object(config.os, "replace", side_effect=OSError("read-only")):
                 with self.assertRaises(OSError):
-                    cfg.set("appearance.tides_weather", "live")
-            self.assertEqual(cfg["appearance.tides_weather"], "clear")
+                    cfg.set("appearance.tides_motion", "static")
+            self.assertEqual(cfg["appearance.tides_motion"], "auto")
             self.assertEqual(list(Path(directory).iterdir()), [])
             cfg.set("taskbar.seconds", True)
             cfg._load()
-            self.assertEqual(cfg["appearance.tides_weather"], "clear")
+            self.assertEqual(cfg["appearance.tides_motion"], "auto")
 
     def test_removed_taskbar_search_is_optional_and_legacy_values_survive(self):
         self.assertNotIn("search", config.DEFAULTS["taskbar"])

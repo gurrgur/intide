@@ -1,29 +1,19 @@
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Sky {
-    pub sun: Body,
-    pub moon: Body,
+    /// Apparent centers, degrees above the horizon.
+    pub sun_altitude: f64,
+    pub moon_altitude: f64,
     pub illumination: f64,
     /// Radians toward the Sun on a horizon-level screen (right = 0, down = π/2).
     pub limb_angle: f64,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Body {
-    /// Apparent center, degrees above the horizon.
-    pub altitude: f64,
-    /// Degrees clockwise from north; longitude selects the meridian at a pole.
-    pub azimuth: f64,
-}
-
-fn apparent(altitude: f64, azimuth: f64) -> Body {
+fn apparent(altitude: f64) -> f64 {
     // Sæmundsson, standard atmosphere. Fade below -1° rather than extrapolate.
     let h = altitude.to_degrees();
     let a = h.max(-1.0);
     let correction = 1.02 / (60.0 * (a + 10.3 / (a + 5.11)).to_radians().tan());
-    Body {
-        altitude: h + correction.max(0.0) * (h + 2.0).clamp(0.0, 1.0),
-        azimuth: azimuth.to_degrees().rem_euclid(360.0) % 360.0,
-    }
+    h + correction.max(0.0) * (h + 2.0).clamp(0.0, 1.0)
 }
 
 /// UTC Unix seconds, geodetic degrees north and east, sea level.
@@ -102,8 +92,8 @@ pub(crate) fn at(unix_seconds: f64, latitude: f64, longitude: f64) -> Sky {
     let toward_observer = mr / sr - (sm * ss + cm * cs * cd);
     let phase_cos = toward_observer / toward_observer.hypot(right.hypot(down));
     Sky {
-        sun: apparent(sh, sa),
-        moon: apparent(mh, ma),
+        sun_altitude: apparent(sh),
+        moon_altitude: apparent(mh),
         illumination: (1.0 + phase_cos) / 2.0,
         limb_angle: down.atan2(right),
     }
@@ -120,15 +110,13 @@ mod tests {
         );
     }
 
-    // JPL Horizons, topocentric airless az/el and illuminated fraction.
+    // JPL Horizons, topocentric airless elevation and illuminated fraction.
     // Limb bearings from the reference great-circle directions, y down.
     #[test]
     fn greenwich_2024_jan_01_midnight() {
         let s = at(1704067200.0, 51.48, 0.0);
-        close(s.sun.azimuth, 358.5125, 0.03);
-        close(s.sun.altitude, -61.5734, 0.03);
-        close(s.moon.azimuth, 107.1099, 0.1);
-        close(s.moon.altitude, 28.1752 + 0.031, 0.1);
+        close(s.sun_altitude, -61.5734, 0.03);
+        close(s.moon_altitude, 28.1752 + 0.031, 0.1);
         close(s.illumination, 0.77551, 0.001);
         close(s.limb_angle, 2.1410, 0.005);
     }
@@ -136,9 +124,7 @@ mod tests {
     #[test]
     fn sydney_2024_jan_18_0900_utc() {
         let s = at(1705568400.0, -33.87, 151.21);
-        close(s.sun.azimuth, 245.4492, 0.03);
-        close(s.moon.azimuth, 339.6963, 0.1);
-        close(s.moon.altitude, 40.5837 + 0.020, 0.1);
+        close(s.moon_altitude, 40.5837 + 0.020, 0.1);
         close(s.illumination, 0.52527, 0.001);
         close(s.limb_angle, -3.0837, 0.005);
     }
@@ -146,13 +132,12 @@ mod tests {
     #[test]
     fn svalbard_2024_jun_21_noon_utc() {
         let s = at(1718971200.0, 78.22, 15.65);
-        close(s.sun.altitude, 34.7584 + 0.024, 0.03);
-        close(s.moon.altitude, -39.5052, 0.1);
-        close(s.moon.azimuth, 26.1291, 0.1);
+        close(s.sun_altitude, 34.7584 + 0.024, 0.03);
+        close(s.moon_altitude, -39.5052, 0.1);
         close(s.illumination, 0.99429, 0.001);
         for pole in [-90.0, 90.0] {
             let s = at(1718971200.0, pole, 0.0);
-            close(s.sun.altitude, pole.signum() * 23.435, 0.06);
+            close(s.sun_altitude, pole.signum() * 23.435, 0.06);
             // Rotating the reference meridian shifts both azimuths equally.
             let rotated = at(1718971200.0, pole, 90.0);
             close(s.limb_angle, rotated.limb_angle, 1e-10);
@@ -161,8 +146,7 @@ mod tests {
 
     #[test]
     fn equatorial_sunrise_2024_mar_20_0604_utc() {
-        let sun = at(1710914640.0, 0.0, 0.0).sun;
-        close(sun.azimuth, 89.9512, 0.03);
-        close(sun.altitude, -0.8481 + 0.621, 0.03);
+        let sky = at(1710914640.0, 0.0, 0.0);
+        close(sky.sun_altitude, -0.8481 + 0.621, 0.03);
     }
 }

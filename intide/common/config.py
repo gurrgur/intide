@@ -71,11 +71,10 @@ DEFAULTS = {
         "wallpaper_mode": "fill",     # fill | fit | stretch | center
         "wallpaper_color": "#1c3f6e",
         "wallpaper_solid": False,
-        "tides": "off",               # off | lunation | lowrise | almanac
+        "tides": "off",               # off | lunation | lowrise
         "tides_location": "timezone",  # timezone | manual
         "tides_latitude": 0.0,
         "tides_longitude": 0.0,
-        "tides_weather": "clear",      # clear | overcast | rain | snow | live
         "tides_motion": "auto",        # auto | static
         "transparency": True,
         "dark_shell": True,

@@ -125,11 +125,9 @@ The shell, lock screen and session helper are Rust (`crates/`, built through car
 
 ## Tides wallpaper
 
-Fresh installations use **Lowrise** by default. Change it in **Settings → Background → Tides**. Lunation centers the Sun by day and the Moon by night. Lowrise keeps them nearer the water. Almanac maps both bodies onto a 360° panorama (east on the left, south in the middle, west on the right). Disk sizes are illustrative. Light, moon phase and orientation follow the real sky, so a moonless night is possible.
+Fresh installations use **Lowrise** by default. Under **Settings → Background → Tides**, choose **Lunation** for a higher arc or **Lowrise** to keep the Sun and Moon close to the water. Both shift from warm amber to deep blue at local twilight. Moon phase and orientation follow the real sky, so a moonless night is possible.
 
-The default location is an offline estimate from the time zone’s representative city. If unavailable, Intide uses the equator and UTC offset. For local sunrise and moonrise, enter latitude and longitude in degrees (north and east positive). Coordinates are saved in `~/.config/intide/shell.json`.
-
-Only **Live** weather contacts [Open-Meteo](https://open-meteo.com/), using `curl` with coordinates rounded to 0.1°. It refreshes every 30 minutes while visible, shares results across displays and falls back to clear after two hours without data. Clear, Overcast, Rain and Snow are offline.
+Tides runs entirely offline. It estimates your location from the time zone’s representative city. If unavailable, Intide uses the equator and UTC offset. For local sunrise and moonrise, enter latitude and longitude in degrees (north and east positive). Coordinates are saved in `~/.config/intide/shell.json`.
 
 **Automatic** slows movement on battery and stops it at 20% or below, in power-saver mode or with GTK animations disabled. **Static** keeps the sky in sync without animation.
 
