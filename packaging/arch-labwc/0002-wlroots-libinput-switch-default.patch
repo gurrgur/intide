@@ -1,0 +1,11 @@
+--- a/backend/libinput/switch.c	2026-12-20 18:26:06.115908384 +0100
++++ b/backend/libinput/switch.c	2026-12-20 18:26:06.117111894 +0100
+@@ -37,6 +37,8 @@
+ 		*out = WLR_SWITCH_TYPE_KEYPAD_SLIDE;
+ 		return true;
+ #endif
++	default:
++		return false;
+ 	}
+ 	return false;
+ }

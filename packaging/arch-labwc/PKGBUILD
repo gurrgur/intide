@@ -3,7 +3,7 @@
 #   git diff <vendor commit> HEAD --relative=labwc -- labwc
 pkgname=labwc-intide
 pkgver=0.20.2
-pkgrel=76
+pkgrel=77
 pkgdesc='labwc with Intide square frames, fractional geometry and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -24,12 +24,14 @@ _wlroots=d783533489e1f75d6886c2ab5c5960090ef268f8
 source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/${_labwc}"
         "wlroots-${_wlroots}.tar.gz::https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${_wlroots}/wlroots-${_wlroots}.tar.gz"
         '0001-intide.patch'
+        '0002-wlroots-libinput-switch-default.patch'
         'test-overview-gesture.c' 'test-overview-dispatch.h'
         'test-overview-touch-dispatch.h' 'test-overview-layout.c'
         'LICENSE.wayfire')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             '5ddf19f38011809000de4cef897562fb34af6f9f3ee74c641cd15c9014ebf6a1'
+            '57c85533d6b47187ab2056d3fb114295cfee0a3c5a05415e85c4ee8c8420e7c4'
             'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
             'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
             'e212e8d4bee16fc29acd4a0639d1d5d8b36d6586871cd2fde95bb9db5ea4a8bb'
@@ -40,6 +42,7 @@ prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
   cp -a "wlroots-${_wlroots}/." "labwc-${_labwc}/subprojects/wlroots/"
   patch -d "labwc-${_labwc}" -Np1 < 0001-intide.patch
+  patch -d "labwc-${_labwc}/subprojects/wlroots" -Np1 < 0002-wlroots-libinput-switch-default.patch
 }
 
 build() {
