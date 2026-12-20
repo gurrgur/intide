@@ -665,12 +665,22 @@ dependencies = [
  "gtk4-layer-shell",
  "intide-common",
  "intide-services",
+ "intide-tides",
  "libadwaita",
  "libc",
  "serde_json",
  "wayland-client",
  "wayland-protocols-misc",
  "wayland-scanner",
+]
+
+[[package]]
+name = "intide-tides"
+version = "0.1.0"
+dependencies = [
+ "cairo-rs",
+ "glib",
+ "intide-common",
 ]
 
 [[package]]

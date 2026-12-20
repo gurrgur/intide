@@ -2,22 +2,19 @@
 //! highlights are rebuilt by the frame clock; no screen-sized pixel uploads per tick.
 
 use super::sky::Sky;
-use gtk::cairo::{
+use cairo::{
     Context, Format, ImageSurface, ImageSurfaceDataOwned, LinearGradient, Operator, RadialGradient,
 };
-use gtk::gdk;
-use gtk::graphene::Rect;
-use gtk::prelude::*;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Mode {
+pub enum Mode {
     Lunation,
     Lowrise,
 }
 
 #[derive(Clone, Copy, Debug)]
-struct Color(f64, f64, f64);
+pub struct Color(pub f64, pub f64, pub f64);
 
 impl Color {
     fn hex(n: u32) -> Self {
@@ -30,15 +27,6 @@ impl Color {
             self.0 + t * (b.0 - self.0),
             self.1 + t * (b.1 - self.1),
             self.2 + t * (b.2 - self.2),
-        )
-    }
-
-    fn rgba(self, alpha: f64) -> gdk::RGBA {
-        gdk::RGBA::new(
-            self.0 as f32,
-            self.1 as f32,
-            self.2 as f32,
-            alpha.clamp(0., 1.) as f32,
         )
     }
 
@@ -60,12 +48,7 @@ impl Random {
     }
 }
 
-fn gradient(
-    c: &Context,
-    y: f64,
-    end: f64,
-    stops: &[(f64, Color)],
-) -> Result<(), gtk::cairo::Error> {
+fn gradient(c: &Context, y: f64, end: f64, stops: &[(f64, Color)]) -> Result<(), cairo::Error> {
     let g = LinearGradient::new(0., y, 0., end);
     for &(pos, rgb) in stops {
         g.add_color_stop_rgb(pos, rgb.0, rgb.1, rgb.2);
@@ -80,7 +63,7 @@ fn glow(
     radius: f64,
     color: Color,
     alpha: f64,
-) -> Result<(), gtk::cairo::Error> {
+) -> Result<(), cairo::Error> {
     let g = RadialGradient::new(x, y, 0., x, y, radius);
     for (pos, opacity) in [(0., 1.), (0.38, 0.39), (1., 0.)] {
         g.add_color_stop_rgba(pos, color.0, color.1, color.2, opacity * alpha);
@@ -129,7 +112,7 @@ impl Disc {
         }
     }
 
-    fn paint(&self, c: &Context, w: f64, h: f64) -> Result<(), gtk::cairo::Error> {
+    fn paint(&self, c: &Context, w: f64, h: f64) -> Result<(), cairo::Error> {
         if self.opacity <= 0. {
             return Ok(());
         }
@@ -203,7 +186,7 @@ impl Disc {
     }
 }
 
-pub(super) struct Scene {
+pub struct Scene {
     pub width: i32,
     pub height: i32,
     warm: f64,
@@ -211,7 +194,7 @@ pub(super) struct Scene {
 }
 
 impl Scene {
-    pub fn new(width: i32, height: i32, mode: Mode, sky: Sky) -> Self {
+    pub(crate) fn new(width: i32, height: i32, mode: Mode, sky: Sky) -> Self {
         Self {
             width,
             height,
@@ -224,7 +207,7 @@ impl Scene {
         Color::hex(night).mix(Color::hex(day), self.warm)
     }
 
-    pub fn paint(&self) -> Result<ImageSurfaceDataOwned, gtk::cairo::Error> {
+    pub(crate) fn paint(&self) -> Result<ImageSurfaceDataOwned, cairo::Error> {
         let canvas = ImageSurface::create(Format::ARgb32, self.width, self.height)?;
         let c = Context::new(&canvas)?;
         let (w, h) = (self.width as f64, self.height as f64);
@@ -333,8 +316,8 @@ impl Scene {
             })
             .collect();
         let tile = ImageSurface::create_for_data(noise, Format::ARgb32, 128, 128, 512)?;
-        let pattern = gtk::cairo::SurfacePattern::create(&tile);
-        pattern.set_extend(gtk::cairo::Extend::Repeat);
+        let pattern = cairo::SurfacePattern::create(&tile);
+        pattern.set_extend(cairo::Extend::Repeat);
         c.set_source(pattern)?;
         c.paint_with_alpha(0.055)?;
         drop(c);
@@ -342,17 +325,11 @@ impl Scene {
         Ok(canvas.take_data().expect("private wallpaper surface"))
     }
 
-    pub fn effects(&self, snapshot: &gtk::Snapshot, t: f64) {
+    pub fn effects(&self, t: f64, mut stroke: impl FnMut(f64, f64, f64, f64, Color, f64)) {
         let w = self.width as f64;
         let h = self.height as f64;
         let horizon = h * HORIZON;
         let unit = h / 900.;
-        let stroke = |x: f64, y: f64, len: f64, height: f64, color: Color, opacity: f64| {
-            snapshot.append_color(
-                &color.rgba(opacity),
-                &Rect::new(x as f32, y as f32, len as f32, height as f32),
-            );
-        };
         let mut rng = Random(719);
         let water = self.tint(0x86e4fc, 0xffcb8d);
         for _ in 0..320 {

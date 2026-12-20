@@ -4,7 +4,7 @@ use intide_common::config::Config;
 
 const ZONEINFO: &str = "/usr/share/zoneinfo";
 
-pub(super) fn coordinates(config: &Config) -> (f64, f64) {
+pub fn coordinates(config: &Config) -> (f64, f64) {
     if config.string("appearance.tides_location") == "manual" {
         let bounded = |value: f64, limit: f64| {
             if value.is_nan() {

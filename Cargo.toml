@@ -12,6 +12,7 @@ gtk = { package = "gtk4", version = "0.11", features = ["v4_18"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }
 gtk4-layer-shell = { version = "0.9" }
 glib = "0.22"
+cairo-rs = "0.22"
 glib-unix = "0.22"
 gio = "0.22"
 gio-unix = { version = "0.22", features = ["v2_58"] }
@@ -25,6 +26,7 @@ tempfile = "3"
 regex = "1"
 intide-common = { path = "crates/intide-common" }
 intide-services = { path = "crates/intide-services" }
+intide-tides = { path = "crates/intide-tides" }
 
 [profile.release]
 lto = "thin"

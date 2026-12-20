@@ -8,6 +8,7 @@ description = "Intide shell: taskbar, Start menu, flyouts, notifications, tray, 
 [dependencies]
 intide-common.workspace = true
 intide-services.workspace = true
+intide-tides.workspace = true
 gtk.workspace = true
 adw.workspace = true
 gtk4-layer-shell.workspace = true

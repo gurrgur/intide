@@ -1,15 +1,11 @@
 //! Real-time desktop backgrounds. Each output owns its paintable; the next
 //! animation tick is armed by a snapshot, not by an always-running frame loop.
-mod location;
-mod scene;
-mod sky;
-
 use crate::windows::WindowTracker;
 use gdk::subclass::prelude::*;
 use gtk::{gdk, glib, graphene::Rect, prelude::*};
 use intide_common::config::Config;
 use intide_services::power::Power;
-use scene::{Mode, Scene};
+use intide_tides::{Mode, Scene};
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
@@ -18,16 +14,6 @@ struct Frame {
     texture: gdk::MemoryTexture,
     at: i64,
     since: Instant,
-}
-
-fn cadence(disabled: bool, battery: bool, percent: f64, saver: bool) -> Duration {
-    if disabled || saver || battery && percent <= 20. {
-        Duration::from_secs(60)
-    } else if battery {
-        Duration::from_millis(250)
-    } else {
-        Duration::from_millis(65)
-    }
 }
 
 mod imp {
@@ -72,10 +58,7 @@ mod imp {
             if width < 1. || height < 1. {
                 return;
             }
-            // Bound pixel storage on high-DPI and ultra-wide outputs.
-            let scale = self.scale.get().min((4_000_000. / (width * height)).sqrt());
-            let w = (width * scale).round().max(1.) as i32;
-            let h = (height * scale).round().max(1.) as i32;
+            let (w, h) = intide_tides::dimensions(width, height, self.scale.get());
             let now = glib::real_time() / 1_000_000;
             let still = self.interval.get() >= Duration::from_secs(1);
             let frames = self.frame.borrow();
@@ -108,11 +91,20 @@ mod imp {
                 snapshot.append_texture(&frame.texture, &bounds);
             }
             scene.effects(
-                snapshot,
                 if still {
                     201.
                 } else {
                     glib::monotonic_time() as f64 / 1e6
+                },
+                |x, y, w, h, color, alpha| {
+                    let rgba = gdk::RGBA::new(
+                        color.0 as f32,
+                        color.1 as f32,
+                        color.2 as f32,
+                        alpha.clamp(0., 1.) as f32,
+                    );
+                    snapshot
+                        .append_color(&rgba, &Rect::new(x as f32, y as f32, w as f32, h as f32));
                 },
             );
             snapshot.pop();
@@ -148,12 +140,8 @@ impl Background {
         let state = self.imp();
         state.working.set(true);
         let reconfigured = state.stale.replace(false);
-        let (lat, lon) = location::coordinates(&Config::get());
-        let job = gio::spawn_blocking(move || {
-            let sky = sky::at(at as f64, lat, lon);
-            let scene = Scene::new(w, h, mode, sky);
-            scene.paint().map(|pixels| (scene, pixels))
-        });
+        let coordinates = intide_tides::coordinates(&Config::get());
+        let job = gio::spawn_blocking(move || intide_tides::render(w, h, mode, at, coordinates));
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
             let result = job.await;
@@ -208,7 +196,7 @@ impl Background {
         let p = Power::get();
         let disabled = Config::get().string("appearance.tides_motion") == "static"
             || gtk::Settings::default().is_some_and(|s| !s.is_gtk_enable_animations());
-        let interval = cadence(
+        let interval = intide_tides::cadence(
             disabled,
             p.on_battery(),
             p.percentage(),
@@ -279,10 +267,8 @@ impl Background {
 }
 
 pub fn apply(picture: &gtk::Picture, monitor: &gdk::Monitor) -> bool {
-    let mode = match Config::get().string("appearance.tides").as_str() {
-        "lunation" => Mode::Lunation,
-        "lowrise" => Mode::Lowrise,
-        _ => return false,
+    let Some(mode) = intide_tides::mode(&Config::get()) else {
+        return false;
     };
     let bg = picture
         .paintable()
@@ -296,18 +282,4 @@ pub fn apply(picture: &gtk::Picture, monitor: &gdk::Monitor) -> bool {
     picture.set_paintable(Some(&bg));
     bg.invalidate_contents();
     true
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn conserve_power() {
-        let ac = cadence(false, false, 0., false);
-        let battery = cadence(false, true, 70., false);
-        let still = cadence(true, false, 0., false);
-        assert!(ac < battery && battery < still);
-        assert_eq!(cadence(false, true, 20., false), still);
-        assert_eq!(cadence(false, false, 90., true), still);
-    }
 }

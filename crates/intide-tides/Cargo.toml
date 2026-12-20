@@ -1,0 +1,11 @@
+[package]
+name = "intide-tides"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native Tides rendering core"
+
+[dependencies]
+intide-common.workspace = true
+cairo-rs.workspace = true
+glib.workspace = true
