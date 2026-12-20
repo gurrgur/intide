@@ -194,8 +194,9 @@
     riseSun(mark, h, ms);
     bands.forEach(([a,b,y], i) => {
       const t = ms - 45 - 70*i;
-      const spread = i ? 2.3 * h * settle(ms-36, 52, .35)
-                       : .95 * (bell(t/240) - .35 * bell((t-220)/235));
+      // Dip starts unloaded, so the lower band echoes the upper pulse 70 ms later.
+      const spread = i && h ? 2.3 * h * settle(ms-36, 52, .35)
+                            : (i ? 1.55 : .95) * (bell(t/240) - .35 * bell((t-220)/235));
       mark.line(i, `M${a-spread} ${y}H${b+spread}`);
     });
   }
@@ -214,9 +215,8 @@
     tone.stop(t + .05);
   }
 
-  function action(name, hint, render) {
+  function action(name, hint, render, clickOnly = false) {
     const mark = card('#actions', name, hint);
-    const clickOnly = render === riseSun;
     const button = mark.element;
     const magnetic = render === snap || render === daybreak;
     let frame, hover = 0, inside = false, focus = false, pressing = false;
@@ -289,7 +289,7 @@
   action('Snap', 'Horizontal snap · fixed sun', snap);
   action('Daybreak', 'Rising sun · horizontal snap', daybreak);
   action('Rise', 'Lift · dip · symmetric rebound', rise);
-  action('Dip', 'Click only · sun dips and returns', riseSun);
+  action('Dip', 'Click only · reflections echo the dip', rise, true);
 
   // One quiet beat after the pulse. The second reflection always arrives later.
   function glide({line}, t, mode) {
