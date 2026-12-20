@@ -19,18 +19,24 @@
   #motion small { color: #b6bfcd; }
   .controls { display: flex; gap: 14px; align-items: center; }
   button { font: inherit; cursor: pointer; color: inherit; }
-  #play { background: var(--sun); color: var(--ink); font-weight: 650; border: 0;
-          border-radius: 20px; width: 90px; height: 36px; }
+  .controls button { background: var(--sun); color: var(--ink); font-weight: 650; border: 0;
+                     border-radius: 20px; min-width: 90px; padding: 8px 18px; }
+  .controls label { cursor: pointer; }
+  .controls button:hover { background: #ffdaab; }
+  :focus-visible { outline: 2px solid var(--sun); outline-offset: 3px; }
   input { accent-color: var(--sun); }
   input[type=range] { width: clamp(120px, 22vw, 240px); cursor: ew-resize; }
-  .demos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 22px 0; border-bottom: 1px solid #363d47; }
-  .demos h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 17px; }
-  .demos label { margin-left: auto; font-size: 14px; font-weight: 500; cursor: pointer; }
-  #motion .demos .grid { grid-template-columns: 1fr 1fr; margin-top: 12px; gap: 8px; }
-  .demos button, .demos figure { padding: 16px 0; }
-  .demos button { border: 1px solid #454c56; background: #232a34; border-radius: 12px; }
-  .demos button:hover, .demos button:focus-visible { border-color: var(--sun); color: var(--sun); }
-  .demos button:active { background: #303945; }
+  .heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 30px 0 16px; }
+  .heading .controls { margin-left: auto; }
+  #motion .heading small { font-size: 14px; }
+  #motion .demos { gap: 12px; margin: 0; }
+  .demos > * { padding: 18px 4px; background: #222934; border: 1px solid #353d49; border-radius: 14px; }
+  .demos button { touch-action: manipulation; }
+  .demos button:hover, .demos button:focus-visible { border-color: var(--sun); background: #2e323a; }
+  .demos button:is(:hover, :focus-visible) > svg { color: var(--sun); }
+  .demos button:active { background: #3a3f48; }
+  .demos .name { font-size: 16px; margin: 8px 0 12px; }
+  .demos small { display: block; margin: 3px 0 0; font-size: 13px; font-weight: 400; }
   .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px 0; margin-top: 24px; }
   #motion .grid { grid-template-columns: repeat(4, 1fr); }
   figure { margin: 0; text-align: center; }
@@ -43,11 +49,14 @@
   .panel span + span { background: var(--ink); color: white; }
   #motion .panel span + span { background: #070b11; }
   @media (max-width: 990px) { .grid { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 735px) {
-    .demos { grid-template-columns: 1fr; }
-    .grid, #motion .grid { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 830px) { .grid, #motion .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 580px) {
+    .heading .controls { margin-left: 0; }
+    #motion .demos { gap: 8px; }
+    .demos .panel { width: 136px; }
+    .demos small { font-size: 12px; }
   }
-  @media (max-width: 365px) { .grid, #motion .grid, #motion .demos .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 365px) { .grid, #motion .grid { grid-template-columns: 1fr; } }
 </style>
 
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
@@ -59,7 +68,22 @@
       <rect id="lower" x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
     </g>
     <g id="snap"><use href="#sun"/><use href="#upper"/><use href="#lower"/></g>
-    <g id="double"><use href="#sun"/><use href="#upper"/><use href="#lower"/></g>
+    <g id="double"><use href="#sun"/><path/><path/></g>
+    <clipPath id="sky"><rect width="24" height="12.8"/></clipPath>
+    <g id="rise">
+      <g clip-path="url(#sky)"><circle cx="12" cy="12" r="9.4"/></g>
+      <use href="#upper"/><use href="#lower"/>
+    </g>
+    <g id="spring"><use href="#sun"/><use href="#upper"/><use href="#lower"/></g>
+    <g id="flip"><use href="#solstice"/></g>
+    <mask id="moon"><rect width="24" height="24" fill="white"/><circle cx="30" cy="7" r="6" fill="black"/></mask>
+    <g id="lunar"><use href="#sun" mask="url(#moon)"/><use href="#upper"/><use href="#lower"/></g>
+    <mask id="sheen"><rect width="24" height="24" fill="white"/><path d="M0 0H2.25L-6.75 24H-9Z" transform="translate(-5 0)" fill="black"/></mask>
+    <g id="glint"><use href="#solstice" mask="url(#sheen)"/></g>
+    <mask id="ping"><rect width="24" height="24" fill="white"/><circle cx="12" cy="8" r="0" fill="none" stroke="black" stroke-width="2.5"/></mask>
+    <g id="pulse"><use href="#solstice" mask="url(#ping)"/></g>
+
+    <!-- Loading loops -->
     <g id="circuit" stroke="currentColor" stroke-linecap="round">
       <use href="#sun" stroke="none"/>
       <path stroke-width="2.4"/><path stroke-width="2.2"/>
@@ -72,6 +96,20 @@
         <path pathLength="100" stroke-width="2.2" d="M16.77 20.1H7.23"/>
       </g>
     </g>
+    <g id="relay"><use href="#sun"/><use href="#upper"/><use href="#lower"/></g>
+    <mask id="scan"><rect width="24" height="24" fill="white"/><rect width="24" height="2.4" fill="black"/></mask>
+    <g id="uplink"><use href="#solstice" mask="url(#scan)"/></g>
+    <mask id="sweep"><rect width="24" height="24" fill="white"/><path d="M12 12L4 -2H20Z" fill="black"/></mask>
+    <g id="radar"><use href="#solstice" opacity=".24"/><use href="#solstice" mask="url(#sweep)"/></g>
+    <mask id="phase"><rect width="24" height="24" fill="white"/><circle cy="8" r="5.1" fill="black"/></mask>
+    <g id="phases"><use href="#sun" mask="url(#phase)"/><use href="#upper"/><use href="#lower"/></g>
+    <g id="corona">
+      <path d="M4 12a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="3" opacity=".25"/>
+      <path d="M4 12a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="3" pathLength="100" stroke-dasharray="46 54"/>
+      <path d="M7 12.8a5 5 0 0 1 10 0Z"/>
+      <use href="#upper"/><use href="#lower"/>
+    </g>
+    <g id="tumbler"><use href="#solstice"/></g>
     <g id="leeway"><use href="#sun"/><path/><path/></g>
     <g id="shimmer"><use href="#sun"/><path/><path/></g>
     <g id="glide"><use href="#sun"/><path/><path/></g>
@@ -149,23 +187,24 @@
     <header>
       <div><p>Intide · Start menu</p><h1>Solstice</h1></div>
       <div class="controls">
-        <button type="button" id="play">Play</button>
-        <input type="range" min="0" max="1000" aria-label="Scrub reflection animation">
+        <label><input id="sound" type="checkbox"> Click sound</label>
+        <button type="button" id="preview">Preview all</button>
       </div>
     </header>
-    <div class="demos">
-      <div>
-        <h2>Leeway <small>Press an icon to click</small>
-          <label><input id="sound" type="checkbox"> Sound</label>
-        </h2>
-        <div class="grid" data-icons="Snap Double"></div>
-      </div>
-      <div>
-        <h2>Glide <small>Loading loops</small></h2>
-        <div class="grid" data-icons="Circuit Chase"></div>
+    <div class="heading"><h2>Hover &amp; click</h2><small id="instructions"></small></div>
+    <div id="actions" class="grid demos" data-icons="Snap Double Rise Spring Glint Lunar Pulse Flip"></div>
+    <div class="heading">
+      <h2>Loading loops</h2><small>24 and 16 px on light and dark</small>
+      <div class="controls">
+        <button type="button" id="play">Play</button>
+        <input type="range" min="0" max="1000" aria-label="Scrub loading loops and reflection studies">
       </div>
     </div>
-    <div class="grid" data-icons="Solstice Leeway Shimmer Glide"></div>
+    <div id="loops">
+      <div class="grid demos" data-icons="Circuit Chase Radar Corona Uplink Phases Relay Tumbler"></div>
+      <div class="heading"><h2>Reflection studies</h2></div>
+      <div class="grid" data-icons="Solstice Leeway Shimmer Glide"></div>
+    </div>
   </section>
   <section>
     <header><h2>Bevel</h2><p>Softened edges · 24 and 16 px on light and dark</p></header>
@@ -177,15 +216,22 @@
   </section>
 </main>
 <script>
+  const hints = {
+    Snap: 'Pull apart · magnetic snap', Double: 'Split · two clicks',
+    Rise: 'Lift · dip below the horizon', Spring: 'Squash · spring back',
+    Glint: 'Catch light · sweep across', Lunar: 'Crescent · eclipse',
+    Pulse: 'Open a pinhole · send a ring', Flip: 'Tilt · flip over'
+  };
   document.querySelectorAll('.grid').forEach(grid => {
-    const demo = grid.closest('.demos');
-    const tag = grid.dataset.icons === 'Snap Double' ? 'button' : 'figure';
+    const demo = grid.classList.contains('demos');
+    const tag = grid.id === 'actions' ? 'button' : 'figure';
     grid.innerHTML = grid.dataset.icons.split(' ').map((name, i) => {
       const icon = size => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><use href="#${name.toLowerCase()}"/></svg>`;
       const pair = `<span>${icon(24)}${icon(16)}</span>`;
       const label = demo ? '' : `<small>${i ? '0' + i : 'Original'}</small>`;
-      return `<${tag}>${icon(demo ? 96 : 72)}
-        <span class="name">${label}${name}</span>
+      const hint = hints[name] ? `<small>${hints[name]}</small>` : '';
+      return `<${tag}>${icon(72)}
+        <span class="name">${label}${name}${hint}</span>
         <span class="panel">${pair}${pair}</span></${tag}>`;
     }).join('');
   });
@@ -208,62 +254,150 @@
   }
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  document.querySelectorAll('.demos button').forEach(button => {
-    const id = button.querySelector('use').getAttribute('href');
-    const bars = document.querySelectorAll(`${id} use:not(:first-child)`);
-    const stagger = id === '#double' ? 95 : 0;
-    let animation;
-    button.onclick = () => {
-      cancelAnimationFrame(animation);
-      const start = performance.now();
-      if (document.querySelector('#sound').checked) {
-        clickSound(155, 1750);
-        if (stagger) clickSound(155 + stagger, 980);
-      }
-      function snap(now) {
-        const ms = Math.max(0, now - start);
-        bars.forEach((bar, i) => {
-          const t = ms - stagger * i;
-          // Pull against the latch, snap home, then damp the rebound.
-          const travel = t < 0 ? 0 : t < 100 ? 1 - (1 - t / 100) ** 3
-            : t < 155 ? 1 - ((t - 100) / 55) ** 3
-            : -.16 * Math.sin((t - 155) / 16) * Math.exp(-(t - 155) / 42);
-          const dx = (i ? 4 : -2.1) * travel;
-          bar.setAttribute('transform', `translate(${dx} 0)`);
-        });
-        if (ms < 320 + stagger) animation = requestAnimationFrame(snap);
-        else bars.forEach(bar => bar.removeAttribute('transform'));
-      }
-      if (reduced.matches) {
-        button.animate([{ background: '#495363' }, { background: '#232a34' }], 200);
-      } else animation = requestAnimationFrame(snap);
-    };
-  });
+  const clamp = t => Math.max(0, Math.min(1, t));
+  const ease = t => (1 - Math.cos(Math.PI * clamp(t))) / 2;
+  const attr = (selector, key, value) => document.querySelector(selector).setAttribute(key, value);
+  const move = (selector, transform) => attr(selector, 'transform', transform);
+  const centered = transform => `translate(12 12) ${transform} translate(-12 -12)`;
+
+  // h is the hover pose. t starts at zero on release, in milliseconds.
+  const actions = {
+    snap(h, t) {
+      const travel = t < 65 ? 1 - (t / 65) ** 3
+        : -.22 * Math.sin((t - 65) / 16) * Math.exp(-(t - 65) / 52);
+      move('#snap use:nth-child(2)', `translate(${-2.1 * h * travel} 0)`);
+      move('#snap use:last-child', `translate(${4 * h * travel} 0)`);
+    },
+    double(h, t) {
+      bands.forEach(({left, right, y, split}, i) => {
+        const radius = h * 2.6 * (1 - clamp((t - i * 95) / 65) ** 3);
+        attr(`#double path:nth-of-type(${i + 1})`, 'd', `M${left} ${y}H${split - radius}M${split + radius} ${y}H${right}`);
+      });
+    },
+    rise(h, t) {
+      const dip = ease(t / 145) - ease((t - 145) / 220);
+      const bounce = Math.sin(Math.PI * clamp((t - 300) / 150));
+      attr('#rise circle', 'cy', 12 - 1.8 * h * (1 - ease(t / 145)) + 10.5 * dip - bounce);
+      move('#rise use:last-child', centered(`scale(${1 + .55 * dip} 1)`));
+    },
+    spring(h, t) {
+      const compression = h * .22 * Math.cos(t / 34) * Math.exp(-t / 130);
+      move('#spring', `translate(12 21.2) scale(${1 + compression / 2} ${1 - compression}) translate(-12 -21.2)`);
+    },
+    glint(h, t) {
+      move('#sheen path', `translate(${-5 + 15 * h + 24 * ease(t / 360)} 0)`);
+    },
+    lunar(h, t) {
+      attr('#moon circle', 'cx', 30 - 12 * h - 24 * ease(t / 450));
+    },
+    pulse(h, t) {
+      attr('#ping circle', 'r', h * 1.25 + 16 * (1 - (1 - clamp(t / 490)) ** 2));
+      attr('#ping circle', 'stroke-opacity', 1 - .5 * ease(t / 160));
+    },
+    flip(h, t) {
+      const angle = Math.PI * ease(t / 370);
+      move('#flip', centered(`rotate(${-12 * h * (1 - ease(t / 290))}) scale(${Math.cos(angle)} ${1 - .16 * Math.sin(angle)})`));
+    }
+  };
 
   // Endpoints are the centers of the original rounded caps. Split bars overlap at rest.
   const bands = [
     { left: 3.49, right: 20.51, y: 16, width: 2.4, split: 15.5 },
     { left: 7.23, right: 16.77, y: 20.1, width: 2.2, split: 11 }
   ];
-  const paths = document.querySelectorAll('#leeway path, #shimmer path, #glide path');
-  paths.forEach((path, i) => {
+  const leeway = document.querySelectorAll('#leeway path');
+  const shimmer = document.querySelectorAll('#shimmer path');
+  const glide = document.querySelectorAll('#glide path');
+  document.querySelectorAll('#leeway path, #shimmer path, #glide path, #double path').forEach((path, i) => {
     path.setAttribute('fill', 'none');
     path.setAttribute('stroke', 'currentColor');
     path.setAttribute('stroke-width', bands[i % 2].width);
     path.setAttribute('stroke-linecap', 'round');
   });
+  const preview = document.querySelector('#preview');
+  let showPoses = false;
+  preview.addEventListener('click', () => {
+    if (!reduced.matches) return;
+    showPoses = !showPoses;
+    preview.textContent = showPoses ? 'Reset' : 'Show poses';
+  });
+  document.querySelectorAll('#actions button').forEach(button => {
+    const name = button.querySelector('use').getAttribute('href').slice(1);
+    const pose = actions[name];
+    let hover = 0, animation, pressing = false;
+    pose(0, 0);
+    function animate(target, press = false, hold = 0) {
+      cancelAnimationFrame(animation);
+      const from = hover;
+      const start = performance.now();
+      const duration = Math.max(1, (press ? 150 : 220) * Math.abs(target - from));
+      const release = duration + hold;
+      pressing = press;
+      if (press && !hold && document.querySelector('#sound').checked) {
+        clickSound(release + (name === 'snap' || name === 'double' ? 65 : 0), 1750);
+        if (name === 'double') clickSound(release + 160, 980);
+      }
+      function update(now) {
+        const ms = now - start;
+        hover = from + (target - from) * ease(ms / duration);
+        pose(hover, press ? Math.max(0, ms - release) : 0);
+        if (ms < release + (press ? 510 : 0)) animation = requestAnimationFrame(update);
+        else if (press) {
+          pressing = false;
+          hover = 0;
+          pose(0, 0);
+        }
+      }
+      animation = requestAnimationFrame(update);
+    }
+    function showPose(value) {
+      cancelAnimationFrame(animation);
+      pressing = false;
+      hover = value;
+      pose(hover, 0);
+    }
+    const hoverTo = value => { if (!pressing && !reduced.matches) animate(value); };
+    button.onpointerenter = e => { if (e.pointerType === 'mouse') hoverTo(1); };
+    button.onpointerleave = () => hoverTo(0);
+    button.onfocus = () => { if (button.matches(':focus-visible')) hoverTo(1); };
+    button.onblur = () => hoverTo(0);
+    button.onclick = () => {
+      if (!reduced.matches) animate(1, true);
+      else {
+        showPose(1 - hover);
+        if (document.querySelector('#sound').checked) clickSound(0, 1750);
+      }
+    };
+    preview.addEventListener('click', () => {
+      if (reduced.matches) showPose(Number(showPoses));
+      else animate(1, true, 620);
+    });
+    reduced.addEventListener('change', () => showPose(0));
+  });
+
   const circuit = document.querySelectorAll('#circuit path');
   const chase = document.querySelector('#chase g');
+  const relay = document.querySelectorAll('#relay use');
   function draw(time) {
+    const cycle = time * 2 % 1;
     chase.setAttribute('stroke-dashoffset', -200 * time);
+    move('#sweep path', `rotate(${cycle * 360} 12 12)`);
+    attr('#corona path:nth-child(2)', 'stroke-dashoffset', -200 * time);
+    attr('#scan rect:last-child', 'y', 22 - cycle * 25);
+    attr('#phase circle', 'cx', -4 + 32 * cycle);
+    relay.forEach((part, i) => {
+      const light = (1 + Math.cos(2 * Math.PI * (cycle - i / 3))) / 2;
+      part.setAttribute('opacity', .24 + .76 * light);
+    });
+    move('#tumbler', centered(`rotate(${360 * ease(cycle)}) scale(${1 - .22 * Math.sin(Math.PI * cycle) ** 2})`));
     bands.forEach(({left, right, y, split}, i) => {
       const t = Math.max(0, Math.min(1, (time - .06 - i * .09) / .64));
       const pulse = Math.sin(Math.PI * t) ** 2;
       const line = (a, b) => `M${a} ${y}H${b}`;
       const gap = (x, radius) => line(left, x - radius) + line(x + radius, right);
-      paths[i].setAttribute('d', line(left + (i ? 2.8 : -1.3) * pulse, right + (i ? 4 : -2.7) * pulse));
-      paths[2 + i].setAttribute('d', gap(split, 2.45 * pulse));
-      paths[4 + i].setAttribute('d', gap(left + (right - left) * t, 2.45 * Math.sin(Math.PI * t)));
+      leeway[i].setAttribute('d', line(left + (i ? 2.8 : -1.3) * pulse, right + (i ? 4 : -2.7) * pulse));
+      shimmer[i].setAttribute('d', gap(split, 2.45 * pulse));
+      glide[i].setAttribute('d', gap(left + (right - left) * t, 2.45 * Math.sin(Math.PI * t)));
 
       // Hand the gap from the upper bar to the lower one, travelling clockwise.
       const phase = Math.min(1, ((time * 2 + i / 2) % 1) / .75);
@@ -273,26 +407,38 @@
   }
   const play = document.querySelector('#play');
   const slider = document.querySelector('input[type=range]');
-  let frame, start;
+  let frame, start, visible = false, playing = false;
   function tick(now) {
     const time = ((now - start) / 2100) % 1;
     slider.value = time * 1000;
     draw(time);
     frame = requestAnimationFrame(tick);
   }
-  function run(playing) {
+  function run(enabled) {
+    playing = enabled;
     cancelAnimationFrame(frame);
     play.textContent = playing ? 'Pause' : 'Play';
-    frame = null;
-    if (playing) {
+    if (visible && playing) {
       start = performance.now() - slider.value * 2.1;
       frame = requestAnimationFrame(tick);
     }
   }
-  play.onclick = () => run(frame === null);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    run(playing);
+  }).observe(document.querySelector('#loops'));
+  play.onclick = () => run(!playing);
   slider.oninput = () => { run(false); draw(slider.value / 1000); };
   slider.value = 420;
   draw(.42);
-  run(!reduced.matches);
+  function motionPreference() {
+    showPoses = false;
+    preview.textContent = reduced.matches ? 'Show poses' : 'Preview all';
+    document.querySelector('#instructions').textContent = reduced.matches
+      ? 'Reduced motion · press to compare still poses.' : 'Hover or focus, then press. Tap to try both.';
+    run(!reduced.matches);
+  }
+  reduced.addEventListener('change', motionPreference);
+  motionPreference();
 </script>
 </html>
