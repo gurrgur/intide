@@ -1,5 +1,7 @@
 //! The taskbar: one per monitor.
 
+mod dip;
+
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
@@ -45,43 +47,35 @@ fn os_release() -> Vec<(String, String)> {
     Vec::new()
 }
 
-pub enum Logo {
-    Icon(String),
-    Paintable(gdk::Texture),
-}
-
-/// The Start button logo: the distribution's (os-release `LOGO=`) when chosen
-/// and available, preferring a symbolic version, else the Intide mark.
-pub fn start_logo(choice: &str, dark_shell: bool) -> Logo {
-    if choice == "distro" {
-        let osr = os_release();
-        let get = |k: &str| osr.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
-        let names: Vec<String> = [get("LOGO"), get("ID").map(|id| format!("start-here-{id}")), Some("distributor-logo".into())]
-            .into_iter()
-            .flatten()
-            .filter(|n| !n.is_empty())
-            .collect();
-        if let Some(display) = gdk::Display::default() {
-            let theme = gtk::IconTheme::for_display(&display);
-            if let Some(n) = names.iter().find(|n| theme.has_icon(&format!("{n}-symbolic"))) {
-                return Logo::Icon(format!("{n}-symbolic"));
-            }
-            if let Some(n) = names.iter().find(|n| theme.has_icon(n)) {
-                return Logo::Icon(n.clone());
-            }
-        }
-        for n in &names {
-            for ext in ["svg", "png"] {
-                let path = format!("/usr/share/pixmaps/{n}.{ext}");
-                if std::path::Path::new(&path).is_file() {
-                    if let Ok(t) = gdk::Texture::from_filename(&path) {
-                        return Logo::Paintable(t);
-                    }
+/// Prefer a symbolic distribution logo, then a regular icon or pixmap.
+fn distro_logo() -> Option<gtk::Image> {
+    let osr = os_release();
+    let get = |k: &str| osr.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
+    let names: Vec<String> = [get("LOGO"), get("ID").map(|id| format!("start-here-{id}")), Some("distributor-logo".into())]
+        .into_iter()
+        .flatten()
+        .filter(|n| !n.is_empty())
+        .collect();
+    if let Some(display) = gdk::Display::default() {
+        let theme = gtk::IconTheme::for_display(&display);
+        for suffix in ["-symbolic", ""] {
+            for name in &names {
+                let icon = format!("{name}{suffix}");
+                if theme.has_icon(&icon) {
+                    return Some(gtk::Image::from_icon_name(&icon));
                 }
             }
         }
     }
-    Logo::Icon(if dark_shell { "intide-logo-dark" } else { "intide-logo-light" }.into())
+    for name in names {
+        for ext in ["svg", "png"] {
+            let path = format!("/usr/share/pixmaps/{name}.{ext}");
+            if std::path::Path::new(&path).is_file() && let Ok(texture) = gdk::Texture::from_filename(&path) {
+                return Some(gtk::Image::from_paintable(Some(&texture)));
+            }
+        }
+    }
+    None
 }
 
 /// Network / volume / battery icons; opens quick settings (Windows 11).
@@ -181,7 +175,7 @@ pub struct Taskbar {
     touch_keyboard: gtk::Button,
     left: gtk::Box,
     start_button: gtk::Button,
-    start_icon: gtk::Image,
+    start_icon: gtk::DrawingArea,
     taskview: gtk::Button,
     pub tasklist: Rc<TaskList>,
     _tray: Rc<Tray>,
@@ -212,8 +206,7 @@ impl Taskbar {
         let start_button = gtk::Button::new();
         start_button.add_css_class("taskbar-button");
         start_button.add_css_class("start-button");
-        let start_icon = gtk::Image::builder().pixel_size(22).build();
-        start_button.set_child(Some(&start_icon));
+        let start_icon = dip::icon(&start_button);
         start_button.set_tooltip_text(Some("Apps"));
         let taskview = gtk::Button::new();
         taskview.add_css_class("taskbar-button");
@@ -319,7 +312,7 @@ impl Taskbar {
             if key.starts_with("taskbar") {
                 t.apply_config();
             }
-            if key == "appearance.start_logo" || key == "appearance.dark_shell" {
+            if key == "appearance.start_logo" {
                 t.update_start_icon();
             }
         });
@@ -371,18 +364,11 @@ impl Taskbar {
     }
 
     fn update_start_icon(&self) {
-        let config = Config::get();
-        let logo = start_logo(&config.string("appearance.start_logo"), config.bool("appearance.dark_shell"));
-        match logo {
-            Logo::Icon(name) => {
-                // The Intide mark is wide and flat, so it gets more room than a square logo.
-                self.start_icon.set_pixel_size(if name.starts_with("intide-logo-") { 24 } else { 22 });
-                self.start_icon.set_icon_name(Some(&name));
-            }
-            Logo::Paintable(t) => {
-                self.start_icon.set_pixel_size(22);
-                self.start_icon.set_paintable(Some(&t));
-            }
+        if Config::get().string("appearance.start_logo") == "distro" && let Some(image) = distro_logo() {
+            image.set_pixel_size(22);
+            self.start_button.set_child(Some(&image));
+        } else {
+            self.start_button.set_child(Some(&self.start_icon));
         }
     }
 
