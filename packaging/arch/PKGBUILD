@@ -17,6 +17,7 @@ depends=('labwc-intide>=0.20.2-75' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-
 optdepends=('rtkit: keeps the compositor responsive when apps load every CPU'
             'power-profiles-daemon: power mode in quick settings'
             'gammastep: night light'
+            'curl: optional live weather for Tides backgrounds'
             'adw-gtk-theme: GTK 3 apps that follow light/dark mode'
             'mousepad: opt-in GTK 3 appearance preview (intide-mousepad)'
             'network-manager-applet: advanced network settings (nm-connection-editor)'

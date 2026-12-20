@@ -123,6 +123,16 @@ The shell, lock screen and session helper are Rust (`crates/`, built through car
 
 `INTIDE_LABWC_CONFIG` names the owned config directory. A new login is required after installation.
 
+## Tides wallpaper
+
+Select **Settings → Background → Tides**. Lunation centers the Sun by day and the Moon by night. Lowrise keeps them nearer the water. Almanac maps both bodies onto a 360° panorama (east on the left, south in the middle, west on the right). Disk sizes are illustrative. Light, moon phase and orientation follow the real sky, so a moonless night is possible.
+
+The default location is an offline estimate from the time zone’s representative city. If unavailable, Intide uses the equator and UTC offset. For local sunrise and moonrise, enter latitude and longitude in degrees (north and east positive). Coordinates are saved in `~/.config/intide/shell.json`.
+
+Only **Live** weather contacts [Open-Meteo](https://open-meteo.com/), using `curl` with coordinates rounded to 0.1°. It refreshes every 30 minutes while visible, shares results across displays and falls back to clear after two hours without data. Clear, Overcast, Rain and Snow are offline.
+
+**Automatic** slows movement on battery and stops it at 20% or below, in power-saver mode or with GTK animations disabled. **Static** keeps the sky in sync without animation.
+
 ## Shortcuts
 
 Bindings live in `data/labwc/rc.xml` (copied once into the session config).

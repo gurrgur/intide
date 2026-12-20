@@ -2,6 +2,7 @@
 
 import glob
 import os
+from gettext import gettext as _
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
@@ -24,17 +25,117 @@ def _wallpapers():
     return sorted(set(files))[:60]
 
 
+def _tides_settings(p):
+    g = W.group(p, _("Tides"))
+    location = W.combo_row(g, _("Location"), ConfigKey("appearance.tides_location"),
+                           [("timezone", _("Time zone")), ("manual", _("Manual"))],
+                           subtitle=_("Your location is estimated from a city in your time zone. "
+                                      "Enter coordinates for greater accuracy. No IP lookup."))
+
+    def coordinate(title, key, limit):
+        binding = ConfigKey(key)
+        row = Adw.SpinRow.new_with_range(-limit, limit, 0.01)
+        row.set_title(title)
+        row.set_digits(4)
+        row.set_update_policy(Gtk.SpinButtonUpdatePolicy.IF_VALID)
+
+        pending = 0
+
+        def cancel():
+            nonlocal pending
+            if pending:
+                GLib.source_remove(pending)
+                pending = 0
+
+        def refresh():
+            cancel()
+            value = binding.get()
+            if type(value) not in (float, int) or value != value:
+                value = 0.0
+            with row.handler_block(changed_id):
+                row.set_value(max(-limit, min(limit, value)))
+
+        def commit():
+            nonlocal pending
+            pending = 0
+            if not W._save(binding, round(row.get_value(), 4), row):
+                refresh()
+            return GLib.SOURCE_REMOVE
+
+        def changed(*args):
+            nonlocal pending
+            cancel()
+            pending = GLib.timeout_add(400, commit)
+
+        def flush():
+            if pending:
+                # Propagate save errors to the weather row before enabling Live.
+                binding.set(round(row.get_value(), 4))
+                cancel()
+
+        def unrealize(*args):
+            if pending:
+                cancel()
+                commit()
+
+        changed_id = row.connect("notify::value", changed)
+        row.connect("unrealize", unrealize)
+        refresh()
+        binding.watch(refresh)
+        g.add(row)
+        return row, flush
+
+    lat, flush_lat = coordinate(_("Latitude (°)"), "appearance.tides_latitude", 90)
+    lon, flush_lon = coordinate(_("Longitude (°)"), "appearance.tides_longitude", 180)
+
+    class WeatherKey(ConfigKey):
+        def set(self, value):
+            if value == "live":
+                flush_lat()
+                flush_lon()
+            super().set(value)
+
+    def show_coordinates(*args):
+        manual = location.get_selected() == 1
+        lat.set_visible(manual)
+        lon.set_visible(manual)
+    location.connect("notify::selected", show_coordinates)
+    show_coordinates()
+
+    W.combo_row(g, _("Motion"), ConfigKey("appearance.tides_motion"),
+                [("auto", _("Automatic")), ("static", _("Static"))],
+                subtitle=_("Automatic slows animation on battery and stops it on low power. "
+                           "Static still follows daylight."))
+    W.combo_row(g, _("Weather"), WeatherKey("appearance.tides_weather"),
+                [("clear", _("Clear")), ("overcast", _("Overcast")), ("rain", _("Rain")),
+                 ("snow", _("Snow")), ("live", _("Live"))],
+                subtitle=_("Only Live sends coordinates rounded to 0.1° to Open-Meteo via curl. "
+                           "If unavailable, skies stay clear."))
+    credit = Gtk.LinkButton.new_with_label("https://open-meteo.com/", _("Weather data by Open-Meteo"))
+    credit.set_halign(Gtk.Align.START)
+    g.add(credit)
+    return g
+
+
 def background():
     cfg = Config.get()
     p = W.page()
-    g = W.group(p, "Personalize your background")
+    g = W.group(p)
     preview = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, height_request=200, can_shrink=True)
     preview.add_css_class("wallpaper-thumb")
     preview.set_overflow(Gtk.Overflow.HIDDEN)
     g.add(preview)
 
+    modes = ("lunation", "lowrise", "almanac")
+    kind = W.row(Adw.ComboRow, _("Personalize your background"))
+    kind.set_model(Gtk.StringList.new([_("Picture"), _("Solid color"), _("Tides")]))
+    g.add(kind)
+    mode = W.row(Adw.ComboRow, _("Mode"))
+    mode.set_model(Gtk.StringList.new([_("Lunation"), _("Lowrise"), _("Almanac")]))
+    g.add(mode)
+
     def update_preview():
-        path = os.path.expanduser(cfg["appearance.wallpaper"] or "")
+        path = os.path.expanduser(cfg["appearance.wallpaper"] or "") if kind.get_selected() == 0 else ""
         preview.want = path
         if path and os.path.exists(path):
             # Decoding a full-size wallpaper on the UI thread stalls the page.
@@ -46,30 +147,38 @@ def background():
         else:
             preview.set_paintable(None)
             preview.set_visible(False)
-    update_preview()
 
-    g2 = W.group(p)
-    kind = W.row(Adw.ComboRow, "Personalize your background")
-    kind.set_model(Gtk.StringList.new(["Picture", "Solid color"]))
-    kind.set_selected(0 if cfg["appearance.wallpaper"] else 1)
-    g2.add(kind)
+    tides = _tides_settings(p)
 
     pics = W.group(p, "Recent images")
     flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=5, min_children_per_line=2,
                        row_spacing=8, column_spacing=8, homogeneous=True)
-    for path in _wallpapers():
-        btn = Gtk.Button()
-        btn.add_css_class("flat")
-        pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, width_request=140, height_request=90,
-                          can_shrink=True)
-        pic.add_css_class("wallpaper-thumb")
-        pic.set_overflow(Gtk.Overflow.HIDDEN)
-        thumbnails.load(path, "large", pic.set_paintable)
-        btn.set_child(pic)
-        btn.set_tooltip_text(os.path.basename(path))
-        btn.connect("clicked", lambda *_, path=path: (cfg.set("appearance.wallpaper", path), update_preview()))
-        flow.append(btn)
     pics.add(flow)
+    scanned = False
+
+    def choose_picture(path):
+        cfg.set("appearance.wallpaper", path)
+        cfg.set("appearance.wallpaper_solid", False)
+        kind.set_selected(0)
+
+    def populate():
+        nonlocal scanned
+        if scanned:
+            return
+        scanned = True
+        for path in _wallpapers():
+            btn = Gtk.Button()
+            btn.add_css_class("flat")
+            pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, width_request=140, height_request=90,
+                              can_shrink=True)
+            pic.add_css_class("wallpaper-thumb")
+            pic.set_overflow(Gtk.Overflow.HIDDEN)
+            thumbnails.load(path, "large", pic.set_paintable)
+            btn.set_child(pic)
+            btn.set_tooltip_text(os.path.basename(path))
+            btn.connect("clicked", lambda *_, path=path: choose_picture(path))
+            flow.append(btn)
+
     browse = W.row(Adw.ActionRow, "Choose a photo")
     bb = Gtk.Button(label="Browse photos", valign=Gtk.Align.CENTER)
 
@@ -87,9 +196,7 @@ def background():
                 file = d.open_finish(res)
             except GLib.Error:
                 return
-            cfg.set("appearance.wallpaper", file.get_path())
-            update_preview()
-            kind.set_selected(0)
+            choose_picture(file.get_path())
         dlg.open(p.get_root(), None, done)
     bb.connect("clicked", pick)
     browse.add_suffix(bb)
@@ -108,14 +215,50 @@ def background():
     crow.add_suffix(cb)
     colors.add(crow)
 
-    def on_kind(*_):
-        picture = kind.get_selected() == 0
-        pics.set_visible(picture)
-        if not picture:
-            cfg.set("appearance.wallpaper", "")
-            update_preview()
-    kind.connect("notify::selected", on_kind)
-    pics.set_visible(kind.get_selected() == 0)
+    def display():
+        dynamic = kind.get_selected() == 2
+        mode.set_visible(dynamic)
+        tides.set_visible(dynamic)
+        colors.set_visible(not dynamic)
+        pics.set_visible(kind.get_selected() == 0)
+        if pics.get_visible():
+            populate()
+        mode.set_subtitle((
+            _("Centered Sun or Moon following local time and the actual lunar phase."),
+            _("The centered Sun or Moon stays lower in the sky, following local time and lunar phase."),
+            _("Panoramic sky with the Sun and Moon at their true azimuth and elevation."),
+        )[mode.get_selected()])
+        update_preview()
+
+    def refresh(config, key):
+        if key not in ("appearance.tides", "appearance.wallpaper", "appearance.wallpaper_solid"):
+            return
+        current = config["appearance.tides"]
+        with kind.handler_block(kind_id), mode.handler_block(mode_id):
+            if current in modes:
+                mode.set_selected(modes.index(current))
+                kind.set_selected(2)
+            else:
+                kind.set_selected(1 if config.lookup("appearance.wallpaper_solid") else 0)
+        display()
+
+    def on_kind(*args):
+        selected = kind.get_selected()
+        try:
+            with cfg.handler_block(config_id):
+                if selected != 2:
+                    cfg.set("appearance.wallpaper_solid", selected == 1)
+                cfg.set("appearance.tides", modes[mode.get_selected()] if selected == 2 else "off")
+        except OSError as error:
+            W.toast(kind, str(error))
+            refresh(cfg, "appearance.tides")
+            return
+        display()
+
+    kind_id = kind.connect("notify::selected", on_kind)
+    mode_id = mode.connect("notify::selected", on_kind)
+    config_id = cfg.connect("changed", refresh)
+    refresh(cfg, "appearance.tides")
     return p
 
 

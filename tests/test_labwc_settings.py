@@ -29,8 +29,9 @@ class LabwcSettingsGtkTest(unittest.TestCase):
                             log.seek(0)
                             self.fail(log.read().decode())
                         time.sleep(.03)
-                    subprocess.run([sys.executable, "tests/labwc_settings_gtk4.py", "-v"],
-                                   cwd=root, env=env, check=True, timeout=30)
+                    for suite in ("labwc_settings_gtk4", "tides_gtk4"):
+                        subprocess.run([sys.executable, f"tests/{suite}.py", "-v"],
+                                       cwd=root, env=env, check=True, timeout=30)
                 finally:
                     if server.poll() is None:
                         server.terminate()

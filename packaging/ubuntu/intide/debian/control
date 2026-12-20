@@ -77,6 +77,7 @@ Recommends:
  power-profiles-daemon,
  qtwayland5,
 Suggests:
+ curl,
  mousepad,
 Description: Windows 10/11 style desktop environment on the labwc compositor
  intide is a desktop environment for the Intide-patched labwc compositor that
