@@ -23,6 +23,16 @@ crate::singleton!(Power);
 
 impl Power {
     fn new() -> Rc<Power> {
+        Self::watch(Self::proxies())
+    }
+
+    /// The lock screen must never wait for the system bus before securing the session.
+    pub async fn new_async() -> Option<Rc<Power>> {
+        let proxies = gio::spawn_blocking(Self::proxies).await.ok()?;
+        Some(Self::watch(proxies))
+    }
+
+    fn proxies() -> [Option<gio::DBusProxy>; 3] {
         let quiet = |name: &str, path: &str, iface: &str| {
             gio::DBusProxy::for_bus_sync(gio::BusType::System, gio::DBusProxyFlags::NONE, None, name, path, iface, gio::Cancellable::NONE).ok()
         };
@@ -40,6 +50,10 @@ impl Power {
                 }
             }
         }
+        [battery, upower, profiles]
+    }
+
+    fn watch([battery, upower, profiles]: [Option<gio::DBusProxy>; 3]) -> Rc<Power> {
         let power = Rc::new(Power { battery, upower, profiles, changed: Signal::new() });
         for p in [&power.battery, &power.upower, &power.profiles].into_iter().flatten() {
             let weak = Rc::downgrade(&power);
