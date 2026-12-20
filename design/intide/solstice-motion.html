@@ -18,14 +18,24 @@
   #motion p { color: var(--sun); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
   #motion small { color: #b6bfcd; }
   .controls { display: flex; gap: 14px; align-items: center; }
-  button { background: var(--sun); color: var(--ink); font: inherit; font-weight: 650; border: 0;
-           border-radius: 20px; width: 90px; height: 36px; cursor: pointer; }
-  input { width: clamp(120px, 22vw, 240px); cursor: ew-resize; accent-color: var(--sun); }
+  button { font: inherit; cursor: pointer; color: inherit; }
+  #play { background: var(--sun); color: var(--ink); font-weight: 650; border: 0;
+          border-radius: 20px; width: 90px; height: 36px; }
+  input { accent-color: var(--sun); }
+  input[type=range] { width: clamp(120px, 22vw, 240px); cursor: ew-resize; }
+  .demos { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 22px 0; border-bottom: 1px solid #363d47; }
+  .demos h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 17px; }
+  .demos label { margin-left: auto; font-size: 14px; font-weight: 500; cursor: pointer; }
+  #motion .demos .grid { grid-template-columns: 1fr 1fr; margin-top: 12px; gap: 8px; }
+  .demos button, .demos figure { padding: 16px 0; }
+  .demos button { border: 1px solid #454c56; background: #232a34; border-radius: 12px; }
+  .demos button:hover, .demos button:focus-visible { border-color: var(--sun); color: var(--sun); }
+  .demos button:active { background: #303945; }
   .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px 0; margin-top: 24px; }
   #motion .grid { grid-template-columns: repeat(4, 1fr); }
   figure { margin: 0; text-align: center; }
   svg { fill: currentColor; display: block; margin: auto; }
-  figcaption { margin: 12px 0 16px; font-weight: 650; }
+  .name { display: block; margin: 12px 0 16px; font-weight: 650; }
   small { font-weight: 500; margin-right: 7px; }
   .panel { display: flex; width: 152px; height: 40px; margin: auto; border-radius: 8px; overflow: hidden;
            border: 1px solid #8994a845; }
@@ -33,8 +43,11 @@
   .panel span + span { background: var(--ink); color: white; }
   #motion .panel span + span { background: #070b11; }
   @media (max-width: 990px) { .grid { grid-template-columns: repeat(3, 1fr); } }
-  @media (max-width: 680px) { .grid, #motion .grid { grid-template-columns: repeat(2, 1fr); } }
-  @media (max-width: 350px) { .grid, #motion .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 735px) {
+    .demos { grid-template-columns: 1fr; }
+    .grid, #motion .grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 365px) { .grid, #motion .grid, #motion .demos .grid { grid-template-columns: 1fr; } }
 </style>
 
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true">
@@ -42,8 +55,22 @@
     <path id="sun" d="M2.63 12.8A9.4 9.4 0 1 1 21.37 12.8Z"/>
     <g id="solstice">
       <use href="#sun"/>
-      <rect x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
-      <rect x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+      <rect id="upper" x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
+      <rect id="lower" x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+    </g>
+    <g id="snap"><use href="#sun"/><use href="#upper"/><use href="#lower"/></g>
+    <g id="double"><use href="#sun"/><use href="#upper"/><use href="#lower"/></g>
+    <g id="circuit" stroke="currentColor" stroke-linecap="round">
+      <use href="#sun" stroke="none"/>
+      <path stroke-width="2.4"/><path stroke-width="2.2"/>
+    </g>
+    <g id="chase">
+      <use href="#sun"/>
+      <use href="#upper" opacity=".28"/><use href="#lower" opacity=".28"/>
+      <g stroke="currentColor" stroke-linecap="round" stroke-dasharray="36 64">
+        <path pathLength="100" stroke-width="2.4" d="M3.49 16H20.51"/>
+        <path pathLength="100" stroke-width="2.2" d="M16.77 20.1H7.23"/>
+      </g>
     </g>
     <g id="leeway"><use href="#sun"/><path/><path/></g>
     <g id="shimmer"><use href="#sun"/><path/><path/></g>
@@ -126,31 +153,91 @@
         <input type="range" min="0" max="1000" aria-label="Scrub reflection animation">
       </div>
     </header>
-    <div class="grid"></div>
+    <div class="demos">
+      <div>
+        <h2>Leeway <small>Press an icon to click</small>
+          <label><input id="sound" type="checkbox"> Sound</label>
+        </h2>
+        <div class="grid" data-icons="Snap Double"></div>
+      </div>
+      <div>
+        <h2>Glide <small>Loading loops</small></h2>
+        <div class="grid" data-icons="Circuit Chase"></div>
+      </div>
+    </div>
+    <div class="grid" data-icons="Solstice Leeway Shimmer Glide"></div>
   </section>
   <section>
     <header><h2>Bevel</h2><p>Softened edges · 24 and 16 px on light and dark</p></header>
-    <div class="grid"></div>
+    <div class="grid" data-icons="Bevel Hone Satin Tumble Facet Orbit"></div>
   </section>
   <section>
     <header><h2>Eclipse</h2><p>Rounded crescents · 24 and 16 px on light and dark</p></header>
-    <div class="grid"></div>
+    <div class="grid" data-icons="Eclipse Penumbra Umbra Transit Umbriel Halo"></div>
   </section>
 </main>
 <script>
-  const rows = [
-    ['Solstice', 'Leeway', 'Shimmer', 'Glide'],
-    ['Bevel', 'Hone', 'Satin', 'Tumble', 'Facet', 'Orbit'],
-    ['Eclipse', 'Penumbra', 'Umbra', 'Transit', 'Umbriel', 'Halo']
-  ];
-  document.querySelectorAll('.grid').forEach((grid, row) => {
-    grid.innerHTML = rows[row].map((name, i) => {
+  document.querySelectorAll('.grid').forEach(grid => {
+    const demo = grid.closest('.demos');
+    const tag = grid.dataset.icons === 'Snap Double' ? 'button' : 'figure';
+    grid.innerHTML = grid.dataset.icons.split(' ').map((name, i) => {
       const icon = size => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><use href="#${name.toLowerCase()}"/></svg>`;
       const pair = `<span>${icon(24)}${icon(16)}</span>`;
-      return `<figure>${icon(row ? 72 : 96)}
-        <figcaption><small>${i ? '0' + i : 'Original'}</small>${name}</figcaption>
-        <div class="panel">${pair}${pair}</div></figure>`;
+      const label = demo ? '' : `<small>${i ? '0' + i : 'Original'}</small>`;
+      return `<${tag}>${icon(demo ? 96 : 72)}
+        <span class="name">${label}${name}</span>
+        <span class="panel">${pair}${pair}</span></${tag}>`;
     }).join('');
+  });
+
+  // A short descending tick at each impact. Audio is opt-in and only starts on a press.
+  let audio;
+  function clickSound(delay, pitch) {
+    audio ??= new AudioContext();
+    const t = audio.currentTime + delay / 1000;
+    const tone = audio.createOscillator();
+    const gain = audio.createGain();
+    tone.type = 'triangle';
+    tone.frequency.setValueAtTime(pitch, t);
+    tone.frequency.exponentialRampToValueAtTime(190, t + .025);
+    gain.gain.setValueAtTime(.32, t);
+    gain.gain.exponentialRampToValueAtTime(.0001, t + .045);
+    tone.connect(gain).connect(audio.destination);
+    tone.start(t);
+    tone.stop(t + .05);
+  }
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll('.demos button').forEach(button => {
+    const id = button.querySelector('use').getAttribute('href');
+    const bars = document.querySelectorAll(`${id} use:not(:first-child)`);
+    const stagger = id === '#double' ? 95 : 0;
+    let animation;
+    button.onclick = () => {
+      cancelAnimationFrame(animation);
+      const start = performance.now();
+      if (document.querySelector('#sound').checked) {
+        clickSound(155, 1750);
+        if (stagger) clickSound(155 + stagger, 980);
+      }
+      function snap(now) {
+        const ms = Math.max(0, now - start);
+        bars.forEach((bar, i) => {
+          const t = ms - stagger * i;
+          // Pull against the latch, snap home, then damp the rebound.
+          const travel = t < 0 ? 0 : t < 100 ? 1 - (1 - t / 100) ** 3
+            : t < 155 ? 1 - ((t - 100) / 55) ** 3
+            : -.16 * Math.sin((t - 155) / 16) * Math.exp(-(t - 155) / 42);
+          const dx = (i ? 4 : -2.1) * travel;
+          bar.setAttribute('transform', `translate(${dx} 0)`);
+        });
+        if (ms < 320 + stagger) animation = requestAnimationFrame(snap);
+        else bars.forEach(bar => bar.removeAttribute('transform'));
+      }
+      if (reduced.matches) {
+        button.animate([{ background: '#495363' }, { background: '#232a34' }], 200);
+      } else animation = requestAnimationFrame(snap);
+    };
   });
 
   // Endpoints are the centers of the original rounded caps. Split bars overlap at rest.
@@ -165,7 +252,10 @@
     path.setAttribute('stroke-width', bands[i % 2].width);
     path.setAttribute('stroke-linecap', 'round');
   });
+  const circuit = document.querySelectorAll('#circuit path');
+  const chase = document.querySelector('#chase g');
   function draw(time) {
+    chase.setAttribute('stroke-dashoffset', -200 * time);
     bands.forEach(({left, right, y, split}, i) => {
       const t = Math.max(0, Math.min(1, (time - .06 - i * .09) / .64));
       const pulse = Math.sin(Math.PI * t) ** 2;
@@ -174,10 +264,15 @@
       paths[i].setAttribute('d', line(left + (i ? 2.8 : -1.3) * pulse, right + (i ? 4 : -2.7) * pulse));
       paths[2 + i].setAttribute('d', gap(split, 2.45 * pulse));
       paths[4 + i].setAttribute('d', gap(left + (right - left) * t, 2.45 * Math.sin(Math.PI * t)));
+
+      // Hand the gap from the upper bar to the lower one, travelling clockwise.
+      const phase = Math.min(1, ((time * 2 + i / 2) % 1) / .75);
+      const x = left + (right - left) * (i ? 1 - phase : phase);
+      circuit[i].setAttribute('d', gap(x, 2.85 * Math.sin(Math.PI * phase)));
     });
   }
   const play = document.querySelector('#play');
-  const slider = document.querySelector('input');
+  const slider = document.querySelector('input[type=range]');
   let frame, start;
   function tick(now) {
     const time = ((now - start) / 2100) % 1;
@@ -198,6 +293,6 @@
   slider.oninput = () => { run(false); draw(slider.value / 1000); };
   slider.value = 420;
   draw(.42);
-  run(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+  run(!reduced.matches);
 </script>
 </html>
