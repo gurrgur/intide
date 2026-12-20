@@ -1,0 +1,225 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1160" height="1084" viewBox="0 0 1160 1084" font-family="Inter, Noto Sans, sans-serif">
+<title>Intide · 12 fresh symbolic start-menu mark concepts</title>
+<defs>
+<g id="swell"><path d="M3.06 13.00 A9.00 9.00 0 0 1 20.55 9.20 Q12.2 13.0 3.06 13.00 Z"/><path d="M3.84 15.80 Q12.6 15.8 21.00 12.00 A9.00 9.00 0 0 1 3.84 15.80 Z"/></g>
+<g id="atoll"><path d="M20.34 15.37 A9.00 9.00 0 1 1 8.63 3.66 A1.65 1.65 0 0 1 9.86 6.72 A5.70 5.70 0 1 0 17.28 14.14 A1.65 1.65 0 0 1 20.34 15.37 Z"/><path d="M15.85 4.50 A3.65 3.65 0 1 1 15.85 11.80 A3.65 3.65 0 1 1 15.85 4.50 Z"/></g>
+<g id="eddy"><path d="M3.66 15.37 A9.00 9.00 0 0 1 15.37 3.66 A1.60 1.60 0 0 1 14.17 6.62 A5.80 5.80 0 0 0 6.62 14.17 A1.60 1.60 0 0 1 3.66 15.37 Z"/><path d="M20.34 8.63 A9.00 9.00 0 0 1 8.63 20.34 A1.60 1.60 0 0 1 9.83 17.38 A5.80 5.80 0 0 0 17.38 9.83 A1.60 1.60 0 0 1 20.34 8.63 Z"/><path d="M12.00 8.60 A3.40 3.40 0 1 1 12.00 15.40 A3.40 3.40 0 1 1 12.00 8.60 Z"/></g>
+<g id="quadrant"><path d="M12 12 V21 A9.0 9.0 0 1 1 21 12 Z"/><path d="M20.87 13.5 A9.00 9.00 0 0 1 13.5 20.87 V17.19 A5.40 5.40 0 0 0 17.19 13.5 Z"/></g>
+<g id="chakana"><path d="M9.00 3.45 A0.45 0.45 0 0 1 9.45 3.00 L14.55 3.00 A0.45 0.45 0 0 1 15.00 3.45 L15.00 5.55 A0.45 0.45 0 0 0 15.45 6.00 L17.55 6.00 A0.45 0.45 0 0 1 18.00 6.45 L18.00 8.55 A0.45 0.45 0 0 0 18.45 9.00 L20.55 9.00 A0.45 0.45 0 0 1 21.00 9.45 L21.00 14.55 A0.45 0.45 0 0 1 20.55 15.00 L18.45 15.00 A0.45 0.45 0 0 0 18.00 15.45 L18.00 17.55 A0.45 0.45 0 0 1 17.55 18.00 L15.45 18.00 A0.45 0.45 0 0 0 15.00 18.45 L15.00 20.55 A0.45 0.45 0 0 1 14.55 21.00 L9.45 21.00 A0.45 0.45 0 0 1 9.00 20.55 L9.00 18.45 A0.45 0.45 0 0 0 8.55 18.00 L6.45 18.00 A0.45 0.45 0 0 1 6.00 17.55 L6.00 15.45 A0.45 0.45 0 0 0 5.55 15.00 L3.45 15.00 A0.45 0.45 0 0 1 3.00 14.55 L3.00 9.45 A0.45 0.45 0 0 1 3.45 9.00 L5.55 9.00 A0.45 0.45 0 0 0 6.00 8.55 L6.00 6.45 A0.45 0.45 0 0 1 6.45 6.00 L8.55 6.00 A0.45 0.45 0 0 0 9.00 5.55 Z M12.00 8.40 A3.60 3.60 0 1 0 12.00 15.60 A3.60 3.60 0 1 0 12.00 8.40 Z" fill-rule="evenodd"/></g>
+<g id="terrace"><path d="M7.60 3.45 A4.05 4.05 0 1 1 7.60 11.55 A4.05 4.05 0 1 1 7.60 3.45 Z"/><path d="M14.30 9.00 L20.49 9.00 A9.00 9.00 0 0 1 21.00 12.00 L14.30 12.00 A0.80 0.80 0 0 1 13.50 11.20 V9.80 A0.80 0.80 0 0 1 14.30 9.00 Z"/><path d="M9.80 13.50 L20.87 13.50 A9.00 9.00 0 0 1 19.79 16.50 L9.80 16.50 A0.80 0.80 0 0 1 9.00 15.70 V14.30 A0.80 0.80 0 0 1 9.80 13.50 Z"/><path d="M5.29 18.0 L18.71 18.0 A9.00 9.00 0 0 1 5.29 18.0 Z"/></g>
+<g id="sungate"><path d="M5.14 4.23 A0.50 0.50 0 0 1 5.63 3.80 L18.37 3.80 A0.50 0.50 0 0 1 18.86 4.23 L21.12 19.63 A0.50 0.50 0 0 1 20.62 20.20 L18.63 20.20 A0.50 0.50 0 0 1 18.13 19.78 L16.17 7.22 A0.50 0.50 0 0 0 15.67 6.80 L8.33 6.80 A0.50 0.50 0 0 0 7.83 7.22 L5.87 19.78 A0.50 0.50 0 0 1 5.37 20.20 L3.38 20.20 A0.50 0.50 0 0 1 2.88 19.63 Z"/><path d="M12.00 10.65 A3.35 3.35 0 1 1 12.00 17.35 A3.35 3.35 0 1 1 12.00 10.65 Z"/></g>
+<g id="raymi"><path d="M12.00 8.40 A3.60 3.60 0 1 1 12.00 15.60 A3.60 3.60 0 1 1 12.00 8.40 Z"/><path d="M16.92 14.67 L20.80 15.29 A9.40 9.40 0 0 1 15.29 20.80 L14.67 16.92 A5.60 5.60 0 0 0 16.92 14.67 Z"/><path d="M9.33 16.92 L8.71 20.80 A9.40 9.40 0 0 1 3.20 15.29 L7.08 14.67 A5.60 5.60 0 0 0 9.33 16.92 Z"/><path d="M7.08 9.33 L3.20 8.71 A9.40 9.40 0 0 1 8.71 3.20 L9.33 7.08 A5.60 5.60 0 0 0 7.08 9.33 Z"/><path d="M14.67 7.08 L15.29 3.20 A9.40 9.40 0 0 1 20.80 8.71 L16.92 9.33 A5.60 5.60 0 0 0 14.67 7.08 Z"/></g>
+<g id="harbor"><path d="M3.6 8.4 A1.8 1.8 0 0 1 7.2 8.4 V15.3 A1.2 1.2 0 0 0 8.4 16.5 H18.6 A1.8 1.8 0 0 1 18.6 20.1 H7.8 A4.2 4.2 0 0 1 3.6 15.9 Z"/><path d="M14.70 3.90 A5.10 5.10 0 1 1 14.70 14.10 A5.10 5.10 0 1 1 14.70 3.90 Z"/></g>
+<g id="monoid"><path d="M3.90 3.00 H5.10 A0.90 0.90 0 0 1 6.00 3.90 V20.10 A0.90 0.90 0 0 1 5.10 21.00 H3.90 A0.90 0.90 0 0 1 3.00 20.10 V3.90 A0.90 0.90 0 0 1 3.90 3.00 Z"/><path d="M7.5 3.0 H12.0 A9.0 9.0 0 0 1 20.87 10.5 H7.5 Z"/><path d="M7.5 13.5 H20.87 A9.0 9.0 0 0 1 12.0 21.0 H7.5 Z"/></g>
+<g id="cycle"><path d="M3.00 10.50 A7.50 7.50 0 1 1 18.00 10.50 H14.40 A3.90 3.90 0 1 0 6.60 10.50 Z"/><path d="M21.00 13.50 A7.50 7.50 0 1 1 6.00 13.50 H9.60 A3.90 3.90 0 1 0 17.40 13.50 Z"/></g>
+<g id="bezel"><path d="M8.43 3.07 A0.25 0.25 0 0 1 8.60 3.00 L15.40 3.00 A0.25 0.25 0 0 1 15.57 3.07 L20.93 8.43 A0.25 0.25 0 0 1 21.00 8.60 L21.00 11.75 A0.25 0.25 0 0 1 20.75 12.00 L3.25 12.00 A0.25 0.25 0 0 1 3.00 11.75 L3.00 8.60 A0.25 0.25 0 0 1 3.07 8.43 Z"/><path d="M3.00 13.70 A0.20 0.20 0 0 1 3.20 13.50 L20.80 13.50 A0.20 0.20 0 0 1 21.00 13.70 L21.00 15.42 A0.20 0.20 0 0 1 20.94 15.56 L20.06 16.44 A0.20 0.20 0 0 1 19.92 16.50 L4.08 16.50 A0.20 0.20 0 0 1 3.94 16.44 L3.06 15.56 A0.20 0.20 0 0 1 3.00 15.42 Z"/><path d="M5.84 18.34 A0.20 0.20 0 0 1 5.98 18.00 L18.02 18.00 A0.20 0.20 0 0 1 18.16 18.34 L15.56 20.94 A0.20 0.20 0 0 1 15.42 21.00 L8.58 21.00 A0.20 0.20 0 0 1 8.44 20.94 Z"/></g>
+</defs>
+<rect width="1160" height="1084" fill="#f5f5f3"/>
+<text x="52" y="54" font-size="19" fill="#111214" font-weight="700" letter-spacing="-0.3">Intide · symbolic start-icon exploration</text>
+<text x="1108" y="54" font-size="12.5" fill="#6f7176" text-anchor="end">12 fresh concepts · 24 u grid (18 u envelope) · 64 / 22 / 16 px</text>
+<line x1="52" y1="74" x2="1108" y2="74" stroke="#deded9" stroke-width="1"/>
+<line x1="52" y1="354" x2="1108" y2="354" stroke="#e6e6e1" stroke-width="1"/>
+<line x1="52" y1="616" x2="1108" y2="616" stroke="#e6e6e1" stroke-width="1"/>
+<line x1="316" y1="104" x2="316" y2="862" stroke="#e6e6e1" stroke-width="1"/>
+<line x1="580" y1="104" x2="580" y2="862" stroke="#e6e6e1" stroke-width="1"/>
+<line x1="844" y1="104" x2="844" y2="862" stroke="#e6e6e1" stroke-width="1"/>
+<text x="70" y="116" font-size="10.5" fill="#95979c" font-weight="600">01</text>
+<use xlink:href="#swell" fill="#111214" transform="translate(184 172) scale(2.66667) translate(-12 -12)"/>
+<text x="184" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Swell</text>
+<text x="184" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Solar disk rising behind a sweeping tide crest</text>
+<rect x="94" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="184" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#swell" fill="#111214" transform="translate(122 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#swell" fill="#111214" transform="translate(158 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#swell" fill="#f0f2f5" transform="translate(212 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#swell" fill="#f0f2f5" transform="translate(248 300) scale(0.66667) translate(-12 -12)"/>
+<text x="334" y="116" font-size="10.5" fill="#95979c" font-weight="600">02</text>
+<use xlink:href="#atoll" fill="#111214" transform="translate(448 172) scale(2.66667) translate(-12 -12)"/>
+<text x="448" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Atoll</text>
+<text x="448" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Open tidal ring framing a rising sun orb</text>
+<rect x="358" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="448" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#atoll" fill="#111214" transform="translate(386 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#atoll" fill="#111214" transform="translate(422 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#atoll" fill="#f0f2f5" transform="translate(476 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#atoll" fill="#f0f2f5" transform="translate(512 300) scale(0.66667) translate(-12 -12)"/>
+<text x="598" y="116" font-size="10.5" fill="#95979c" font-weight="600">03</text>
+<use xlink:href="#eddy" fill="#111214" transform="translate(712 172) scale(2.66667) translate(-12 -12)"/>
+<text x="712" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Eddy</text>
+<text x="712" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Diagonal tidal arcs orbiting a solar core</text>
+<rect x="622" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="712" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#eddy" fill="#111214" transform="translate(650 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#eddy" fill="#111214" transform="translate(686 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#eddy" fill="#f0f2f5" transform="translate(740 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#eddy" fill="#f0f2f5" transform="translate(776 300) scale(0.66667) translate(-12 -12)"/>
+<text x="862" y="116" font-size="10.5" fill="#95979c" font-weight="600">04</text>
+<use xlink:href="#quadrant" fill="#111214" transform="translate(976 172) scale(2.66667) translate(-12 -12)"/>
+<text x="976" y="238" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Sundial</text>
+<text x="976" y="257" font-size="11" fill="#6f7176" text-anchor="middle">Three-quarter solar disk &amp; tidal quarter-arc</text>
+<rect x="886" y="280" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="976" y="280" width="90" height="40" fill="#111214"/>
+<use xlink:href="#quadrant" fill="#111214" transform="translate(914 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#quadrant" fill="#111214" transform="translate(950 300) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#quadrant" fill="#f0f2f5" transform="translate(1004 300) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#quadrant" fill="#f0f2f5" transform="translate(1040 300) scale(0.66667) translate(-12 -12)"/>
+<text x="70" y="378" font-size="10.5" fill="#95979c" font-weight="600">05</text>
+<use xlink:href="#chakana" fill="#111214" transform="translate(184 434) scale(2.66667) translate(-12 -12)"/>
+<text x="184" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Chakana</text>
+<text x="184" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Andean stepped solar cross with sun aperture</text>
+<rect x="94" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="184" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#chakana" fill="#111214" transform="translate(122 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#chakana" fill="#111214" transform="translate(158 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#chakana" fill="#f0f2f5" transform="translate(212 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#chakana" fill="#f0f2f5" transform="translate(248 562) scale(0.66667) translate(-12 -12)"/>
+<text x="334" y="378" font-size="10.5" fill="#95979c" font-weight="600">06</text>
+<use xlink:href="#terrace" fill="#111214" transform="translate(448 434) scale(2.66667) translate(-12 -12)"/>
+<text x="448" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Terrace</text>
+<text x="448" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Stepped horizon terraces &amp; rising solar orb</text>
+<rect x="358" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="448" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#terrace" fill="#111214" transform="translate(386 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#terrace" fill="#111214" transform="translate(422 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#terrace" fill="#f0f2f5" transform="translate(476 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#terrace" fill="#f0f2f5" transform="translate(512 562) scale(0.66667) translate(-12 -12)"/>
+<text x="598" y="378" font-size="10.5" fill="#95979c" font-weight="600">07</text>
+<use xlink:href="#sungate" fill="#111214" transform="translate(712 434) scale(2.66667) translate(-12 -12)"/>
+<text x="712" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Sun Gate</text>
+<text x="712" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Andean trapezoidal portal framing the sun</text>
+<rect x="622" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="712" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#sungate" fill="#111214" transform="translate(650 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#sungate" fill="#111214" transform="translate(686 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#sungate" fill="#f0f2f5" transform="translate(740 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#sungate" fill="#f0f2f5" transform="translate(776 562) scale(0.66667) translate(-12 -12)"/>
+<text x="862" y="378" font-size="10.5" fill="#95979c" font-weight="600">08</text>
+<use xlink:href="#raymi" fill="#111214" transform="translate(976 434) scale(2.66667) translate(-12 -12)"/>
+<text x="976" y="500" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Raymi</text>
+<text x="976" y="519" font-size="11" fill="#6f7176" text-anchor="middle">Flared Inti Raymi solar seal &amp; core</text>
+<rect x="886" y="542" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="976" y="542" width="90" height="40" fill="#111214"/>
+<use xlink:href="#raymi" fill="#111214" transform="translate(914 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#raymi" fill="#111214" transform="translate(950 562) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#raymi" fill="#f0f2f5" transform="translate(1004 562) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#raymi" fill="#f0f2f5" transform="translate(1040 562) scale(0.66667) translate(-12 -12)"/>
+<text x="70" y="640" font-size="10.5" fill="#95979c" font-weight="600">09</text>
+<use xlink:href="#harbor" fill="#111214" transform="translate(184 696) scale(2.66667) translate(-12 -12)"/>
+<text x="184" y="762" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Harbor</text>
+<text x="184" y="781" font-size="11" fill="#6f7176" text-anchor="middle">Curved tidal corner framing a rising sun</text>
+<rect x="94" y="804" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="184" y="804" width="90" height="40" fill="#111214"/>
+<use xlink:href="#harbor" fill="#111214" transform="translate(122 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#harbor" fill="#111214" transform="translate(158 824) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#harbor" fill="#f0f2f5" transform="translate(212 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#harbor" fill="#f0f2f5" transform="translate(248 824) scale(0.66667) translate(-12 -12)"/>
+<text x="334" y="640" font-size="10.5" fill="#95979c" font-weight="600">10</text>
+<use xlink:href="#monoid" fill="#111214" transform="translate(448 696) scale(2.66667) translate(-12 -12)"/>
+<text x="448" y="762" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">ID Seal</text>
+<text x="448" y="781" font-size="11" fill="#6f7176" text-anchor="middle">Geometric I·D monogram with horizon split</text>
+<rect x="358" y="804" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="448" y="804" width="90" height="40" fill="#111214"/>
+<use xlink:href="#monoid" fill="#111214" transform="translate(386 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#monoid" fill="#111214" transform="translate(422 824) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#monoid" fill="#f0f2f5" transform="translate(476 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#monoid" fill="#f0f2f5" transform="translate(512 824) scale(0.66667) translate(-12 -12)"/>
+<text x="598" y="640" font-size="10.5" fill="#95979c" font-weight="600">11</text>
+<use xlink:href="#cycle" fill="#111214" transform="translate(712 696) scale(2.66667) translate(-12 -12)"/>
+<text x="712" y="762" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Cycle</text>
+<text x="712" y="781" font-size="11" fill="#6f7176" text-anchor="middle">Counter-shifted solar &amp; tidal horizon arches</text>
+<rect x="622" y="804" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="712" y="804" width="90" height="40" fill="#111214"/>
+<use xlink:href="#cycle" fill="#111214" transform="translate(650 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#cycle" fill="#111214" transform="translate(686 824) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#cycle" fill="#f0f2f5" transform="translate(740 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#cycle" fill="#f0f2f5" transform="translate(776 824) scale(0.66667) translate(-12 -12)"/>
+<text x="862" y="640" font-size="10.5" fill="#95979c" font-weight="600">12</text>
+<use xlink:href="#bezel" fill="#111214" transform="translate(976 696) scale(2.66667) translate(-12 -12)"/>
+<text x="976" y="762" font-size="15.5" fill="#111214" font-weight="700" text-anchor="middle" letter-spacing="-0.1">Bezel</text>
+<text x="976" y="781" font-size="11" fill="#6f7176" text-anchor="middle">Chamfered octagonal sun &amp; horizon strata</text>
+<rect x="886" y="804" width="90" height="40" fill="#ffffff" stroke="#e4e4df" stroke-width="1"/>
+<rect x="976" y="804" width="90" height="40" fill="#111214"/>
+<use xlink:href="#bezel" fill="#111214" transform="translate(914 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#bezel" fill="#111214" transform="translate(950 824) scale(0.66667) translate(-12 -12)"/>
+<use xlink:href="#bezel" fill="#f0f2f5" transform="translate(1004 824) scale(0.91667) translate(-12 -12)"/>
+<use xlink:href="#bezel" fill="#f0f2f5" transform="translate(1040 824) scale(0.66667) translate(-12 -12)"/>
+<line x1="52" y1="888" x2="1108" y2="888" stroke="#deded9" stroke-width="1"/>
+<text x="52" y="916" font-size="12" fill="#6f7176" font-weight="600">Panel context · 16 px Intide start-menu slot (dark &amp; light taskbar)</text>
+<rect x="52" y="932" width="1056" height="36" rx="8" fill="#14161a"/>
+<rect x="52" y="980" width="1056" height="36" rx="8" fill="#ffffff" stroke="#e2e2dc" stroke-width="1"/>
+<rect x="68" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#swell" fill="#f0f2f5" transform="translate(82 950) scale(0.66667) translate(-12 -12)"/>
+<text x="102" y="954" font-size="10.5" fill="#8b929e" font-weight="500">01</text>
+<rect x="68" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#swell" fill="#14161a" transform="translate(82 998) scale(0.66667) translate(-12 -12)"/>
+<text x="102" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">01</text>
+<rect x="150" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#atoll" fill="#f0f2f5" transform="translate(164 950) scale(0.66667) translate(-12 -12)"/>
+<text x="184" y="954" font-size="10.5" fill="#8b929e" font-weight="500">02</text>
+<rect x="150" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#atoll" fill="#14161a" transform="translate(164 998) scale(0.66667) translate(-12 -12)"/>
+<text x="184" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">02</text>
+<rect x="232" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#eddy" fill="#f0f2f5" transform="translate(246 950) scale(0.66667) translate(-12 -12)"/>
+<text x="266" y="954" font-size="10.5" fill="#8b929e" font-weight="500">03</text>
+<rect x="232" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#eddy" fill="#14161a" transform="translate(246 998) scale(0.66667) translate(-12 -12)"/>
+<text x="266" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">03</text>
+<rect x="314" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#quadrant" fill="#f0f2f5" transform="translate(328 950) scale(0.66667) translate(-12 -12)"/>
+<text x="348" y="954" font-size="10.5" fill="#8b929e" font-weight="500">04</text>
+<rect x="314" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#quadrant" fill="#14161a" transform="translate(328 998) scale(0.66667) translate(-12 -12)"/>
+<text x="348" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">04</text>
+<rect x="396" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#chakana" fill="#f0f2f5" transform="translate(410 950) scale(0.66667) translate(-12 -12)"/>
+<text x="430" y="954" font-size="10.5" fill="#8b929e" font-weight="500">05</text>
+<rect x="396" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#chakana" fill="#14161a" transform="translate(410 998) scale(0.66667) translate(-12 -12)"/>
+<text x="430" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">05</text>
+<rect x="478" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#terrace" fill="#f0f2f5" transform="translate(492 950) scale(0.66667) translate(-12 -12)"/>
+<text x="512" y="954" font-size="10.5" fill="#8b929e" font-weight="500">06</text>
+<rect x="478" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#terrace" fill="#14161a" transform="translate(492 998) scale(0.66667) translate(-12 -12)"/>
+<text x="512" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">06</text>
+<rect x="560" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#sungate" fill="#f0f2f5" transform="translate(574 950) scale(0.66667) translate(-12 -12)"/>
+<text x="594" y="954" font-size="10.5" fill="#8b929e" font-weight="500">07</text>
+<rect x="560" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#sungate" fill="#14161a" transform="translate(574 998) scale(0.66667) translate(-12 -12)"/>
+<text x="594" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">07</text>
+<rect x="642" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#raymi" fill="#f0f2f5" transform="translate(656 950) scale(0.66667) translate(-12 -12)"/>
+<text x="676" y="954" font-size="10.5" fill="#8b929e" font-weight="500">08</text>
+<rect x="642" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#raymi" fill="#14161a" transform="translate(656 998) scale(0.66667) translate(-12 -12)"/>
+<text x="676" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">08</text>
+<rect x="724" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#harbor" fill="#f0f2f5" transform="translate(738 950) scale(0.66667) translate(-12 -12)"/>
+<text x="758" y="954" font-size="10.5" fill="#8b929e" font-weight="500">09</text>
+<rect x="724" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#harbor" fill="#14161a" transform="translate(738 998) scale(0.66667) translate(-12 -12)"/>
+<text x="758" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">09</text>
+<rect x="806" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#monoid" fill="#f0f2f5" transform="translate(820 950) scale(0.66667) translate(-12 -12)"/>
+<text x="840" y="954" font-size="10.5" fill="#8b929e" font-weight="500">10</text>
+<rect x="806" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#monoid" fill="#14161a" transform="translate(820 998) scale(0.66667) translate(-12 -12)"/>
+<text x="840" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">10</text>
+<rect x="888" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#cycle" fill="#f0f2f5" transform="translate(902 950) scale(0.66667) translate(-12 -12)"/>
+<text x="922" y="954" font-size="10.5" fill="#8b929e" font-weight="500">11</text>
+<rect x="888" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#cycle" fill="#14161a" transform="translate(902 998) scale(0.66667) translate(-12 -12)"/>
+<text x="922" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">11</text>
+<rect x="970" y="938" width="28" height="24" rx="5" fill="#23272e"/>
+<use xlink:href="#bezel" fill="#f0f2f5" transform="translate(984 950) scale(0.66667) translate(-12 -12)"/>
+<text x="1004" y="954" font-size="10.5" fill="#8b929e" font-weight="500">12</text>
+<rect x="970" y="986" width="28" height="24" rx="5" fill="#f0f1f4"/>
+<use xlink:href="#bezel" fill="#14161a" transform="translate(984 998) scale(0.66667) translate(-12 -12)"/>
+<text x="1004" y="1002" font-size="10.5" fill="#686e7a" font-weight="500">12</text>
+<text x="1088" y="954" font-size="11.5" fill="#cdd3dd" font-weight="600" text-anchor="end">12:36</text>
+<text x="1088" y="1002" font-size="11.5" fill="#22262e" font-weight="600" text-anchor="end">12:36</text>
+<text x="52" y="1052" font-size="11" fill="#8c8f96">Row 1: Sun &amp; Tide · Row 2: Inti / Andean Solar Architecture · Row 3: Monograms &amp; Institutional OS Seals</text>
+</svg>
