@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intide · Starting up</title>
+<style>
+  body { margin: 0; overflow: hidden; background: #080f21; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+  #grain { position: fixed; inset: 0; opacity: .055; pointer-events: none; }
+  svg { position: fixed; left: 50%; bottom: 10%; transform: translateX(-50%);
+        width: clamp(90px, 16vmin, 190px); color: #fffbf2; }
+</style>
+<canvas aria-hidden="true"></canvas>
+<div id="grain"></div>
+<svg role="status" aria-label="Starting Intide" viewBox="-1 -1 141 44">
+  <path fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M4 16V38M16 38V16M16 26C16 12 36 11 36 25V38M49 7V30Q49 40 57 37M49 16H56M70 16V38M103 4V38M103 27A11 11 0 1 1 81 27A11 11 0 1 1 103 27M135 35C129 42 114 39 114 27C114 13 135 11 135 26H115"/>
+  <circle id="dot" cx="4" cy="4" r="4.2" fill="#ffb06a"/>
+  <circle cx="70" cy="4" r="4.2" fill="currentColor"/>
+</svg>
+<script>
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d', {alpha: false});
+  const dot = document.querySelector('#dot');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const {sin, cos, PI, exp} = Math;
+  const tau = 2 * PI;
+  let w, h, cx, horizon, unit, radius, day, night, coasts, waves;
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+
+  function gradient(c, y, end, stops) {
+    const g = c.createLinearGradient(0, y, 0, end);
+    for (const [at, color] of stops) g.addColorStop(at, color);
+    return g;
+  }
+  function glow(c, x, y, r, color, strength) {
+    const g = c.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, color);
+    g.addColorStop(.38, color + '64');
+    g.addColorStop(1, color + '00');
+    c.globalAlpha = strength;
+    c.fillStyle = g;
+    c.fillRect(x-r, y-r, 2*r, 2*r);
+    c.globalAlpha = 1;
+  }
+
+  // Paint the two ends of twilight once. The lit fraction of the disk mixes them.
+  function landscape(warm) {
+    const plate = document.createElement('canvas');
+    plate.width = w;
+    plate.height = h;
+    const c = plate.getContext('2d');
+    const colors = warm ? ['#101932','#37385f','#965575','#ff9365','#ffd598','#b86a65','#482f4c']
+                        : ['#060c20','#102451','#235984','#54a9b5','#97dfd5','#296581','#122446'];
+    c.fillStyle = gradient(c, 0, horizon, [[0,colors[0]],[.38,colors[1]],[.7,colors[2]],[.91,colors[3]],[1,colors[4]]]);
+    c.fillRect(0,0,w,horizon);
+    c.fillStyle = gradient(c, horizon, h, [[0,colors[5]],[.28,colors[6]],[.73,'#101831'],[1,'#070e1f']]);
+    c.fillRect(0,horizon,w,h-horizon);
+    glow(c, cx, horizon, h*.68, warm ? '#ff9255' : '#337ed9', .52);
+    c.save();
+    c.scale(1,.24);
+    glow(c, cx, horizon/.24, h*.69, colors[4], .8);
+    c.restore();
+    for (let i=0; i<w*h/1850; i++) {
+      const x = random()*w, y = random()*horizon;
+      const r = (.3 + random()**5 * 1.15)*unit;
+      c.globalAlpha = (1-y/horizon) * (warm ? .36 : .98);
+      c.fillStyle = '#e9faff';
+      c.beginPath(); c.arc(x,y,r,0,tau); c.fill();
+    }
+    c.globalAlpha = 1;
+    const ink = warm ? ['#884e69','#513a5a','#282845','#141c36'] : ['#30507b','#20365f','#13264c','#0a1732'];
+    for (const {path, layer} of coasts) {
+      c.fillStyle = gradient(c,horizon-h*.2,horizon,[[0,ink[layer]],[1,ink[layer]+'bd']]);
+      c.fill(path);
+      c.save();
+      c.translate(0,horizon*1.72);
+      c.scale(1,-.72);
+      c.globalAlpha = .55;
+      c.fill(path);
+      c.restore();
+    }
+    return plate;
+  }
+
+  function resize() {
+    const scale = Math.min(devicePixelRatio, Math.sqrt(3200000 / (innerWidth*innerHeight)));
+    w = canvas.width = Math.round(innerWidth * scale);
+    h = canvas.height = Math.round(innerHeight * scale);
+    cx = w/2;
+    horizon = Math.round(h*.535);
+    unit = h/900;
+    radius = Math.min(h*.192,w*.26);
+    seed = 23;
+    coasts = [];
+    // Successively nearer headlands frame the open water without crossing the disk.
+    const shores = [[.38,.36,.065,.09],[.30,.31,.14,.12],[.255,.19,.11,.21],[.13,.14,.065,.108]];
+    shores.forEach(([left,right,a,b], layer) => {
+      for (const side of [0,1]) {
+        const path = new Path2D();
+        path.moveTo(side*w,horizon);
+        const length = Math.min(w, (cx-radius)/.42)*(side ? right : left);
+        const peak = (side ? b : a)*Math.min(h,w);
+        const phase = random()*tau;
+        for (let i=0; i<=600; i++) {
+          const u = i/600;
+          let ridge = 1 + .21*sin(9*u+phase);
+          for (let f=1; f<100; f*=2.15) ridge += .16*sin(24*u*f+phase*f)/f**.8;
+          path.lineTo(side*w + (side ? -1 : 1)*u*length, horizon-peak*ridge*(1-u)**.9);
+        }
+        path.closePath();
+        coasts.push({path,layer});
+      }
+    });
+    night = landscape(false);
+    day = landscape(true);
+    waves = Array.from({length: 1100}, () => [random(),random(),random(),random()*tau]);
+    paint();
+  }
+
+  function water(time, warm, x, radius, light) {
+    const depth = h-horizon;
+    ctx.save();
+    ctx.translate(0,horizon);
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = `rgb(${134+121*warm},${228-25*warm},${252-111*warm})`;
+    for (const [u,v,size,phase] of waves) {
+      const y = v*v;
+      const sway = sin(time+phase);
+      ctx.globalAlpha = (.035+.075*size) * (1-y)**2 * (1+.4*sway);
+      ctx.fillRect(u*w + 8*unit*sway, y*depth, unit*(4+90*y)*size, unit*(.6+2*y));
+    }
+    // The bright path breaks into shorter, more widely spaced ripples near the viewer.
+    ctx.fillStyle = `rgb(${160+95*warm},237,${255-98*warm})`;
+    for (let i=0; i<128; i++) {
+      const u = i/128, y = u*u;
+      const drift = sin(17*i+time) + .55*sin(6.7*i-time*1.4);
+      const half = radius*(1-.82*u)*(.68+.28*sin(i*7.9+time*.8)+.12*drift);
+      const offset = radius*(.035+.31*u)*drift;
+      const alpha = (1-u)**1.65 * (.62+.28*sin(23*i-time));
+      ctx.globalAlpha = alpha * (.28 + .72*light);
+      ctx.fillRect(x+offset-half, 1+y*depth*.84, half*2, (.7+u*2)*unit);
+    }
+    ctx.restore();
+  }
+
+  let elapsed = 0;
+  function paint() {
+    const t = elapsed / 11500 % 1;
+    const orbit = .56*t + .44*(1-cos(PI*t))/2;
+    const lift = sin(PI*orbit)**2 * (location.hash === '#lowrise' ? .45 : 1);
+    const light = (1+cos(tau*orbit))/2;
+    const r = radius*(1-.29*lift);
+    const y = horizon - r*.085 - h*.17*lift;
+    const angle = -.48*lift;
+    const warm = light**1.4;
+    ctx.drawImage(night,0,0);
+    ctx.globalAlpha = warm;
+    ctx.drawImage(day,0,0);
+    ctx.globalAlpha = 1;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0,0,w,horizon); ctx.clip();
+    ctx.translate(cx,y);
+    ctx.rotate(angle);
+    if (orbit > .5) ctx.scale(-1,1);
+    ctx.globalCompositeOperation = 'screen';
+    glow(ctx,0,0,r*2.7,'#88baff',.25*(1-warm));
+    glow(ctx,-r*.25,0,r*2.4,'#ffb25f',warm*.8);
+    glow(ctx,0,0,r*1.42,'#ffe297',warm*.75);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = gradient(ctx,-r,r,[[0,'#192e58'],[1,'#4976a1']]);
+    ctx.beginPath(); ctx.arc(0,0,r,0,tau); ctx.fill();
+    ctx.strokeStyle = '#c9efff55'; ctx.lineWidth = unit; ctx.stroke();
+    // The terminator is the projected ellipse of a day/night boundary on a sphere.
+    const width = r*cos(tau*orbit);
+    ctx.beginPath();
+    ctx.arc(0,0,r,-PI/2,PI/2,true);
+    ctx.ellipse(0,0,Math.abs(width),r,0,PI/2,-PI/2,width>0);
+    ctx.fillStyle = gradient(ctx,-r,r,[[0,'#fffdf3'],[1,`rgb(${192+63*warm},${242-53*warm},${255-171*warm})`]]);
+    ctx.fill();
+    ctx.restore();
+    water(elapsed/1100, warm, cx - r*.49*sin(tau*orbit), r, light);
+    dot.style.fill = `rgb(${137+118*warm},${224-46*warm},${254-147*warm})`;
+  }
+
+  // A static grain tile breaks up banding in the sky without shimmering between frames.
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 192;
+  const g = tile.getContext('2d');
+  const noise = g.createImageData(192,192);
+  for (let i=0; i<noise.data.length; i+=4) {
+    noise.data[i] = noise.data[i+1] = noise.data[i+2] = random()*255;
+    noise.data[i+3] = 255;
+  }
+  g.putImageData(noise,0,0);
+  document.querySelector('#grain').style.backgroundImage = `url(${tile.toDataURL()})`;
+
+  let running = !reduced.matches, last = 0, frame;
+  function animate(now) {
+    if (now-last >= 1000/30-1) {
+      elapsed += Math.min(80,now-last);
+      last = now;
+      paint();
+    }
+    frame = requestAnimationFrame(animate);
+  }
+  function playback() {
+    cancelAnimationFrame(frame);
+    last = performance.now();
+    if (running && !document.hidden) frame = requestAnimationFrame(animate);
+  }
+  function fullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.();
+  }
+  addEventListener('resize',resize);
+  addEventListener('hashchange',paint);
+  addEventListener('dblclick',fullscreen);
+  addEventListener('keydown', e => {
+    if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.code === 'Space') { running = !running; playback(); }
+    if (e.code === 'KeyF') fullscreen();
+    if (e.code === 'KeyL') location.replace(location.hash ? '#' : '#lowrise');
+  });
+  reduced.addEventListener('change', () => { running = !reduced.matches; playback(); });
+  document.addEventListener('visibilitychange',playback);
+  resize();
+  playback();
+</script>
+</html>
