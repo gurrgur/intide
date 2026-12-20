@@ -8,6 +8,7 @@ paths ("taskbar.alignment"); missing keys fall back to DEFAULTS.
 import copy
 import json
 import os
+import tempfile
 
 from gi.repository import Gio, GLib, GObject
 
@@ -69,6 +70,13 @@ DEFAULTS = {
         "wallpaper": "",
         "wallpaper_mode": "fill",     # fill | fit | stretch | center
         "wallpaper_color": "#1c3f6e",
+        "wallpaper_solid": False,
+        "tides": "off",               # off | lunation | lowrise | almanac
+        "tides_location": "timezone",  # timezone | manual
+        "tides_latitude": 0.0,
+        "tides_longitude": 0.0,
+        "tides_weather": "clear",      # clear | overcast | rain | snow | live
+        "tides_motion": "auto",        # auto | static
         "transparency": True,
         "dark_shell": True,
         "qt_light_scheme": "IntideLight",  # KDE color scheme ids (.colors file names) for Qt apps
@@ -177,17 +185,25 @@ class Config(GObject.Object):
         if self.lookup(key) == value:
             return
         parts = key.split(".")
-        for root in (self._user, self._data):
-            node = root
-            for p in parts[:-1]:
-                node = node.setdefault(p, {})
-            node[parts[-1]] = copy.deepcopy(value)
-        self._save()
+        user = copy.deepcopy(self._user)
+        node = user
+        for p in parts[:-1]:
+            node = node.setdefault(p, {})
+        node[parts[-1]] = copy.deepcopy(value)
+        self._save(user)
+        self._user = user
+        self._data = _merge(DEFAULTS, user)
         self.emit("changed", key)
 
-    def _save(self):
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        tmp = self.path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(self._user, f, indent=2, sort_keys=True)
-        os.replace(tmp, self.path)
+    def _save(self, user):
+        directory = os.path.dirname(self.path)
+        os.makedirs(directory, exist_ok=True)
+        # shell.json may contain precise coordinates. Never expose them via umask.
+        tmp = tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False)
+        try:
+            with tmp:
+                json.dump(user, tmp, indent=2, sort_keys=True)
+            os.replace(tmp.name, self.path)
+        except (OSError, ValueError, TypeError):
+            os.unlink(tmp.name)
+            raise
