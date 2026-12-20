@@ -23,8 +23,8 @@ sha2 = "0.10"
 libc = "0.2"
 tempfile = "3"
 regex = "1"
-wfde-common = { path = "crates/wfde-common" }
-wfde-services = { path = "crates/wfde-services" }
+intide-common = { path = "crates/intide-common" }
+intide-services = { path = "crates/intide-services" }
 
 [profile.release]
 lto = "thin"

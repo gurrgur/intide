@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=wfde
-Comment=Windows-style desktop on the labwc compositor
-Exec=wfde-session
-TryExec=wfde-session
-Type=Application
-DesktopNames=wfde

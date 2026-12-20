@@ -9,12 +9,12 @@ import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from wfde.common.ini import compositor_config, set_options
+from intide.common.ini import compositor_config, set_options
 from tests.labwc_support import FakeLabwc, helper
 
 
 PROFILE = '''<labwc_config><!-- keep this -->
-<keyboard><default/><keybind key="W-i"><action name="Execute" command="wfde-ctl settings"/></keybind></keyboard>
+<keyboard><default/><keybind key="W-i"><action name="Execute" command="intide-ctl settings"/></keybind></keyboard>
 <mouse><default/></mouse><desktops number="4"/>
 <windowRules><windowRule identifier="custom*" serverDecoration="no"/></windowRules>
 <libinput><device category="My mouse"><pointerSpeed>0.7</pointerSpeed></device></libinput>
@@ -30,8 +30,8 @@ class LabwcConfigTest(unittest.TestCase):
         self.rc.write_text(PROFILE)
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.env = patch.dict(os.environ, {"WFDE_HELPER": helper(),
-            "WFDE_LABWC_CONFIG": str(self.directory),
+        self.env = patch.dict(os.environ, {"INTIDE_HELPER": helper(),
+            "INTIDE_LABWC_CONFIG": str(self.directory),
             "LABWC_PID": self.labwc.pid, "WAYLAND_DISPLAY": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -65,7 +65,7 @@ class LabwcConfigTest(unittest.TestCase):
         self.assertEqual(root.findtext("keyboard/repeatDelay"), "450")
         self.assertEqual(root.findtext("keyboard/numlock"), "on")
         self.assertIsNotNone(root.find("keyboard/default"))
-        self.assertEqual(root.find("keyboard/keybind/action").get("command"), "wfde-ctl settings")
+        self.assertEqual(root.find("keyboard/keybind/action").get("command"), "intide-ctl settings")
         self.assertIsNotNone(root.find("mouse/default"))
         self.assertEqual(root.find("windowRules/windowRule").get("identifier"), "custom*")
         self.assertEqual(root.findtext("libinput/device[@category='My mouse']/pointerSpeed"), "0.7")
@@ -102,7 +102,7 @@ class LabwcConfigTest(unittest.TestCase):
             subprocess.run([helper(), "theme-init-labwc"], env=env, check=True)
             root = ET.parse(self.rc).getroot()
             self.assertEqual(bindings(root), expected)
-            self.assertEqual(root.find("keyboard/keybind[@key='W-i']/action").get("command"), "wfde-ctl settings")
+            self.assertEqual(root.find("keyboard/keybind[@key='W-i']/action").get("command"), "intide-ctl settings")
             saved = self.rc.read_bytes() if _ == 0 else saved
         self.assertEqual(self.rc.read_bytes(), saved)
         self.assertIn("keep this", self.rc.read_text())
@@ -210,8 +210,8 @@ print(accent)
                     self.assertIn("menu.border.width:7", override)
                     self.assertIn("# existing theme", override)
                 root = ET.parse(self.rc).getroot()
-                self.assertEqual(root.findtext("theme/name"), "WFDE-Dark")
-                self.assertEqual(root.find("keyboard/keybind/action").get("command"), "wfde-ctl settings")
+                self.assertEqual(root.findtext("theme/name"), "Intide-Dark")
+                self.assertEqual(root.find("keyboard/keybind/action").get("command"), "intide-ctl settings")
                 self.assertEqual(root.find("windowRules/windowRule").get("identifier"), "custom*")
         self.assertEqual(self.labwc.hups(), 0)
 

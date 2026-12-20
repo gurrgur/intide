@@ -49,7 +49,7 @@ struct wlr_vk_device {
 	uint32_t queue_family;
 	VkQueue queue;
 
-	// Private (labwc-wfde): GPU timestamps for render timers; 0 bits: none
+	// Private (labwc-intide): GPU timestamps for render timers; 0 bits: none
 	uint32_t timestamp_valid_bits;
 	float timestamp_period; // ns per tick
 
@@ -441,7 +441,7 @@ struct wlr_vk_render_pass {
 	struct wl_array textures; // struct wlr_vk_render_pass_texture
 };
 
-// Private (labwc-wfde): GPU time of one render pass via timestamp queries
+// Private (labwc-intide): GPU time of one render pass via timestamp queries
 struct wlr_vk_render_timer {
 	struct wlr_render_timer base;
 	struct wlr_vk_renderer *renderer;

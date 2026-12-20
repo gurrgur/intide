@@ -7,9 +7,9 @@ from unittest.mock import Mock, patch
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from wfde.common import display_backend as backend
-from wfde.common.ipc import IPCError
-from wfde.settings.pages import display
+from intide.common import display_backend as backend
+from intide.common.ipc import IPCError
+from intide.settings.pages import display
 from tests.labwc_support import FakeLabwc, helper
 
 
@@ -68,8 +68,8 @@ class TearingModeRowTest(unittest.TestCase):
         path.write_text("<labwc_config><core><allowTearing>fullscreenForced</allowTearing></core></labwc_config>")
         labwc = FakeLabwc()
         self.addCleanup(labwc.close)
-        env = patch.dict(os.environ, {"WFDE_LABWC_CONFIG": temp.name,
-                                      "WFDE_HELPER": helper(), "LABWC_PID": labwc.pid, "WAYLAND_DISPLAY": ""})
+        env = patch.dict(os.environ, {"INTIDE_LABWC_CONFIG": temp.name,
+                                      "INTIDE_HELPER": helper(), "LABWC_PID": labwc.pid, "WAYLAND_DISPLAY": ""})
         env.start()
         self.addCleanup(env.stop)
         row = display.tearing_mode_row(Mock())

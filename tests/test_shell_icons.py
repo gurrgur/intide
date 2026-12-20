@@ -1,4 +1,4 @@
-"""Missing icons fall back to WFDE's bundled placeholder instead of recursing."""
+"""Missing icons fall back to Intide's bundled placeholder instead of recursing."""
 import os
 from pathlib import Path
 import subprocess
@@ -23,7 +23,7 @@ paintable = theme.lookup_icon("input-keyboard-symbolic", None, 16, 1,
 assert paintable is not None
 assert paintable.get_file().get_path() == "%s" % sys.argv[2]
 """
-        with tempfile.TemporaryDirectory(prefix="wfde-shell-icons-") as directory:
+        with tempfile.TemporaryDirectory(prefix="intide-shell-icons-") as directory:
             env = {**os.environ, "HOME": directory, "XDG_DATA_HOME": directory,
                    "XDG_DATA_DIRS": directory, "XDG_CACHE_HOME": directory}
             expected = ICONS / "hicolor/scalable/actions/image-missing.svg"

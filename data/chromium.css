@@ -10,7 +10,7 @@
  *     > windowcontrols > button.titlebutton.{minimize,maximize,close} > image
  *
  * The file is imported for GTK 4 and GTK 3 alike: Chromium uses GTK 4 on
- * Wayland when it believes it runs on GNOME (wfde-session sets
+ * Wayland when it believes it runs on GNOME (intide-session sets
  * GNOME_DESKTOP_SESSION_ID) and GTK 3 otherwise, e.g. on X11/XWayland or with
  * --gtk-version=3. GTK 3 draws the frame from a decoration node and rounds the
  * headerbar itself; GTK 4 has neither, so those rules are inert there.

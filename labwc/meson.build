@@ -195,14 +195,14 @@ subdir('src')
 subdir('docs')
 subdir('clients')
 
-test('wfde-scene-clip', executable('wfde-scene-clip',
-  't/wfde-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
+test('intide-scene-clip', executable('intide-scene-clip',
+  't/intide-scene-clip.c', dependencies: [wlroots], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
-test('wfde-gles2-waits', executable('wfde-gles2-waits',
-  't/wfde-gles2-waits.c', dependencies: [wlroots],
+test('intide-gles2-waits', executable('intide-gles2-waits',
+  't/intide-gles2-waits.c', dependencies: [wlroots],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
-# Synthetic input for wfde-perf scenarios, installed with the compositor
+# Synthetic input for intide-perf scenarios, installed with the compositor
 input_protocols = []
 foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable-v1.xml',
     'wlr-screencopy-unstable-v1.xml']
@@ -214,7 +214,7 @@ foreach xml : ['virtual-keyboard-unstable-v1.xml', 'wlr-virtual-pointer-unstable
     output: '@BASENAME@-client-protocol.c',
     command: [wayland_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
 endforeach
-executable('labwc-wfde-input', 't/labwc-wfde-input.c', input_protocols,
+executable('labwc-intide-input', 't/labwc-intide-input.c', input_protocols,
   dependencies: [dependency('wayland-client'), xkbcommon],
   install: true, install_dir: get_option('libexecdir'))
 
@@ -222,31 +222,31 @@ overview_gesture_client_header = custom_target('overview-gesture-client-header',
   input: wl_protocol_dir / 'unstable/pointer-gestures/pointer-gestures-unstable-v1.xml',
   output: 'pointer-gestures-unstable-v1-client-protocol.h',
   command: [wayland_scanner, 'client-header', '@INPUT@', '@OUTPUT@'])
-test('wfde-overview-gesture-protocol', executable('wfde-overview-gesture-protocol',
-  't/wfde-overview-gesture-protocol.c', overview_gesture_client_header,
+test('intide-overview-gesture-protocol', executable('intide-overview-gesture-protocol',
+  't/intide-overview-gesture-protocol.c', overview_gesture_client_header,
   dependencies: [wlroots, wayland_server, dependency('wayland-client')],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 30)
 
-test('wfde-overview-proxy', executable('wfde-overview-proxy',
-  't/wfde-overview-proxy.c', dependencies: [wlroots, math],
+test('intide-overview-proxy', executable('intide-overview-proxy',
+  't/intide-overview-proxy.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
 
-test('wfde-overview-swipe', executable('wfde-overview-swipe',
-  't/wfde-overview-swipe.c', dependencies: [wlroots, math],
+test('intide-overview-swipe', executable('intide-overview-swipe',
+  't/intide-overview-swipe.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
 
-test('wfde-fractional-scene', executable('wfde-fractional-scene',
-  't/wfde-fractional-scene.c', dependencies: [wlroots, math],
+test('intide-fractional-scene', executable('intide-fractional-scene',
+  't/intide-fractional-scene.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
 
 # Manual benchmark (not a test): interactive-move frame cost.
-test('wfde-rounded', executable('wfde-rounded', 't/wfde-rounded.c',
+test('intide-rounded', executable('intide-rounded', 't/intide-rounded.c',
   dependencies: [wlroots, math], c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']))
 
-executable('wfde-move-bench', 't/wfde-move-bench.c', dependencies: [wlroots, math],
+executable('intide-move-bench', 't/intide-move-bench.c', dependencies: [wlroots, math],
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], build_by_default: false)
 
-test('wfde-repaint', executable('wfde-repaint', 't/wfde-repaint.c',
+test('intide-repaint', executable('intide-repaint', 't/intide-repaint.c',
   include_directories: labwc_inc, c_args: ['-UNDEBUG']))
 
 dep_cmocka = dependency('cmocka', required: get_option('test'))
@@ -263,13 +263,13 @@ labwc_executable = executable(
   link_args: link_args,
 )
 
-test('wfde-snapped-borders', executable('wfde-snapped-borders',
-  't/wfde-snapped-borders.c', objects: labwc_executable.extract_all_objects(recursive: true),
+test('intide-snapped-borders', executable('intide-snapped-borders',
+  't/intide-snapped-borders.c', objects: labwc_executable.extract_all_objects(recursive: true),
   include_directories: [labwc_inc, include_directories('src/ssd')], dependencies: labwc_deps,
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']))
 
-test('wfde-fractional-ssd', executable('wfde-fractional-ssd',
-  't/wfde-fractional-ssd.c', objects: labwc_executable.extract_all_objects(recursive: true),
+test('intide-fractional-ssd', executable('intide-fractional-ssd',
+  't/intide-fractional-ssd.c', objects: labwc_executable.extract_all_objects(recursive: true),
   include_directories: [labwc_inc, include_directories('src/ssd')], dependencies: labwc_deps,
   c_args: ['-UNDEBUG', '-DWLR_PRIVATE='], link_args: link_args + ['-Wl,--wrap=main']))
 

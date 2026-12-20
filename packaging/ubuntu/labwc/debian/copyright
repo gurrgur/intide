@@ -4,14 +4,14 @@ Source: https://github.com/labwc/labwc
 Comment: The orig tarball assembles labwc commit
  97f28877a343e062f3178d201f0248cd9c2610cf, wlroots commit
  d783533489e1f75d6886c2ab5c5960090ef268f8. The Debian quilt patch
- (0001-wfde.patch, exported from the in-tree labwc fork) and debian/wfde-tests
+ (0001-intide.patch, exported from the in-tree labwc fork) and debian/intide-tests
  come from packaging/arch-labwc/PKGBUILD, which also sets the Debian revision.
  The private wlroots license is also installed as wlroots-LICENSE.
 
 Files: *
 Copyright: 2019-2026 Johan Malm and the labwc contributors
            2017-2026 Drew DeVault and the Sway contributors
-           2026 Marcus Gursch and the WFDE contributors
+           2026 Marcus Gursch and the Intide contributors
 License: GPL-2.0-only
 
 Files: src/img/img-xpm.c src/common/xcolor-table.h src/common/gen-color-table.pl
@@ -28,9 +28,9 @@ License: MIT
 Files: src/overview.c src/overview-layout.c include/overview.h
        include/input/overview-gesture.h
 Copyright: 2018 Iliya Bozhinov
-           2026 Marcus Gursch and the WFDE contributors
+           2026 Marcus Gursch and the Intide contributors
 License: MIT
-Comment: Ported from WFDE's former Wayfire overview plugin, whose stage
+Comment: Ported from Intide's former Wayfire overview plugin, whose stage
  rendering derives from Wayfire. The notice is also installed as
  LICENSE.wayfire.
 

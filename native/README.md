@@ -1,8 +1,8 @@
 # labwc bridge
 
-`wfde-labwc-helper` is a Wayland client. Meson builds it with wayland-client,
-wayland-scanner and json-c, and installs it in WFDE's libexec directory; Python's
-`wfde.common.ipc.Labwc` runs it. `WFDE_LABWC_HELPER` overrides the executable
+`intide-labwc-helper` is a Wayland client. Meson builds it with wayland-client,
+wayland-scanner and json-c, and installs it in Intide's libexec directory; Python's
+`intide.common.ipc.Labwc` runs it. `INTIDE_LABWC_HELPER` overrides the executable
 for development/tests. The generated `_native_paths.py` preserves custom prefixes.
 
 Protocol: one JSON object per line on stdin/stdout. Requests contain `seq`,
@@ -46,7 +46,7 @@ read-only `wlr-randr --json`, returned in its original shape. Exact focused
 output is unsupported; callers must choose an explicit fallback.
 
 Display Settings uses the separate [output-management watchdog](display/README.md)
-and `wfde.common.display_backend`, not this window bridge's unsupported output
+and `intide.common.display_backend`, not this window bridge's unsupported output
 transaction method. That path supplies native display editing and private kanshi
 profile management, with its own documented rollback limits. Labwc Caffeine also
 bypasses this bridge: logind's idle-only inhibitor pauses the managed swayidle
@@ -54,17 +54,17 @@ timeouts while preserving its manual Lock/before-sleep listener.
 
 ## Private overview control
 
-`protocols/wfde-overview-v1.xml` is WFDE's version-1 private control protocol.
+`protocols/intide-overview-v1.xml` is Intide's version-1 private control protocol.
 The running compositor advertises overview support and enabled policy separately;
 no version string, installed file or synthetic keyboard binding establishes support.
-`wfde/overview-toggle` accepts an optional exact `output-name`. Omission selects
+`intide/overview-toggle` accepts an optional exact `output-name`. Omission selects
 the pointer output; a named output never falls back to a different monitor.
 Requests carry tokens and receive one asynchronous result. Success means accepted,
 not animation complete. Unsupported/inhibited/invalid-output/rendering failures
 are errors. Requests are never replayed after timeout or disconnection.
 
 Lock and input-inhibition policy applies to protocol requests too. The compositor
-can restrict `wfde_overview_manager_v1` through its privileged-interface policy;
+can restrict `intide_overview_manager_v1` through its privileged-interface policy;
 sandboxed clients are not given access. No window geometry, workspace membership,
 preview capture or arbitrary action API is added by this protocol. Old/stock
 compositors keep Task View disabled; native Alt+Tab and text-list hover previews

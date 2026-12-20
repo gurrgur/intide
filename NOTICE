@@ -1,19 +1,19 @@
-WFDE third-party notices
+Intide third-party notices
 
-WFDE is MIT licensed, except labwc/ (see below); see LICENSE.
+Intide is MIT licensed, except labwc/ (see below); see LICENSE.
 Copyright (c) 2026 gurrgur.
 
 labwc
 -----
 labwc/ is a fork of labwc (https://labwc.github.io), GPL-2.0 licensed; see
-labwc/LICENSE. WFDE's changes to it, shipped as
-packaging/arch-labwc/0001-wfde.patch, are under the same license.
+labwc/LICENSE. Intide's changes to it, shipped as
+packaging/arch-labwc/0001-intide.patch, are under the same license.
 
 Wayfire
 -------
 The labwc fork's overview (labwc/src/overview.c, labwc/src/overview-layout.c,
 labwc/include/overview.h, labwc/include/input/overview-gesture.h) is ported
-from WFDE's former Wayfire overview plugin (MIT). That plugin's stage
+from Intide's former Wayfire overview plugin (MIT). That plugin's stage
 rendering (per-workspace buffering, damage tracking and buffer rescaling)
 derives from Wayfire (https://wayfire.org).
 Copyright (c) 2018 Iliya Bozhinov. MIT licensed; the full text is kept in
@@ -21,12 +21,12 @@ labwc/LICENSE.wayfire.
 
 Qt style
 --------
-data/union/styles/wfde-win11 (MIT) is a style for KDE Union. It imports Union's
+data/union/styles/intide-win11 (MIT) is a style for KDE Union. It imports Union's
 Breeze stylesheet at runtime; Union and Breeze are not vendored here and keep
 their own licenses.
 
 Trademarks
 ----------
-Windows is a trademark of Microsoft Corporation. WFDE is not affiliated with,
+Windows is a trademark of Microsoft Corporation. Intide is not affiliated with,
 endorsed by or sponsored by Microsoft, and ships no Microsoft assets. The
 Wayfire name and mark belong to the Wayfire project.

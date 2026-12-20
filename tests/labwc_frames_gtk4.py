@@ -13,11 +13,11 @@ from gi.repository import Adw, GLib, Gtk
 
 import subprocess
 
-from wfde.common.labwc_config import LabwcConfig
+from intide.common.labwc_config import LabwcConfig
 from tests.labwc_support import FakeLabwc, helper
-from wfde.common.view_rules import labwc_exact
-from wfde.settings import widgets as W
-from wfde.settings.pages import outline, personalization, system
+from intide.common.view_rules import labwc_exact
+from intide.settings import widgets as W
+from intide.settings.pages import outline, personalization, system
 
 
 def descendants(widget):
@@ -40,8 +40,8 @@ class NativeFrameSettingsTest(unittest.TestCase):
         (self.directory / 'rc.xml').write_text('<labwc_config><keyboard><default/></keyboard></labwc_config>')
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.env = patch.dict(os.environ, {'WFDE_LABWC_CONFIG': str(self.directory),
-                                         'WFDE_HELPER': helper(), 'LABWC_PID': self.labwc.pid,
+        self.env = patch.dict(os.environ, {'INTIDE_LABWC_CONFIG': str(self.directory),
+                                         'INTIDE_HELPER': helper(), 'LABWC_PID': self.labwc.pid,
                                          'GSETTINGS_BACKEND': 'memory', 'WAYLAND_DISPLAY': ''})
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -202,7 +202,7 @@ class NativeFrameSettingsTest(unittest.TestCase):
             d = original(parent, cb)
             self.dialogs.append(d)
             return d
-        views = [{'role': 'toplevel', 'app-id': 'org.wfde.Settings', 'title': 'Settings', 'parent': -1},
+        views = [{'role': 'toplevel', 'app-id': 'org.intide.Settings', 'title': 'Settings', 'parent': -1},
                  {'role': 'toplevel', 'app-id': 'my.term[1]', 'title': 'Preferences', 'parent': 'x'},
                  {'role': 'toplevel', 'app-id': 'my.term[1]', 'title': '~ shell', 'parent': -1},
                  {'role': 'toplevel', 'app-id': '', 'title': 'no id', 'parent': -1}]
@@ -324,8 +324,8 @@ class NativeFrameSettingsTest(unittest.TestCase):
                 self.watchers.append(cb)
 
         cfg = FakeConfig()
-        with patch('wfde.settings.widgets.Config.get', return_value=cfg), \
-                patch('wfde.common.config.Config.get', return_value=cfg), \
+        with patch('intide.settings.widgets.Config.get', return_value=cfg), \
+                patch('intide.common.config.Config.get', return_value=cfg), \
                 patch.object(personalization.theme, 'settings') as settings:
             settings.return_value.get_string.return_value = 'Roboto 9'
             frames = personalization.themes()

@@ -67,7 +67,7 @@ def build(out, source):
         'foreign': source / 'subprojects/wlroots/protocol/wlr-foreign-toplevel-management-unstable-v1.xml',
         'virtual-pointer': source / 'subprojects/wlroots/protocol/wlr-virtual-pointer-unstable-v1.xml',
         'virtual-keyboard': source / 'subprojects/wlroots/protocol/virtual-keyboard-unstable-v1.xml',
-        'overview-control': source / 'protocols/wfde-overview-v1.xml',
+        'overview-control': source / 'protocols/intide-overview-v1.xml',
     }
     for name, path in xml.items():
         require(path.is_file(), f'required protocol XML missing: {path}')
@@ -169,10 +169,10 @@ class Session:
         out.mkdir()
         # AF_UNIX socket paths are limited to 108 bytes, independent of the
         # chosen artifact directory depth. Keep the owned runtime path short.
-        self.runtime = Path(tempfile.mkdtemp(prefix='wfde-overview-', dir='/tmp'))
+        self.runtime = Path(tempfile.mkdtemp(prefix='intide-overview-', dir='/tmp'))
         for name in ('home', 'config', 'data', 'cache', 'empty-config', 'empty-data'):
             (out / name).mkdir(mode=0o700)
-        theme = 'WFDE-Dark' if dark else 'WFDE'
+        theme = 'Intide-Dark' if dark else 'Intide'
         shutil.copytree(ROOT / 'data/labwc/themes' / theme, out / 'data/themes' / theme)
         self.config = out / 'config'
         self.write_config()
@@ -195,7 +195,7 @@ class Session:
 <core><decoration>client</decoration><windowAnimations>{'yes' if self.animations else 'no'}</windowAnimations>
 <overview><enabled>{'yes' if enabled else 'no'}</enabled><includeMinimized>{'yes' if include_minimized else 'no'}</includeMinimized>
 <middleClickClose>{'yes' if middle_close else 'no'}</middleClickClose><fingers>3</fingers><invert>no</invert><workspaceSwipe>yes</workspaceSwipe></overview></core>
-<theme><name>{'WFDE-Dark' if self.dark else 'WFDE'}</name><dropShadows>{'yes' if self.shadows else 'no'}</dropShadows><cornerRadius>{self.radius}</cornerRadius></theme>
+<theme><name>{'Intide-Dark' if self.dark else 'Intide'}</name><dropShadows>{'yes' if self.shadows else 'no'}</dropShadows><cornerRadius>{self.radius}</cornerRadius></theme>
 <desktops><popupTime>0</popupTime><names><name>ONE</name><name>TWO</name></names></desktops>
 <keyboard><keybind key="F12"><action name="ToggleOverview"/></keybind>
 <keybind key="F10"><action name="VirtualOutputAdd" output_name="OVERVIEW-SPARE"/></keybind></keyboard>
@@ -612,7 +612,7 @@ def rendering(s):
         # Read the native thumbnail accent from the copied fixture. Derive
         # its outer extent from straight stripes, so snapshot padding cannot hide
         # a square frame behind a rounded client or desktop card.
-        theme = 'WFDE-Dark' if s.dark else 'WFDE'
+        theme = 'Intide-Dark' if s.dark else 'Intide'
         themerc = s.out / 'data/themes' / theme / 'labwc/themerc'
         accent_values = [line.split(':', 1)[1].strip() for line in themerc.read_text().splitlines()
                          if line.split(':', 1)[0].strip() ==

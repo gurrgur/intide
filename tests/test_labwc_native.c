@@ -54,28 +54,28 @@ int main(void) {
     commit(&v); assert(!strcmp(getstr(v.committed, "parent"), "other"));
 
     /* Negotiation is independent of toplevel batches; only matching tokens ack. */
-    overview_capabilities(NULL, NULL, WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW |
-        WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED);
+    overview_capabilities(NULL, NULL, INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW |
+        INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED);
     assert(overview_flags == 3);
     overview_reply = json_object_new_object();
     json_object_object_add(overview_reply, "seq", json_object_new_int(901));
     overview_token = 42;
-    overview_result(NULL, NULL, 41, WFDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS);
+    overview_result(NULL, NULL, 41, INTIDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS);
     assert(overview_reply != NULL);
-    overview_result(NULL, NULL, 42, WFDE_OVERVIEW_MANAGER_V1_STATUS_INHIBITED);
+    overview_result(NULL, NULL, 42, INTIDE_OVERVIEW_MANAGER_V1_STATUS_INHIBITED);
     assert(overview_reply == NULL);
     overview_reply = json_object_new_object();
     json_object_object_add(overview_reply, "seq", json_object_new_int(902));
-    overview_result(NULL, NULL, 42, WFDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS);
+    overview_result(NULL, NULL, 42, INTIDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS);
     assert(overview_reply == NULL);
     overview_capabilities(NULL, NULL, 0);
     assert(overview_flags == 0);
-    char unavailable[] = "{\"seq\":903,\"method\":\"wfde/overview-toggle\"}";
+    char unavailable[] = "{\"seq\":903,\"method\":\"intide/overview-toggle\"}";
     request(unavailable);
     /* No fake proxy is dereferenced on the invalid-output path. */
-    overview = (struct wfde_overview_manager_v1 *)&a;
+    overview = (struct intide_overview_manager_v1 *)&a;
     overview_flags = 3;
-    char unknown[] = "{\"seq\":904,\"method\":\"wfde/overview-toggle\",\"data\":{\"output-name\":\"missing\"}}";
+    char unknown[] = "{\"seq\":904,\"method\":\"intide/overview-toggle\",\"data\":{\"output-name\":\"missing\"}}";
     request(unknown);
     overview = NULL;
     overview_flags = 0;

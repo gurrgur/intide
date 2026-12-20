@@ -85,7 +85,7 @@ enum wlr_scale_filter_mode {
 };
 
 /**
- * Private (labwc-wfde): a rounded rectangle, in framebuffer pixels after the
+ * Private (labwc-intide): a rounded rectangle, in framebuffer pixels after the
  * output transform. The radius is clamped to half the shorter side. Only
  * renderers advertising features.rounded draw these shapes; others ignore
  * them, so callers must not rely on them there.

@@ -1,0 +1,11 @@
+[package]
+name = "intide-lock"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Intide lock screen: a Windows 11 style gtklock configuration"
+
+[dependencies]
+intide-common.workspace = true
+glib.workspace = true
+gio.workspace = true

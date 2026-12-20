@@ -1888,7 +1888,7 @@ theme_variant(enum theme_variant variant)
 	if (variant == THEME_VARIANT_DEFAULT || !rc.theme_name) {
 		return rc.theme;
 	}
-	/* WFDE / WFDE-Dark: the dark variant is the light one's name + "-Dark" */
+	/* Intide / Intide-Dark: the dark variant is the light one's name + "-Dark" */
 	const char *name = rc.theme_name;
 	size_t len = strlen(name);
 	bool dark = len > 5 && !strcasecmp(name + len - 5, "-dark");

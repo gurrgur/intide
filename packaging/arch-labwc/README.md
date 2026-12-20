@@ -1,4 +1,4 @@
-# Local labwc-wfde package (Arch Linux)
+# Local labwc-intide package (Arch Linux)
 
 Release notes moved to [CHANGELOG.md](../../CHANGELOG.md).
 
@@ -17,7 +17,7 @@ Release tags were resolved through GitHub/GitLab APIs. Both archives, all local 
 
 `0002-late-repaint.patch` adds the opt-in scheduler documented below; the original native-frame patch and both source pins are unchanged.
 
-The real package is **`labwc-wfde`**, current source version **`0.20.2-37`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-wfde=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
+The real package is **`labwc-intide`**, current source version **`0.20.2-37`**, providing `labwc=0.20.2`, conflicting with `labwc` and `labwc-pr3767`. Its real package identity satisfies `labwc-intide=0.20.2`; it does not rely on the old PR package's incompatible virtual version. Installing it replaces the compositor binary/session entry. The user separately installed pkgrel 3 and 4 for native calibration; package builds do not install automatically.
 
 ## Build without installing
 
@@ -27,41 +27,41 @@ Use Arch with `base-devel` and the dependencies declared in `PKGBUILD` already a
 cd packaging/arch-labwc
 makepkg --verifysource --force
 makepkg --cleanbuild --force --noconfirm
-pacman -Qip ./labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst
-pacman -Qlp ./labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst
+pacman -Qip ./labwc-intide-0.20.2-15-x86_64.pkg.tar.zst
+pacman -Qlp ./labwc-intide-0.20.2-15-x86_64.pkg.tar.zst
 ```
 
 Use `--cleanbuild` when rebuilding patched sources. Do not add `-s` or `-i` to a build-only workflow. Four compile jobs are used. Build/cache/package files remain locally ignored. Man pages are disabled because this builder has no `scdoc`; upstream sample docs/config remain packaged.
 
 Built pkgrel 6 AA candidate (not installed by this work), from clean isolated
-`/tmp/wfde-aa-release.AToXxn/`; verification/build logs remain there:
+`/tmp/intide-aa-release.AToXxn/`; verification/build logs remain there:
 
 ```text
-24e3b3ceebab417bcbb4f0f646cc31de9336cb5eac4329fd37f0652e6c53d66f  labwc-wfde-0.20.2-6-x86_64.pkg.tar.zst
+24e3b3ceebab417bcbb4f0f646cc31de9336cb5eac4329fd37f0652e6c53d66f  labwc-intide-0.20.2-6-x86_64.pkg.tar.zst
 ```
 
 Retained pkgrel 5 timestamp-policy candidate (not installed by this work):
 
 ```text
-c3a2952bbd5062978a1c37ff83ab3fe17295ca5cb353755f140398a0a0269d8c  labwc-wfde-0.20.2-5-x86_64.pkg.tar.zst
+c3a2952bbd5062978a1c37ff83ab3fe17295ca5cb353755f140398a0a0269d8c  labwc-intide-0.20.2-5-x86_64.pkg.tar.zst
 ```
 
 Retained pkgrel 4 diagnostic candidate (subsequently installed by the user):
 
 ```text
-d44490ffd87d60430c4758426101c25590ddb5eaa21e7f2996b0715a3d1f0aef  labwc-wfde-0.20.2-4-x86_64.pkg.tar.zst
+d44490ffd87d60430c4758426101c25590ddb5eaa21e7f2996b0715a3d1f0aef  labwc-intide-0.20.2-4-x86_64.pkg.tar.zst
 ```
 
 Retained pkgrel 3 candidate (subsequently installed by the user):
 
 ```text
-20658edb395c74054208ce3c0d7b8465360d69bfdb37475804a5f7ad28d8f83a  labwc-wfde-0.20.2-3-x86_64.pkg.tar.zst
+20658edb395c74054208ce3c0d7b8465360d69bfdb37475804a5f7ad28d8f83a  labwc-intide-0.20.2-3-x86_64.pkg.tar.zst
 ```
 
 Retained pkgrel 2 rollback artifact:
 
 ```text
-5e17a3b290f7245e22b968e401aa4398eddbc73658a67bd6b2a39e4307dff760  labwc-wfde-0.20.2-2-x86_64.pkg.tar.zst
+5e17a3b290f7245e22b968e401aa4398eddbc73658a67bd6b2a39e4307dff760  labwc-intide-0.20.2-2-x86_64.pkg.tar.zst
 ```
 
 ### pkgrel 2: Xwayland preference fix
@@ -85,13 +85,13 @@ Add the setting inside the **existing** `<core>` element of your labwc `rc.xml`
 <maxRenderTime>2</maxRenderTime>
 ```
 
-WFDE's normal configuration path is `~/.config/wfde/labwc/rc.xml`. The value is
+Intide's normal configuration path is `~/.config/intide/labwc/rc.xml`. The value is
 an integer render **budget in milliseconds before predicted presentation**, not
 a fixed delay. `0` (default) retains the original immediate scheduler. Start with
 `2` for a separate test run; smaller positive budgets repaint later but can miss
 a refresh and make latency worse. Tune on real hardware with background load,
 not from a headless timing result. This global setting is evaluated separately
-for each output; no new WFDE settings UI or per-output configuration is added.
+for each output; no new Intide settings UI or per-output configuration is added.
 
 The design follows [Sway's repaint scheduling](https://github.com/swaywm/sway/pull/4588):
 predict the next refresh from actual presentation feedback, send client frame
@@ -123,7 +123,7 @@ python3 tools/compare.py --warmup 5 \
   budget0=results/labwc-budget0.csv budget2=results/labwc-budget2.csv
 ```
 
-The `cd` assumes starting at the WFDE repository root. Repeat separately with
+The `cd` assumes starting at the Intide repository root. Repeat separately with
 `--pacing frame`; do not pool the two policies. Thirty trials are exploratory,
 not sufficient for reliable tail estimates. Increasing budget if frames are
 missed is safer than reducing it to chase the best median.
@@ -132,7 +132,7 @@ No claim of matching or beating GNOME is made until that native test is run.
 
 ## Native caption/theme contract
 
-The separate WFDE package supplies the `WFDE` and `WFDE-Dark` themes; this compositor package does not duplicate their assets or alter user configuration. Native theme files are under `themes/<name>/labwc/` (Openbox theme fallback also remains supported).
+The separate Intide package supplies the `Intide` and `Intide-Dark` themes; this compositor package does not duplicate their assets or alter user configuration. Native theme files are under `themes/<name>/labwc/` (Openbox theme fallback also remains supported).
 
 New keys, alongside existing native keys:
 
@@ -257,8 +257,8 @@ was not installed by the agent.
 ### Pkgrel 3 candidate
 
 - Source checksum verification and a clean temporary-copy `makepkg` build passed;
-  no compiler warnings were observed. Both Meson tests (`wfde-scene-clip`,
-  `wfde-repaint`) and the standalone rounded-geometry baseline passed.
+  no compiler warnings were observed. Both Meson tests (`intide-scene-clip`,
+  `intide-repaint`) and the standalone rounded-geometry baseline passed.
 - Repaint helper checks cover budget parsing/overflow, fresh/stale timing,
   deadline rounding, default ordering, early callback/coalescing, failed timer
   arming, invalidation and blocked timer-fire progress. They do not exercise
@@ -280,7 +280,7 @@ scale-2, VRR-off test completed 30 trials (25 post-warmup button timings), media
 14.05 ms / p95 16.16 ms, versus the earlier pkgrel 2 median 14.20 ms. This is
 **not a convincing improvement** and does not establish whether the scheduler
 actually deferred or missed its intended refresh. GNOME's earlier matched-VRR
-median was 7.52 ms. No package/WFDE default was changed.
+median was 7.52 ms. No package/Intide default was changed.
 
 **Still untested:** direct evidence of DRM deferred-timer execution, hardware
 session pause/resume, VRR/tearing transitions and GPU deadline margin. Native
@@ -294,7 +294,7 @@ Performed against the pkgrel 2 package binary:
 - Real clean `makepkg` build and source checksum verification passed, with no compiler warnings.
 - `check()`: scene-mask regression passed (buffer/rectangle visibility, all-four hit testing, background occlusion, movement and mask reset); geometry regression passed (bottom/all-four curves, border ring, symmetry, square/tiny/zero geometry).
 - `python smoke-corners.py`: isolated headless Pixman rendering passed floating all-four rounded corners and maximized/tiled/fullscreen all-four square corners.
-- `python smoke-native-frames.py`: real WFDE assets passed normal 30px/maximized 23px captions, virtual-pointer 46×30/46×23 close targets, 10px vector glyph, red hover and pressed background, both themes' exact active/inactive caption colors, and CSD outline/no-caption clipping with selection added/removed on the **same running client** by reconfigure.
+- `python smoke-native-frames.py`: real Intide assets passed normal 30px/maximized 23px captions, virtual-pointer 46×30/46×23 close targets, 10px vector glyph, red hover and pressed background, both themes' exact active/inactive caption colors, and CSD outline/no-caption clipping with selection added/removed on the **same running client** by reconfigure.
 - `python smoke-xwayland-outline.py`: a compiled XCB client paints its own blue caption/green body and requests CSD using Motif hints. On the **same client**, real isolated Xwayland passed outline add/repeated SIGHUP, fullscreen entry/reconfigure/exit with no native caption, outline removal and unselected fullscreen exit. Switching current Motif hints to SSD then back to CSD also passed, including reconfigure. Screenshots distinguish the client's own 24px caption from an unwanted native 30px caption. The final archive's extracted binary was used for this regression.
 - Final archive extracted and binary compared byte-for-byte with the smoke-tested binary. `--version` reports `labwc 0.20.2 (+xwayland +nls +rsvg +libsfdo) wlroots-0.20.2`; `ldd` has no missing libraries. `readelf` has no shared wlroots dependency; built symbols contain neither zoom animation nor scene transform-node entry points.
 

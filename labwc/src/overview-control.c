@@ -8,7 +8,7 @@
 #include "output.h"
 #include "overview.h"
 #include "overview-control.h"
-#include "wfde-overview-v1-protocol.h"
+#include "intide-overview-v1-protocol.h"
 
 struct overview_client {
 	struct wl_list link;
@@ -21,9 +21,9 @@ static struct wl_list clients;
 static unsigned int
 capabilities(void)
 {
-	return (overview_available() ? WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW : 0)
+	return (overview_available() ? INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW : 0)
 		| (rc.overview_enabled && overview_available()
-			? WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED : 0);
+			? INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED : 0);
 }
 
 static void
@@ -53,19 +53,19 @@ handle_toggle(struct wl_client *client, struct wl_resource *resource,
 
 	/* Keep protocol requests subject to the same policy as local input. */
 	if (!rc.overview_enabled || !overview_available()) {
-		status = WFDE_OVERVIEW_MANAGER_V1_STATUS_UNAVAILABLE;
+		status = INTIDE_OVERVIEW_MANAGER_V1_STATUS_UNAVAILABLE;
 	} else if (!overview_input_allowed()) {
-		status = WFDE_OVERVIEW_MANAGER_V1_STATUS_INHIBITED;
+		status = INTIDE_OVERVIEW_MANAGER_V1_STATUS_INHIBITED;
 	} else if (!output || !output_is_usable(output)) {
-		status = WFDE_OVERVIEW_MANAGER_V1_STATUS_INVALID_OUTPUT;
+		status = INTIDE_OVERVIEW_MANAGER_V1_STATUS_INVALID_OUTPUT;
 	} else {
-		status = overview_toggle(output) ? WFDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS
-			: WFDE_OVERVIEW_MANAGER_V1_STATUS_FAILED;
+		status = overview_toggle(output) ? INTIDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS
+			: INTIDE_OVERVIEW_MANAGER_V1_STATUS_FAILED;
 	}
-	wfde_overview_manager_v1_send_result(resource, token, status);
+	intide_overview_manager_v1_send_result(resource, token, status);
 }
 
-static const struct wfde_overview_manager_v1_interface implementation = {
+static const struct intide_overview_manager_v1_interface implementation = {
 	.destroy = handle_destroy,
 	.toggle = handle_toggle,
 };
@@ -80,7 +80,7 @@ bind_control(struct wl_client *client, void *data, uint32_t version, uint32_t id
 		return;
 	}
 	entry->resource = wl_resource_create(client,
-		&wfde_overview_manager_v1_interface, version, id);
+		&intide_overview_manager_v1_interface, version, id);
 	if (!entry->resource) {
 		free(entry);
 		wl_client_post_no_memory(client);
@@ -89,7 +89,7 @@ bind_control(struct wl_client *client, void *data, uint32_t version, uint32_t id
 	wl_list_insert(&clients, &entry->link);
 	wl_resource_set_implementation(entry->resource, &implementation, entry,
 		destroy_resource);
-	wfde_overview_manager_v1_send_capabilities(entry->resource, capabilities());
+	intide_overview_manager_v1_send_capabilities(entry->resource, capabilities());
 }
 
 void
@@ -97,7 +97,7 @@ overview_control_init(void)
 {
 	wl_list_init(&clients);
 	control_global = wl_global_create(server.wl_display,
-		&wfde_overview_manager_v1_interface, 1, NULL, bind_control);
+		&intide_overview_manager_v1_interface, 1, NULL, bind_control);
 	if (!control_global) {
 		wlr_log(WLR_ERROR, "failed to advertise overview control");
 	}
@@ -111,7 +111,7 @@ overview_control_update(void)
 	}
 	struct overview_client *client;
 	wl_list_for_each(client, &clients, link) {
-		wfde_overview_manager_v1_send_capabilities(client->resource, capabilities());
+		intide_overview_manager_v1_send_capabilities(client->resource, capabilities());
 	}
 }
 
@@ -125,7 +125,7 @@ overview_control_finish(void)
 	control_global = NULL;
 	struct overview_client *client, *tmp;
 	wl_list_for_each_safe(client, tmp, &clients, link) {
-		wfde_overview_manager_v1_send_capabilities(client->resource, 0);
+		intide_overview_manager_v1_send_capabilities(client->resource, 0);
 		wl_resource_destroy(client->resource);
 	}
 }

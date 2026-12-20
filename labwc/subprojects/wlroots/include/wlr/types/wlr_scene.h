@@ -103,7 +103,7 @@ enum wlr_scene_debug_damage_option {
 };
 
 /** A sub-tree in the scene-graph. */
-/* Private (labwc-wfde): a rounded rectangle, node-local logical coordinates */
+/* Private (labwc-intide): a rounded rectangle, node-local logical coordinates */
 struct wlr_scene_rounded_rect {
 	bool enabled;
 	struct wlr_fbox box;
@@ -479,7 +479,7 @@ bool wlr_scene_output_snapshot_supported(struct wlr_output *output);
 struct wlr_scene_buffer *wlr_scene_tree_snapshot(struct wlr_scene_tree *tree,
 	struct wlr_scene_tree *parent, struct wlr_output *output, float scale);
 /*
- * Private (labwc-wfde) rounded shapes, drawn by renderers advertising
+ * Private (labwc-intide) rounded shapes, drawn by renderers advertising
  * features.rounded. Boxes are in the node's local logical coordinates;
  * NULL disables a shape.
  *

@@ -1,6 +1,6 @@
 # Contributing
 
-WFDE is an experimental preview; small, focused changes are easiest to review.
+Intide is an experimental preview; small, focused changes are easiest to review.
 
 ## Development
 
@@ -25,11 +25,11 @@ Tests that need a compositor, a real GPU or a GTK Broadway display skip or are e
 
 ## Compositor fork
 
-`labwc/` is a vendored fork of labwc 0.20.2 with wlroots 0.20.2 as a statically linked subproject. Changes to the fork are made in `labwc/` and exported into `packaging/arch-labwc/0001-wfde.patch` for packaging; see [packaging/arch-labwc/README.md](packaging/arch-labwc/README.md) and `packaging/ubuntu/prepare-labwc.sh`. Keep fork changes GPL-2.0-compatible (the fork is GPL-2.0; no new dependencies without checking licenses).
+`labwc/` is a vendored fork of labwc 0.20.2 with wlroots 0.20.2 as a statically linked subproject. Changes to the fork are made in `labwc/` and exported into `packaging/arch-labwc/0001-intide.patch` for packaging; see [packaging/arch-labwc/README.md](packaging/arch-labwc/README.md) and `packaging/ubuntu/prepare-labwc.sh`. Keep fork changes GPL-2.0-compatible (the fork is GPL-2.0; no new dependencies without checking licenses).
 
 ## Packaging
 
 When changing the shell or packaging:
 
-- bump `pkgrel` in `packaging/arch-labwc/PKGBUILD` for compositor fork releases; update the `labwc-wfde` minimum in `packaging/arch/PKGBUILD` and `packaging/ubuntu/wfde/debian/control`, and the `+wfdeNN` suffix in the Ubuntu changelog as its scripts expect;
+- bump `pkgrel` in `packaging/arch-labwc/PKGBUILD` for compositor fork releases; update the `labwc-intide` minimum in `packaging/arch/PKGBUILD` and `packaging/ubuntu/intide/debian/control`, and the `+intideNN` suffix in the Ubuntu changelog as its scripts expect;
 - add user-visible fork changes to `CHANGELOG.md`.

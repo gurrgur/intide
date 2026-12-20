@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 //
-// WFDE's Qt 6 platform theme (QT_QPA_PLATFORMTHEME=wfde).
+// Intide's Qt 6 platform theme (QT_QPA_PLATFORMTHEME=intide).
 //
 // The palette, fonts and icon theme come from ~/.config/kdeglobals, the file
-// wfde/common/qt_theme.py writes and KDE apps read themselves through
+// intide/common/qt_theme.py writes and KDE apps read themselves through
 // KColorScheme. Sharing that one file is what keeps Qt apps, Qt Quick apps and
 // KDE apps on the same colors, so no Plasma desktop (plasma-integration,
 // xdg-desktop-portal-kde, plasma-workspace, kwin) has to be installed: this
@@ -11,7 +11,7 @@
 // with it, KConfigCore to make KDE code in the app re-read the file.
 //
 // Qt apps in a KDE session get the same values from plasma-integration; the
-// two plugins are interchangeable for wfde's purposes.
+// two plugins are interchangeable for intide's purposes.
 //
 // The theme derives from Qt's generic Unix theme rather than from
 // QPlatformTheme directly: Qt implements the StatusNotifierItem tray there
@@ -39,7 +39,7 @@
 #include <private/qgenericunixtheme_p.h> // QGenericUnixTheme: Qt's tray/DBusMenu and icon paths
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
-#ifdef WFDE_HAVE_KCONFIG
+#ifdef INTIDE_HAVE_KCONFIG
 #include <KSharedConfig>
 #endif
 
@@ -251,10 +251,10 @@ QColor shadeRole(const QColor &color, ShadeRole role, qreal contrast)
     }
 }
 
-class WfdeTheme final : public QGenericUnixTheme
+class IntideTheme final : public QGenericUnixTheme
 {
 public:
-    WfdeTheme();
+    IntideTheme();
 
     const QPalette *palette(Palette type = SystemPalette) const override;
     const QFont *font(Font type = SystemFont) const override;
@@ -280,7 +280,7 @@ private:
     QTimer m_settle;
 };
 
-WfdeTheme::WfdeTheme()
+IntideTheme::IntideTheme()
     : m_path(kdeglobalsPath())
 {
     m_settle.setSingleShot(true);
@@ -298,7 +298,7 @@ WfdeTheme::WfdeTheme()
 
 // The shell replaces kdeglobals with rename(), so the file itself disappears
 // and has to be watched again; the directory watch covers that gap.
-void WfdeTheme::watch()
+void IntideTheme::watch()
 {
     if (!m_watcher) {
         m_watcher = std::make_unique<QFileSystemWatcher>();
@@ -314,13 +314,13 @@ void WfdeTheme::watch()
         m_watcher->addPath(m_path);
 }
 
-void WfdeTheme::reload(bool initial)
+void IntideTheme::reload(bool initial)
 {
     const Entries entries = readKdeglobals(m_path);
     const auto value = [&entries](const char *group, const char *key) {
         return entries.value(QString::fromLatin1(group)).value(QString::fromLatin1(key));
     };
-    // Fallbacks are WFDE Light, for a session that has no kdeglobals yet.
+    // Fallbacks are Intide Light, for a session that has no kdeglobals yet.
     const auto groupColor = [&](const char *group, const char *key, const QColor &fallback) {
         return parseColor(value(group, key), fallback);
     };
@@ -393,7 +393,7 @@ void WfdeTheme::reload(bool initial)
         return;
     }
 
-#ifdef WFDE_HAVE_KCONFIG
+#ifdef INTIDE_HAVE_KCONFIG
     // KColorScheme, Breeze, Union and KIconLoader read kdeglobals through
     // KSharedConfig, which caches the file. Re-read it before Qt announces the
     // change: Dolphin asks KColorScheme for its view background on
@@ -429,14 +429,14 @@ void WfdeTheme::reload(bool initial)
 // KDE apps let KColorSchemeManager set their palette. Unless the platform
 // theme is Plasma's ("kde") or the application property KDE_COLOR_SCHEME_PATH
 // already names a scheme, it applies Breeze or Breeze Dark by colorScheme()
-// and points KColorScheme at that file instead of the wfde colors. Naming
+// and points KColorScheme at that file instead of the intide colors. Naming
 // kdeglobals itself keeps the manager out and KColorScheme on the file
 // (QGnomePlatform sets the property for the same reason).
 //
 // The manager clears the property again when colorScheme() changes, so this
 // runs on every reload. A different path means the user chose a scheme in
 // the app (Settings > Color Scheme): returns false and leaves it alone.
-bool WfdeTheme::claimColorScheme()
+bool IntideTheme::claimColorScheme()
 {
     static const char property[] = "KDE_COLOR_SCHEME_PATH";
     QCoreApplication *app = QCoreApplication::instance();
@@ -450,9 +450,9 @@ bool WfdeTheme::claimColorScheme()
 }
 
 // kdeglobals stores QFont::toString() strings, the same keys Plasma's font
-// settings write (wfde's Settings writes them too). The QFont(QString)
+// settings write (intide's Settings writes them too). The QFont(QString)
 // constructor only takes a family name since Qt 6.12, so parse with fromString.
-void WfdeTheme::setFonts(const Entries &entries)
+void IntideTheme::setFonts(const Entries &entries)
 {
     const Group general = entries.value(QStringLiteral("General"));
     const auto add = [&](Font type, const char *key) {
@@ -469,14 +469,14 @@ void WfdeTheme::setFonts(const Entries &entries)
     add(FixedFont, "fixed");
 }
 
-const QPalette *WfdeTheme::palette(Palette type) const
+const QPalette *IntideTheme::palette(Palette type) const
 {
     // Menu, toolbar and item view palettes are derived by Qt from this one;
     // overriding them would fight the widgets' own shading.
     return type == SystemPalette ? &m_palette : nullptr;
 }
 
-const QFont *WfdeTheme::font(Font type) const
+const QFont *IntideTheme::font(Font type) const
 {
     const auto it = m_fonts.constFind(type);
     if (it != m_fonts.constEnd())
@@ -485,13 +485,13 @@ const QFont *WfdeTheme::font(Font type) const
     return system != m_fonts.constEnd() ? &system.value() : QGenericUnixTheme::font(type);
 }
 
-QVariant WfdeTheme::themeHint(ThemeHint hint) const
+QVariant IntideTheme::themeHint(ThemeHint hint) const
 {
     switch (hint) {
     case StyleNames:
-        // wfde-union is wfde's own Win11 style on top of Union; Qt takes the
+        // intide-union is intide's own Win11 style on top of Union; Qt takes the
         // first name it can create, so this only decides the default.
-        return QStringList{QStringLiteral("wfde-union"), QStringLiteral("union"),
+        return QStringList{QStringLiteral("intide-union"), QStringLiteral("union"),
                            QStringLiteral("Breeze"), QStringLiteral("Fusion")};
     case SystemIconThemeName:
         if (!m_iconTheme.isEmpty())
@@ -503,7 +503,7 @@ QVariant WfdeTheme::themeHint(ThemeHint hint) const
 }
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
-Qt::ColorScheme WfdeTheme::colorScheme() const
+Qt::ColorScheme IntideTheme::colorScheme() const
 {
     return m_dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light;
 }
@@ -511,7 +511,7 @@ Qt::ColorScheme WfdeTheme::colorScheme() const
 
 } // namespace
 
-class WfdeThemePlugin final : public QPlatformThemePlugin
+class IntideThemePlugin final : public QPlatformThemePlugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.qt-project.Qt.QPA.QPlatformThemeFactoryInterface.5.1" FILE "platform-theme.json")
@@ -520,7 +520,7 @@ public:
     QPlatformTheme *create(const QString &key, const QStringList &paramList) override
     {
         Q_UNUSED(paramList)
-        return key == QStringLiteral("wfde") ? new WfdeTheme() : nullptr;
+        return key == QStringLiteral("intide") ? new IntideTheme() : nullptr;
     }
 };
 

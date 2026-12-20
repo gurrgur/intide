@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from gi.repository import GdkPixbuf
 
-from wfde.common import thumbnails as T
+from intide.common import thumbnails as T
 
 
 class ThumbnailTest(unittest.TestCase):

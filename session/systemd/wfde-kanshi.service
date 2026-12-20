@@ -1,9 +1,0 @@
-[Unit]
-Description=WFDE display profiles (kanshi)
-PartOf=wfde-session.target
-After=graphical-session.target
-
-[Service]
-ExecCondition=/bin/sh -c 'case "$$WAYLAND_DISPLAY" in "") exit 1;; /*) s="$$WAYLAND_DISPLAY";; *) s="$$XDG_RUNTIME_DIR/$$WAYLAND_DISPLAY";; esac; [ -S "$$s" ]'
-ExecStart=@libexecdir@/wfde-helper run-kanshi
-Slice=session.slice

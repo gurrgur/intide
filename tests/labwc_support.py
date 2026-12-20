@@ -1,4 +1,4 @@
-"""Test support for the labwc profile editor in wfde-helper."""
+"""Test support for the labwc profile editor in intide-helper."""
 import os
 from pathlib import Path
 import subprocess
@@ -10,13 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def helper():
-    """wfde-helper from the environment or the source tree's cargo build."""
-    path = os.environ.get("WFDE_HELPER")
+    """intide-helper from the environment or the source tree's cargo build."""
+    path = os.environ.get("INTIDE_HELPER")
     if not path:
         # Source tree: (re)build so tests never run a stale helper.
-        subprocess.run(["cargo", "build", "-q", "-p", "wfde-helper"], cwd=ROOT, check=True)
-        path = str(ROOT / "target" / "debug" / "wfde-helper")
-    os.environ["WFDE_HELPER"] = path
+        subprocess.run(["cargo", "build", "-q", "-p", "intide-helper"], cwd=ROOT, check=True)
+        path = str(ROOT / "target" / "debug" / "intide-helper")
+    os.environ["INTIDE_HELPER"] = path
     return path
 
 
@@ -47,7 +47,7 @@ class FakeLabwc:
 
 
 def fake_helper(directory, log_name="LOG", kanshi=None, lifetime_probe=None):
-    """A wfde-helper stand-in for session script tests: logs commands with
+    """A intide-helper stand-in for session script tests: logs commands with
     side effects, runs run-kanshi as @kanshi, optionally replaces
     session-lifetime with @lifetime_probe, and hands the rest to the real one."""
     real = helper()
@@ -60,14 +60,14 @@ def fake_helper(directory, log_name="LOG", kanshi=None, lifetime_probe=None):
     if lifetime_probe:
         lines.append(f' session-lifetime) {lifetime_probe};;')
     lines += ['esac', f'exec "{real}" "$@"', '']
-    path = Path(directory) / "wfde-helper"
+    path = Path(directory) / "intide-helper"
     path.write_text("\n".join(lines))
     path.chmod(0o755)
     return path
 
 
 def session_env(text, environ):
-    """(variables, warnings) as `wfde-helper session-env` reports them."""
+    """(variables, warnings) as `intide-helper session-env` reports them."""
     import shlex
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "environment"
@@ -77,8 +77,8 @@ def session_env(text, environ):
     variables = []
     for line in result.stdout.splitlines():
         name, value = shlex.split(line)[1].split("=", 1)
-        if name != "WFDE_SESSION_VARS":
+        if name != "INTIDE_SESSION_VARS":
             variables.append((name, value))
-    prefix = f"wfde-session: {path}: "
+    prefix = f"intide-session: {path}: "
     warnings = [w[len(prefix):] for w in result.stderr.splitlines() if w.startswith(prefix)]
     return variables, warnings

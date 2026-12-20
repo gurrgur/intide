@@ -1,0 +1,7 @@
+[Unit]
+Description=intide desktop session
+Documentation=https://github.com/gurrgur/intide
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+Wants=intide-shell.service intide-polkit-agent.service intide-kanshi.service xdg-desktop-autostart.target

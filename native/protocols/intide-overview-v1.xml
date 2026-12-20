@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="intide_overview_v1">
+  <copyright>Copyright 2026 Intide contributors. MIT license.</copyright>
+  <interface name="intide_overview_manager_v1" version="1">
+    <description summary="private Intide overview control">
+      Runtime feature negotiation and explicit overview activation only. No window,
+      workspace, geometry or capture metadata is exposed. Capabilities are sent on
+      bind and whenever policy changes. Global removal revokes all capabilities.
+    </description>
+    <enum name="capability" bitfield="true">
+      <entry name="overview" value="1" summary="ToggleOverview and six behavior options implemented"/>
+      <entry name="enabled" value="2" summary="overview enabled by current configuration"/>
+    </enum>
+    <enum name="status">
+      <entry name="success" value="0"/>
+      <entry name="unavailable" value="1"/>
+      <entry name="inhibited" value="2"/>
+      <entry name="invalid_output" value="3"/>
+      <entry name="failed" value="4"/>
+    </enum>
+    <request name="destroy" type="destructor"/>
+    <request name="toggle">
+      <description summary="toggle on an output">
+        Null output selects the compositor's pointer output. An explicit output
+        must still be enabled, non-inert and belong to this compositor, even when
+        closing. If an overview is already open, a valid toggle closes that modal
+        session regardless of the supplied output. Exactly one result
+        is sent for each request; success means accepted, not animation complete.
+        Locked or input-inhibited sessions must reject the request. Clients must
+        not replay a request after connection loss or a timeout.
+      </description>
+      <arg name="token" type="uint"/>
+      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
+    </request>
+    <event name="capabilities"><arg name="flags" type="uint" enum="capability"/></event>
+    <event name="result">
+      <arg name="token" type="uint"/>
+      <arg name="status" type="uint" enum="status"/>
+    </event>
+  </interface>
+</protocol>

@@ -604,6 +604,76 @@ dependencies = [
 ]
 
 [[package]]
+name = "intide-common"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "gio-unix",
+ "glib",
+ "glib-unix",
+ "libc",
+ "pango",
+ "quick-xml 0.38.4",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "intide-helper"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "intide-common",
+ "libc",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "intide-lock"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+ "intide-common",
+]
+
+[[package]]
+name = "intide-services"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "glib",
+ "glib-unix",
+ "intide-common",
+ "libc",
+ "serde_json",
+]
+
+[[package]]
+name = "intide-shell"
+version = "0.1.0"
+dependencies = [
+ "gio",
+ "gio-unix",
+ "glib",
+ "glib-unix",
+ "gtk4",
+ "gtk4-layer-shell",
+ "intide-common",
+ "intide-services",
+ "libadwaita",
+ "libc",
+ "serde_json",
+ "wayland-client",
+ "wayland-protocols-misc",
+ "wayland-scanner",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1109,76 +1179,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8eab23fefc9e41f8e841df4a9c707e8a8c4ed26e944ef69297184de2785e3be"
 dependencies = [
  "pkg-config",
-]
-
-[[package]]
-name = "wfde-common"
-version = "0.1.0"
-dependencies = [
- "gio",
- "gio-unix",
- "glib",
- "glib-unix",
- "libc",
- "pango",
- "quick-xml 0.38.4",
- "regex",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
-]
-
-[[package]]
-name = "wfde-helper"
-version = "0.1.0"
-dependencies = [
- "gio",
- "libc",
- "serde_json",
- "tempfile",
- "wfde-common",
-]
-
-[[package]]
-name = "wfde-lock"
-version = "0.1.0"
-dependencies = [
- "gio",
- "glib",
- "wfde-common",
-]
-
-[[package]]
-name = "wfde-services"
-version = "0.1.0"
-dependencies = [
- "gio",
- "glib",
- "glib-unix",
- "libc",
- "serde_json",
- "wfde-common",
-]
-
-[[package]]
-name = "wfde-shell"
-version = "0.1.0"
-dependencies = [
- "gio",
- "gio-unix",
- "glib",
- "glib-unix",
- "gtk4",
- "gtk4-layer-shell",
- "libadwaita",
- "libc",
- "serde_json",
- "wayland-client",
- "wayland-protocols-misc",
- "wayland-scanner",
- "wfde-common",
- "wfde-services",
 ]
 
 [[package]]

@@ -7,8 +7,8 @@ from unittest.mock import Mock, patch
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from wfde.settings.pages import display
-from wfde.common.ipc import IPCError
+from intide.settings.pages import display
+from intide.common.ipc import IPCError
 
 
 def output(name="eDP-1", hdr=False, hdr_available=False):

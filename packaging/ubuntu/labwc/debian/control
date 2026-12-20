@@ -1,4 +1,4 @@
-Source: labwc-wfde
+Source: labwc-intide
 Section: x11
 Priority: optional
 Maintainer: gurrgur <marcus.gursch@gmail.com>
@@ -51,14 +51,14 @@ Standards-Version: 4.7.0
 Rules-Requires-Root: no
 Homepage: https://github.com/labwc/labwc
 
-Package: labwc-wfde
+Package: labwc-intide
 Architecture: amd64
 Provides: labwc (= 0.20.2)
 Conflicts: labwc
 Replaces: labwc
 Depends: ${misc:Depends}, ${shlibs:Depends}
 Recommends: xwayland, fonts-dejavu-core
-Description: labwc compositor with WFDE frames, motion and native overview
- A stacking Wayland compositor with WFDE native frames, fractional geometry,
+Description: labwc compositor with Intide frames, motion and native overview
+ A stacking Wayland compositor with Intide native frames, fractional geometry,
  window animations and overview. The patched wlroots is statically linked
  and private to this compositor; no shared wlroots ABI is installed.

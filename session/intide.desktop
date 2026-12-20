@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=intide
+Comment=Windows-style desktop on the labwc compositor
+Exec=intide-session
+TryExec=intide-session
+Type=Application
+DesktopNames=intide

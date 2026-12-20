@@ -1,12 +1,12 @@
-# WFDE
+# Intide
 
 A Windows-style desktop environment built on GTK 4 and libadwaita, running on a fork of [labwc](https://labwc.github.io/).
 
-**Status: experimental preview.** WFDE requires its patched `labwc-wfde` compositor from this repository; stock labwc runs the shell with Task View and overview-specific features disabled. See [port status and limitations](docs/labwc-port.md) and [CHANGELOG.md](CHANGELOG.md).
+**Status: experimental preview.** Intide requires its patched `labwc-intide` compositor from this repository; stock labwc runs the shell with Task View and overview-specific features disabled. See [port status and limitations](docs/labwc-port.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Features
 
-WFDE supplies the taskbar, Start menu, notification server and calendar,
+Intide supplies the taskbar, Start menu, notification server and calendar,
 StatusNotifier tray, quick settings, wallpaper, lock-screen styling and Settings.
 Existing NetworkManager, BlueZ, WirePlumber, UPower, logind and MPRIS integration
 remains in the shell. Applications are not bundled.
@@ -36,37 +36,37 @@ profiles; recovery limits are documented rather than hidden.
 Qt and KDE apps follow light/dark mode too, while they run. Settings → Colors →
 *Qt and KDE apps* picks the KDE color scheme for each mode (any `.colors` file
 in `~/.local/share/color-schemes` or `/usr/share/color-schemes`; default:
-the bundled *WFDE Light* / *WFDE Dark*, matching libadwaita) and whether the
+the bundled *Intide Light* / *Intide Dark*, matching libadwaita) and whether the
 accent color recolors selections and focus. The header area of KDE apps (Dolphin's toolbar, with the Breeze style)
 takes the window frame's title bar colors, active and inactive, so frame and
 toolbar read as one surface for every frame style and mode. The shell copies the active scheme
 into `~/.config/kdeglobals` (as Plasma does) and broadcasts Plasma's palette
-change signal. Qt apps read the same file through WFDE's own Qt platform theme
-(`QT_QPA_PLATFORMTHEME=wfde`, built and installed with WFDE), so no Plasma
+change signal. Qt apps read the same file through Intide's own Qt platform theme
+(`QT_QPA_PLATFORMTHEME=intide`, built and installed with Intide), so no Plasma
 desktop is needed: the session selects it unless the login manager or
-`~/.config/wfde/environment` chooses another platform theme. The plugin also
+`~/.config/intide/environment` chooses another platform theme. The plugin also
 keeps KDE apps' KColorSchemeManager from swapping in Breeze and makes KDE code
 re-read kdeglobals after a change, so running KDE apps such as Dolphin follow
 light/dark, accent and font changes completely; a color scheme picked inside an
 app stays. kdeglobals is shared with
-Plasma, so a Plasma session sees the last colors wfde applied.
+Plasma, so a Plasma session sees the last colors intide applied.
 Qt apps get their file dialogs from Qt itself (or from
 `xdg-desktop-portal` with `QT_QPA_PLATFORMTHEME=xdgdesktopportal`), not from
 KDE's KIO dialogs.
 
-**WFDE Win11** is WFDE's managed Qt Widgets style when
+**Intide Win11** is Intide's managed Qt Widgets style when
 [KDE Union](https://github.com/KDE/union) and its Breeze base are installed
-alongside WFDE. It uses the same KDE palette, with connected rounded tabs,
-compact toolbars, neutral menu hovers, and softly tinted selections. WFDE
-sets the style at login; `~/.config/wfde/environment` cannot override
+alongside Intide. It uses the same KDE palette, with connected rounded tabs,
+compact toolbars, neutral menu hovers, and softly tinted selections. Intide
+sets the style at login; `~/.config/intide/environment` cannot override
 `QT_STYLE_OVERRIDE`, `UNION_STYLE_NAME` or `QT_QUICK_CONTROLS_STYLE`. Qt Quick
 and Kirigami apps use Union's Qt Quick output (`org.kde.union`) with the same
-style. Without Union (including on stock Ubuntu 26.04), WFDE leaves Qt's
+style. Without Union (including on stock Ubuntu 26.04), Intide leaves Qt's
 default widget style in place and still applies the KDE palette.
 
 ## Install
 
-Packages are attached to GitHub releases (`labwc-wfde`, `wfde`, and the Ubuntu `.deb`s). No distribution repository is provided yet.
+Packages are attached to GitHub releases (`labwc-intide`, `intide`, and the Ubuntu `.deb`s). No distribution repository is provided yet.
 
 ### Arch Linux (from source)
 
@@ -77,14 +77,14 @@ cd packaging/arch-labwc
 makepkg
 ```
 
-**Installing `labwc-wfde` replaces stock `labwc`; keep a working alternative session available.** Then, after installing the compositor package and WFDE's dependencies (`packaging/DEPENDENCIES.md`):
+**Installing `labwc-intide` replaces stock `labwc`; keep a working alternative session available.** Then, after installing the compositor package and Intide's dependencies (`packaging/DEPENDENCIES.md`):
 
 ```sh
 cd ../arch
 makepkg
 ```
 
-Install the resulting WFDE package and choose **wfde** at the login screen. Do not switch compositor binaries underneath a running session. Package reference: [labwc-wfde README](packaging/arch-labwc/README.md); release notes: [CHANGELOG.md](CHANGELOG.md).
+Install the resulting Intide package and choose **intide** at the login screen. Do not switch compositor binaries underneath a running session. Package reference: [labwc-intide README](packaging/arch-labwc/README.md); release notes: [CHANGELOG.md](CHANGELOG.md).
 
 ### Ubuntu
 
@@ -105,28 +105,28 @@ The shell, lock screen and session helper are Rust (`crates/`, built through car
 
 ## Session and configuration
 
-- `wfde-session` starts labwc with `~/.config/wfde/labwc` as its private config
+- `intide-session` starts labwc with `~/.config/intide/labwc` as its private config
   directory; it does not overwrite `~/.config/labwc`.
 - Labwc autostart publishes the session environment and starts
-  `wfde-session.target`, shell, polkit agent and private kanshi controller.
+  `intide-session.target`, shell, polkit agent and private kanshi controller.
   Logout stops the services.
-- Confirmed display profiles live in `~/.config/wfde/labwc/outputs.kanshi`;
+- Confirmed display profiles live in `~/.config/intide/labwc/outputs.kanshi`;
   the user's normal kanshi config is untouched. Managed kanshi stops during
   previews, then resumes after Keep or verified rollback.
-- Shell preferences remain in `~/.config/wfde/shell.json`; desktop light/dark
+- Shell preferences remain in `~/.config/intide/shell.json`; desktop light/dark
   appearance uses GSettings as before.
-- `~/.config/wfde/environment` accepts one `NAME=VALUE` per line, optional quotes
+- `~/.config/intide/environment` accepts one `NAME=VALUE` per line, optional quotes
   and `$VAR`/`${VAR}` expansion. It is parsed, never executed. Compositor-owned
   variables cannot be overridden there.
 - GTK/Chromium/Gecko session styling remains session-scoped; existing user styles
   are preserved. See [GTK 3 styling notes](docs/gtk3-mousepad.md).
 
-`WFDE_LABWC_CONFIG` names the owned config directory. A new login is required after installation.
+`INTIDE_LABWC_CONFIG` names the owned config directory. A new login is required after installation.
 
 ## Shortcuts
 
 Bindings live in `data/labwc/rc.xml` (copied once into the session config).
-`wfde-ctl ACTION` also invokes shell actions over D-Bus.
+`intide-ctl ACTION` also invokes shell actions over D-Bus.
 
 | Shortcut | Action |
 | --- | --- |
@@ -156,4 +156,4 @@ A passing unit suite does not prove animation, multi-monitor hardware behavior o
 
 ## License
 
-WFDE is MIT licensed; see [LICENSE](LICENSE). The vendored `labwc/` fork and the changes in `packaging/arch-labwc/0001-wfde.patch` are GPL-2.0. Third-party notices are in [NOTICE](NOTICE); contribution guidelines in [CONTRIBUTING.md](CONTRIBUTING.md).
+Intide is MIT licensed; see [LICENSE](LICENSE). The vendored `labwc/` fork and the changes in `packaging/arch-labwc/0001-intide.patch` are GPL-2.0. Third-party notices are in [NOTICE](NOTICE); contribution guidelines in [CONTRIBUTING.md](CONTRIBUTING.md).

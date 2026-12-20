@@ -10,11 +10,11 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from wfde.common.ini import set_options
+from intide.common.ini import set_options
 from tests.labwc_support import FakeLabwc, helper
-from wfde.common import theme
-from wfde.settings import widgets as W
-from wfde.settings.pages import devices, display, outline, personalization, system
+from intide.common import theme
+from intide.settings import widgets as W
+from intide.settings.pages import devices, display, outline, personalization, system
 
 
 def descendants(widget):
@@ -37,13 +37,13 @@ class LabwcSettingsTest(unittest.TestCase):
         self.rc.write_text('<labwc_config><keyboard><default/></keyboard><mouse><default/></mouse></labwc_config>')
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.environment = patch.dict(os.environ, {"WFDE_HELPER": helper(),
-                          "WFDE_LABWC_CONFIG": self.directory.name, "LABWC_PID": self.labwc.pid,
+        self.environment = patch.dict(os.environ, {"INTIDE_HELPER": helper(),
+                          "INTIDE_LABWC_CONFIG": self.directory.name, "LABWC_PID": self.labwc.pid,
                           "GSETTINGS_BACKEND": "memory"})
         self.environment.start()
         self.addCleanup(self.environment.stop)
-        self.capability = patch("wfde.common.overview.available", return_value=False).start()
-        self.observe = patch("wfde.common.overview.observe", side_effect=lambda widget, cb: cb(widget, False, False)).start()
+        self.capability = patch("intide.common.overview.available", return_value=False).start()
+        self.observe = patch("intide.common.overview.observe", side_effect=lambda widget, cb: cb(widget, False, False)).start()
         self.addCleanup(patch.stopall)
 
     def test_input_widgets_and_unavailable_bindings(self):

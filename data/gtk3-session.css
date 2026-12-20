@@ -1,4 +1,4 @@
-/* GTK 3 apps in WFDE sessions: Windows 11 window corners and caption buttons.
+/* GTK 3 apps in Intide sessions: Windows 11 window corners and caption buttons.
  *
  * Firefox and Thunderbird take their window corner radius from a GTK 3
  * headerbar (window.csd > .titlebar > headerbar.titlebar) and draw the rest of
@@ -79,7 +79,7 @@
 }
 
 /* GtkImage's named icon ignores -gtk-icon-source in GTK 3; hide its glyph and
- * paint WFDE's as the button background instead. */
+ * paint Intide's as the button background instead. */
 :not(popover):not(tooltip):not(.chromium).background headerbar button.titlebutton:not(.appmenu) image { -gtk-icon-transform: scale(0); }
 :not(popover):not(tooltip):not(.chromium).background headerbar button.titlebutton.minimize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/minimize-symbolic.svg")); }
 :not(popover):not(tooltip):not(.chromium).background headerbar button.titlebutton.maximize:not(.appmenu) { background-image: -gtk-recolor(url("caption-icons/maximize-symbolic.svg")); }

@@ -11,7 +11,7 @@ import unittest
 class LabwcSettingsGtkTest(unittest.TestCase):
     def test_settings_widgets(self):
         root = Path(__file__).resolve().parents[1]
-        with tempfile.TemporaryDirectory(prefix="wfde-labwc-settings-") as directory:
+        with tempfile.TemporaryDirectory(prefix="intide-labwc-settings-") as directory:
             runtime = Path(directory) / "runtime"
             runtime.mkdir(mode=0o700)
             env = {**os.environ, "PYTHONPATH": str(root),

@@ -1,4 +1,4 @@
-# Characterizing labwc-wfde performance
+# Characterizing labwc-intide performance
 
 Performance problems in the labwc fork can depend on the GPU, the driver
 (amdgpu, i915/xe, nouveau, nvidia, ...), Mesa version, outputs and settings.
@@ -24,40 +24,40 @@ on a running session with `kill -USR2 $LABWC_PID` (written to
     the driver has them), presentation intervals; each as p50/p95/max.
 - `stall`: every main-loop pass over 8 ms, with how much of it was compositing.
 
-**`wfde-perf`** (`bin/wfde-perf`, standard library Python):
+**`intide-perf`** (`bin/intide-perf`, standard library Python):
 
-- `wfde-perf info`: OS, kernel, CPU, every GPU (driver, PCI name, render node,
-  connected outputs) and package versions (labwc-wfde, Mesa, Vulkan driver).
-- `wfde-perf bench [--quick]`: runs scripted scenarios in a nested, headless
+- `intide-perf info`: OS, kernel, CPU, every GPU (driver, PCI name, render node,
+  connected outputs) and package versions (labwc-intide, Mesa, Vulkan driver).
+- `intide-perf bench [--quick]`: runs scripted scenarios in a nested, headless
   labwc on each GPU render node and renderer (`gles2,vulkan` by default) at
   2560x1440. It doesn't touch the running desktop. Scenarios:
   `idle`, `churn` (open/close with animations), `drag` and `resize` (Alt+drag),
   `switcher` (Alt+Tab), `overview`, `maximize` (crossfade), `capture`
   (screencast-like shm readback into one reused buffer), `stress` (16 windows, 4 redrawing
-  constantly, while dragging). Input comes from `labwc-wfde-input`, installed
-  with labwc-wfde; windows are terminal windows (foot, alacritty, kitty or
+  constantly, while dragging). Input comes from `labwc-intide-input`, installed
+  with labwc-intide; windows are terminal windows (foot, alacritty, kitty or
   weston-terminal).
-- `wfde-perf live [--seconds 30]`: traces the running session while you use it
+- `intide-perf live [--seconds 30]`: traces the running session while you use it
   or reproduce a problem. Only this sees real vblank timing, hardware cursor
   planes, multiple monitors and direct scanout, which headless runs cannot.
-- `wfde-perf compare A.json B.json ...`: prints the results side by side.
+- `intide-perf compare A.json B.json ...`: prints the results side by side.
 
-`bench` and `live` save a report (`wfde-perf-<kind>-<label>.json`) holding the
+`bench` and `live` save a report (`intide-perf-<kind>-<label>.json`) holding the
 fingerprint and results. Reports contain hardware and monitor names but no
 host or user names.
 
 ## Workflow on a new or problematic machine
 
 ```sh
-wfde-perf info
-wfde-perf bench --label laptop-xe          # about 5 minutes; --quick for 1
-wfde-perf live --seconds 60 --label laptop-xe   # use the desktop, reproduce
+intide-perf info
+intide-perf bench --label laptop-xe          # about 5 minutes; --quick for 1
+intide-perf live --seconds 60 --label laptop-xe   # use the desktop, reproduce
 ```
 
 Then compare against a known-good machine:
 
 ```sh
-wfde-perf compare wfde-perf-bench-minigu.json wfde-perf-bench-laptop-xe.json
+intide-perf compare intide-perf-bench-minigu.json intide-perf-bench-laptop-xe.json
 ```
 
 Both commands print plain-language findings, e.g. "main loop blocked >16 ms
@@ -88,11 +88,11 @@ CPU. Its own work doesn't count, so it isolates what other processes cost it.
 timestamps; live sessions only, the virtual input of `bench` has no comparable
 clock).
 
-`wfde-perf bench --load N` runs N busy processes in their own systemd scope,
+`intide-perf bench --load N` runs N busy processes in their own systemd scope,
 like an app compiling, during the scenarios; `--priority` gives the nested
-labwc the same boost as the session. The WFDE session asks rtkit to raise
-labwc's main thread to nice -15 (`wfde-helper compositor-priority`, from
-`wfde-session-start`); without rtkit installed it stays at normal priority.
+labwc the same boost as the session. The Intide session asks rtkit to raise
+labwc's main thread to nice -15 (`intide-helper compositor-priority`, from
+`intide-session-start`); without rtkit installed it stays at normal priority.
 rtkit sets `SCHED_RESET_ON_FORK`, so apps started from labwc are not boosted.
 
 On a 16-thread Ryzen (gles2, `--load 32`, drag/switcher/overview), the longest

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Runs inside ubuntu:26.04 (see build.sh). Build private-wlroots labwc-wfde,
-# the required swayidle backport, then WFDE from this checkout. /out is also a flat local apt repository.
+# Runs inside ubuntu:26.04 (see build.sh). Build private-wlroots labwc-intide,
+# the required swayidle backport, then Intide from this checkout. /out is also a flat local apt repository.
 set -euo pipefail
 
 rebuild=0
@@ -30,7 +30,7 @@ reindex() {
     (cd "$out" && dpkg-scanpackages --multiversion . > Packages 2>/dev/null && gzip -kf Packages)
     apt-get update -q
 }
-echo "deb [trusted=yes] file:/out ./" > /etc/apt/sources.list.d/wfde-local.list
+echo "deb [trusted=yes] file:/out ./" > /etc/apt/sources.list.d/intide-local.list
 reindex
 
 build_tree() {
@@ -57,22 +57,22 @@ build_tree() {
     reindex
 }
 
-# labwc-wfde follows packaging/arch-labwc/PKGBUILD automatically (lib.sh). A
+# labwc-intide follows packaging/arch-labwc/PKGBUILD automatically (lib.sh). A
 # built package is reused only if it came from exactly the current inputs.
 source "$pkgdir/lib.sh"
 ver=$(labwc_version /src)
 hash=$(inputs_hash /src $(labwc_inputs /src))
-if [ "$rebuild" = 0 ] && can_reuse "$out" labwc-wfde "${ver#*:}" "$hash"; then
-    echo "== labwc-wfde $ver already built from the current sources"
+if [ "$rebuild" = 0 ] && can_reuse "$out" labwc-intide "${ver#*:}" "$hash"; then
+    echo "== labwc-intide $ver already built from the current sources"
 else
-    echo "== labwc-wfde $ver"
-    rm -rf "$build/labwc-wfde-${ver%-*}"
+    echo "== labwc-intide $ver"
+    rm -rf "$build/labwc-intide-${ver%-*}"
     bash "$pkgdir/prepare-labwc.sh" /src "$build" /cache
-    build_tree "$build/labwc-wfde-${ver%-*}"
-    echo "$hash" > "$out/labwc-wfde_${ver#*:}.inputs"
+    build_tree "$build/labwc-intide-${ver%-*}"
+    echo "$hash" > "$out/labwc-intide_${ver#*:}.inputs"
 fi
 
-# Ubuntu's swayidle 1.9.0 lacks the logind bus-processing fix required by WFDE.
+# Ubuntu's swayidle 1.9.0 lacks the logind bus-processing fix required by Intide.
 ver=$(dpkg-parsechangelog -l "$pkgdir/swayidle/debian/changelog" -S Version)
 hash=$(inputs_hash /src $(swayidle_inputs))
 if [ "$rebuild" = 0 ] && can_reuse "$out" swayidle "${ver#*:}" "$hash"; then
@@ -85,21 +85,21 @@ else
     echo "$hash" > "$out/swayidle_${ver#*:}.inputs"
 fi
 
-# WFDE uses native source packages: each release has its own complete source tar.
-# --- wfde (tracked files from this checkout, including local edits) --------
-ver=$(dpkg-parsechangelog -l "$pkgdir/wfde/debian/changelog" -S Version)
-echo "== wfde $ver"
-rm -rf "$build/wfde-$ver" "$build"/wfde_*
-mkdir "$build/wfde-$ver"
+# Intide uses native source packages: each release has its own complete source tar.
+# --- intide (tracked files from this checkout, including local edits) --------
+ver=$(dpkg-parsechangelog -l "$pkgdir/intide/debian/changelog" -S Version)
+echo "== intide $ver"
+rm -rf "$build/intide-$ver" "$build"/intide_*
+mkdir "$build/intide-$ver"
 git config --global --add safe.directory /src
 (cd /src && git ls-files -z --cached |
     xargs -0 sh -c 'for f; do [ -e "$f" ] && printf "%s\0" "$f"; done' sh |
-    tar --null -T - -cf -) | tar -C "$build/wfde-$ver" -xf -
-rm -rf "$build/wfde-$ver/debian"
-cp -r "$pkgdir/wfde/debian" "$build/wfde-$ver/"
-find "$build/wfde-$ver" -exec touch -h -d @0 {} +
-build_tree "$build/wfde-$ver"
+    tar --null -T - -cf -) | tar -C "$build/intide-$ver" -xf -
+rm -rf "$build/intide-$ver/debian"
+cp -r "$pkgdir/intide/debian" "$build/intide-$ver/"
+find "$build/intide-$ver" -exec touch -h -d @0 {} +
+build_tree "$build/intide-$ver"
 
 echo
 echo "Packages in packaging/ubuntu/out:"
-ls "$out"/labwc-wfde_*.deb "$out"/swayidle_*.deb "$out"/wfde_*.deb
+ls "$out"/labwc-intide_*.deb "$out"/swayidle_*.deb "$out"/intide_*.deb

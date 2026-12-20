@@ -2,11 +2,11 @@
 # The standalone checks from Arch check(), in addition to all Meson tests.
 set -eu
 ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -std=c11 -Wall -Wextra -Werror -Iinclude \
-    debian/wfde-tests/test-overview-layout.c src/overview-layout.c \
+    debian/intide-tests/test-overview-layout.c src/overview-layout.c \
     ${LDFLAGS:-} -lm -o build/test-overview-layout
 build/test-overview-layout
 ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -std=c11 -Wall -Wextra -Werror -Iinclude \
-    debian/wfde-tests/test-overview-gesture.c ${LDFLAGS:-} -lm -o build/test-overview-gesture
+    debian/intide-tests/test-overview-gesture.c ${LDFLAGS:-} -lm -o build/test-overview-gesture
 build/test-overview-gesture
 ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -std=c11 -Wall -Wextra -Wno-unused-parameter -Werror \
     -D_POSIX_C_SOURCE=200809L -DTEST_OVERVIEW_DISPATCH -DWLR_USE_UNSTABLE \
@@ -14,7 +14,7 @@ ${CC:-cc} ${CPPFLAGS:-} ${CFLAGS:-} -UNDEBUG -std=c11 -Wall -Wextra -Wno-unused-
     -DOVERVIEW_TOUCH_SOURCE='"src/input/touch.c"' \
     -I. -Ibuild/include -Iinclude -Ibuild/subprojects/wlroots/include -Isubprojects/wlroots/include \
     $(pkgconf --cflags libxml-2.0 glib-2.0 pangocairo pixman-1 libdrm) \
-    debian/wfde-tests/test-overview-gesture.c ${LDFLAGS:-} $(pkgconf --libs wayland-server) \
+    debian/intide-tests/test-overview-gesture.c ${LDFLAGS:-} $(pkgconf --libs wayland-server) \
     -lm -o build/test-overview-dispatch
 build/test-overview-dispatch
 # The opt-in independent cursor path must reach the statically linked wlroots.

@@ -22,5 +22,5 @@ Depends:
  ${shlibs:Depends},
 Description: Idle management daemon for Wayland with logind support
  swayidle runs commands on idle timeouts, locking and sleep events.
- This WFDE backport enables systemd-logind support and includes the
+ This Intide backport enables systemd-logind support and includes the
  queued D-Bus signal dispatch fix needed for reliable session locking.

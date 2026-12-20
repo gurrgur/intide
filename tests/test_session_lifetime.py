@@ -46,24 +46,24 @@ if name == "dex-child":
 while True:
     time.sleep(0.05)
 '''
-        for name in ("polkit", "dex", "dex-child", "wfde-shell", "kanshi-controller"):
+        for name in ("polkit", "dex", "dex-child", "intide-shell", "kanshi-controller"):
             self.script(name, worker)
-        starter = (ROOT / "session/wfde-session-start").read_text()
+        starter = (ROOT / "session/intide-session-start").read_text()
         for path in ("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1",
                      "/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1",
                      "/usr/libexec/polkit-gnome-authentication-agent-1"):
             starter = starter.replace(path, str(self.bin / "polkit"))
-        (self.libexec / "wfde-session-start").write_text(starter)
-        self.launcher = self.directory / "wfde-session"
-        self.launcher.write_text((ROOT / "bin/wfde-session").read_text().replace(
+        (self.libexec / "intide-session-start").write_text(starter)
+        self.launcher = self.directory / "intide-session"
+        self.launcher.write_text((ROOT / "bin/intide-session").read_text().replace(
             "@libexecdir@", str(self.libexec)).replace("@datadir@", str(ROOT / "data")))
         self.script("systemctl", '#!/bin/sh\n[ "$2" != show-environment ]\n')
         self.script("dbus-update-activation-environment", '#!/bin/sh\nexit 0\n')
         self.env = dict(os.environ, TEST_ROOT=str(self.directory),
-                        STARTER=str(self.libexec / "wfde-session-start"),
+                        STARTER=str(self.libexec / "intide-session-start"),
                         PATH=str(self.bin) + ":" + os.environ["PATH"],
                         XDG_CONFIG_HOME=str(self.directory / "config"), HOME=str(self.directory),
-                        WFDE_LIBEXEC_DIR=str(self.libexec), LOG=str(self.directory / "log"),
+                        INTIDE_LIBEXEC_DIR=str(self.libexec), LOG=str(self.directory / "log"),
                         DBUS_SESSION_BUS_ADDRESS="persistent-existing-bus")
 
     def script(self, name, content):
@@ -111,9 +111,9 @@ while not (root / "logout").exists():
             (self.directory / "logout").touch()
             session.communicate(timeout=6)
         self.addCleanup(stop_session)
-        names = ("polkit", "dex", "dex-child", "wfde-shell", "kanshi-controller")
+        names = ("polkit", "dex", "dex-child", "intide-shell", "kanshi-controller")
         self.wait_for(lambda: all((self.directory / (name + ".pids")).exists() for name in names))
-        shell_pids = self.directory / "wfde-shell.pids"
+        shell_pids = self.directory / "intide-shell.pids"
         os.kill(int(shell_pids.read_text().splitlines()[0]), signal.SIGTERM)
         self.wait_for(lambda: len(shell_pids.read_text().splitlines()) >= 2)
         (self.directory / "logout").touch()
@@ -131,12 +131,12 @@ while not (root / "logout").exists():
         unrelated.wait(timeout=3)
 
     def test_late_autostart_fails_closed_after_compositor_exit(self):
-        self.script("labwc", '#!/bin/sh\nprintf "%s" "$LABWC_WFDE_SESSION_SOCKET" > "$TEST_ROOT/socket"\n')
+        self.script("labwc", '#!/bin/sh\nprintf "%s" "$LABWC_INTIDE_SESSION_SOCKET" > "$TEST_ROOT/socket"\n')
         result = subprocess.run(["sh", str(self.launcher)], env=self.env,
                                 capture_output=True, timeout=6)
         self.assertEqual(result.returncode, 0, result.stderr.decode())
-        self.env["LABWC_WFDE_SESSION_SOCKET"] = (self.directory / "socket").read_text()
-        result = subprocess.run(["sh", str(self.libexec / "wfde-session-start")],
+        self.env["LABWC_INTIDE_SESSION_SOCKET"] = (self.directory / "socket").read_text()
+        result = subprocess.run(["sh", str(self.libexec / "intide-session-start")],
                                 env=self.env, capture_output=True, timeout=3)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(list(self.directory.glob("*.pids")))

@@ -12,7 +12,7 @@ gi.require_version('Adw', '1')
 from gi.repository import Adw, GLib, Gtk
 
 from tests.labwc_support import FakeLabwc, helper
-from wfde.settings.pages import tablets as page_module
+from intide.settings.pages import tablets as page_module
 
 MOVINK = {"name": "Wacom Movink 13 Pen", "touch": "Wacom Movink 13 Finger", "pad": "Wacom Movink 13 Pad",
           "serial": "4EH01H1000229", "width_mm": 293, "height_mm": 165}
@@ -53,8 +53,8 @@ class TabletPageTest(unittest.TestCase):
         self.path.write_text('<labwc_config><tablet><map button="Tip" to="Left"/></tablet></labwc_config>')
         labwc = FakeLabwc()
         self.addCleanup(labwc.close)
-        env = patch.dict(os.environ, {'WFDE_LABWC_CONFIG': temp.name,
-                                      'WFDE_HELPER': helper(), 'LABWC_PID': labwc.pid,
+        env = patch.dict(os.environ, {'INTIDE_LABWC_CONFIG': temp.name,
+                                      'INTIDE_HELPER': helper(), 'LABWC_PID': labwc.pid,
                                       'GSETTINGS_BACKEND': 'memory', 'WAYLAND_DISPLAY': ''})
         env.start()
         self.addCleanup(env.stop)

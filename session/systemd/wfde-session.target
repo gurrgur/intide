@@ -1,7 +1,0 @@
-[Unit]
-Description=wfde desktop session
-Documentation=https://github.com/gurrgur/wfde
-BindsTo=graphical-session.target
-Wants=graphical-session-pre.target
-After=graphical-session-pre.target
-Wants=wfde-shell.service wfde-polkit-agent.service wfde-kanshi.service xdg-desktop-autostart.target

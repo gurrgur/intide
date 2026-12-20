@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="intide_osk_v1">
+  <copyright>Copyright 2026 Intide contributors. MIT license.</copyright>
+  <interface name="intide_osk_v1" version="1">
+    <description summary="when to show the Intide touch keyboard">
+      Tells the shell's touch keyboard when a text field was focused by a
+      tap: show is sent when an app enables text input (text-input-v3), or
+      commits it enabled, within a second of a touch or pen-tip press on one
+      of its surfaces, once per press. hide is sent when that text input is
+      disabled or destroyed. Mouse clicks and keyboard focus changes never
+      show the keyboard. No text, content or geometry is exposed.
+    </description>
+    <request name="destroy" type="destructor"/>
+    <event name="show">
+      <arg name="output" type="string" summary="name of the output that was tapped"/>
+    </event>
+    <event name="hide"/>
+  </interface>
+</protocol>

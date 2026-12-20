@@ -50,11 +50,11 @@ class SwayidlePackagingTest(unittest.TestCase):
         self.assertIn("${shlibs:Depends}", (debian / "control").read_text())
         self.assertIn("-Dlogind=enabled -Dlogind-provider=systemd", (debian / "rules").read_text())
         self.assertTrue((debian / "changelog").read_text().startswith(
-            "swayidle (1.9.1-0wfde1~26.04.1) resolute;"))
+            "swayidle (1.9.1-0intide1~26.04.1) resolute;"))
 
-    @unittest.skipUnless(os.environ.get("WFDE_SWAYIDLE_ORIG"), "set WFDE_SWAYIDLE_ORIG for offline orig checks")
+    @unittest.skipUnless(os.environ.get("INTIDE_SWAYIDLE_ORIG"), "set INTIDE_SWAYIDLE_ORIG for offline orig checks")
     def test_prepares_pristine_orig_and_rejects_conflicting_orig(self):
-        shutil.copyfile(os.environ["WFDE_SWAYIDLE_ORIG"], self.cache / NAME)
+        shutil.copyfile(os.environ["INTIDE_SWAYIDLE_ORIG"], self.cache / NAME)
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         tree = self.build / "swayidle-1.9.1"

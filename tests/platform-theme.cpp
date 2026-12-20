@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //
-// Tests wfde's Qt platform theme plugin against a real kdeglobals, including
+// Tests intide's Qt platform theme plugin against a real kdeglobals, including
 // the live reload the shell relies on for the light/dark switch.
 #include <QApplication>
 #include <QColor>
@@ -24,7 +24,7 @@
 #include <qpa/qplatformsystemtrayicon.h>
 #include <qpa/qplatformtheme.h>
 #include <qpa/qplatformthemeplugin.h>
-#ifdef WFDE_HAVE_KCONFIG
+#ifdef INTIDE_HAVE_KCONFIG
 #include <KConfigGroup>
 #include <KSharedConfig>
 #endif
@@ -60,7 +60,7 @@ BackgroundNormal=255,255,255
 ForegroundNormal=38,38,43
 
 [General]
-ColorScheme=WFDELight
+ColorScheme=IntideLight
 font=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 menuFont=Noto Sans,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1
 smallestReadableFont=Noto Sans,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
@@ -90,14 +90,14 @@ BackgroundNormal=53,132,228
 ForegroundNormal=255,255,255
 
 [General]
-ColorScheme=WFDEDark
+ColorScheme=IntideDark
 font=Noto Sans,13,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
 
 [Icons]
 Theme=Papirus-Dark
 )";
 
-// Stands in for wfde-shell's StatusNotifierWatcher: Qt's DBus tray is only
+// Stands in for intide-shell's StatusNotifierWatcher: Qt's DBus tray is only
 // offered while a host is registered.
 class StubWatcher : public QObject
 {
@@ -176,8 +176,8 @@ int main(int argc, char **argv)
     QPluginLoader loader(QString::fromLocal8Bit(argv[1]));
     auto *plugin = qobject_cast<QPlatformThemePlugin *>(loader.instance());
     CHECK(plugin);
-    CHECK(!plugin->create(QStringLiteral("kde"), QStringList())); // Only wfde's own key.
-    QScopedPointer<QPlatformTheme> theme(plugin->create(QStringLiteral("wfde"), QStringList()));
+    CHECK(!plugin->create(QStringLiteral("kde"), QStringList())); // Only intide's own key.
+    QScopedPointer<QPlatformTheme> theme(plugin->create(QStringLiteral("intide"), QStringList()));
     CHECK(theme);
 
     // The file watcher starts once the application event dispatcher exists.
@@ -187,7 +187,7 @@ int main(int argc, char **argv)
     // names kdeglobals as the scheme, so KColorScheme reads the same colors.
     const char *schemePath = "KDE_COLOR_SCHEME_PATH";
     CHECK(app.property(schemePath).toString() == path);
-#ifdef WFDE_HAVE_KCONFIG
+#ifdef INTIDE_HAVE_KCONFIG
     const auto kdeColor = [&](const QString &file) {
         return KSharedConfig::openConfig(file)->group(QStringLiteral("Colors:Window"))
             .readEntry("BackgroundNormal", QString());
@@ -236,7 +236,7 @@ int main(int argc, char **argv)
     CHECK(small && small->pointSizeF() < system->pointSizeF());
     const QFont *fixed = theme->font(QPlatformTheme::FixedFont);
     CHECK(fixed && fixed->fixedPitch());
-    // Roles wfde does not write fall back to the interface font.
+    // Roles intide does not write fall back to the interface font.
     CHECK(theme->font(QPlatformTheme::MessageBoxFont) == system);
     CHECK(theme->font(QPlatformTheme::SystemFont)->family() != QStringLiteral("Noto Mono"));
 
@@ -257,7 +257,7 @@ int main(int argc, char **argv)
     }
     session.unregisterObject(QStringLiteral("/StatusNotifierWatcher"));
     CHECK(theme->themeHint(QPlatformTheme::StyleNames).toStringList().value(0)
-          == QStringLiteral("wfde-union"));
+          == QStringLiteral("intide-union"));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     CHECK(theme->colorScheme() == Qt::ColorScheme::Light);
 #endif
@@ -273,7 +273,7 @@ int main(int argc, char **argv)
     CHECK(waitFor([&] { return scene.font().pointSizeF() == 13; }));
     CHECK(app.palette().color(QPalette::WindowText) == QColor(255, 255, 255));
     CHECK(app.palette().color(QPalette::Highlight) == QColor(53, 132, 228));
-#ifdef WFDE_HAVE_KCONFIG
+#ifdef INTIDE_HAVE_KCONFIG
     // KDE code reads the new colors as soon as Qt announces the change.
     CHECK(kdeColor(QString()) == QStringLiteral("32,32,36"));
     CHECK(kdeColor(path) == QStringLiteral("32,32,36"));
@@ -301,7 +301,7 @@ int main(int argc, char **argv)
     // Back to the default scheme (the manager clears the property).
     app.setProperty(schemePath, QString());
 
-    // A missing kdeglobals must not crash, and wfde's light default returns.
+    // A missing kdeglobals must not crash, and intide's light default returns.
     QFile::remove(path);
     CHECK(waitFor([&] { return app.palette().color(QPalette::Window) == QColor(250, 250, 251); }));
     return 0;

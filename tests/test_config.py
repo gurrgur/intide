@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from wfde.common import config
+from intide.common import config
 
 
 class ConfigTest(unittest.TestCase):

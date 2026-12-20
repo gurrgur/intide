@@ -14,8 +14,8 @@ wayland_scanner_server = generator(
 )
 
 server_protocols = [
-	'wfde-osk-v1.xml',
-	'wfde-overview-v1.xml',
+	'intide-osk-v1.xml',
+	'intide-overview-v1.xml',
 	'wlr-layer-shell-unstable-v1.xml',
 	'wlr-output-power-management-unstable-v1.xml',
 ]

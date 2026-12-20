@@ -52,23 +52,23 @@ out=$OUT
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'out').mkdir()
-            original = root / 'out/wfde_0.1.0.orig.tar.gz'
+            original = root / 'out/intide_0.1.0.orig.tar.gz'
             original.write_bytes(b'historical source')
-            result = self.publish(root, 'wfde', '0.1.0+wfde31')
+            result = self.publish(root, 'intide', '0.1.0+intide31')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(original.read_bytes(), b'historical source')
-            self.assertTrue((root / 'out/wfde_0.1.0+wfde31_amd64.deb').is_file())
+            self.assertTrue((root / 'out/intide_0.1.0+intide31_amd64.deb').is_file())
 
     def test_conflicting_backport_orig_rejected_before_publication(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / 'build').mkdir()
             (root / 'out').mkdir()
-            filename = 'labwc-wfde_0.20.2.orig.tar.xz'
+            filename = 'labwc-intide_0.20.2.orig.tar.xz'
             (root / 'build' / filename).write_bytes(b'new source')
             original = root / 'out' / filename
             original.write_bytes(b'published source')
-            result = self.publish(root, 'labwc-wfde', '0.20.2-28~wfde26.04.1')
+            result = self.publish(root, 'labwc-intide', '0.20.2-28~intide26.04.1')
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('refusing to replace published source archive', result.stderr)
             self.assertEqual(original.read_bytes(), b'published source')
@@ -80,7 +80,7 @@ out=$OUT
             for target in ('build', 'out'):
                 (root / target).mkdir()
                 (root / target / 'swayidle_1.9.1.orig.tar.xz').write_bytes(b'pinned source')
-            result = self.publish(root, 'swayidle', '1.9.1-0wfde1~26.04.1')
+            result = self.publish(root, 'swayidle', '1.9.1-0intide1~26.04.1')
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((root / 'out/swayidle_1.9.1.orig.tar.xz').read_bytes(), b'pinned source')
 
@@ -119,12 +119,12 @@ out=$OUT
                                         env=dict(os.environ, PATH=str(root / 'bin') + ':' + os.environ['PATH']))
                 self.assertEqual(result.returncode == 0, succeeds, result.stderr)
 
-    def test_wfde_native_format_and_version_agree(self):
-        debian = ROOT / 'packaging/ubuntu/wfde/debian'
+    def test_intide_native_format_and_version_agree(self):
+        debian = ROOT / 'packaging/ubuntu/intide/debian'
         self.assertEqual((debian / 'source/format').read_text().strip(), '3.0 (native)')
-        version = re.search(r'^wfde \(([^)]+)\)', (debian / 'changelog').read_text()).group(1)
+        version = re.search(r'^intide \(([^)]+)\)', (debian / 'changelog').read_text()).group(1)
         self.assertNotIn('-', version)
-        self.assertIn('+wfde', version)
+        self.assertIn('+intide', version)
 
 
 if __name__ == '__main__':

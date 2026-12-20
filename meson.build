@@ -1,4 +1,4 @@
-project('wfde', 'c', 'cpp',
+project('intide', 'c', 'cpp',
     version: '0.1.0',
     license: 'MIT',
     meson_version: '>=0.60.0',
@@ -7,8 +7,8 @@ project('wfde', 'c', 'cpp',
 prefix      = get_option('prefix')
 bindir      = prefix / get_option('bindir')
 datadir     = prefix / get_option('datadir')
-libexecdir  = prefix / 'lib' / 'wfde'
-pkgdatadir  = datadir / 'wfde'
+libexecdir  = prefix / 'lib' / 'intide'
+pkgdatadir  = datadir / 'intide'
 
 fs = import('fs')
 python = import('python').find_installation('python3')
@@ -27,13 +27,13 @@ qt6_plugindir = prefix / get_option('libdir') / 'qt6' / 'plugins'
 qtwidgets = dependency('qt6', modules: ['Widgets'], required: false)
 if qtwidgets.found()
     qt = import('qt6')
-    wfde_union = shared_module('wfde-union', 'theme/qt-style.cpp',
+    intide_union = shared_module('intide-union', 'theme/qt-style.cpp',
                                qt.compile_moc(sources: 'theme/qt-style.cpp', dependencies: qtwidgets),
                                dependencies: qtwidgets, install: true, install_dir: qt6_plugindir / 'styles')
     qt_style_test = executable('qt-style-test', 'tests/qt-style.cpp', dependencies: qtwidgets)
-    test('qt-style', qt_style_test, args: [wfde_union], env: ['QT_QPA_PLATFORM=offscreen', 'UNION_STYLE_NAME=breeze'])
+    test('qt-style', qt_style_test, args: [intide_union], env: ['QT_QPA_PLATFORM=offscreen', 'UNION_STYLE_NAME=breeze'])
 
-    # wfde's Qt platform theme keeps Qt apps on the kdeglobals palette without
+    # intide's Qt platform theme keeps Qt apps on the kdeglobals palette without
     # plasma-integration. QPlatformTheme and QGenericUnixTheme (Qt's tray) only
     # exist in Qt's versioned private include dirs, which no distribution
     # exposes through pkg-config metadata.
@@ -53,11 +53,11 @@ if qtwidgets.found()
         platform_theme_args = []
         if kconfig.found()
             platform_theme_deps += kconfig
-            platform_theme_args += '-DWFDE_HAVE_KCONFIG'
+            platform_theme_args += '-DINTIDE_HAVE_KCONFIG'
         else
             warning('KF6Config not found: running KDE apps will not fully follow color scheme changes')
         endif
-        wfde_platform_theme = shared_module('wfde-platformtheme', 'theme/platformtheme.cpp',
+        intide_platform_theme = shared_module('intide-platformtheme', 'theme/platformtheme.cpp',
                                             qt.compile_moc(sources: 'theme/platformtheme.cpp',
                                                            dependencies: qtwidgets),
                                             dependencies: platform_theme_deps, cpp_args: platform_theme_args,
@@ -70,7 +70,7 @@ if qtwidgets.found()
                                                         dependencies: qt6_dbus_test),
                                          dependencies: [qt6_dbus_test, platform_theme_deps],
                                          cpp_args: platform_theme_args, include_directories: qt6_qpa_inc)
-        test('platform-theme', platform_theme_test, args: [wfde_platform_theme],
+        test('platform-theme', platform_theme_test, args: [intide_platform_theme],
              env: ['QT_QPA_PLATFORM=offscreen'])
     else
         warning('Qt 6 private headers not found, the Qt platform theme plugin is not built')
@@ -88,27 +88,27 @@ conf.set('polkit_agent', get_option('polkit_agent'))
 conf.set('python', python.full_path())
 
 # Python package
-install_subdir('wfde', install_dir: python.get_install_dir(), exclude_directories: [
+install_subdir('intide', install_dir: python.get_install_dir(), exclude_directories: [
     '__pycache__', 'common/__pycache__', 'services/__pycache__',
     'shell/__pycache__', 'settings/__pycache__', 'settings/pages/__pycache__'])
 
 # Rust programs: the shell, the lock screen and the session helper
 cargo = find_program('cargo')
 rust_programs = custom_target('rust-programs',
-    output: ['wfde-shell', 'wfde-lock', 'wfde-helper'],
+    output: ['intide-shell', 'intide-lock', 'intide-helper'],
     command: [files('tools/cargo-build.sh'), meson.project_source_root(), meson.current_build_dir(),
-              pkgdatadir, libexecdir, 'wfde-shell', 'wfde-lock', 'wfde-helper'],
+              pkgdatadir, libexecdir, 'intide-shell', 'intide-lock', 'intide-helper'],
     console: true, build_by_default: true, build_always_stale: true,
     install: true, install_dir: [bindir, bindir, libexecdir])
 
 # Programs
-foreach prog : ['wfde-settings', 'wfde-session', 'wfde-mousepad']
+foreach prog : ['intide-settings', 'intide-session', 'intide-mousepad']
     configure_file(input: 'bin' / prog, output: prog, configuration: conf,
                    install: true, install_dir: bindir, install_mode: 'rwxr-xr-x')
 endforeach
-install_data('bin/wfde-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
-install_data('bin/wfde-perf', install_dir: bindir, install_mode: 'rwxr-xr-x')
-install_data('session/wfde-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
+install_data('bin/intide-ctl', install_dir: bindir, install_mode: 'rwxr-xr-x')
+install_data('bin/intide-perf', install_dir: bindir, install_mode: 'rwxr-xr-x')
+install_data('session/intide-session-start', install_dir: libexecdir, install_mode: 'rwxr-xr-x')
 
 # Data
 install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'data/settings.css',
@@ -117,28 +117,28 @@ install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'd
              install_dir: pkgdatadir)
 install_subdir('data/icons', install_dir: pkgdatadir)
 install_subdir('data/caption-icons', install_dir: pkgdatadir)
-install_data('data/color-schemes/WFDELight.colors', 'data/color-schemes/WFDEDark.colors',
+install_data('data/color-schemes/IntideLight.colors', 'data/color-schemes/IntideDark.colors',
              install_dir: datadir / 'color-schemes')
-install_subdir('data/union/styles/wfde-win11', install_dir: datadir / 'union' / 'styles')
+install_subdir('data/union/styles/intide-win11', install_dir: datadir / 'union' / 'styles')
 install_subdir('data/labwc/themes', install_dir: datadir)
 install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
-install_data('data/libinput/90-wfde-tablet.quirks', install_dir: datadir / 'libinput')
+install_data('data/libinput/90-intide-tablet.quirks', install_dir: datadir / 'libinput')
 configure_file(input: 'data/labwc/autostart', output: 'autostart', configuration: conf,
                install: true, install_dir: pkgdatadir / 'labwc', install_mode: 'rw-r--r--')
-install_data('data/org.wfde.Settings.desktop', install_dir: datadir / 'applications')
+install_data('data/org.intide.Settings.desktop', install_dir: datadir / 'applications')
 
 # Session
-install_data('session/wfde.desktop', install_dir: datadir / 'wayland-sessions')
-install_data('session/wfde-portals.conf', install_dir: datadir / 'xdg-desktop-portal')
+install_data('session/intide.desktop', install_dir: datadir / 'wayland-sessions')
+install_data('session/intide-portals.conf', install_dir: datadir / 'xdg-desktop-portal')
 unitdir = get_option('systemd_user_unit_dir')
 if unitdir == ''
     unitdir = prefix / 'lib' / 'systemd' / 'user'
 endif
-install_data('session/systemd/wfde-session.target', install_dir: unitdir)
+install_data('session/systemd/intide-session.target', install_dir: unitdir)
 # A script, not install_data: meson turns the backslash in \x2d into a path separator.
-meson.add_install_script('sh', '-c', 'for u in "$@"; do install -Dm644 "$MESON_SOURCE_ROOT/session/systemd/skip-in-wfde.conf" "$DESTDIR$0/$u.d/wfde.conf" || exit; done',
+meson.add_install_script('sh', '-c', 'for u in "$@"; do install -Dm644 "$MESON_SOURCE_ROOT/session/systemd/skip-in-intide.conf" "$DESTDIR$0/$u.d/intide.conf" || exit; done',
                          unitdir, 'app-xiccd@autostart.service', 'app-light\\x2dlocker@autostart.service')
-foreach unit : ['wfde-shell.service', 'wfde-polkit-agent.service', 'wfde-kanshi.service']
+foreach unit : ['intide-shell.service', 'intide-polkit-agent.service', 'intide-kanshi.service']
     configure_file(input: 'session/systemd' / unit, output: unit,
                    configuration: conf, install: true, install_dir: unitdir)
 endforeach

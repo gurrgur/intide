@@ -1,0 +1,49 @@
+#!/bin/sh
+# Run by labwc's autostart once its sockets exist: publish the session
+# environment and start the session services.
+
+vars="WAYLAND_DISPLAY DISPLAY LABWC_PID LABWC_SOCKET INTIDE_LABWC_CONFIG XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP GNOME_DESKTOP_SESSION_ID XDG_SESSION_ID
+      XDG_SESSION_TYPE DESKTOP_SESSION QT_QPA_PLATFORM QT_QPA_PLATFORMTHEME MOZ_ENABLE_WAYLAND ELECTRON_OZONE_PLATFORM_HINT
+      _JAVA_AWT_WM_NONREPARENTING QT_STYLE_OVERRIDE UNION_STYLE_NAME QT_QUICK_CONTROLS_STYLE INTIDE_SESSION_VARS ${INTIDE_SESSION_VARS:-}"
+# systemctl import-environment rejects the whole list if a name repeats, which
+# happens when ~/.config/intide/environment sets one of the variables above.
+unique=
+for var in $vars; do
+    case " $unique " in *" $var "*) ;; *) unique="$unique $var" ;; esac
+done
+vars=${unique# }
+
+# Keep labwc responsive when apps load every CPU (best effort, needs rtkit).
+"$(dirname "$0")/intide-helper" compositor-priority || true
+
+if [ "${1:-}" != --fallback ]; then
+    if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/null 2>&1; then
+        # shellcheck disable=SC2086
+        systemctl --user import-environment $vars || exit $?
+        # The session bus may differ from the one used by the user manager.
+        # shellcheck disable=SC2086
+        dbus-update-activation-environment $vars
+        # Services left over from a previous session still have its environment.
+        systemctl --user stop intide-shell.service intide-polkit-agent.service intide-kanshi.service 2>/dev/null
+        systemctl --user reset-failed 2>/dev/null
+        exec systemctl --user start intide-session.target
+    fi
+
+    # Register with the launcher: labwc detaches autostart and never reaps it.
+    # shellcheck disable=SC2086
+    dbus-update-activation-environment $vars
+    exec "$(dirname "$0")/intide-helper" session-register
+fi
+
+# The launcher owns this process group until compositor exit.
+"$(dirname "$0")/intide-helper" run-kanshi &
+for agent in /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
+             /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
+             /usr/libexec/polkit-gnome-authentication-agent-1; do
+    [ -x "$agent" ] && { "$agent" & break; }
+done
+command -v dex >/dev/null && dex --autostart --environment intide &
+while true; do
+    intide-shell
+    sleep 1
+done

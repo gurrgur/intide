@@ -7,6 +7,6 @@ display_header = custom_target('display-output-management-header', input: displa
 display_protocol = custom_target('display-output-management-code', input: display_xml,
   output: 'wlr-output-management-unstable-v1-protocol.c',
   command: [display_scanner, 'private-code', '@INPUT@', '@OUTPUT@'])
-executable('wfde-display-helper', 'display-helper.c', display_header, display_protocol,
+executable('intide-display-helper', 'display-helper.c', display_header, display_protocol,
   dependencies: [dependency('wayland-client'), dependency('json-c')],
   install: true, install_dir: libexecdir)

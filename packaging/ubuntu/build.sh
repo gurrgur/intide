@@ -1,7 +1,7 @@
 #!/bin/sh
-# Builds wfde .debs for Ubuntu 26.04 in a container from this source checkout:
+# Builds intide .debs for Ubuntu 26.04 in a container from this source checkout:
 #   cd packaging/ubuntu && ./build.sh            # reuse matching labwc/swayidle packages
-#   ./build.sh --rebuild                         # rebuild labwc-wfde and swayidle too
+#   ./build.sh --rebuild                         # rebuild labwc-intide and swayidle too
 # Packages and a local apt repository end up in packaging/ubuntu/out.
 set -eu
 

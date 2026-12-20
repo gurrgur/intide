@@ -15,7 +15,7 @@ from unittest.mock import patch
 if os.environ.get("GDK_BACKEND") != "broadway":
     raise SystemExit("requires isolated GTK3 Broadway display")
 
-THEMES = tempfile.TemporaryDirectory(prefix="wfde-gtk3-test-")
+THEMES = tempfile.TemporaryDirectory(prefix="intide-gtk3-test-")
 atexit.register(THEMES.cleanup)
 os.environ["XDG_DATA_DIRS"] = THEMES.name + os.pathsep + os.environ.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share")
 
@@ -25,7 +25,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk
 
 ROOT = Path(__file__).resolve().parents[1]
-loader = importlib.machinery.SourceFileLoader("mousepad", str(ROOT / "bin/wfde-mousepad"))
+loader = importlib.machinery.SourceFileLoader("mousepad", str(ROOT / "bin/intide-mousepad"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 wrapper = importlib.util.module_from_spec(spec)
 loader.exec_module(wrapper)
@@ -58,7 +58,7 @@ class MousepadThemeTest(unittest.TestCase):
 
         def launch(argv, env):
             self.assertEqual(argv, ["/usr/bin/mousepad", "--disable-server", "example.txt"])
-            self.assertEqual(env["GTK_THEME"], "WFDE")
+            self.assertEqual(env["GTK_THEME"], "Intide")
             self.assertEqual(env["GTK_CSD"], "1")
             for key in ("GSETTINGS_BACKEND", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME",
                         "GDK_SCALE", "GDK_DPI_SCALE", "GTK2_RC_FILES", "GTK_MODULES"):
@@ -66,10 +66,10 @@ class MousepadThemeTest(unittest.TestCase):
             path = Path(env["XDG_DATA_DIRS"].split(os.pathsep)[0])
             self.assertEqual(env["XDG_DATA_DIRS"].split(os.pathsep)[1:], list(GLib.get_system_data_dirs()))
             theme_directory.append(path)
-            self.assertTrue((path / "themes/WFDE/gtk-3.0/gtk.css").is_file())
+            self.assertTrue((path / "themes/Intide/gtk-3.0/gtk.css").is_file())
             return 7
 
-        with patch.dict(os.environ, {"XDG_DATA_HOME": "/user/data", "XDG_CONFIG_HOME": "/user/gtk-config", "XDG_CACHE_HOME": "/user/cache", "GSETTINGS_BACKEND": "keyfile", "GDK_SCALE": "2", "GDK_DPI_SCALE": "0.75"}), patch.object(wrapper.shutil, "which", return_value="/usr/bin/mousepad"), patch.object(wrapper, "prefers_dark", return_value=False), patch.object(wrapper.subprocess, "call", side_effect=launch), patch.object(wrapper.sys, "argv", ["wfde-mousepad", "example.txt"]):
+        with patch.dict(os.environ, {"XDG_DATA_HOME": "/user/data", "XDG_CONFIG_HOME": "/user/gtk-config", "XDG_CACHE_HOME": "/user/cache", "GSETTINGS_BACKEND": "keyfile", "GDK_SCALE": "2", "GDK_DPI_SCALE": "0.75"}), patch.object(wrapper.shutil, "which", return_value="/usr/bin/mousepad"), patch.object(wrapper, "prefers_dark", return_value=False), patch.object(wrapper.subprocess, "call", side_effect=launch), patch.object(wrapper.sys, "argv", ["intide-mousepad", "example.txt"]):
             self.assertEqual(wrapper.main(), 7)
         self.assertFalse(theme_directory[0].exists())
         self.assertEqual(dict(os.environ), parent)
@@ -106,9 +106,9 @@ class MousepadThemeTest(unittest.TestCase):
                     provider = Gtk.CssProvider()
                     errors = []
                     provider.connect("parsing-error", lambda _, section, error: errors.append(str(error)))
-                    provider.load_from_path(str(Path(directory) / "themes/WFDE/gtk-3.0/gtk.css"))
+                    provider.load_from_path(str(Path(directory) / "themes/Intide/gtk-3.0/gtk.css"))
                     self.assertEqual(errors, [])
-                    self.assertIn(wrapper.find_theme(dark).as_uri(), (Path(directory) / "themes/WFDE/gtk-3.0/gtk.css").read_text())
+                    self.assertIn(wrapper.find_theme(dark).as_uri(), (Path(directory) / "themes/Intide/gtk-3.0/gtk.css").read_text())
                     settings.set_property("gtk-theme-name", "adw-gtk3-dark" if dark else "adw-gtk3")
                     window = Gtk.Window(title="Native GTK3 metrics probe")
                     window.set_default_size(720, 480)
@@ -120,8 +120,8 @@ class MousepadThemeTest(unittest.TestCase):
                     settle()
                     header = next(w for w in descendants(window) if isinstance(w, Gtk.HeaderBar))
                     baseline = header.get_allocated_height()
-                    name = "WFDETest" + str(dark) + str(explicit)
-                    source = Path(directory) / "themes/WFDE"
+                    name = "IntideTest" + str(dark) + str(explicit)
+                    source = Path(directory) / "themes/Intide"
                     destination = Path(THEMES.name) / "themes" / name
                     destination.parent.mkdir(exist_ok=True)
                     source.rename(destination)

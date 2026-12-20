@@ -144,7 +144,7 @@ update_active_text_input(struct input_method_relay *relay)
 /*
  * Updates focused surface of text-inputs and sends enter/leave events to
  * the text-inputs whose focused surface is changed.
- * When input-method or WFDE's touch keyboard is present, text-inputs whose
+ * When input-method or Intide's touch keyboard is present, text-inputs whose
  * client is the same as the relay's focused surface also have that focused
  * surface (the touch keyboard learns of tapped text fields). Clients can then
  * send enable request on a text-input which has the focused surface to make

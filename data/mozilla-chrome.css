@@ -1,13 +1,13 @@
-/* Windows 11 caption buttons for Firefox and Thunderbird (WFDE sessions only).
+/* Windows 11 caption buttons for Firefox and Thunderbird (Intide sessions only).
  *
  * Imported from each profile's chrome/userChrome.css through a file in
- * $XDG_RUNTIME_DIR that only wfde-session writes; elsewhere the import finds
+ * $XDG_RUNTIME_DIR that only intide-session writes; elsewhere the import finds
  * nothing and Gecko skips it. userChrome.css is a user sheet, so it needs
  * !important to win over the browser's own (author) styles.
  *
  * Geometry follows Firefox on Windows (browser/themes/windows/browser.css):
  * 46px-wide buttons with no gaps, stretched over the tab strip height, 10px
- * glyphs. Glyphs are masks filled with the text colour; colours match WFDE's
+ * glyphs. Glyphs are masks filled with the text colour; colours match Intide's
  * window decorations (windeco, Chromium). */
 
 .titlebar-buttonbox-container,

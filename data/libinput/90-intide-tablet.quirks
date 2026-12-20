@@ -1,0 +1,7 @@
+# Installed by Intide: libinput averages pen positions on most graphics
+# tablets and pen displays, which makes the pointer trail the pen. Intide turns
+# that smoothing off for every tablet. To bring it back for one device, add a
+# section with AttrTabletSmoothing=1 to /etc/libinput/local-overrides.quirks.
+[Intide tablets: no position smoothing]
+MatchUdevType=tablet
+AttrTabletSmoothing=0

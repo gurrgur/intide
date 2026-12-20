@@ -195,7 +195,7 @@ def run_scale(binary, client_binary, run, scale, renderer, modes, render_node):
         (out / name).mkdir(mode=0o700)
     config = out / 'config'
     theme = out / 'data/themes/Fractional/labwc'
-    shutil.copytree(HERE.parent.parent / 'data/labwc/themes/WFDE/labwc', theme)
+    shutil.copytree(HERE.parent.parent / 'data/labwc/themes/Intide/labwc', theme)
     # Opaque diagnostic colours keep client, border and caption unambiguous.
     (theme / 'themerc').write_text('''border.width: 1
 padding.height: 0

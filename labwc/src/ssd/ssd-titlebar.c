@@ -561,6 +561,6 @@ ssd_update_hovered_button(struct wlr_scene_node *node)
 bool
 ssd_should_be_squared(struct ssd *ssd)
 {
-	/* WFDE frames have square corners in every state (Windows 10 shape). */
+	/* Intide frames have square corners in every state (Windows 10 shape). */
 	return ssd->view->maximized != VIEW_AXIS_BOTH;
 }

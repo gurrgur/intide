@@ -23,7 +23,7 @@
 }
 
 /* App-scoped palette; high contrast keeps libadwaita's own styling. */
-window.wfde-settings.wfde-integrated {
+window.intide-settings.intide-integrated {
   --window-bg-color: #f6f6f6;
   --window-fg-color: #1b1b1b;
   --view-bg-color: #ffffff;
@@ -37,7 +37,7 @@ window.wfde-settings.wfde-integrated {
   --popover-fg-color: #1b1b1b;
 }
 
-window.wfde-settings.wfde-integrated.wfde-dark {
+window.intide-settings.intide-integrated.intide-dark {
   --window-bg-color: #282828;
   --window-fg-color: #ffffff;
   --view-bg-color: #202020;
@@ -51,17 +51,17 @@ window.wfde-settings.wfde-integrated.wfde-dark {
   --popover-fg-color: #ffffff;
 }
 
-window.wfde-integrated {
+window.intide-integrated {
   --window-radius: 8px;
   border-radius: 8px;
 }
 
-window.wfde-integrated.maximized,
-window.wfde-integrated.tiled,
-window.wfde-integrated.tiled-top,
-window.wfde-integrated.tiled-right,
-window.wfde-integrated.tiled-bottom,
-window.wfde-integrated.tiled-left {
+window.intide-integrated.maximized,
+window.intide-integrated.tiled,
+window.intide-integrated.tiled-top,
+window.intide-integrated.tiled-right,
+window.intide-integrated.tiled-bottom,
+window.intide-integrated.tiled-left {
   --window-radius: 0px;
   border-radius: 0;
 }
@@ -71,8 +71,8 @@ window.wfde-integrated.tiled-left {
 /* Header bars take the color of the pane below them, like Windows Settings:
  * Home is one surface, a category page two columns (sidebar, content). A
  * border appears under a header only while its page is scrolled. */
-window.wfde-integrated headerbar,
-window.wfde-integrated toolbarview > .top-bar {
+window.intide-integrated headerbar,
+window.intide-integrated toolbarview > .top-bar {
   margin-left: 0;
   margin-right: 0;
   background: none;
@@ -80,45 +80,45 @@ window.wfde-integrated toolbarview > .top-bar {
   color: var(--headerbar-fg-color);
 }
 
-window.wfde-integrated toolbarview > .top-bar.raised.border {
+window.intide-integrated toolbarview > .top-bar.raised.border {
   box-shadow: 0 1px alpha(var(--headerbar-fg-color), 0.1);
 }
 
-window.wfde-integrated headerbar:backdrop {
+window.intide-integrated headerbar:backdrop {
   color: alpha(var(--headerbar-fg-color), 0.4);
 }
 
 /* Windeco already dims inactive glyphs; do not apply Adwaita's second fade. */
-window.wfde-integrated headerbar:backdrop > windowhandle {
+window.intide-integrated headerbar:backdrop > windowhandle {
   filter: none;
 }
 
-window.wfde-integrated headerbar > windowhandle > box {
+window.intide-integrated headerbar > windowhandle > box {
   padding: 0;
 }
 
-window.wfde-integrated headerbar > windowhandle > box > widget:not(:first-child):not(:last-child),
-window.wfde-integrated headerbar > windowhandle > box > label,
-window.wfde-integrated headerbar > windowhandle > box > windowtitle {
+window.intide-integrated headerbar > windowhandle > box > widget:not(:first-child):not(:last-child),
+window.intide-integrated headerbar > windowhandle > box > label,
+window.intide-integrated headerbar > windowhandle > box > windowtitle {
   padding-top: 6px;
   padding-bottom: 6px;
 }
 
-window.wfde-integrated headerbar box.start > :not(windowcontrols),
-window.wfde-integrated headerbar box.end > :not(windowcontrols) {
+window.intide-integrated headerbar box.start > :not(windowcontrols),
+window.intide-integrated headerbar box.end > :not(windowcontrols) {
   margin-top: 6px;
   margin-bottom: 6px;
 }
 
-window.wfde-integrated headerbar box.start > :not(windowcontrols):first-child {
+window.intide-integrated headerbar box.start > :not(windowcontrols):first-child {
   margin-left: 7px;
 }
 
-window.wfde-integrated headerbar windowcontrols {
+window.intide-integrated headerbar windowcontrols {
   border-spacing: 0;
 }
 
-window.wfde-integrated headerbar windowcontrols > button {
+window.intide-integrated headerbar windowcontrols > button {
   min-width: 46px;
   min-height: 30px;
   margin: 0;
@@ -127,24 +127,24 @@ window.wfde-integrated headerbar windowcontrols > button {
   border-radius: 0;
 }
 
-window.wfde-integrated.maximized headerbar windowcontrols > button {
+window.intide-integrated.maximized headerbar windowcontrols > button {
   min-height: 23px;
 }
 
-window.wfde-integrated headerbar windowcontrols > button.close {
+window.intide-integrated headerbar windowcontrols > button.close {
   border-top-right-radius: 8px;
 }
 
-window.wfde-integrated.maximized headerbar windowcontrols > button.close,
-window.wfde-integrated.tiled headerbar windowcontrols > button.close,
-window.wfde-integrated.tiled-top headerbar windowcontrols > button.close,
-window.wfde-integrated.tiled-right headerbar windowcontrols > button.close,
-window.wfde-integrated.tiled-bottom headerbar windowcontrols > button.close,
-window.wfde-integrated.tiled-left headerbar windowcontrols > button.close {
+window.intide-integrated.maximized headerbar windowcontrols > button.close,
+window.intide-integrated.tiled headerbar windowcontrols > button.close,
+window.intide-integrated.tiled-top headerbar windowcontrols > button.close,
+window.intide-integrated.tiled-right headerbar windowcontrols > button.close,
+window.intide-integrated.tiled-bottom headerbar windowcontrols > button.close,
+window.intide-integrated.tiled-left headerbar windowcontrols > button.close {
   border-radius: 0;
 }
 
-window.wfde-integrated headerbar windowcontrols > button > image {
+window.intide-integrated headerbar windowcontrols > button > image {
   -gtk-icon-size: 10px;
   background: none;
   box-shadow: none;
@@ -152,33 +152,33 @@ window.wfde-integrated headerbar windowcontrols > button > image {
   padding: 0;
 }
 
-window.wfde-integrated headerbar windowcontrols > button {
+window.intide-integrated headerbar windowcontrols > button {
   color: var(--headerbar-fg-color);
   background: none;
   box-shadow: none;
 }
 
-window.wfde-integrated headerbar windowcontrols > button:backdrop {
+window.intide-integrated headerbar windowcontrols > button:backdrop {
   color: alpha(var(--headerbar-fg-color), 0.4);
 }
 
-window.wfde-integrated headerbar windowcontrols > button:hover {
+window.intide-integrated headerbar windowcontrols > button:hover {
   color: var(--headerbar-fg-color);
   background: alpha(var(--headerbar-fg-color), 0.1019607843);
   box-shadow: none;
 }
 
-window.wfde-integrated headerbar windowcontrols > button:active {
+window.intide-integrated headerbar windowcontrols > button:active {
   color: var(--headerbar-fg-color);
   background: alpha(var(--headerbar-fg-color), 0.2);
 }
 
-window.wfde-integrated headerbar windowcontrols > button.close:hover {
+window.intide-integrated headerbar windowcontrols > button.close:hover {
   background: #c42b1c;
   color: #ffffff;
 }
 
-window.wfde-integrated headerbar windowcontrols > button.close:active {
+window.intide-integrated headerbar windowcontrols > button.close:active {
   background: rgba(196, 43, 28, 0.902);
   color: rgba(255, 255, 255, 0.702);
 }

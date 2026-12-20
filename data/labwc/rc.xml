@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <labwc_config>
   <theme>
-    <name>WFDE</name>
+    <name>Intide</name>
     <cornerRadius>8</cornerRadius>
     <dropShadows>yes</dropShadows>
     <titlebar><layout>icon:iconify,max,close</layout></titlebar>
@@ -16,30 +16,30 @@
   <!-- Overview behavior uses compositor defaults. W-w/W-Tab are initialized
        once after runtime negotiation; existing profile edits win. -->
   <keyboard>
-    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="wfde-ctl start-menu" /></keybind>
-    <keybind key="Super_R" onRelease="yes"><action name="Execute" command="wfde-ctl start-menu" /></keybind>
-    <keybind key="W-e"><action name="Execute" command="wfde-ctl file-manager" /></keybind>
-    <keybind key="C-A-t"><action name="Execute" command="wfde-ctl terminal" /></keybind>
-    <keybind key="C-S-Escape"><action name="Execute" command="wfde-ctl task-manager" /></keybind>
-    <keybind key="W-s"><action name="Execute" command="wfde-ctl search" /></keybind>
-    <keybind key="W-a"><action name="Execute" command="wfde-ctl quick-settings" /></keybind>
-    <keybind key="W-n"><action name="Execute" command="wfde-ctl notification-center" /></keybind>
-    <keybind key="W-C-o"><action name="Execute" command="wfde-ctl touch-keyboard" /></keybind>
-    <keybind key="W-r"><action name="Execute" command="wfde-ctl run" /></keybind>
-    <keybind key="W-i"><action name="Execute" command="wfde-ctl settings" /></keybind>
-    <keybind key="W-l"><action name="Execute" command="wfde-ctl lock" /></keybind>
-    <keybind key="C-A-Delete"><action name="Execute" command="wfde-ctl power-menu" /></keybind>
-    <keybind key="Print"><action name="Execute" command="wfde-ctl screenshot" /></keybind>
-    <keybind key="W-S-s"><action name="Execute" command="wfde-ctl screenshot area" /></keybind>
-    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="wfde-ctl volume-up" /></keybind>
-    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="wfde-ctl volume-down" /></keybind>
-    <keybind key="XF86AudioMute"><action name="Execute" command="wfde-ctl volume-mute" /></keybind>
-    <keybind key="XF86AudioMicMute"><action name="Execute" command="wfde-ctl mic-mute" /></keybind>
-    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="wfde-ctl brightness-up" /></keybind>
-    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="wfde-ctl brightness-down" /></keybind>
-    <keybind key="XF86AudioPlay"><action name="Execute" command="wfde-ctl media-play-pause" /></keybind>
-    <keybind key="XF86AudioNext"><action name="Execute" command="wfde-ctl media-next" /></keybind>
-    <keybind key="XF86AudioPrev"><action name="Execute" command="wfde-ctl media-previous" /></keybind>
+    <keybind key="Super_L" onRelease="yes"><action name="Execute" command="intide-ctl start-menu" /></keybind>
+    <keybind key="Super_R" onRelease="yes"><action name="Execute" command="intide-ctl start-menu" /></keybind>
+    <keybind key="W-e"><action name="Execute" command="intide-ctl file-manager" /></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="intide-ctl terminal" /></keybind>
+    <keybind key="C-S-Escape"><action name="Execute" command="intide-ctl task-manager" /></keybind>
+    <keybind key="W-s"><action name="Execute" command="intide-ctl search" /></keybind>
+    <keybind key="W-a"><action name="Execute" command="intide-ctl quick-settings" /></keybind>
+    <keybind key="W-n"><action name="Execute" command="intide-ctl notification-center" /></keybind>
+    <keybind key="W-C-o"><action name="Execute" command="intide-ctl touch-keyboard" /></keybind>
+    <keybind key="W-r"><action name="Execute" command="intide-ctl run" /></keybind>
+    <keybind key="W-i"><action name="Execute" command="intide-ctl settings" /></keybind>
+    <keybind key="W-l"><action name="Execute" command="intide-ctl lock" /></keybind>
+    <keybind key="C-A-Delete"><action name="Execute" command="intide-ctl power-menu" /></keybind>
+    <keybind key="Print"><action name="Execute" command="intide-ctl screenshot" /></keybind>
+    <keybind key="W-S-s"><action name="Execute" command="intide-ctl screenshot area" /></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="intide-ctl volume-up" /></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="intide-ctl volume-down" /></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="intide-ctl volume-mute" /></keybind>
+    <keybind key="XF86AudioMicMute"><action name="Execute" command="intide-ctl mic-mute" /></keybind>
+    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="intide-ctl brightness-up" /></keybind>
+    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="intide-ctl brightness-down" /></keybind>
+    <keybind key="XF86AudioPlay"><action name="Execute" command="intide-ctl media-play-pause" /></keybind>
+    <keybind key="XF86AudioNext"><action name="Execute" command="intide-ctl media-next" /></keybind>
+    <keybind key="XF86AudioPrev"><action name="Execute" command="intide-ctl media-previous" /></keybind>
     <keybind key="A-Tab"><action name="NextWindow" /></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow" /></keybind>
     <keybind key="A-grave"><action name="NextWindow" identifier="current" /></keybind>

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from wfde.common import display_backend as backend
+from intide.common import display_backend as backend
 from tests.labwc_support import helper
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,7 +23,7 @@ def request(output):
 
 
 def profile(outputs):
-    """The kanshi profile wfde-helper writes for these outputs."""
+    """The kanshi profile intide-helper writes for these outputs."""
     return subprocess.run([helper(), "display-profile"], input=json.dumps(outputs), capture_output=True,
                           text=True, check=True).stdout
 
@@ -35,7 +35,7 @@ class NativeDisplayTest(unittest.TestCase):
             raise unittest.SkipTest("C compiler and wayland-scanner required")
         if subprocess.run(["pkg-config", "--exists", "wayland-client", "wayland-server", "json-c"]).returncode:
             raise unittest.SkipTest("Wayland/json-c development files required")
-        cls.build = tempfile.TemporaryDirectory(prefix="wfde-display-build-")
+        cls.build = tempfile.TemporaryDirectory(prefix="intide-display-build-")
         cls.addClassCleanup(cls.build.cleanup)
         directory = Path(cls.build.name)
         xml = ROOT / "native/display/wlr-output-management-unstable-v1.xml"
@@ -52,7 +52,7 @@ class NativeDisplayTest(unittest.TestCase):
         cls.server_binary = str(directory / "server")
 
     def setUp(self):
-        self.runtime = tempfile.TemporaryDirectory(prefix="wfde-output-test-")
+        self.runtime = tempfile.TemporaryDirectory(prefix="intide-output-test-")
         self.addCleanup(self.runtime.cleanup)
         self.log = Path(self.runtime.name) / "applies"
         self.env = {**os.environ, "XDG_RUNTIME_DIR": self.runtime.name}
@@ -224,12 +224,12 @@ class NativeDisplayTest(unittest.TestCase):
             " if child is not None: child.terminate(); child.wait(timeout=3)\n"
             " print(json.dumps({'event':'stopped'}),flush=True); sys.exit(0)\n"
             "signal.signal(signal.SIGTERM,stop)\n"
-            "if os.environ.get('WFDE_TEST_REAL_KANSHI'):\n"
-            " child=subprocess.Popen([os.environ['WFDE_TEST_REAL_KANSHI'],*sys.argv[1:]])\n"
+            "if os.environ.get('INTIDE_TEST_REAL_KANSHI'):\n"
+            " child=subprocess.Popen([os.environ['INTIDE_TEST_REAL_KANSHI'],*sys.argv[1:]])\n"
             "print(json.dumps({'event':'started','pid':os.getpid(),'profile':Path(sys.argv[2]).read_text()}),flush=True)\n"
             "while True: signal.pause()\n")
         executable.chmod(0o700)
-        env = {**self.env, "PYTHONPATH": str(ROOT), "WFDE_DISPLAY_HELPER": self.helper, "WFDE_HELPER": helper(),
+        env = {**self.env, "PYTHONPATH": str(ROOT), "INTIDE_DISPLAY_HELPER": self.helper, "INTIDE_HELPER": helper(),
                "XDG_CONFIG_HOME": str(Path(self.runtime.name) / "config"),
                "PATH": self.runtime.name + os.pathsep + os.environ["PATH"]}
         import sys
@@ -237,9 +237,9 @@ class NativeDisplayTest(unittest.TestCase):
             actual_kanshi = shutil.which("kanshi")
             if not actual_kanshi:
                 self.skipTest("kanshi not installed")
-            env["WFDE_TEST_REAL_KANSHI"] = actual_kanshi
+            env["INTIDE_TEST_REAL_KANSHI"] = actual_kanshi
             initial = json.loads(subprocess.check_output([self.helper, "--query"], env=self.env, timeout=3))
-            config = Path(env["XDG_CONFIG_HOME"]) / "wfde/labwc/outputs.kanshi"
+            config = Path(env["XDG_CONFIG_HOME"]) / "intide/labwc/outputs.kanshi"
             config.parent.mkdir(parents=True)
             config.write_text("# Last confirmed layout\n" + profile(initial))
         self.worker_env = env
@@ -257,7 +257,7 @@ class NativeDisplayTest(unittest.TestCase):
         backend.checked(backend.receive(worker.stdout))
         self.assertEqual(backend.receive(controller.stdout)["event"], "stopped")
         self.assertEqual(backend.receive(self.server.stdout)["x"], 100)
-        return worker, controller, Path(env["XDG_CONFIG_HOME"]) / "wfde/labwc/outputs.kanshi"
+        return worker, controller, Path(env["XDG_CONFIG_HOME"]) / "intide/labwc/outputs.kanshi"
 
     def test_worker_keep_persists_then_resumes_owned_kanshi(self):
         worker, controller, config = self.managed_worker()
@@ -308,7 +308,7 @@ class NativeDisplayTest(unittest.TestCase):
         # Wait for native exit/lock release, not merely its first rollback event.
         import fcntl, hashlib
         token = hashlib.sha256(self.worker_env["WAYLAND_DISPLAY"].encode()).hexdigest()[:16]
-        lock = Path(self.worker_env["XDG_RUNTIME_DIR"]) / f"wfde-displays-{token}.sock.lock"
+        lock = Path(self.worker_env["XDG_RUNTIME_DIR"]) / f"intide-displays-{token}.sock.lock"
         with open(lock, "a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
         self.assertEqual(config.with_suffix(".preview-backup").read_bytes(), confirmed)
@@ -317,7 +317,7 @@ class NativeDisplayTest(unittest.TestCase):
     def recovery_worker(self, fail_recovery=False):
         if fail_recovery:
             # A read-only profile directory makes restoring the journal fail.
-            directory = Path(self.worker_env["XDG_CONFIG_HOME"]) / "wfde/labwc"
+            directory = Path(self.worker_env["XDG_CONFIG_HOME"]) / "intide/labwc"
             directory.chmod(0o555)
             self.addCleanup(directory.chmod, 0o755)
         child = subprocess.Popen([helper(), "display-worker"], env=self.worker_env, stdin=subprocess.PIPE,

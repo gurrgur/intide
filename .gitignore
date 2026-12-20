@@ -7,10 +7,10 @@ build-*/
 # Packaging output: keep manifests and patches, ignore build tree and binaries.
 packaging/arch/*
 !packaging/arch/PKGBUILD
-packaging/wlroots-wfde/*
-!packaging/wlroots-wfde/PKGBUILD
-!packaging/wlroots-wfde/*.patch
-!packaging/wlroots-wfde/README.md
+packaging/wlroots-intide/*
+!packaging/wlroots-intide/PKGBUILD
+!packaging/wlroots-intide/*.patch
+!packaging/wlroots-intide/README.md
 packaging/ubuntu/out/
 packaging/ubuntu/cache/
 packaging/ubuntu/local/

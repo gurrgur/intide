@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 from gi.repository import GLib
-from wfde.common.ipc import Labwc, IPCError
+from intide.common.ipc import Labwc, IPCError
 
 
 HELPER = '''#!/usr/bin/env python3
@@ -34,7 +34,7 @@ class BackendTests(unittest.TestCase):
         helper = Path(self.tmp.name) / 'helper'
         helper.write_text(HELPER)
         helper.chmod(0o700)
-        self.env = patch.dict(os.environ, {'WFDE_LABWC_HELPER': str(helper),
+        self.env = patch.dict(os.environ, {'INTIDE_LABWC_HELPER': str(helper),
                                           'WAYLAND_DISPLAY': 'test'})
         self.env.start()
         self.backend = Labwc(timeout=1)
@@ -55,9 +55,9 @@ class BackendTests(unittest.TestCase):
         while context.pending():
             context.iteration(False)
         self.assertEqual(events[0][0], 'view-mapped')
-        self.assertTrue(self.backend.call('wfde/activate', {'id': 'epoch-1'}))
+        self.assertTrue(self.backend.call('intide/activate', {'id': 'epoch-1'}))
         with self.assertRaisesRegex(IPCError, 'stale'):
-            self.backend.call('wfde/activate', {'id': 'dead'})
+            self.backend.call('intide/activate', {'id': 'dead'})
 
     def test_disconnect_stops_detached_event_batch(self):
         delivered = []
@@ -81,7 +81,7 @@ class BackendTests(unittest.TestCase):
             obj._process.kill()
             obj._process.wait()
             with self.assertRaises(IPCError):
-                obj.call('wfde/activate', {'id': 'epoch-1'})
+                obj.call('intide/activate', {'id': 'epoch-1'})
         self.backend.connect('event', event)
         self.backend.connect('disconnected', lambda obj: delivered.append('disconnected'))
         self.backend.watch()
@@ -92,7 +92,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(delivered, ['epoch-1', 'disconnected'])
 
     def test_request_only_and_unwatched_events_are_dropped(self):
-        helper = Path(os.environ['WFDE_LABWC_HELPER'])
+        helper = Path(os.environ['INTIDE_LABWC_HELPER'])
         helper.write_text(HELPER.replace("    r=json.loads(line)", '''    r=json.loads(line)
     for i in range(1000):
         print(json.dumps({'event':'view-mapped','view':{'id':str(i)}}), flush=True)'''))
@@ -117,7 +117,7 @@ class BackendTests(unittest.TestCase):
             {'event': 'view-title-changed', 'view': {'id': 'existing', 'title': 'new'}},
         ]
         body = b''.join(json.dumps(msg).encode() + b'\n' for msg in messages)
-        with patch('wfde.common.ipc.os.read', return_value=body):
+        with patch('intide.common.ipc.os.read', return_value=body):
             self.backend._read_lines()
         self.assertEqual([msg['event'] for msg in self.backend._pending],
                          ['view-unmapped', 'view-mapped', 'view-title-changed'])
@@ -141,7 +141,7 @@ class BackendTests(unittest.TestCase):
     def test_unsupported_is_explicit(self):
         for name in ('task-preview', 'configure-outputs', 'pick-view', 'trigger', 'inhibit-idle', 'set-minimize-hints'):
             with self.assertRaisesRegex(IPCError, 'does not support'):
-                self.backend.call('wfde/' + name)
+                self.backend.call('intide/' + name)
         self.assertFalse(self.backend.supports('workspace-membership'))
         self.assertFalse(self.backend.supports('task-preview'))
         self.assertTrue(self.backend.supports('show-desktop'))
@@ -157,13 +157,13 @@ class BackendTests(unittest.TestCase):
         self.assertFalse(self.backend.available)
         self.assertFalse(self.backend.ready)
         with self.assertRaisesRegex(IPCError, 'disconnected'):
-            self.backend.call('wfde/activate', {'id': 'epoch-1'})
+            self.backend.call('intide/activate', {'id': 'epoch-1'})
         self.backend.close()
         self.assertEqual(disconnected, [True])
         self.assertIs(self.backend._process, process)
 
     def advertise(self, supported=True, enabled=True):
-        helper = Path(os.environ['WFDE_LABWC_HELPER'])
+        helper = Path(os.environ['INTIDE_LABWC_HELPER'])
         event = json.dumps({'event': 'capabilities-changed', 'overview': supported,
                             'overview-enabled': enabled})
         helper.write_text(HELPER.replace("print('{\"ready\":true}', flush=True)",
@@ -183,7 +183,7 @@ class BackendTests(unittest.TestCase):
         self.assertTrue(self.backend.supports('taskview'))
         self.assertFalse(self.backend.supports('workspace-membership'))
         self.assertFalse(self.backend.supports('trigger'))
-        self.assertTrue(self.backend.call('wfde/overview-toggle', {'output-name': 'A'}))
+        self.assertTrue(self.backend.call('intide/overview-toggle', {'output-name': 'A'}))
 
     def test_capabilities_updates_bypass_filtered_window_watch(self):
         self.advertise()
@@ -192,7 +192,7 @@ class BackendTests(unittest.TestCase):
         self.backend.connect('capabilities-changed', lambda *_: changes.append(True))
         msg = b'{"event":"capabilities-changed","overview":false,"overview-enabled":false}\n'
         self.backend._sync_seq = 42
-        with patch('wfde.common.ipc.os.read', return_value=msg):
+        with patch('intide.common.ipc.os.read', return_value=msg):
             self.backend._read_lines()
         self.assertEqual(changes, [True])
         self.assertFalse(self.backend.supports('overview'))
@@ -217,11 +217,11 @@ class BackendTests(unittest.TestCase):
     def test_toggle_error_is_propagated_without_retry(self):
         self.advertise()
         with self.assertRaisesRegex(IPCError, 'stale'):
-            self.backend.call('wfde/overview-toggle', {'id': 'dead'})
+            self.backend.call('intide/overview-toggle', {'id': 'dead'})
         self.assertEqual(self.backend._seq, 1)
 
     def test_failed_reconnect_does_not_emit_repeated_disconnects(self):
-        with patch.dict(os.environ, WFDE_LABWC_HELPER='/nonexistent-wfde-helper'):
+        with patch.dict(os.environ, INTIDE_LABWC_HELPER='/nonexistent-intide-helper'):
             disconnected = []
             self.backend.connect('disconnected', lambda *_: disconnected.append(True))
             for _ in range(3):
@@ -230,7 +230,7 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(disconnected, [True])
 
     def test_overview_monitor_shares_timer_backs_off_and_forgets_dead_widgets(self):
-        from wfde.common.overview import _Monitor
+        from intide.common.overview import _Monitor
         from unittest.mock import Mock
         import gc
         class Widget:
@@ -257,7 +257,7 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(notifications, [(False, False), (False, False)])
 
     def test_timeout_does_not_replay(self):
-        helper = Path(os.environ['WFDE_LABWC_HELPER'])
+        helper = Path(os.environ['INTIDE_LABWC_HELPER'])
         helper.write_text('#!/usr/bin/env python3\nimport sys\nsys.stdin.read()\n')
         self.backend._timeout = 0.05
         with self.assertRaisesRegex(IPCError, 'timed out'):
@@ -279,7 +279,7 @@ class NativeCallbackTests(unittest.TestCase):
             xml = root / 'native/protocols/wlr-foreign-toplevel-management-unstable-v1.xml'
             for mode, output in [('client-header', 'foreign-toplevel.h'), ('private-code', 'foreign-toplevel.c')]:
                 subprocess.run(['wayland-scanner', mode, str(xml), str(tmp / output)], check=True)
-            xml = root / 'native/protocols/wfde-overview-v1.xml'
+            xml = root / 'native/protocols/intide-overview-v1.xml'
             for mode, output in [('client-header', 'overview-control.h'), ('private-code', 'overview-control.c')]:
                 subprocess.run(['wayland-scanner', mode, str(xml), str(tmp / output)], check=True)
             executable = tmp / 'test-native'

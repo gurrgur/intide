@@ -1,6 +1,6 @@
 # Labwc input-to-presentation latency investigation
 
-Read-only investigation of the local labwc-wfde 0.20.2-2 build. No renderer,
+Read-only investigation of the local labwc-intide 0.20.2-2 build. No renderer,
 input, refresh, VRR, compositor or application settings were changed. Source
 inspection identifies mechanisms, not measured physical input-to-photon latency.
 
@@ -25,7 +25,7 @@ inspection identifies mechanisms, not measured physical input-to-photon latency.
   discarded" kernel bugs. These can explain intermittent lost/jumpy motion,
   not by themselves a steady extra display-frame latency.
 
-Observations: `/tmp/wfde-latency-runtime.json`, `/tmp/wfde-latency-kms.txt`.
+Observations: `/tmp/intide-latency-runtime.json`, `/tmp/intide-latency-kms.txt`.
 `modetest -M amdgpu -p` was used only to read resources/properties; no mode or
 property was written.
 

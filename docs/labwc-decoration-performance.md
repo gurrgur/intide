@@ -77,7 +77,7 @@ stress results are not mixed with this visible-window fixture.
 8 CPU cases, median/p95/worst maximum, counters and all regressions. Medians and
 p95 are medians of three run statistics, not pooled percentiles; maximum is worst
 observed across the three runs. Raw logs and the detailed control report remain
-under `/tmp/wfde-decor-perf-baseline/final-measurements/` on the measurement machine.
+under `/tmp/intide-decor-perf-baseline/final-measurements/` on the measurement machine.
 
 ## Checks and reproduction
 
@@ -89,10 +89,10 @@ corner exposure. No-op theme-image revision/damage assertions also pass.
 
 ```sh
 meson compile -C build-labwc-fork
-WFDE_BENCH_SSD=1 build-labwc-fork/wfde-shadow-corners
-WFDE_TEST_RENDERER=1 WLR_RENDERER=gles2 \
+INTIDE_BENCH_SSD=1 build-labwc-fork/intide-shadow-corners
+INTIDE_TEST_RENDERER=1 WLR_RENDERER=gles2 \
   WLR_RENDER_DRM_DEVICE=/dev/dri/renderD128 \
-  build-labwc-fork/wfde-move-bench 120
+  build-labwc-fork/intide-move-bench 120
 ```
 
 Run benchmarks without competing build/GPU jobs. The source benchmark is manual,

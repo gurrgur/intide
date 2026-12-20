@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Run Mousepad with a temporary, process-local Intide GTK3 theme."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from gi.repository import Gio, GLib
+
+
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+if not DEFAULT_DATA_DIR.is_dir():
+    DEFAULT_DATA_DIR = Path("@pkgdatadir@")
+CSS_PATH = Path(os.environ.get("INTIDE_DATA_DIR", DEFAULT_DATA_DIR)) / "gtk3-mousepad.css"
+
+
+def prefers_dark():
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source.lookup("org.gnome.desktop.interface", True) if source else None
+    return bool(schema and schema.has_key("color-scheme") and
+                Gio.Settings.new_full(schema, None, None).get_string("color-scheme") == "prefer-dark")
+
+
+def find_theme(dark):
+    roots = [Path(GLib.get_user_data_dir()) / "themes", Path.home() / ".themes"]
+    roots += [Path(directory) / "themes" for directory in GLib.get_system_data_dirs()]
+    candidates = [("adw-gtk3-dark", "gtk.css"), ("adw-gtk3", "gtk-dark.css")] if dark else [("adw-gtk3", "gtk.css")]
+    for name, filename in candidates:
+        for root in roots:
+            path = root / name / "gtk-3.0" / filename
+            if path.is_file():
+                return path.resolve()
+    raise FileNotFoundError("adw-gtk3" + (" dark theme" if dark else " theme") + " is not installed")
+
+
+def create_theme(directory, dark):
+    base = find_theme(dark)
+    if not CSS_PATH.is_file():
+        raise FileNotFoundError(f"Intide stylesheet not found: {CSS_PATH}")
+    theme = Path(directory) / "themes" / "Intide" / "gtk-3.0"
+    theme.mkdir(parents=True)
+    palette = ("#282828", "#202020", "#2b2b2b", "#ffffff", "#333333") if dark else ("#f6f6f6", "#ffffff", "#f3f3f3", "#000000", "#ffffff")
+    css = f"@import url({json.dumps(base.as_uri())});\n"
+    css += "".join(f"@define-color intide_{name} {value};\n" for name, value in zip(("bg", "header", "backdrop", "fg", "view"), palette))
+    css += f"@import url({json.dumps(CSS_PATH.resolve().as_uri())});\n"
+    (theme / "gtk.css").write_text(css)
+    # A user's prefer-dark setting must not bypass our generated entry point.
+    (theme / "gtk-dark.css").write_text(css)
+
+
+def child_environment(directory):
+    env = os.environ.copy()
+    env["XDG_DATA_DIRS"] = os.pathsep.join([str(directory), *GLib.get_system_data_dirs()])
+    env["GTK_THEME"] = "Intide"
+    env["GTK_CSD"] = "1"
+    return env
+
+
+def main():
+    mousepad = shutil.which("mousepad")
+    if not mousepad:
+        print("intide-mousepad: mousepad is not installed", file=sys.stderr)
+        return 1
+    try:
+        with tempfile.TemporaryDirectory(prefix="intide-mousepad-") as directory:
+            create_theme(directory, prefers_dark())
+            return subprocess.call([mousepad, "--disable-server", *sys.argv[1:]], env=child_environment(directory))
+    except (OSError, GLib.Error) as error:
+        print(f"intide-mousepad: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

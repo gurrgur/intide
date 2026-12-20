@@ -1,6 +1,6 @@
 # Experimental labwc port
 
-Branch: `experimental/labwc`. WFDE's GTK shell and Settings run on labwc using
+Branch: `experimental/labwc`. Intide's GTK shell and Settings run on labwc using
 native Wayland window-management and output-management protocols.
 
 ## Local compositor
@@ -34,7 +34,7 @@ rounded-rect shapes evaluated by one GLES2 shader in the normal output pass: no
 corner groups, offscreen passes, coverage rings or corner images. Only the corner
 squares and the outline/shadow ring are shaded; window interiors keep the plain,
 unblended path, and a rounded window costs the same as a square one in
-`wfde-move-bench`. Resizing a rounded, shadowed window renders about 5x faster than
+`intide-move-bench`. Resizing a rounded, shadowed window renders about 5x faster than
 the release-30 implementation. Shadows are one rect per window and state instead
 of eight textured buffers. Without GLES2 (pixman, Vulkan) frames are square and
 shadowless.
@@ -45,7 +45,7 @@ half of a maximize use one snapshot each, and the maximize crossfade shows the o
 snapshot twice under the live window instead of rendering a blended buffer per
 frame.
 
-Theme assets live in `data/labwc/themes/{WFDE,WFDE-Dark}/labwc/` and install under
+Theme assets live in `data/labwc/themes/{Intide,Intide-Dark}/labwc/` and install under
 `/usr/share/themes/`. Light/dark mode follows GSettings; custom themes are kept.
 Segoe UI is requested when available; fontconfig supplies a fallback otherwise.
 Shadows use labwc's native size/color model.
@@ -76,7 +76,7 @@ the separate 0007 shadow repair remains excluded.
 ### Removed performance inspector
 
 Compositor pkgrel 18 removes the experimental inspector backend, GUI, action and
-built-in shortcut. WFDE pkgrel 19 drops the preset binding and removes only its
+built-in shortcut. Intide pkgrel 19 drops the preset binding and removes only its
 exact obsolete form during normal profile initialization, preserving custom
 bindings. Recorded CSV files are not deleted. The package now applies patches
 0001–0006 and 0009; scheduler default `maxRenderTime=0` is unchanged.
@@ -117,7 +117,7 @@ artifacts, not sources for the current package. Building does not install them.
 ### Upgrading earlier palette overrides
 
 Earlier experimental builds wrote unmarked entries into
-`~/.config/wfde/labwc/themerc-override` (or `$WFDE_LABWC_CONFIG/themerc-override`).
+`~/.config/intide/labwc/themerc-override` (or `$INTIDE_LABWC_CONFIG/themerc-override`).
 They cannot be distinguished safely from intentional user overrides, so they are
 kept. An upgrade alone may therefore retain the old colors. New generated
 entries carry ownership markers; changing themes removes only unchanged owned
@@ -128,19 +128,19 @@ and remove only confirmed legacy-generated palette entries, not the whole file:
 `window.{active,inactive}.{title.bg.color,border.color,label.text.color,button.unpressed.image.color}`,
 `osd.{bg.color,border.color,label.text.color}`, and
 `osd.window-switcher.style-{thumbnail,classic}.item.active.{border.color,bg.color}`.
-Keep intentional overrides, other settings and comments. Next WFDE login seeds
-marked defaults for WFDE/WFDE-Dark; custom themes get no generated palette.
+Keep intentional overrides, other settings and comments. Next Intide login seeds
+marked defaults for Intide/Intide-Dark; custom themes get no generated palette.
 
 ## Displays and kanshi
 
-WFDE owns `~/.config/wfde/labwc/outputs.kanshi`; it never changes
+Intide owns `~/.config/intide/labwc/outputs.kanshi`; it never changes
 `~/.config/kanshi/config`. The session starts a private managed kanshi instance
-through `wfde-kanshi.service` or the non-systemd session lifetime supervisor.
+through `intide-kanshi.service` or the non-systemd session lifetime supervisor.
 Confirmed configurations are saved as profiles for their connected topology.
 
 Display previews must first stop and wait for that exact managed kanshi child,
 so its automatic profiles cannot fight the preview. Unrelated display managers
-must be stopped separately; WFDE never kills another kanshi instance. Output enumeration/test/apply
+must be stopped separately; Intide never kills another kanshi instance. Output enumeration/test/apply
 uses native output management. An independent helper owns preview timeout and
 rolls back when the Settings client disconnects; Keep persists the accepted
 layout before automatic management resumes. Failed application/rollback must be
@@ -164,7 +164,7 @@ Alt+Tab uses labwc's native thumbnail OSD, with a readable title, matched
 light/dark palette and accent selection. Preview/outline side effects are
 disabled by default. This remains window switching. The fork's separate
 [native overview](labwc-overview-port.md) supplies Task View, with a live window
-layout, desktop cards and continuous touchpad swipes. WFDE negotiates support
+layout, desktop cards and continuous touchpad swipes. Intide negotiates support
 with the running compositor before exposing the button/settings; stock/older
 compositors keep the unavailable fallback. Labwc desktops switch globally across
 outputs. HDR/Vulkan outputs refuse overview entry rather than showing blank
@@ -173,10 +173,10 @@ previews. See the overview page for validation limits.
 ## Session and configuration safety
 
 - Existing `~/.config/labwc` is not overwritten.
-  WFDE uses `~/.config/wfde/labwc` and preserves existing bindings/preferences.
-- Shell preferences remain in `~/.config/wfde/shell.json`.
+  Intide uses `~/.config/intide/labwc` and preserves existing bindings/preferences.
+- Shell preferences remain in `~/.config/intide/shell.json`.
 - Environment overrides are parsed data, not executed scripts. Session-owned
-  `LABWC_*`, `WFDE_LABWC_CONFIG` and session identity variables
+  `LABWC_*`, `INTIDE_LABWC_CONFIG` and session identity variables
   cannot be overridden through that file.
 - Systemd services are stopped after compositor exit. The non-systemd supervisor
   owns its fallback process group and prevents shell restart after logout.
@@ -211,7 +211,7 @@ popup stays under session-lock surfaces; hovering does not steal keyboard focus.
 
 ### Caffeine
 
-Caffeine uses logind's **idle-only** inhibitor on labwc. WFDE's combined swayidle
+Caffeine uses logind's **idle-only** inhibitor on labwc. Intide's combined swayidle
 listener watches logind's `BlockInhibited` property and disables its automatic
 lock, screen-off and suspend timeouts while that inhibitor exists. Manual Lock
 and configured before-sleep handling remain active. The new package requires
@@ -219,7 +219,7 @@ swayidle 1.9.1 or newer, whose behavior was checked against its source.
 
 No compositor patch, sleep inhibitor or lid-switch inhibitor is used. Turning
 Caffeine off, losing its inhibitor or exiting the shell releases the owned FD;
-settings and battery changes do not bypass an active inhibitor. WFDE starts
+settings and battery changes do not bypass an active inhibitor. Intide starts
 swayidle with `-C /dev/null`, keeping unrelated swayidle config out of this
 managed session. Other independently running idle daemons are outside this
 control path.
@@ -229,7 +229,7 @@ screen, or unconditionally wake an already powered-off display. Manual sleep
 and lid-close policy are unchanged. Logind failure leaves Caffeine off with an
 error.
 
-The choice persists in `~/.config/wfde/shell.json` (`power.caffeine`): the shell
+The choice persists in `~/.config/intide/shell.json` (`power.caffeine`): the shell
 re-acquires the inhibitor at login, retrying five times two seconds apart while
 logind or the compositor are not ready, and again after a lost inhibitor. A
 failed enable is not remembered; exiting the shell releases the inhibitor but
@@ -243,8 +243,8 @@ session or pidfd checks. This case has an isolated logout regression test.
 
 ## Checks
 
-Overview release (compositor pkgrel 23 / WFDE pkgrel 22): 225 discovered WFDE
-tests (219 passed, 6 skipped), 15/15 WFDE Meson tests, 12/12 compositor Meson
+Overview release (compositor pkgrel 23 / Intide pkgrel 22): 225 discovered Intide
+tests (219 passed, 6 skipped), 15/15 Intide Meson tests, 12/12 compositor Meson
 tests and package gesture/layout/handler checks passed. Clean compositor archive
 extraction/patching/build and both package builds passed. The staged stripped
 compositor passes all 18 headless overview cases on Pixman and all 18 on GLES2,
@@ -293,13 +293,13 @@ installed.
 
 Updated artifacts:
 
-- `packaging/arch-labwc/labwc-wfde-0.20.2-27-x86_64.pkg.tar.zst` (smooth workspace slides)
-- `packaging/arch-labwc/labwc-wfde-0.20.2-26-x86_64.pkg.tar.zst` (overview activation/GLES2)
-- `packaging/arch-labwc/labwc-wfde-0.20.2-25-x86_64.pkg.tar.zst` (efficient overview)
-- `packaging/arch-labwc/labwc-wfde-0.20.2-24-x86_64.pkg.tar.zst` (solid overview backdrop)
-- `packaging/arch-labwc/labwc-wfde-0.20.2-23-x86_64.pkg.tar.zst` (blurred backdrop)
+- `packaging/arch-labwc/labwc-intide-0.20.2-27-x86_64.pkg.tar.zst` (smooth workspace slides)
+- `packaging/arch-labwc/labwc-intide-0.20.2-26-x86_64.pkg.tar.zst` (overview activation/GLES2)
+- `packaging/arch-labwc/labwc-intide-0.20.2-25-x86_64.pkg.tar.zst` (efficient overview)
+- `packaging/arch-labwc/labwc-intide-0.20.2-24-x86_64.pkg.tar.zst` (solid overview backdrop)
+- `packaging/arch-labwc/labwc-intide-0.20.2-23-x86_64.pkg.tar.zst` (blurred backdrop)
 
-Do not install the earlier WFDE pkgrel 11 validation artifact: its display-helper
+Do not install the earlier Intide pkgrel 11 validation artifact: its display-helper
 install path was wrong. Labwc pkgrel 1 also had an XWayland outline-reload bug
 fixed in pkgrel 2. Earlier archives are retained locally, not recommended builds.
 Neither updated package was installed by this work.
@@ -319,7 +319,7 @@ Snapshots and corner passes add rendering work; native GPU stress, multi-output/
 fractional-scale motion and the existing 2 ms experimental repaint budget need
 separate hardware calibration. Scheduler code and default 0 remain unchanged.
 
-WFDE pkgrel 16 validation: 200 discovered tests (194 passed, 6 skipped), all
+Intide pkgrel 16 validation: 200 discovered tests (194 passed, 6 skipped), all
 12 Meson tests, staged installation and the Arch package build passed. Private
 pointer and real-backend checks verified hover timing, live rows, bounded scrolling,
 exact-ID activation/close and list persistence during running-icon clicks. Real

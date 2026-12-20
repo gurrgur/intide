@@ -33,7 +33,7 @@ static uint32_t manager_global, seat_global;
 static struct wl_list views, outputs;
 static uint64_t epoch, serial, focus_serial;
 static int running = 1;
-static struct wfde_overview_manager_v1 *overview;
+static struct intide_overview_manager_v1 *overview;
 static uint32_t overview_global, overview_flags, overview_token;
 /* Python serializes requests. Keep the JSON sequence separate from uint32 wire tokens. */
 static struct json_object *overview_reply;
@@ -41,25 +41,25 @@ static void overview_complete(uint32_t status) {
     if (!overview_reply) return;
     static const char *errors[] = {"", "overview unavailable", "overview inhibited",
         "invalid overview output", "overview failed"};
-    if (status == WFDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS)
+    if (status == INTIDE_OVERVIEW_MANAGER_V1_STATUS_SUCCESS)
         json_object_object_add(overview_reply, "result", json_object_new_boolean(1));
     else json_object_object_add(overview_reply, "error", json_object_new_string(
         status < sizeof(errors)/sizeof(errors[0]) ? errors[status] : "unknown overview result"));
     puts(json_object_to_json_string_ext(overview_reply, JSON_C_TO_STRING_PLAIN));
     fflush(stdout); json_object_put(overview_reply); overview_reply = NULL;
 }
-static void overview_capabilities(void *data, struct wfde_overview_manager_v1 *proxy, uint32_t flags) {
+static void overview_capabilities(void *data, struct intide_overview_manager_v1 *proxy, uint32_t flags) {
     (void)data; (void)proxy; overview_flags = flags;
     printf("{\"event\":\"capabilities-changed\",\"overview\":%s,\"overview-enabled\":%s}\n",
-        flags & WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW ? "true" : "false",
-        flags & WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED ? "true" : "false");
+        flags & INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW ? "true" : "false",
+        flags & INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED ? "true" : "false");
     fflush(stdout);
 }
-static void overview_result(void *data, struct wfde_overview_manager_v1 *proxy, uint32_t token, uint32_t status) {
+static void overview_result(void *data, struct intide_overview_manager_v1 *proxy, uint32_t token, uint32_t status) {
     (void)data; (void)proxy;
     if (token == overview_token) overview_complete(status);
 }
-static const struct wfde_overview_manager_v1_listener overview_listener = {
+static const struct intide_overview_manager_v1_listener overview_listener = {
     .capabilities = overview_capabilities, .result = overview_result,
 };
 
@@ -208,10 +208,10 @@ static void global(void *d,struct wl_registry *r,uint32_t n,const char *iface,ui
     if (!strcmp(iface,"zwlr_foreign_toplevel_manager_v1") && ver >= 3) {
         manager_global=n; manager=wl_registry_bind(r,n,&zwlr_foreign_toplevel_manager_v1_interface,ver<3?ver:3);
         zwlr_foreign_toplevel_manager_v1_add_listener(manager,&manager_listener,NULL);
-    } else if (!strcmp(iface,"wfde_overview_manager_v1") && !overview && ver >= 1) {
+    } else if (!strcmp(iface,"intide_overview_manager_v1") && !overview && ver >= 1) {
         overview_global=n;
-        overview=wl_registry_bind(r,n,&wfde_overview_manager_v1_interface,1);
-        wfde_overview_manager_v1_add_listener(overview,&overview_listener,NULL);
+        overview=wl_registry_bind(r,n,&intide_overview_manager_v1_interface,1);
+        intide_overview_manager_v1_add_listener(overview,&overview_listener,NULL);
     } else if (!strcmp(iface,"wl_seat") && !seat) {
         seat_global=n; seat=wl_registry_bind(r,n,&wl_seat_interface,1);
     } else if (!strcmp(iface,"wl_output")) {
@@ -233,8 +233,8 @@ static void removed(void *d,struct wl_registry *r,uint32_t n) {
     (void)d;(void)r;
     if (overview && n==overview_global) {
         overview_capabilities(NULL, overview, 0);
-        overview_complete(WFDE_OVERVIEW_MANAGER_V1_STATUS_UNAVAILABLE);
-        wfde_overview_manager_v1_destroy(overview); overview=NULL; overview_global=0;
+        overview_complete(INTIDE_OVERVIEW_MANAGER_V1_STATUS_UNAVAILABLE);
+        intide_overview_manager_v1_destroy(overview); overview=NULL; overview_global=0;
         return;
     }
     if(n==manager_global || n==seat_global) {running=0;return;}
@@ -260,9 +260,9 @@ static void request(char *line) {
         wl_list_for_each(v,&views,link) if(v->mapped)json_object_array_add(a,snapshot(v));
         json_object_object_add(reply,"result",a); goto end;
     }
-    if(!strcmp(method,"wfde/overview-toggle")) {
-        if (!overview || !(overview_flags & WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW)
-                || !(overview_flags & WFDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED)) {error="overview unavailable";goto end;}
+    if(!strcmp(method,"intide/overview-toggle")) {
+        if (!overview || !(overview_flags & INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_OVERVIEW)
+                || !(overview_flags & INTIDE_OVERVIEW_MANAGER_V1_CAPABILITY_ENABLED)) {error="overview unavailable";goto end;}
         if (overview_reply) {error="overview request already pending";goto end;}
         struct wl_output *target=NULL;
         struct json_object *output_name_value=NULL;
@@ -276,11 +276,11 @@ static void request(char *line) {
             if (!target) {error="unknown overview output";goto end;}
         }
         overview_reply=reply;
-        wfde_overview_manager_v1_toggle(overview,++overview_token,target);
+        intide_overview_manager_v1_toggle(overview,++overview_token,target);
         json_object_put(req);
         return; /* Only the compositor result may acknowledge this action. */
     }
-    if(!strcmp(method,"wfde/show-desktop")) {
+    if(!strcmp(method,"intide/show-desktop")) {
         /* shortcut: best effort, restores only handles minimized by this helper's request. */
         struct view *v; int restore=0;
         wl_list_for_each(v,&views,link) if(v->desktop)restore=1;
@@ -290,14 +290,14 @@ static void request(char *line) {
         }
         goto end;
     }
-    if(strcmp(method,"wfde/activate") && strcmp(method,"wfde/minimize") && strcmp(method,"wfde/toggle") && strcmp(method,"window-rules/close-view")) {
+    if(strcmp(method,"intide/activate") && strcmp(method,"intide/minimize") && strcmp(method,"intide/toggle") && strcmp(method,"window-rules/close-view")) {
         error="unsupported labwc operation";goto end;
     }
     struct view *v,*found=NULL; const char *id=getstr(data,"id");
     wl_list_for_each(v,&views,link) if(!strcmp(v->id,id) && v->mapped)found=v;
     if(!found){error="stale or unknown window ID";goto end;} v=found;
     if(!strcmp(method,"window-rules/close-view"))zwlr_foreign_toplevel_handle_v1_close(v->proxy);
-    else if(!strcmp(method,"wfde/minimize") || (!strcmp(method,"wfde/toggle") && v->active))
+    else if(!strcmp(method,"intide/minimize") || (!strcmp(method,"intide/toggle") && v->active))
         zwlr_foreign_toplevel_handle_v1_set_minimized(v->proxy);
     else if(!seat)error="no Wayland seat for activation";
     else {v->desktop=0;zwlr_foreign_toplevel_handle_v1_unset_minimized(v->proxy);zwlr_foreign_toplevel_handle_v1_activate(v->proxy,seat);}

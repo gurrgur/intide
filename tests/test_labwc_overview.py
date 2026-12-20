@@ -1,4 +1,4 @@
-"""Overview options through the wfde-helper editor: temporary files, no desktop.
+"""Overview options through the intide-helper editor: temporary files, no desktop.
 Default shortcut installation is tested in Rust (labwc_config.rs)."""
 import os
 from pathlib import Path
@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from wfde.common.labwc_config import LabwcConfig
+from intide.common.labwc_config import LabwcConfig
 from tests.labwc_support import helper
 
 DEFAULTS = {"enabled": "true", "include_minimized": "true", "middle_click_close": "true",
@@ -21,7 +21,7 @@ class OverviewConfigTests(unittest.TestCase):
         self.rc = self.directory / 'rc.xml'
         self.rc.write_text('<labwc_config><keyboard><keybind key="A-Tab"><action name="NextWindow"/></keybind>'
                            '</keyboard><windowSwitcher preview="yes"/></labwc_config>')
-        env = patch.dict(os.environ, {"WFDE_HELPER": helper()})
+        env = patch.dict(os.environ, {"INTIDE_HELPER": helper()})
         env.start()
         self.addCleanup(env.stop)
 

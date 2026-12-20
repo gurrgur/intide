@@ -1,7 +1,7 @@
 # labwc idle power: assessment plan
 
 Status: plan, not implemented yet. Goal: measure and then lower the CPU and
-GPU cost of an idle WFDE session on labwc, to improve laptop battery life.
+GPU cost of an idle Intide session on labwc, to improve laptop battery life.
 
 ## Principle
 
@@ -19,7 +19,7 @@ visible changes, and removing those triggers.
 ## Step 1: counters in the labwc fork
 
 One commit, enabled by an environment variable (off by default, no cost when
-off), read through `bin/wfde-perf`.
+off), read through `bin/intide-perf`.
 
 Per output:
 
@@ -80,14 +80,14 @@ Mostly features of our own fork:
   `WLR_SCENE_DEBUG_DAMAGE=highlight`.
 - **Hidden clients:** do clients on other workspaces or fully covered still
   get frame callbacks and keep rendering?
-- **Other processes:** Xwayland, kanshi, and WFDE panel/settings helpers
+- **Other processes:** Xwayland, kanshi, and Intide panel/settings helpers
   polling in the background; account for them per process.
 - **VRR "Always":** can an idle output drop to its minimum refresh rate? A
   possible saving to measure, not only a cost.
 
 ## Step 5: automation and targets
 
-A script (`dev/idle-power.sh` or a `wfde-perf` mode) that:
+A script (`dev/idle-power.sh` or a `intide-perf` mode) that:
 
 1. checks the machine is on battery,
 2. waits for the settle time,

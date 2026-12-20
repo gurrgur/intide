@@ -78,7 +78,7 @@ def run(args, out, client_binary, probe_binary, mode):
         (directory / name).mkdir(mode=0o700)
     config = directory / 'config'
     theme = directory / 'data/themes/Fractional/labwc'
-    shutil.copytree(HERE.parent.parent / 'data/labwc/themes/WFDE/labwc', theme)
+    shutil.copytree(HERE.parent.parent / 'data/labwc/themes/Intide/labwc', theme)
     (theme / 'themerc').write_text('''border.width: 1
 padding.height: 0
 window.active.border.color: #00ff00

@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from wfde.common import display_backend as backend
-from wfde.common.ipc import IPCError
+from intide.common import display_backend as backend
+from intide.common.ipc import IPCError
 
 
 def output(name="eDP-1"):
@@ -20,7 +20,7 @@ class DisplayBackendTest(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.env = patch.dict(os.environ, XDG_CONFIG_HOME=self.directory.name,
-                              XDG_RUNTIME_DIR=self.directory.name, WAYLAND_DISPLAY="wfde-private")
+                              XDG_RUNTIME_DIR=self.directory.name, WAYLAND_DISPLAY="intide-private")
         self.env.start()
         self.addCleanup(self.env.stop)
 

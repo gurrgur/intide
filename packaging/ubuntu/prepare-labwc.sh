@@ -1,8 +1,8 @@
 #!/bin/bash
 # Usage: prepare-labwc.sh CHECKOUT BUILD_DIR CACHE_DIR
-# Produces labwc-wfde-<pkgver>+wfde/ and labwc-wfde_<pkgver>+wfde.orig.tar.xz.
+# Produces labwc-intide-<pkgver>+intide/ and labwc-intide_<pkgver>+intide.orig.tar.xz.
 # The orig contains only the pristine pinned labwc/wlroots sources; the fork
-# patch (0001-wfde.patch, exported from CHECKOUT/labwc as it is now, local
+# patch (0001-intide.patch, exported from CHECKOUT/labwc as it is now, local
 # edits included) and standalone check sources go into debian/.
 # dpkg-buildpackage applies the quilt series, not this script.
 set -euo pipefail
@@ -18,7 +18,7 @@ cache=$(realpath "$3")
 archdir=$checkout/packaging/arch-labwc
 # Trusted, local manifest only; its functions are defined but never executed.
 source "$archdir/PKGBUILD"
-[[ $pkgname == labwc-wfde ]]
+[[ $pkgname == labwc-intide ]]
 # The Debian version follows the PKGBUILD (see lib.sh); no Ubuntu-side bump needed.
 source "$checkout/packaging/ubuntu/lib.sh"
 version=$(labwc_version "$checkout")
@@ -67,8 +67,8 @@ tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
 cp -a "$checkout/packaging/ubuntu/labwc/debian" "$staged/"
 # Standalone Arch check() sources live in debian/, so the orig holds only the
 # pinned upstream archives and stays identical across fork releases.
-mkdir -p "$staged/debian/wfde-tests"
-cp "$work/inputs/"test-*.c "$work/inputs/"test-*.h "$staged/debian/wfde-tests/"
+mkdir -p "$staged/debian/intide-tests"
+cp "$work/inputs/"test-*.c "$work/inputs/"test-*.h "$staged/debian/intide-tests/"
 # Record the current Arch release in the build copy of the changelog when the
 # checked-in one has no entry for it yet.
 top=$(dpkg-parsechangelog -l "$staged/debian/changelog" -S Version)
@@ -78,7 +78,7 @@ if [[ $top != "$version" ]]; then
         exit 1
     fi
     maintainer=$(dpkg-parsechangelog -l "$staged/debian/changelog" -S Maintainer)
-    { printf 'labwc-wfde (%s) resolute; urgency=medium\n\n' "$version"
+    { printf 'labwc-intide (%s) resolute; urgency=medium\n\n' "$version"
       printf '  * Package packaging/arch-labwc release %s.\n\n' "$pkgrel"
       printf ' -- %s  %s\n\n' "$maintainer" "$(date -R)"
       cat "$staged/debian/changelog"; } > "$work/changelog"

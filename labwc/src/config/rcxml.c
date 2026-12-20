@@ -121,7 +121,7 @@ parse_privileged_interface(const char *name)
 		"ext_workspace_manager_v1",
 		"ext_image_copy_capture_manager_v1",
 		"ext_output_image_capture_source_manager_v1",
-		"wfde_overview_manager_v1",
+		"intide_overview_manager_v1",
 	};
 
 	static_assert(ARRAY_SIZE(ifaces) <= 32,
@@ -1717,7 +1717,7 @@ rcxml_init(void)
 	rc.kb_numlock_enable = LAB_STATE_UNSPECIFIED;
 	rc.kb_layout_per_window = false;
 	rc.screen_edge_strength = 20;
-	/* wfde: windows slide past each other freely, as on Windows 10/11 */
+	/* intide: windows slide past each other freely, as on Windows 10/11 */
 	rc.window_edge_strength = 0;
 	rc.unsnap_threshold = 20;
 	rc.unmaximize_threshold = 150;

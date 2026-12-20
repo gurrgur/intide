@@ -1,4 +1,4 @@
-"""The WFDE package build wipes cached Meson state and forces no renderer."""
+"""The Intide package build wipes cached Meson state and forces no renderer."""
 import os
 from pathlib import Path
 import subprocess
@@ -26,13 +26,13 @@ build
                                     capture_output=True, text=True)
             return result, record.read_text().splitlines() if record.exists() else []
 
-    def test_wfde_clears_cached_dependencies(self):
+    def test_intide_clears_cached_dependencies(self):
         result, flags = self.build("packaging/arch/PKGBUILD")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("--wipe", flags)
 
     def test_session_does_not_force_a_renderer(self):
-        self.assertNotIn("export WLR_RENDERER=", (ROOT / "bin/wfde-session").read_text())
+        self.assertNotIn("export WLR_RENDERER=", (ROOT / "bin/intide-session").read_text())
 
 
 if __name__ == "__main__":

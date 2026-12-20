@@ -1,17 +1,17 @@
-"""Keyboard shortcuts as labwc keybinds, edited through wfde-helper in temporary profiles."""
+"""Keyboard shortcuts as labwc keybinds, edited through intide-helper in temporary profiles."""
 from pathlib import Path
 import tempfile
 import unittest
 
-from wfde.common import keybinds as K
-from wfde.common.labwc_config import LabwcConfig
+from intide.common import keybinds as K
+from intide.common.labwc_config import LabwcConfig
 from tests.labwc_support import ROOT, helper
 
 
 PROFILE = '''<labwc_config><keyboard>
-<keybind key="W-e"><action name="Execute" command="wfde-ctl file-manager"/></keybind>
-<keybind key="W-s"><action name="Execute" command="wfde-ctl search"/></keybind>
-<keybind key="XF86AudioMute"><action name="Execute" command="wfde-ctl volume-mute"/></keybind>
+<keybind key="W-e"><action name="Execute" command="intide-ctl file-manager"/></keybind>
+<keybind key="W-s"><action name="Execute" command="intide-ctl search"/></keybind>
+<keybind key="XF86AudioMute"><action name="Execute" command="intide-ctl volume-mute"/></keybind>
 <keybind key="S-W-x"><action name="Execute" command="mine"/></keybind>
 </keyboard></labwc_config>'''
 
@@ -65,7 +65,7 @@ class KeybindsTest(unittest.TestCase):
         self.assertEqual(found[2], {"key": "S-W-x", "shortcut": None, "custom": None, "labwc_default": False,
                                     "action": "mine"})
         self.assertEqual(found[3]["key"], "S-W-x")  # Keys compare as labwc reads them.
-        self.assertEqual(found[4]["action"], "wfde-ctl volume-mute")
+        self.assertEqual(found[4]["action"], "intide-ctl volume-mute")
         self.assertIsNone(found[5])
         self.assertEqual(c.conflicts(["W-e"], shortcut="file_manager"), [None])
         c.set_shortcut("file_manager", ["W-f"])

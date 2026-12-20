@@ -16,7 +16,7 @@ int main(int argc, char **argv)
     auto *plugin = qobject_cast<QStylePlugin *>(loader.instance());
     if (!plugin)
         return 1;
-    auto *style = plugin->create(QStringLiteral("wfde-union"));
+    auto *style = plugin->create(QStringLiteral("intide-union"));
     if (!style)
         return 1;
     app.setStyle(style);

@@ -8,10 +8,10 @@
 #include <QTabWidget>
 #include <QtGlobal>
 
-class WfdeStyle final : public QProxyStyle
+class IntideStyle final : public QProxyStyle
 {
 public:
-    explicit WfdeStyle(QStyle *base) : QProxyStyle(base) {}
+    explicit IntideStyle(QStyle *base) : QProxyStyle(base) {}
 
     void polish(QWidget *widget) override
     {
@@ -45,7 +45,7 @@ public:
     }
 };
 
-class WfdeStylePlugin final : public QStylePlugin
+class IntideStylePlugin final : public QStylePlugin
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "org.qt-project.Qt.QStyleFactoryInterface" FILE "qt-style.json")
@@ -53,14 +53,14 @@ class WfdeStylePlugin final : public QStylePlugin
 public:
     QStyle *create(const QString &key) override
     {
-        if (key != QStringLiteral("wfde-union"))
+        if (key != QStringLiteral("intide-union"))
             return nullptr;
         // The Union style name lives in an environment variable, which is easy
         // to lose for apps started outside the session manager.
         if (qEnvironmentVariableIsEmpty("UNION_STYLE_NAME"))
-            qputenv("UNION_STYLE_NAME", "wfde-win11");
+            qputenv("UNION_STYLE_NAME", "intide-win11");
         auto *base = QStyleFactory::create(QStringLiteral("union"));
-        return base ? new WfdeStyle(base) : nullptr;
+        return base ? new IntideStyle(base) : nullptr;
     }
 };
 

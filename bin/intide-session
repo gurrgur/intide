@@ -1,0 +1,110 @@
+#!/bin/sh
+# Start a intide session. The display manager runs this (intide.desktop).
+
+# Configuration and startup commands belong to the managed session.
+for arg do
+    case "$arg" in
+        -d|--debug|-V|--verbose|-h|--help|-v|--version) ;;
+        *) printf '%s\n' "intide-session: unsupported argument: $arg (configuration and startup are managed by Intide)" >&2; exit 2 ;;
+    esac
+done
+# Informational flags must not create profiles or stop an existing session.
+for arg do
+    case "$arg" in
+        -h|--help) printf '%s\n' 'Usage: intide-session [--debug] [--verbose]' 'Configuration and startup are managed by Intide.'; exit 0 ;;
+        -v|--version) exec labwc --version ;;
+    esac
+done
+
+export XDG_CURRENT_DESKTOP=intide
+export XDG_SESSION_DESKTOP=intide
+export DESKTOP_SESSION=intide
+# Select Secret Service for Chromium/Electron without claiming GNOME in XDG.
+export GNOME_DESKTOP_SESSION_ID=this-is-deprecated
+export XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1
+export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
+export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+export _JAVA_AWT_WM_NONREPARENTING=1
+unset SESSION_MANAGER
+
+case "${XDG_CONFIG_HOME:-}" in
+    /*) config_dir="$XDG_CONFIG_HOME/intide" ;;
+    *) config_dir="$HOME/.config/intide" ;;
+esac
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "$XDG_RUNTIME_DIR/bus" ]; then
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    else
+        exec dbus-run-session -- "$0" "$@"
+    fi
+fi
+
+# The user's session variables (~/.config/intide/environment), e.g. WLR_RENDERER=vulkan.
+# Loaded once, after the D-Bus re-exec, so that values like PATH=$HOME/bin:$PATH
+# are expanded a single time. The file is parsed, not executed.
+# Qt apps take their colors (and the light/dark switch) from kdeglobals through
+# intide's own platform theme plugin. Set before the user's variables, which may
+# choose another theme (qt6ct, kde, ...); a value from the login manager wins too.
+helper="@libexecdir@/intide-helper"
+if [ -z "${QT_QPA_PLATFORMTHEME:-}" ] && "$helper" qt-has-platformtheme; then
+    export QT_QPA_PLATFORMTHEME=intide
+fi
+user_env=$("$helper" session-env "$config_dir/environment") && eval "$user_env"
+
+# Intide owns the Qt Widgets style. Publish empty values when Union is absent
+# so launchers cannot inherit the previous session’s style override.
+export QT_STYLE_OVERRIDE= UNION_STYLE_NAME= QT_QUICK_CONTROLS_STYLE=
+if [ -r "@qt6_plugindir@/styles/UnionWidgetsStyle.so" ] &&
+   [ -r "@union_styledir@/breeze/contents/css/style.css" ] &&
+   [ -r "@union_styledir@/intide-win11/contents/css/style.css" ]; then
+    export QT_STYLE_OVERRIDE=union UNION_STYLE_NAME=intide-win11 QT_QUICK_CONTROLS_STYLE=org.kde.union
+    if [ -r "@qt6_plugindir@/styles/libintide-union.so" ]; then
+        export QT_STYLE_OVERRIDE=intide-union
+    fi
+fi
+
+# A parent session's compositor is never this session's.
+unset LABWC_PID LABWC_SOCKET
+export INTIDE_LABWC_CONFIG="$config_dir/labwc"
+# Intide publishes the complete environment only from labwc's autostart.
+export LABWC_UPDATE_ACTIVATION_ENV=0
+
+# Seed Intide's own labwc profile; existing files are kept.
+(umask 077; mkdir -p "$INTIDE_LABWC_CONFIG") || exit $?
+for file in rc.xml autostart; do
+    if [ ! -e "$INTIDE_LABWC_CONFIG/$file" ] && [ ! -L "$INTIDE_LABWC_CONFIG/$file" ]; then
+        contents=$(cat "@datadir@/labwc/$file") || exit $?
+        # Noclobber also protects against a concurrent login creating the file.
+        (umask 077; set -C; printf '%s\n' "$contents" > "$INTIDE_LABWC_CONFIG/$file") || exit $?
+    fi
+done
+
+# Create session-owned display profiles without touching the user's kanshi config.
+"$helper" display-init || true
+# Initialize decorations from existing preferences before the compositor reads them.
+"$helper" theme-init-labwc || true
+# Session-only styling never blocks login.
+"$helper" session-styles enable "@datadir@" || true
+"$helper" session-lifetime labwc -C "$INTIDE_LABWC_CONFIG" "$@"
+status=$?
+
+# Compositor is gone: stop session services and forget their environment.
+"$helper" session-styles disable || true
+if command -v systemctl >/dev/null; then
+    systemctl --user stop intide-session.target intide-shell.service intide-polkit-agent.service intide-kanshi.service 2>/dev/null
+    # unset-environment rejects the whole list if a name repeats, which happens
+    # when ~/.config/intide/environment sets one of the fixed variables.
+    unique=
+    for var in WAYLAND_DISPLAY DISPLAY \
+               LABWC_PID LABWC_SOCKET INTIDE_LABWC_CONFIG LABWC_UPDATE_ACTIVATION_ENV \
+               XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_ID GNOME_DESKTOP_SESSION_ID QT_QPA_PLATFORMTHEME \
+               QT_STYLE_OVERRIDE UNION_STYLE_NAME QT_QUICK_CONTROLS_STYLE INTIDE_SESSION_VARS \
+               ${INTIDE_SESSION_VARS:-}; do
+        case " $unique " in *" $var "*) ;; *) unique="$unique $var" ;; esac
+    done
+    # shellcheck disable=SC2086
+    systemctl --user unset-environment $unique 2>/dev/null
+fi
+exit $status

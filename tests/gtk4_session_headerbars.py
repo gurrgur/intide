@@ -12,8 +12,8 @@ import unittest
 if os.environ.get("GDK_BACKEND") != "broadway":
     raise SystemExit("requires isolated GTK4 Broadway display")
 
-# Keep the user's own GTK stylesheet (which may import WFDE's) out of the test.
-CONFIG = tempfile.TemporaryDirectory(prefix="wfde-gtk4-test-")
+# Keep the user's own GTK stylesheet (which may import Intide's) out of the test.
+CONFIG = tempfile.TemporaryDirectory(prefix="intide-gtk4-test-")
 os.environ["XDG_CONFIG_HOME"] = CONFIG.name
 
 import gi
@@ -69,7 +69,7 @@ class HeaderbarTest(unittest.TestCase):
 
     def build(self, styled, make):
         """make(window) fills a fresh window; returns its result once laid out
-        with or without WFDE's stylesheet. Broadway stops relayouts of a shown
+        with or without Intide's stylesheet. Broadway stops relayouts of a shown
         window without a viewer, so each state gets its own window."""
         display = Gdk.Display.get_default()
         if styled:
@@ -134,7 +134,7 @@ class HeaderbarTest(unittest.TestCase):
             window.set_content(toolbar)
             return header
         def bottom(header):
-            # WFDE moves the stacked top bar's 3px top padding into the headerbar,
+            # Intide moves the stacked top bar's 3px top padding into the headerbar,
             # so compare where the headerbar ends, not its own height.
             ok, bounds = header.compute_bounds(header.get_root())
             self.assertTrue(ok)

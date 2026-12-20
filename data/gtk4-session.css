@@ -1,5 +1,5 @@
-/* GTK 4 / libadwaita apps in WFDE sessions: Windows 11 window corners and
- * caption buttons, matching windeco and WFDE Settings.
+/* GTK 4 / libadwaita apps in Intide sessions: Windows 11 window corners and
+ * caption buttons, matching windeco and Intide Settings.
  *
  * - Corners: 8px; maximized, tiled and fullscreen windows are square.
  * - Caption buttons: 46px wide, no gaps, flush with the top-right corner, as
@@ -98,7 +98,7 @@ window.csd:not(.chromium):not(.maximized):not(.fullscreen):not(.tiled):not(.tile
   border-top-left-radius: 8px;
 }
 
-/* The stock icon is filtered out; its centred 10x10 node paints WFDE's glyph,
+/* The stock icon is filtered out; its centred 10x10 node paints Intide's glyph,
  * so layout keeps the glyph on whole pixels at any button height. */
 window:not(.chromium) headerbar windowcontrols > button > image {
   -gtk-icon-size: 10px;

@@ -58,7 +58,7 @@ claim of two new texture allocations. Client/content revisions remain unchanged.
 [Complete three-way metrics](labwc-drag-performance.csv) preserve all nine cases,
 p95/max, stage/resource/revision counts and regressions. Raw logs, exact fixture,
 commands, binaries and hashes are retained under
-`/tmp/wfde-actual-ssd-final31/` on the measurement machine. This manual actual-SSD
+`/tmp/intide-actual-ssd-final31/` on the measurement machine. This manual actual-SSD
 fixture is a profiling artifact, not a new production mode or CI timing threshold.
 
 ## Earlier experiments and checks
@@ -67,7 +67,7 @@ The SSD-local CPU translation call drops 89.9–98.3%, from .892–5.430 µs to 
 .090 µs (near timing overhead). That timer excludes root movement and rendering;
 it cannot establish a frame-speed improvement. An earlier synthetic 72-case
 renderer experiment showed no broad drag win and had material variability. Its
-results remain separate under `/tmp/wfde-drag31-prepared/measurements/`; the real
+results remain separate under `/tmp/intide-drag31-prepared/measurements/`; the real
 SSD comparison above is not that synthetic fixture.
 
 Full local suites: Pixman **12 pass / 2 expected skips**, normal-DCC GLES2 **14 pass**.

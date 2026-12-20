@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds the wfde .debs natively on this Ubuntu 26.04 host (no container):
+# Builds the intide .debs natively on this Ubuntu 26.04 host (no container):
 #   cd packaging/ubuntu && ./build-local.sh                  # build; reuse up-to-date labwc/swayidle
-#   ./build-local.sh --rebuild                               # rebuild labwc-wfde and swayidle anyway
+#   ./build-local.sh --rebuild                               # rebuild labwc-intide and swayidle anyway
 #   ./build-local.sh --install-deps                          # sudo apt-get build-dep missing deps first
 #   ./build-local.sh --install                               # sudo apt install the built packages
 #   ./build-local.sh --all                                   # --install-deps --rebuild --install
@@ -28,7 +28,7 @@ done
 
 pkgdir=$(cd "$(dirname "$0")" && pwd)
 src=$(cd "$pkgdir/../.." && pwd)
-localdir=${WFDE_LOCAL_DIR:-$pkgdir/local}
+localdir=${INTIDE_LOCAL_DIR:-$pkgdir/local}
 build=$localdir/build
 out=$localdir/out
 cache=$localdir/cache
@@ -76,21 +76,21 @@ check_deps() {
     fi
 }
 
-# labwc-wfde follows packaging/arch-labwc/PKGBUILD automatically (lib.sh). A
+# labwc-intide follows packaging/arch-labwc/PKGBUILD automatically (lib.sh). A
 # built package is reused only if it came from exactly the current inputs.
 labwc_ver=$(labwc_version "$src")
 swayidle_ver=$(dpkg-parsechangelog -l "$pkgdir/swayidle/debian/changelog" -S Version)
 labwc_hash=$(inputs_hash "$src" $(labwc_inputs "$src"))
 swayidle_hash=$(inputs_hash "$src" $(swayidle_inputs))
 need_labwc=1 need_swayidle=1
-if [ "$rebuild" = 0 ] && can_reuse "$out" labwc-wfde "${labwc_ver#*:}" "$labwc_hash"; then need_labwc=0; fi
+if [ "$rebuild" = 0 ] && can_reuse "$out" labwc-intide "${labwc_ver#*:}" "$labwc_hash"; then need_labwc=0; fi
 if [ "$rebuild" = 0 ] && can_reuse "$out" swayidle "${swayidle_ver#*:}" "$swayidle_hash"; then need_swayidle=0; fi
 
 # Check everything up front so a missing dependency does not surface mid-build.
 deps_ok=1
 [ "$need_labwc" = 0 ] || check_deps "$pkgdir/labwc" || deps_ok=0
 [ "$need_swayidle" = 0 ] || check_deps "$pkgdir/swayidle" || deps_ok=0
-check_deps "$pkgdir/wfde" || deps_ok=0
+check_deps "$pkgdir/intide" || deps_ok=0
 [ "$deps_ok" = 1 ] || exit 1
 
 # Seed the local cache from the container cache when it is readable
@@ -138,16 +138,16 @@ build_tree() {
 }
 
 if [ "$need_labwc" = 0 ]; then
-    echo "== labwc-wfde $labwc_ver already built from the current sources"
+    echo "== labwc-intide $labwc_ver already built from the current sources"
 else
-    echo "== labwc-wfde $labwc_ver"
-    rm -rf "$build/labwc-wfde-${labwc_ver%-*}"
+    echo "== labwc-intide $labwc_ver"
+    rm -rf "$build/labwc-intide-${labwc_ver%-*}"
     bash "$pkgdir/prepare-labwc.sh" "$src" "$build" "$cache"
-    build_tree "$build/labwc-wfde-${labwc_ver%-*}"
-    echo "$labwc_hash" > "$out/labwc-wfde_${labwc_ver#*:}.inputs"
+    build_tree "$build/labwc-intide-${labwc_ver%-*}"
+    echo "$labwc_hash" > "$out/labwc-intide_${labwc_ver#*:}.inputs"
 fi
 
-# Ubuntu's swayidle 1.9.0 lacks the logind bus-processing fix required by WFDE.
+# Ubuntu's swayidle 1.9.0 lacks the logind bus-processing fix required by Intide.
 if [ "$need_swayidle" = 0 ]; then
     echo "== swayidle $swayidle_ver already built from the current sources"
 else
@@ -158,22 +158,22 @@ else
     echo "$swayidle_hash" > "$out/swayidle_${swayidle_ver#*:}.inputs"
 fi
 
-# WFDE: native source package from tracked files of this checkout, including local edits.
-ver=$(dpkg-parsechangelog -l "$pkgdir/wfde/debian/changelog" -S Version)
-echo "== wfde $ver"
-rm -rf "$build/wfde-$ver" "$build"/wfde_*
-mkdir "$build/wfde-$ver"
+# Intide: native source package from tracked files of this checkout, including local edits.
+ver=$(dpkg-parsechangelog -l "$pkgdir/intide/debian/changelog" -S Version)
+echo "== intide $ver"
+rm -rf "$build/intide-$ver" "$build"/intide_*
+mkdir "$build/intide-$ver"
 (cd "$src" && git ls-files -z --cached |
     xargs -0 sh -c 'for f; do [ -e "$f" ] && printf "%s\0" "$f"; done' sh |
-    tar --null -T - -cf -) | tar -C "$build/wfde-$ver" -xf -
-rm -rf "$build/wfde-$ver/debian"
-cp -r "$pkgdir/wfde/debian" "$build/wfde-$ver/"
-find "$build/wfde-$ver" -exec touch -h -d @0 {} +
-build_tree "$build/wfde-$ver"
+    tar --null -T - -cf -) | tar -C "$build/intide-$ver" -xf -
+rm -rf "$build/intide-$ver/debian"
+cp -r "$pkgdir/intide/debian" "$build/intide-$ver/"
+find "$build/intide-$ver" -exec touch -h -d @0 {} +
+build_tree "$build/intide-$ver"
 
-debs=("$out/labwc-wfde_${labwc_ver#*:}_$arch.deb"
+debs=("$out/labwc-intide_${labwc_ver#*:}_$arch.deb"
       "$out/swayidle_${swayidle_ver#*:}_$arch.deb"
-      "$out/wfde_${ver#*:}_$arch.deb")
+      "$out/intide_${ver#*:}_$arch.deb")
 echo
 echo "Packages in ${out#"$src"/}:"
 ls "${debs[@]}"
@@ -181,7 +181,7 @@ ls "${debs[@]}"
 if [ "$install" = 1 ]; then
     # Install exactly the current versions (never a wildcard over old builds), together,
     # so apt resolves Ubuntu dependencies. --reinstall picks up rebuilt same-version
-    # packages. apt asks for confirmation: labwc-wfde replaces Ubuntu's stock labwc.
+    # packages. apt asks for confirmation: labwc-intide replaces Ubuntu's stock labwc.
     echo
     if pgrep -x labwc >/dev/null; then
         echo "note: labwc is running; log out and back in after installing to use the new compositor."

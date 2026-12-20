@@ -2,7 +2,7 @@
 #ifndef LABWC_PERF_H
 #define LABWC_PERF_H
 /*
- * Performance trace for characterizing labwc-wfde on other systems and
+ * Performance trace for characterizing labwc-intide on other systems and
  * drivers. Off by default and then free beyond one branch per event.
  *
  * Enabled with LABWC_PERF=<file> at startup, or toggled at runtime with

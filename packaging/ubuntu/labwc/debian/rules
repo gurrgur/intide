@@ -17,12 +17,12 @@ ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 endif
 
 override_dh_auto_install:
-	DESTDIR=$(CURDIR)/debian/labwc-wfde meson install -C build --no-rebuild --skip-subprojects
-	install -Dm644 subprojects/wlroots/LICENSE debian/labwc-wfde/usr/share/doc/labwc-wfde/wlroots-LICENSE
-	install -Dm644 LICENSE.wayfire debian/labwc-wfde/usr/share/doc/labwc-wfde/LICENSE.wayfire
+	DESTDIR=$(CURDIR)/debian/labwc-intide meson install -C build --no-rebuild --skip-subprojects
+	install -Dm644 subprojects/wlroots/LICENSE debian/labwc-intide/usr/share/doc/labwc-intide/wlroots-LICENSE
+	install -Dm644 LICENSE.wayfire debian/labwc-intide/usr/share/doc/labwc-intide/LICENSE.wayfire
 
 # A private static subproject must never leak development or runtime artifacts.
 override_dh_missing:
-	test -z "$$(find debian/labwc-wfde -name '*wlroots*.so*' -o -name '*wlroots*.a' -o -name '*wlroots*.pc')"
-	test ! -d debian/labwc-wfde/usr/include
+	test -z "$$(find debian/labwc-intide -name '*wlroots*.so*' -o -name '*wlroots*.a' -o -name '*wlroots*.pc')"
+	test ! -d debian/labwc-intide/usr/include
 	dh_missing --fail-missing

@@ -1,4 +1,4 @@
-"""Native frame/theme/rule contracts through the wfde-helper editor; temporary
+"""Native frame/theme/rule contracts through the intide-helper editor; temporary
 profiles only. Palette ownership and title font rules are tested in Rust."""
 import ctypes
 import os
@@ -8,8 +8,8 @@ import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from wfde.common.labwc_config import LabwcConfig
-from wfde.common import theme, view_rules
+from intide.common.labwc_config import LabwcConfig
+from intide.common import theme, view_rules
 from tests.labwc_support import FakeLabwc, helper
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,8 +27,8 @@ class FrameConfigTest(unittest.TestCase):
                             'serverDecoration="no"/></windowRules></labwc_config>')
         self.labwc = FakeLabwc()
         self.addCleanup(self.labwc.close)
-        self.env = patch.dict(os.environ, {"WFDE_LABWC_CONFIG": str(self.directory),
-                                           "WFDE_HELPER": helper(), "LABWC_PID": self.labwc.pid, "WAYLAND_DISPLAY": ""})
+        self.env = patch.dict(os.environ, {"INTIDE_LABWC_CONFIG": str(self.directory),
+                                           "INTIDE_HELPER": helper(), "LABWC_PID": self.labwc.pid, "WAYLAND_DISPLAY": ""})
         self.env.start()
         self.addCleanup(self.env.stop)
 
@@ -133,8 +133,8 @@ class FrameConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Custom content"):
             LabwcConfig().set_outline_rules([])
         self.assertEqual(self.path.read_text(), text)
-        for content in ('<!--wfde:outline:start-->',
-                        '<!--wfde:outline:start--><!--wfde:outline:start--><!--wfde:outline:end-->'):
+        for content in ('<!--intide:outline:start-->',
+                        '<!--intide:outline:start--><!--intide:outline:start--><!--intide:outline:end-->'):
             self.path.write_text('<labwc_config><windowRules>' + content + '</windowRules></labwc_config>')
             with self.assertRaises(ValueError):
                 LabwcConfig().set_outline_rules([])
@@ -169,7 +169,7 @@ class FrameConfigTest(unittest.TestCase):
 
 class ThemeAssetTest(unittest.TestCase):
     def test_metrics_and_glyph_only_asset_contract(self):
-        for name in ('WFDE', 'WFDE-Dark'):
+        for name in ('Intide', 'Intide-Dark'):
             directory = ROOT / 'data/labwc/themes' / name / 'labwc'
             values = dict(line.split(':', 1) for line in (directory / 'themerc').read_text().splitlines()
                           if line and not line.startswith('#'))
@@ -205,14 +205,14 @@ class TitleFontTest(unittest.TestCase):
         self.path = self.directory / "rc.xml"
         self.path.write_text('<labwc_config><theme><font name="sans" size="9"/>'
                              '</theme></labwc_config>')
-        patch.dict(os.environ, {"WFDE_LABWC_CONFIG": str(self.directory)}).start()
+        patch.dict(os.environ, {"INTIDE_LABWC_CONFIG": str(self.directory)}).start()
         self.addCleanup(patch.stopall)
 
     def test_title_font_follows_interface_unless_custom(self):
         cfg = {"appearance.title_font_follow": True, "appearance.title_font": "Inter Bold 11"}
         fake = type("Cfg", (), {"lookup": lambda self, k, d=None: cfg.get(k, d)})()
         settings = type("S", (), {"get_string": lambda self, k: "Roboto 9"})()
-        with patch("wfde.common.config.Config.get", return_value=fake), \
+        with patch("intide.common.config.Config.get", return_value=fake), \
                 patch.object(theme, "settings", return_value=settings):
             self.assertEqual(theme.title_font(), "Roboto 9")
             cfg["appearance.title_font_follow"] = False

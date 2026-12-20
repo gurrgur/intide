@@ -1,25 +1,25 @@
 # Opt-in Mousepad styling
 
-Run real Mousepad with WFDE caption controls, without changing other apps:
+Run real Mousepad with Intide caption controls, without changing other apps:
 
 ```sh
-WFDE_DATA_DIR="$PWD/data" python3 bin/wfde-mousepad [FILES...]
+INTIDE_DATA_DIR="$PWD/data" python3 bin/intide-mousepad [FILES...]
 ```
 
 Requires Mousepad, Python/PyGObject, GTK 3.24, and installed `adw-gtk3`
 (light and dark). Missing Mousepad/theme stylesheets produce a clear error.
-`WFDE_DATA_DIR`, when set, must contain `gtk3-mousepad.css` and the shared
+`INTIDE_DATA_DIR`, when set, must contain `gtk3-mousepad.css` and the shared
 `caption-icons/` directory. Otherwise the launcher uses checkout-relative
-`data/`, or WFDE's installed data directory for the installed launcher.
+`data/`, or Intide's installed data directory for the installed launcher.
 
-The wrapper creates a temporary `themes/WFDE/gtk-3.0/gtk.css`, importing the
+The wrapper creates a temporary `themes/Intide/gtk-3.0/gtk.css`, importing the
 installed adw-gtk3 stylesheet and `gtk3-mousepad.css` by absolute file URI.
-Caption SVG URLs are relative to that imported WFDE stylesheet, not the
+Caption SVG URLs are relative to that imported Intide stylesheet, not the
 temporary theme. Theme lookup checks GLib's user/system data directories and
 `~/.themes`. At launch, `org.gnome.desktop.interface color-scheme` selects light
 or dark; a running window does not track subsequent appearance changes.
 
-Only the child gets `GTK_THEME=WFDE`, `GTK_CSD=1`, and the temporary theme
+Only the child gets `GTK_THEME=Intide`, `GTK_CSD=1`, and the temporary theme
 directory prepended to `XDG_DATA_DIRS`. `XDG_DATA_HOME` and original system data
 directories remain available unchanged, including user font/data lookup.
 **User GTK configuration, font, DPI, scaling environment, cache location and
@@ -84,7 +84,7 @@ Python cairo is needed for rendered-icon checks. No browser is needed.
 Physical pointer hit-testing, HiDPI and Wayland/X11 compositor behavior remain
 unverified. Other Mousepad/adw-gtk3 versions may need metric rechecking.
 
-Integration files: `bin/wfde-mousepad`, `data/gtk3-mousepad.css`,
+Integration files: `bin/intide-mousepad`, `data/gtk3-mousepad.css`,
 `tests/gtk3_mousepad.py`, `docs/gtk3-mousepad.md`. Mousepad and adw-gtk3 remain
 optional dependencies; packaging must install the shared caption assets beside
 the stylesheet.

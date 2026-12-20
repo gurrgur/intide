@@ -1,0 +1,32 @@
+#!/bin/sh
+# Control the running intide shell, for key bindings and scripts.
+#
+#   intide-ctl start-menu | search | quick-settings | notification-center | run
+#   intide-ctl power-menu | settings | lock | logout | show-desktop | touch-keyboard
+#   intide-ctl volume-up | volume-down | volume-mute | mic-mute
+#   intide-ctl brightness-up | brightness-down
+#   intide-ctl media-play-pause | media-next | media-previous
+#   intide-ctl terminal | file-manager | task-manager
+#   intide-ctl screenshot [area|window]     (saved to Pictures/Screenshots + clipboard)
+set -e
+action="${1:?usage: intide-ctl ACTION}"
+
+shot() {
+    dir="$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")/Screenshots"
+    mkdir -p "$dir"
+    file="$dir/Screenshot $(date '+%Y-%m-%d %H-%M-%S').png"
+    case "$1" in
+        area) geom="$(slurp -d)" || exit 0; grim -g "$geom" "$file" ;;
+        *) grim "$file" ;;
+    esac
+    command -v wl-copy >/dev/null && wl-copy --type image/png < "$file"
+    notify-send -a Screenshot -i "$file" -h "string:image-path:$file" "Screenshot saved" \
+        "Copied to the clipboard and saved to Pictures/Screenshots." >/dev/null 2>&1 || true
+}
+
+case "$action" in
+    screenshot) shot "${2:-full}"; exit 0 ;;
+esac
+
+exec gdbus call --session --dest org.intide.Shell --object-path /org/intide/Shell \
+    --method org.intide.Shell.Action "$action" >/dev/null

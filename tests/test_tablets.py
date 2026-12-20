@@ -1,4 +1,4 @@
-"""Tablet discovery from sysfs/udev and the labwc tablet entries through wfde-helper."""
+"""Tablet discovery from sysfs/udev and the labwc tablet entries through intide-helper."""
 import os
 from pathlib import Path
 import tempfile
@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from wfde.common import tablets
-from wfde.common.labwc_config import LabwcConfig
+from intide.common import tablets
+from intide.common.labwc_config import LabwcConfig
 from tests.labwc_support import FakeLabwc, helper
 
 MOVINK = "3/56a/3f0:usb-0000:67:00.4-1"
@@ -74,8 +74,8 @@ class TabletConfigTest(unittest.TestCase):
         self.path.write_text('<labwc_config><tablet><map button="Tip" to="Left"/></tablet></labwc_config>')
         labwc = FakeLabwc()
         self.addCleanup(labwc.close)
-        env = patch.dict(os.environ, {"WFDE_LABWC_CONFIG": str(self.directory),
-                                      "WFDE_HELPER": helper(), "LABWC_PID": labwc.pid, "WAYLAND_DISPLAY": ""})
+        env = patch.dict(os.environ, {"INTIDE_LABWC_CONFIG": str(self.directory),
+                                      "INTIDE_HELPER": helper(), "LABWC_PID": labwc.pid, "WAYLAND_DISPLAY": ""})
         env.start()
         self.addCleanup(env.stop)
 
@@ -119,7 +119,7 @@ class TabletConfigTest(unittest.TestCase):
 
 class QuirkTest(unittest.TestCase):
     def test_quirk_turns_smoothing_off_for_tablets(self):
-        text = (Path(__file__).resolve().parents[1] / "data/libinput/90-wfde-tablet.quirks").read_text()
+        text = (Path(__file__).resolve().parents[1] / "data/libinput/90-intide-tablet.quirks").read_text()
         self.assertIn("MatchUdevType=tablet", text)
         self.assertIn("AttrTabletSmoothing=0", text)
 

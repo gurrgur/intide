@@ -1,4 +1,4 @@
-# Changelog — labwc-wfde
+# Changelog — labwc-intide
 
 Release notes for the patched labwc fork (`packaging/arch-labwc`), newest first.
 The package's reference documentation is in
@@ -21,7 +21,7 @@ the border. 1.5x now counts as below 2x for border and highlight alike.
 
 ## Touch keyboard on tapped text fields (pkgrel 69)
 
-The private `wfde-osk-v1` protocol tells WFDE's touch keyboard when a touch
+The private `intide-osk-v1` protocol tells Intide's touch keyboard when a touch
 or pen tap focused a text field (text-input-v3) and when that field lost
 focus. While the keyboard is bound, text inputs get focus as they do with an
 input method.
@@ -31,7 +31,7 @@ input method.
 `<windowRule outlineRadius="0-32">` rounds the outline around an app's own
 frame (`outlineFrame`) with its own radius instead of `<theme><cornerRadius>`,
 to match the corners the app draws itself. Windows with a titlebar keep the
-theme radius. WFDE Settings sets it per app in App rules.
+theme radius. Intide Settings sets it per app in App rules.
 
 ## Outline highlight on the window edge (pkgrel 67)
 
@@ -103,7 +103,7 @@ matching windows (Settings → App rules → Touchpad scroll speed).
 
 The perf trace's summary reports how long the main thread waited for a CPU
 and how old input events were when handled, for measuring responsiveness
-under load (`wfde-perf bench --load`).
+under load (`intide-perf bench --load`).
 
 ## Menus, app rules, VRR and render budget (pkgrel 54)
 
@@ -118,13 +118,13 @@ loop and reused snapshot buffers.
 
 The overview and maximize animations run on the Vulkan renderer (snapshots
 were disabled there), Vulkan reports composite GPU time to the trace, and
-`labwc-wfde-input capture SECONDS` records like a screencast.
+`labwc-intide-input capture SECONDS` records like a screencast.
 
 ## Performance trace (pkgrel 52)
 
 `LABWC_PERF=<file>` or `kill -USR2 $LABWC_PID` traces main-loop stalls,
-composite CPU/GPU time and missed refreshes; `labwc-wfde-input` (in /usr/lib)
-drives `wfde-perf bench` scenarios. See WFDE's docs/performance.md.
+composite CPU/GPU time and missed refreshes; `labwc-intide-input` (in /usr/lib)
+drives `intide-perf bench` scenarios. See Intide's docs/performance.md.
 
 ## Rounded workspace switcher, switcher hover (pkgrel 51)
 
@@ -151,7 +151,7 @@ fullscreen window still hides the top layer.
 Rounded corners, the outline and drop-shadows are drawn from analytic
 rounded-rect shapes by one GLES2 shader in the normal output pass; only corner
 squares and the outline/shadow ring are shaded, so a rounded window costs what a
-square one does (wfde-move-bench; resize about 5x faster than release 30's
+square one does (intide-move-bench; resize about 5x faster than release 30's
 rounded frames). `outlineFrame` window rules are back. Window animations return,
 advanced once per repaint; opening windows animate live without snapshots and
 the maximize crossfade renders nothing offscreen. Without GLES2 frames are square
@@ -196,8 +196,8 @@ The caption band and the top border above it are floored separately.
 
 ## Basics first (pkgrel 34)
 
-The patch series is now a single `0001-wfde.patch`, exported from the in-tree
-fork (`labwc/` in the WFDE repository, whose git history keeps one commit per
+The patch series is now a single `0001-intide.patch`, exported from the in-tree
+fork (`labwc/` in the Intide repository, whose git history keeps one commit per
 change): `git diff <vendor commit> HEAD --relative=labwc -- labwc`. Earlier
 numbered patches below describe history; they are no longer build inputs.
 
@@ -231,14 +231,14 @@ and keyboard (needs the extracted `src/` tree). It exits 1 on stock labwc.
 
 ## Independent DRM cursor updates (pkgrel 32)
 
-`0015-async-cursor.patch` carries `../wlroots-wfde`'s opt-in independent
+`0015-async-cursor.patch` carries `../wlroots-intide`'s opt-in independent
 cursor patch into the statically linked wlroots. labwc never loads the system
-`libwlroots-0.20.so`, so installing `wlroots-wfde` alone does not affect it.
-Set `WLR_DRM_ASYNC_CURSOR=1` (e.g. in `~/.config/wfde/environment`) before
+`libwlroots-0.20.so`, so installing `wlroots-intide` alone does not affect it.
+Set `WLR_DRM_ASYNC_CURSOR=1` (e.g. in `~/.config/intide/environment`) before
 the session starts; it is off by default. Semantics, limits and hardware
-validation are documented in [`../wlroots-wfde/README.md`](../wlroots-wfde/README.md).
+validation are documented in [`../wlroots-intide/README.md`](../wlroots-intide/README.md).
 `check()` only verifies that the option is linked in; the patch's unit test
-runs against wlroots-wfde's shared library.
+runs against wlroots-intide's shared library.
 
 ## Steady dragging (pkgrel 31)
 
@@ -298,7 +298,7 @@ or overriding native viewport/frame corrections.
 
 Arch applies this patch after copying the original test fixtures. Ubuntu applies
 it through quilt over the same pristine fixtures, keeping the previously
-published `labwc-wfde_0.20.2.orig.tar.xz` byte-identical.
+published `labwc-intide_0.20.2.orig.tar.xz` byte-identical.
 
 ## Direct rounded overview cards (pkgrel 28)
 
@@ -337,12 +337,12 @@ Sliding gains are modest (6–8% median); do not extrapolate the opening result 
 all compositor frames. Reproduce with:
 
 ```sh
-ninja -C build-labwc-fork wfde-overview-render-bench
-WFDE_TEST_RENDERER=1 WLR_RENDERER=gles2 WLR_RENDER_DRM_DEVICE=/dev/dri/renderD128 \\
-  build-labwc-fork/wfde-overview-render-bench
+ninja -C build-labwc-fork intide-overview-render-bench
+INTIDE_TEST_RENDERER=1 WLR_RENDERER=gles2 WLR_RENDER_DRM_DEVICE=/dev/dri/renderD128 \\
+  build-labwc-fork/intide-overview-render-bench
 ```
 
-Local evidence: `/tmp/wfde-overview-render-bench-ePIzlv/benchmark-final.log` and
+Local evidence: `/tmp/intide-overview-render-bench-ePIzlv/benchmark-final.log` and
 `benchmark-repeat.log`. No live session or system GPU settings were changed.
 
 The separate full-compositor benchmark brackets the direct build with two
@@ -379,11 +379,11 @@ otherwise idle GPU; host-load drift can dominate differences.
 
 ## Native overview (pkgrel 27)
 
-`0011-overview.patch` ports WFDE's former Wayfire overview plugin into the compositor: scaled live
+`0011-overview.patch` ports Intide's former Wayfire overview plugin into the compositor: scaled live
 window snapshots, rounded desktop cards over a solid light/dark theme backdrop,
 hover titles and rounded accent highlights, minimized restore, keyboard/pointer/
 touch navigation, drag between desktops and continuous touchpad swipes. It adds
-an output-aware private capability/control protocol used by WFDE's Task View
+an output-aware private capability/control protocol used by Intide's Task View
 button and Settings. No synthetic input, geometry mutation or client-side gesture
 daemon is used.
 
@@ -437,11 +437,11 @@ Local-only, gitignored artifacts: `dev/share/overview-validation/overview-1ww5en
 GLES2).
 Proxy pixel checks also pass GLES2 and Pixman
 Valgrind (zero reported errors/lost allocations); gesture/touch handler checks
-pass ASan/UBSan. The real WFDE helper negotiates and toggles against a private
+pass ASan/UBSan. The real Intide helper negotiates and toggles against a private
 compositor with exact-output success and invalid-output errors.
 
-Built artifacts (not installed): `labwc-wfde-0.20.2-27-x86_64.pkg.tar.zst` and
-`../arch/wfde-0.1.0-22-x86_64.pkg.tar.zst`. WFDE passes 225 discovered tests
+Built artifacts (not installed): `labwc-intide-0.20.2-27-x86_64.pkg.tar.zst` and
+`../arch/intide-0.1.0-22-x86_64.pkg.tar.zst`. Intide passes 225 discovered tests
 (219 pass, 6 skip) and 15/15 Meson tests. Physical touchpad/tablet feel, real GPU
 explicit-sync deadline margin and all XWayland applications remain unverified;
 headless GLES2 results are not hardware calibration. No live desktop was changed.
@@ -492,7 +492,7 @@ Physical-display/other-GPU/HDR/performance certification remains unclaimed.
 
 See [fractional scaling tests and limits](../../docs/labwc-fractional-scaling.md) for
 reproduction, the original failing baseline, archive hashes and final validation
-evidence (`/tmp/wfde-frac17.DuPP4H/v/REPORT.md`).
+evidence (`/tmp/intide-frac17.DuPP4H/v/REPORT.md`).
 
 ## Interactive move/resize performance (pkgrel 22)
 
@@ -512,10 +512,10 @@ passes with explicit-sync bookkeeping.
 - reshapes corner caches in place on resize instead of reallocating render targets;
 - tabulates the separable shadow kernel (bit-identical results).
 
-`wfde-move-bench` (manual, not built by default) on GL with explicit sync, moving
+`intide-move-bench` (manual, not built by default) on GL with explicit sync, moving
 outline + shadow: 0.75 → 0.10 ms/frame and 8 → 0 corner passes per frame, after the
 coverage fix had already taken it from 1.66 ms (plain window: 0.04 ms). Resizing
-outline + shadow: 3.1 → 2.1 ms/frame at scale 1. `wfde-corner-reuse` compares a
+outline + shadow: 3.1 → 2.1 ms/frame at scale 1. `intide-corner-reuse` compares a
 persistent output with freshly created outputs at every step of fractional moves,
 resizes, radius changes, buffer swaps and child moves across four scales, two
 transforms, native/outline frames and shadows.
@@ -543,8 +543,8 @@ no longer build inputs or inspector-specific dependencies. Fractional geometry,
 physical outlines, motion and scheduling remain unchanged; 0009 is rebased only to
 remove its test target's dependency on the deleted collector library.
 
-WFDE pkgrel 19 requires this compositor and drops the preset Ctrl+Shift+I binding.
-Normal startup removes only the exact obsolete preset binding from existing WFDE
+Intide pkgrel 19 requires this compositor and drops the preset Ctrl+Shift+I binding.
+Normal startup removes only the exact obsolete preset binding from existing Intide
 profiles; custom bindings remain untouched. No recorded CSV files are deleted.
 Historical package archives remain available but are not current build inputs.
 
@@ -555,7 +555,7 @@ shortcut, GUI assets or inspector-specific dependency remains in the package. Al
 matrix, 60 fractional client cases, transformed motion, native frames and animation/
 exit smokes pass. The isolated labwc Python suite passes 49 tests, including precise
 obsolete-binding cleanup and preservation of custom shortcuts. Evidence and exact
-commands: `/tmp/wfde-noinsp18.mqwZLH/v/REPORT.md`. No package was installed.
+commands: `/tmp/intide-noinsp18.mqwZLH/v/REPORT.md`. No package was installed.
 
 ## Focused window animations (pkgrel 8–15)
 
@@ -601,7 +601,7 @@ Visual/input alignment can differ by up to 20 logical pixels during an opening e
 Detached ghosts retain no client/view/surface pointers. Output/renderer destruction,
 reversal, resource/import failure and disabling effects remove suppression and tails.
 
-The existing WFDE accessibility **Animation effects** preference
+The existing Intide accessibility **Animation effects** preference
 (`org.gnome.desktop.interface enable-animations`) is respected, including changes
 during an effect. GIO is supplied by the already-required `glib2` package. If that
 schema is absent, standalone labwc still has this optional setting inside `<core>`:
@@ -646,18 +646,18 @@ The protocol helper accepts private-test app IDs/colours; default motion profile
 fixed 40 px red marker are unchanged. Included `test-window-exit.c` checks all three
 window layers, higher security-tree boundary, coordinates, input and workspace lifetime.
 
-Clean isolated stage: `/tmp/wfde-exit-pkg15.NDIrKP/` (not installed). Five Meson checks
+Clean isolated stage: `/tmp/intide-exit-pkg15.NDIrKP/` (not installed). Five Meson checks
 and rounded geometry pass without warnings. New exit and existing motion protocol
 smokes pass Pixman/GLES2 against the actual package binary; 640 pair-reference cases
 remain passing. Strict `-Werror` ASan/UBSan suite, Pixman focused LSan and GLES2
-ASan/UBSan pass (`/tmp/wfde-exit15.KOvWH8/asan-*.log`, driver LSan off on GLES2).
+ASan/UBSan pass (`/tmp/intide-exit15.KOvWH8/asan-*.log`, driver LSan off on GLES2).
 Independent focused 0006 review found no findings. Metadata/dependencies/extraction/
 stripped-build checks pass. Archives 1–14, exact 0001–0005/test-repaint, source pins
 and scheduler 0 remain unchanged. Baseline failing screenshots/log:
-`/tmp/wfde-exit-baseline14-final/` and `/tmp/wfde-exit-baseline14-final.log`.
+`/tmp/intide-exit-baseline14-final/` and `/tmp/intide-exit-baseline14-final.log`.
 
 ```text
-ca7c11a391d73c6fbc340a41212a669858bd16c9c66677c53d76212764295f8a  labwc-wfde-0.20.2-15-x86_64.pkg.tar.zst
+ca7c11a391d73c6fbc340a41212a669858bd16c9c66677c53d76212764295f8a  labwc-intide-0.20.2-15-x86_64.pkg.tar.zst
 ```
 
 Native-frame/192-AA renderer proof is reused from pkg14: renderer/AA code is unchanged
@@ -707,25 +707,25 @@ reversal, timeout, reduced motion, capture failure, parent/output/renderer destr
 are covered. Real protocol smoke uses blue OLD/green NEW: opaque overlap keeps
 G+B≈204 during both max and unmax, with unchanged fixed 40 px red QA marker.
 
-Clean final build: `/tmp/wfde-crossfade-final14.u79lTv/` (not installed). Five Meson
+Clean final build: `/tmp/intide-crossfade-final14.u79lTv/` (not installed). Five Meson
 checks plus rounded geometry pass without warnings. Final Pixman/GLES2 pair matrices
 (640 cases total), cap/lifecycle checks and real protocol smokes pass. Strict `-Werror`
 ASan/UBSan five-test run, focused Pixman LSan and GLES2 ASan/UBSan pass under
-`/tmp/wfde-crossfade.l678o8/` (driver LSan disabled for GLES2). Independent pair and
+`/tmp/intide-crossfade.l678o8/` (driver LSan disabled for GLES2). Independent pair and
 sync/lifetime reviews found no findings. Reviewed source is byte-identical to final
 applied source; final patch uses zero-context rounded.c hunks to avoid patch-context
 whitespace warnings (packaging-only formatting, SHA-256
 `18c1e7654c9a6b44b1b8cf5bee5b2952dbe975888c80c1230d065a5a6ab8f142`).
 
 ```text
-80e4bcc6609b635f8578e1a7ef0e7bc819fe3e993d83caf50e887a744b5c0ed5  labwc-wfde-0.20.2-14-x86_64.pkg.tar.zst
+80e4bcc6609b635f8578e1a7ef0e7bc819fe3e993d83caf50e887a744b5c0ed5  labwc-intide-0.20.2-14-x86_64.pkg.tar.zst
 ```
 
 Actual package binary/extracted archive matches clean build after normal stripping,
 with correct metadata/dependencies/private static wlroots. Archives 1–13, exact
 0001–0004/test-repaint and pins remain unchanged; pkg13/a8e7920 is rollback.
 All three baseline compositor smokes and the 192-scene AA matrix were also rerun
-under `/tmp/wfde-crossfade-pkg14.8UUicu/`; that initial-format candidate's compositor
+under `/tmp/intide-crossfade-pkg14.8UUicu/`; that initial-format candidate's compositor
 binary is byte-identical to final14, so their results apply without another rerun.
 Final protocol screenshots/logs: `motion-{pixman,gles2}/` in the final build directory.
 
@@ -742,7 +742,7 @@ curves, circular opacity, directions, OLD exits and lifecycle remain unchanged.
 This is the buildable travel-only stage, before any crossfade-pair experiment.
 The fixed 40×40 px red QA marker and broad marker search windows remain unchanged.
 
-Clean isolated stage: `/tmp/wfde-motion-pkg13.QR2579/` (not installed). Five Meson
+Clean isolated stage: `/tmp/intide-motion-pkg13.QR2579/` (not installed). Five Meson
 tests plus rounded geometry pass without build warnings (`makepkg-final.log`).
 Focused production renderer/lifecycle checks and real protocol smokes pass Pixman
 and GLES2/llvmpipe, including 30 ms marker directions and delayed/constrained handoff.
@@ -752,7 +752,7 @@ Archive extraction/stripped-build identity, metadata/dependencies/private-wlroot
 checks pass. Archives 1–12 and exact 0001–0004/test-repaint remain unchanged.
 
 ```text
-f85fe2973ef0137ac787c33eec570a4246383892128bd10405a6ed529197e942  labwc-wfde-0.20.2-13-x86_64.pkg.tar.zst
+f85fe2973ef0137ac787c33eec570a4246383892128bd10405a6ed529197e942  labwc-intide-0.20.2-13-x86_64.pkg.tar.zst
 ```
 
 Unchanged native/AA matrix and GPU-lifetime/sanitizer source proof are reused, not
@@ -768,7 +768,7 @@ Endpoint/outside-clamp and every-millisecond travel assertions cover both direct
 The protocol client's fixed **40×40 px red marker is unchanged**; it measures scaling,
 not entrance travel.
 
-Clean isolated build: `/tmp/wfde-motion-pkg12.leOJYG/` (not installed). All five
+Clean isolated build: `/tmp/intide-motion-pkg12.leOJYG/` (not installed). All five
 Meson tests and standalone rounded geometry pass with no build warnings. Focused
 production renderer/lifecycle tests and real motion protocol smokes pass Pixman and
 GLES2/llvmpipe, including direction/30 ms marker checks, fixed 40 px marker size,
@@ -777,7 +777,7 @@ identity, metadata/dependencies/private-wlroots checks pass. Archives 1–11 and
 0001–0004/test-repaint inputs remain unchanged.
 
 ```text
-bb9287c136ea6feca1d1db57762d2d8197cc24c72a87edf5da3543cd415b46d1  labwc-wfde-0.20.2-12-x86_64.pkg.tar.zst
+bb9287c136ea6feca1d1db57762d2d8197cc24c72a87edf5da3543cd415b46d1  labwc-intide-0.20.2-12-x86_64.pkg.tar.zst
 ```
 
 Logs/screenshots are in that isolated directory. Unchanged native/AA matrix and
@@ -793,7 +793,7 @@ outside-range clamping and 1001 monotonic 0..1 samples, with unchanged translati
 Circular easing can cross the prior curves early; no all-progress ordering against
 old curves is claimed or asserted. Standard C `sqrt` uses the existing math dependency.
 
-Clean isolated build: `/tmp/wfde-motion-pkg11.DLlMcr/` (not installed). Five Meson
+Clean isolated build: `/tmp/intide-motion-pkg11.DLlMcr/` (not installed). Five Meson
 tests and standalone rounded geometry pass with no build warnings. Focused production
 renderer/lifecycle tests and real motion protocol smokes pass Pixman and GLES2/llvmpipe
 using the clean package build/binary, including the unchanged 30 ms early-marker
@@ -802,7 +802,7 @@ stripped-build identity and metadata/dependency/private-wlroots checks pass.
 Archives 1–10 and exact 0001–0004/test-repaint inputs remain unchanged.
 
 ```text
-d66e5ae4dd978ea970956c6968aee9c54dc322b226a3b14cf3b99b5cfb7ae333  labwc-wfde-0.20.2-11-x86_64.pkg.tar.zst
+d66e5ae4dd978ea970956c6968aee9c54dc322b226a3b14cf3b99b5cfb7ae333  labwc-intide-0.20.2-11-x86_64.pkg.tar.zst
 ```
 
 Logs and protocol screenshots are in that isolated directory. Unchanged pkg8 native/
@@ -817,7 +817,7 @@ directions, timing and lifecycle remain unchanged. Focused tests check midpoint,
 endpoints, monotonicity, 0..1 bounds and placement between both curves at 1001 progress
 samples; existing translation/direction and delayed-handoff checks remain intact.
 
-Clean isolated build: `/tmp/wfde-motion-pkg10.5uBcDr/` (not installed). All five
+Clean isolated build: `/tmp/intide-motion-pkg10.5uBcDr/` (not installed). All five
 Meson tests and standalone rounded geometry pass, with no build warnings. Focused
 production renderer/lifecycle tests and real protocol motion smokes pass Pixman and
 GLES2/llvmpipe using the clean package build/binary; delayed/constrained handoff,
@@ -826,7 +826,7 @@ Archive extraction/stripped-build identity, metadata/version/dependencies and pr
 wlroots checks pass. Archives 1–9 and exact 0001–0004/test-repaint remain unchanged.
 
 ```text
-4468b6fe42e19ad6cbe1cba13a19ae521c0eccae9d9267b97c913a0662f6720c  labwc-wfde-0.20.2-10-x86_64.pkg.tar.zst
+4468b6fe42e19ad6cbe1cba13a19ae521c0eccae9d9267b97c913a0662f6720c  labwc-intide-0.20.2-10-x86_64.pkg.tar.zst
 ```
 
 Logs and protocol screenshots are in that isolated build directory. Unchanged native/
@@ -842,7 +842,7 @@ unchanged. Focused fixtures check independent midpoint alpha, every millisecond 
 unchanged translation, and map/minimize-restore/maximize/unmaximize directions.
 Protocol smoke checks incoming marker direction as well as delayed/constrained handoff.
 
-Clean isolated pkgrel 9: `/tmp/wfde-motion-pkg9.8qojXv/` (not installed).
+Clean isolated pkgrel 9: `/tmp/intide-motion-pkg9.8qojXv/` (not installed).
 Five Meson tests plus standalone rounded geometry pass. Focused production renderer/
 lifecycle tests pass Pixman and GLES2/llvmpipe; real protocol smokes pass both using
 that archive's binary, including >210 ms delayed/constrained max/unmax commits and
@@ -850,12 +850,12 @@ max/unmax/minimize-restore direction checks. Strict `-Werror` Meson checks and
 focused ASan/UBSan tests pass; Pixman LSan passes, driver LSan is disabled for GLES2.
 Independent focused review found no findings. Screenshots/logs are in the clean
 build's `motion-{pixman,gles2}/` and `visuals/`; strict/sanitizer evidence is under
-`/tmp/wfde-motion-refine.W3ltaf/`. Archive extraction, stripped-build identity,
+`/tmp/intide-motion-refine.W3ltaf/`. Archive extraction, stripped-build identity,
 version/dependencies/private static-wlroots checks pass. Old archives 1–8 and exact
 0001–0004/test-repaint remain unchanged.
 
 ```text
-450cdfdd0f76158f39686a80de9e15e6f1e871db9fc3a3b8b7d0f0cb15553d83  labwc-wfde-0.20.2-9-x86_64.pkg.tar.zst
+450cdfdd0f76158f39686a80de9e15e6f1e871db9fc3a3b8b7d0f0cb15553d83  labwc-intide-0.20.2-9-x86_64.pkg.tar.zst
 ```
 
 The unchanged 192-scene AA matrix and three native/frame/Xwayland smokes below
@@ -864,7 +864,7 @@ No hardware timing, native explicit-sync stress or physical-display checks added
 
 ### Pkgrel 8 baseline checks and limits
 
-Pkgrel 8 clean isolated final build: `/tmp/wfde-motion-final.3MHdlD/` (no install).
+Pkgrel 8 clean isolated final build: `/tmp/intide-motion-final.3MHdlD/` (no install).
 Five Meson tests, standalone rounded-geometry check, all three existing compositor
 smokes, 192 Pixman/GLES2 AA reference scenes (four scales × eight transforms ×
 three alpha cases × two renderers), and both new real protocol smokes pass.
@@ -874,20 +874,20 @@ remaining findings. The pkgrel-8 reviewed 0005 SHA-256 is
 `4d3fb5bfd024588c3840d10b29aaa6f58ea0a67728ec6f4b4872de2a81d95ee7`.
 
 ```text
-af2d6fe4ee72ce878c1c6d3381595030fa05f4e2628cc72fff720f7042ce3fdd  labwc-wfde-0.20.2-8-x86_64.pkg.tar.zst
+af2d6fe4ee72ce878c1c6d3381595030fa05f4e2628cc72fff720f7042ce3fdd  labwc-intide-0.20.2-8-x86_64.pkg.tar.zst
 ```
 
 Pkgrel-8 archive extraction matches the smoke-tested package binary and the clean
 build after normal stripping; version/dependencies/private static-wlroots checks
 pass. Archives 2–7 and exact 0001/0002/0003/test-repaint inputs remain unchanged.
 The superseded initial pkg8 archive is retained only under
-`/tmp/wfde-motion-release.V1AxJs/`, not used as the final candidate.
+`/tmp/intide-motion-release.V1AxJs/`, not used as the final candidate.
 
-Mid/end protocol images/logs: `/tmp/wfde-motion-final.3MHdlD/motion-{pixman,gles2}/`;
+Mid/end protocol images/logs: `/tmp/intide-motion-final.3MHdlD/motion-{pixman,gles2}/`;
 AA/shadow/half-opacity/retained-geometry renderer images: `visuals/{pixman,gles2}/`
 in that same build directory. The 192-scene matrix and baseline smokes are in
 `aa-smoke/` and `smokes/`. Strict/sanitizer build and logs:
-`/tmp/wfde-motion.8KV5BP/asan/`, `asan-reviewfix-*.log`.
+`/tmp/intide-motion.8KV5BP/asan/`, `asan-reviewfix-*.log`.
 
 `test-window-animation.c` links production compositor objects. It checks the exact
 clock/easing/endpoints, single-composed alpha with overlapping translucent leaves,
@@ -923,11 +923,11 @@ not `notifyTiled`, to remove the painted outline, side/bottom border margins and
 external resize grab extents. Native caption/buttons remain; corners are square.
 Unsnap restores borders, AA and resize extents, including state-only transitions.
 Modifier/client-requested manual resize remains available and may unsnap.
-Clean isolated build: `/tmp/wfde-snap-release.kle6yy/`; four Meson tests and
+Clean isolated build: `/tmp/intide-snap-release.kle6yy/`; four Meson tests and
 all three compositor smokes passed (private test compositor only).
 
 ```text
-492defe6b761bf0054a801eaf413eeb728df22cef70cf75e2e1cb0192c8c841b  labwc-wfde-0.20.2-7-x86_64.pkg.tar.zst
+492defe6b761bf0054a801eaf413eeb728df22cef70cf75e2e1cb0192c8c841b  labwc-intide-0.20.2-7-x86_64.pkg.tar.zst
 ```
 
 Shadow policy and scheduler default (`0`) are unchanged.
@@ -1055,7 +1055,7 @@ Images/logs: `packaging/arch-labwc/build/aa-smoke/{before-pixman,after-pixman,af
 and `comparison-{1.00,2.00,1.25,1.50}.png`. Before images are actual renders with
 the old binary-mask path selected in the isolated test, not retouched images.
 Actual pkgrel-5 compositor screenshots are also retained in
-`/tmp/wfde-aa-baseline/pixel-smoke/`. Generated evidence is locally ignored.
+`/tmp/intide-aa-baseline/pixel-smoke/`. Generated evidence is locally ignored.
 
 Untested: native multi-output GPU explicit-fence stress, hardware timing/load,
 protocol subsurface/popups interacting with every transform/crop combination, HDR AA and

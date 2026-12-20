@@ -69,7 +69,7 @@ struct window_animation {
 static GSettings *
 interface_settings(void)
 {
-	/* Reuse WFDE/GTK's existing desktop accessibility preference. No schema
+	/* Reuse Intide/GTK's existing desktop accessibility preference. No schema
 	 * dependency: standalone labwc installations may omit GNOME schemas. */
 	static bool looked_up;
 	static GSettings *settings;

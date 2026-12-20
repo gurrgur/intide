@@ -1,23 +1,23 @@
-labwc-wfde (0.20.2+wfde-34~wfde26.04.1) resolute; urgency=medium
+labwc-intide (0.20.2+intide-34~intide26.04.1) resolute; urgency=medium
 
-  * Package Arch release 34: one 0001-wfde.patch exported from the in-tree
+  * Package Arch release 34: one 0001-intide.patch exported from the in-tree
     labwc fork replaces the sixteen-patch series. Square frames, no window
     animations or outline-only CSD frames, no corner masks in wlroots.
   * Keep keyboard focus during interactive move/resize (Arch release 33).
-  * New upstream version 0.20.2+wfde: the orig now holds only pristine
+  * New upstream version 0.20.2+intide: the orig now holds only pristine
     labwc/wlroots and the standalone overview checks, so it must not reuse
     the published 0.20.2 patch-series orig.
 
  -- gurrgur <marcus.gursch@gmail.com>  Mon, 30 Nov 2026 20:58:33 +0100
 
-labwc-wfde (0.20.2-32~wfde26.04.1) resolute; urgency=medium
+labwc-intide (0.20.2-32~intide26.04.1) resolute; urgency=medium
 
   * Carry the opt-in independent DRM cursor patch into the static wlroots
     (set WLR_DRM_ASYNC_CURSOR=1 before the session starts; off by default).
 
  -- gurrgur <marcus.gursch@gmail.com>  Mon, 30 Nov 2026 19:56:56 +0100
 
-labwc-wfde (0.20.2-31~wfde26.04.1) resolute; urgency=medium
+labwc-intide (0.20.2-31~intide26.04.1) resolute; urgency=medium
 
   * Skip unchanged border, mask and shadow preparation during window moves.
   * Retain explicit map-time bindings after content-tree or SSD replacement.
@@ -27,7 +27,7 @@ labwc-wfde (0.20.2-31~wfde26.04.1) resolute; urgency=medium
 
  -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 14:10:26 +0100
 
-labwc-wfde (0.20.2-30~wfde26.04.1) resolute; urgency=medium
+labwc-intide (0.20.2-30~intide26.04.1) resolute; urgency=medium
 
   * Avoid repeated frame masking and corner work outside damaged regions.
   * Reuse fixed-shape shadow images, imported theme textures and saturated
@@ -37,7 +37,7 @@ labwc-wfde (0.20.2-30~wfde26.04.1) resolute; urgency=medium
 
  -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 12:33:09 +0100
 
-labwc-wfde (0.20.2-29~wfde26.04.1) resolute; urgency=medium
+labwc-intide (0.20.2-29~intide26.04.1) resolute; urgency=medium
 
   * Anchor SSD titlebar contents to one window-local pixel origin so buttons,
     text and hover backgrounds do not wobble during fractional-scale movement.
@@ -45,7 +45,7 @@ labwc-wfde (0.20.2-29~wfde26.04.1) resolute; urgency=medium
 
  -- gurrgur <marcus.gursch@gmail.com>  Mon, 16 Nov 2026 11:27:15 +0100
 
-labwc-wfde (0.20.2-28~wfde26.04.1) resolute; urgency=medium
+labwc-intide (0.20.2-28~intide26.04.1) resolute; urgency=medium
 
   * Package the pinned Arch release 28 patch series for Ubuntu 26.04.
   * Keep the patched wlroots 0.20.2 statically linked and private.

@@ -11,7 +11,7 @@ import unittest
 class NativeFramesGtkTest(unittest.TestCase):
     def test_native_frame_widgets(self):
         root = Path(__file__).resolve().parents[1]
-        with tempfile.TemporaryDirectory(prefix='wfde-labwc-frames-') as directory:
+        with tempfile.TemporaryDirectory(prefix='intide-labwc-frames-') as directory:
             runtime = Path(directory) / 'runtime'
             runtime.mkdir(mode=0o700)
             env = {**os.environ, 'PYTHONPATH': str(root), 'XDG_RUNTIME_DIR': str(runtime),

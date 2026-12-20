@@ -21,12 +21,12 @@ static struct zwp_virtual_keyboard_manager_v1 *km;
 static struct ext_session_lock_manager_v1 *lm;
 static struct ext_session_lock_v1 *lock;
 static int locked;
-static struct wfde_overview_manager_v1 *overview;
+static struct intide_overview_manager_v1 *overview;
 static struct { struct wl_output *output; char name[128]; } outputs[16];
 static unsigned noutputs;
-static void capabilities(void *d, struct wfde_overview_manager_v1 *m, uint32_t flags) { printf("capabilities %u\n", flags); }
-static void result(void *d, struct wfde_overview_manager_v1 *m, uint32_t token, uint32_t status) { printf("result %u %u\n", token, status); }
-static const struct wfde_overview_manager_v1_listener ol = {capabilities, result};
+static void capabilities(void *d, struct intide_overview_manager_v1 *m, uint32_t flags) { printf("capabilities %u\n", flags); }
+static void result(void *d, struct intide_overview_manager_v1 *m, uint32_t token, uint32_t status) { printf("result %u %u\n", token, status); }
+static const struct intide_overview_manager_v1_listener ol = {capabilities, result};
 static void geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sp, const char *make, const char *model, int32_t t) {}
 static void mode(void *d, struct wl_output *o, uint32_t f, int32_t w, int32_t h, int32_t r) {}
 static void output_done(void *d, struct wl_output *o) {}
@@ -44,9 +44,9 @@ static void global(void *d, struct wl_registry *r, uint32_t name, const char *if
 	else BIND(pm, zwlr_virtual_pointer_manager_v1, 1);
 	else BIND(km, zwp_virtual_keyboard_manager_v1, 1);
 	else BIND(lm, ext_session_lock_manager_v1, 1);
-	else if (!strcmp(iface, "wfde_overview_manager_v1")) {
-		overview = wl_registry_bind(r, name, &wfde_overview_manager_v1_interface, 1);
-		wfde_overview_manager_v1_add_listener(overview, &ol, NULL);
+	else if (!strcmp(iface, "intide_overview_manager_v1")) {
+		overview = wl_registry_bind(r, name, &intide_overview_manager_v1_interface, 1);
+		intide_overview_manager_v1_add_listener(overview, &ol, NULL);
 	} else if (!strcmp(iface, "wl_output")) {
 		assert(noutputs < 16 && ver >= 4);
 		outputs[noutputs].output = wl_registry_bind(r, name, &wl_output_interface, 4);
@@ -97,7 +97,7 @@ int main(void)
 				for (unsigned i = 0; i < noutputs; ++i) if (!strcmp(outputs[i].name, target)) output = outputs[i].output;
 				assert(output);
 			}
-			wfde_overview_manager_v1_toggle(overview, token, output);
+			intide_overview_manager_v1_toggle(overview, token, output);
 		} else if (!strcmp(command, "sync\n")) {
 			/* Roundtrip below also dispatches pending capability/output updates. */
 		} else if (!strcmp(command, "lock\n")) {

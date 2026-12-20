@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a problem with WFDE or labwc-wfde
+description: Report a problem with Intide or labwc-intide
 labels: [bug]
 body:
   - type: textarea
@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: Versions
-      description: WFDE and labwc-wfde package versions, distribution and GPU/Mesa version.
+      description: Intide and labwc-intide package versions, distribution and GPU/Mesa version.
     validations:
       required: true
   - type: textarea

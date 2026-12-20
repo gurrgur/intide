@@ -1,6 +1,6 @@
 # Labwc output preview
 
-`wfde-display-helper` owns a dedicated wlr-output-management connection. `--query`
+`intide-display-helper` owns a dedicated wlr-output-management connection. `--query`
 returns an output JSON array. `--preview` first returns a snapshot, then accepts
 newline JSON `apply` (full `expected` and `outputs` arrays), `check`, `keep`, or
 `revert`. One preview per process; test and apply use separate configurations and
@@ -22,17 +22,17 @@ transaction/confirmation extension is required for stronger guarantees.
 
 ## Session contract
 
-Before starting the WFDE-owned display profile controller:
+Before starting the Intide-owned display profile controller:
 
 ```
-python3 -m wfde.common.display_backend init
-python3 -m wfde.common.display_backend run-kanshi
+python3 -m intide.common.display_backend init
+python3 -m intide.common.display_backend run-kanshi
 ```
 
 Run the second command as the session's managed service, whether systemd or the
-fallback process-group launcher. Do not start a second WFDE kanshi or any competing
+fallback process-group launcher. Do not start a second Intide kanshi or any competing
 output manager. The controller supervises its exact `kanshi -c PATH` child, where
-PATH is `$XDG_CONFIG_HOME/wfde/labwc/outputs.kanshi` (default `~/.config/...`). It
+PATH is `$XDG_CONFIG_HOME/intide/labwc/outputs.kanshi` (default `~/.config/...`). It
 never reads or writes `~/.config/kanshi` and never signals global kanshi processes.
 An initially empty profile file leaves compositor defaults untouched.
 
@@ -65,9 +65,9 @@ no power-loss durability guarantee is made.
 ## Build and test
 
 Parent Meson includes `subdir('display')` and supplies installed
-`wfde.common._native_paths.DISPLAY_HELPER`. This subdir needs `wayland-scanner`,
+`intide.common._native_paths.DISPLAY_HELPER`. This subdir needs `wayland-scanner`,
 `wayland-client`, and `json-c`; installs into the project's configured libexecdir.
-`WFDE_DISPLAY_HELPER` can select an exact helper path for isolated tests.
+`INTIDE_DISPLAY_HELPER` can select an exact helper path for isolated tests.
 
 ```
 python3 -m unittest discover -s tests -p 'test_display*.py' -v

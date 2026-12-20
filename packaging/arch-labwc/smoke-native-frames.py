@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated Pixman pixel/input smoke with real WFDE assets; no install/live socket."""
+"""Isolated Pixman pixel/input smoke with real Intide assets; no install/live socket."""
 import os
 from pathlib import Path
 import queue
@@ -18,13 +18,13 @@ RUNTIME.mkdir(mode=0o700, exist_ok=True)
 CONFIG = OUT / 'config'
 CONFIG.mkdir(exist_ok=True)
 DATA = OUT / 'data'
-for name in ('WFDE', 'WFDE-Dark'):
+for name in ('Intide', 'Intide-Dark'):
     shutil.copytree(HERE.parent.parent / 'data/labwc/themes' / name,
                     DATA / 'themes' / name, dirs_exist_ok=True)
 for name in ('autostart', 'shutdown', 'environment'):
     (CONFIG / name).write_text('')
 
-def config(theme='WFDE', outline=False):
+def config(theme='Intide', outline=False):
     (CONFIG / 'rc.xml').write_text(f'''<labwc_config>
 <theme><name>{theme}</name><cornerRadius>8</cornerRadius><dropShadows>no</dropShadows>
 <titlebar><layout>:iconify,max,close</layout></titlebar></theme>
@@ -49,7 +49,7 @@ env.update(XDG_RUNTIME_DIR=str(RUNTIME), XDG_CONFIG_HOME=str(CONFIG),
            WLR_RENDERER='pixman', LIBSEAT_BACKEND='noop')
 ready = queue.Queue()
 config()
-compositor = subprocess.Popen([str(HERE / 'pkg/labwc-wfde/usr/bin/labwc'), '-d', '-C', str(CONFIG)],
+compositor = subprocess.Popen([str(HERE / 'pkg/labwc-intide/usr/bin/labwc'), '-d', '-C', str(CONFIG)],
                               env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 def log_output():
@@ -169,7 +169,7 @@ try:
     snapshot('inactive', inactive)
     stop(focus_client)
     focus_client = None
-    print('PASS: real WFDE inactive caption color')
+    print('PASS: real Intide inactive caption color')
     stop(client)
     client = start_client(mode='-m')
     image = snapshot('maximized', lambda image: caption(image, maximized=True))
@@ -190,14 +190,14 @@ try:
     snapshot('csd-outline-removed', lambda image: outline(image, False))
     print('PASS: CSD all-four clipping/outline, no native titlebar; reconfigure adds/removes without restart')
     stop(client)
-    config(theme='WFDE-Dark')
+    config(theme='Intide-Dark')
     compositor.send_signal(signal.SIGHUP)
     client = start_client()
     image = snapshot('dark-normal', lambda image: caption(image, dark=True))
     x0,y0,x1,y1 = bounds(image)
     focus_client = start_client('corner-focus')
     snapshot('dark-inactive', lambda image: inactive(image, (43,43,43)))
-    print('PASS: real WFDE-Dark active/inactive caption colors and 30px metric')
+    print('PASS: real Intide-Dark active/inactive caption colors and 30px metric')
 finally:
     stop(focus_client)
     stop(client)

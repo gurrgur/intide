@@ -1,19 +1,19 @@
-window.wfde-surface {
-  --wfde-fg: #1b1b1b;
-  --wfde-fg-dim: rgba(0, 0, 0, 0.6);
-  --wfde-taskbar-bg: rgba(236, 236, 236, var(--wfde-alpha, 0.86));
-  --wfde-taskbar-border: rgba(0, 0, 0, 0.08);
-  --wfde-flyout-bg: rgba(246, 246, 246, var(--wfde-alpha, 1));
-  --wfde-flyout-footer: rgba(238, 238, 238, var(--wfde-alpha, 1));
-  --wfde-card-bg: rgba(255, 255, 255, 0.7);
-  --wfde-card-border: rgba(0, 0, 0, 0.06);
-  --wfde-border: rgba(0, 0, 0, 0.10);
-  --wfde-hover: rgba(0, 0, 0, 0.05);
-  --wfde-press: rgba(0, 0, 0, 0.03);
-  --wfde-active: rgba(255, 255, 255, 0.75);
-  --wfde-control: rgba(255, 255, 255, 0.75);
-  --wfde-control-border: rgba(0, 0, 0, 0.08);
-  --wfde-pill: rgba(0, 0, 0, 0.45);
-  --wfde-shadow: rgba(0, 0, 0, 0.22);
-  --wfde-search-bg: rgba(255, 255, 255, 0.8);
+window.intide-surface {
+  --intide-fg: #1b1b1b;
+  --intide-fg-dim: rgba(0, 0, 0, 0.6);
+  --intide-taskbar-bg: rgba(236, 236, 236, var(--intide-alpha, 0.86));
+  --intide-taskbar-border: rgba(0, 0, 0, 0.08);
+  --intide-flyout-bg: rgba(246, 246, 246, var(--intide-alpha, 1));
+  --intide-flyout-footer: rgba(238, 238, 238, var(--intide-alpha, 1));
+  --intide-card-bg: rgba(255, 255, 255, 0.7);
+  --intide-card-border: rgba(0, 0, 0, 0.06);
+  --intide-border: rgba(0, 0, 0, 0.10);
+  --intide-hover: rgba(0, 0, 0, 0.05);
+  --intide-press: rgba(0, 0, 0, 0.03);
+  --intide-active: rgba(255, 255, 255, 0.75);
+  --intide-control: rgba(255, 255, 255, 0.75);
+  --intide-control-border: rgba(0, 0, 0, 0.08);
+  --intide-pill: rgba(0, 0, 0, 0.45);
+  --intide-shadow: rgba(0, 0, 0, 0.22);
+  --intide-search-bg: rgba(255, 255, 255, 0.8);
 }

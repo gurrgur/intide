@@ -1,13 +1,13 @@
 # Build only from this checkout: cd packaging/arch && makepkg
 # Build the patched compositor: cd packaging/arch-labwc && makepkg
 # Installation is a separate deliberate step; log out before replacing labwc.
-pkgname=wfde
+pkgname=intide
 pkgver=0.1.0
 pkgrel=68
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('labwc-wfde>=0.20.2-75' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+depends=('labwc-intide>=0.20.2-75' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
          'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'wlopm' 'kanshi' 'swayidle>=1.9.1' 'gtklock' 'polkit-gnome'
@@ -18,7 +18,7 @@ optdepends=('rtkit: keeps the compositor responsive when apps load every CPU'
             'power-profiles-daemon: power mode in quick settings'
             'gammastep: night light'
             'adw-gtk-theme: GTK 3 apps that follow light/dark mode'
-            'mousepad: opt-in GTK 3 appearance preview (wfde-mousepad)'
+            'mousepad: opt-in GTK 3 appearance preview (intide-mousepad)'
             'network-manager-applet: advanced network settings (nm-connection-editor)'
             'gnome-keyring: secrets portal'
             'qt5-wayland: Qt 5 apps as native Wayland clients')

@@ -1,0 +1,48 @@
+# Based on Arch's wlroots0.20 package by Robin Candau.
+pkgname=wlroots-intide
+_pkgname=wlroots
+pkgver=0.20.2
+pkgrel=1
+pkgdesc='Modular Wayland compositor library with opt-in independent DRM cursor updates'
+arch=(x86_64)
+url='https://gitlab.freedesktop.org/wlroots/wlroots'
+license=(MIT)
+depends=(glibc libdisplay-info.so libdrm libglvnd libinput liblcms2.so libliftoff.so libpixman-1.so
+         libseat.so libudev.so libvulkan.so libwayland-client.so libwayland-server.so libxcb libxkbcommon.so
+         wayland-protocols opengl-driver xcb-util-errors xcb-util-renderutil xcb-util-wm)
+makedepends=(glslang meson ninja systemd vulkan-headers xorg-xwayland)
+optdepends=('xorg-xwayland: Xwayland support'
+            'vulkan-validation-layers: validation layers for the experimental vulkan renderer backend')
+provides=("wlroots${pkgver%.*}=$pkgver" "libwlroots-${pkgver%.*}.so")
+conflicts=("wlroots${pkgver%.*}")
+source=("$url/-/archive/$pkgver/$_pkgname-$pkgver.tar.gz"
+        0001-drm-add-independent-cursor-updates.patch
+        test-cursor.c)
+sha256sums=('972c7ac44b17828f4702bfae7cd8347346a3fb5b2c1076cfa2c3fcedac5ec343'
+            '3ab29600af1fbe5d664d9cbcb7babdb9928268067e2a2a425a0c68dbc040f093'
+            'd5b99829321fae074de17d8c4a6bb47b219a5055452e8150106e09d5756a8fc2')
+
+prepare() {
+  cd "$_pkgname-$pkgver"
+  patch -Np1 -i "$srcdir/0001-drm-add-independent-cursor-updates.patch"
+}
+
+build() {
+  arch-meson "$_pkgname-$pkgver" build --wrap-mode=nofallback
+  meson compile -C build
+}
+
+check() {
+  local tree="$_pkgname-$pkgver"
+  # Include the private DRM helpers without exporting or retaining the rest of the backend.
+  gcc -O2 -fwhole-program -std=gnu23 -DWLR_USE_UNSTABLE -UNDEBUG \
+    -Ibuild -Ibuild/include -I"$tree" -I"$tree/include" \
+    $(pkg-config --cflags libdrm pixman-1) test-cursor.c \
+    -Lbuild -Wl,-rpath,'$ORIGIN' -lwlroots-0.20 -o build/test-cursor
+  build/test-cursor
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+  install -Dm644 "$_pkgname-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

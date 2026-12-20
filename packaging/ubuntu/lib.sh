@@ -3,18 +3,18 @@
 # and pinned sources follow packaging/arch-labwc/PKGBUILD; the fork patch is
 # exported from labwc/ at build time.
 
-# labwc_version CHECKOUT -> Debian version of labwc-wfde for the current PKGBUILD.
-# Upstream is <pkgver>+wfde: the single fork-patch source differs from the
+# labwc_version CHECKOUT -> Debian version of labwc-intide for the current PKGBUILD.
+# Upstream is <pkgver>+intide: the single fork-patch source differs from the
 # published <pkgver> patch-series orig, which must never be replaced.
 labwc_version() {
     (source "$1/packaging/arch-labwc/PKGBUILD"
-     printf '%s+wfde-%s~wfde26.04.1\n' "$pkgver" "$pkgrel")
+     printf '%s+intide-%s~intide26.04.1\n' "$pkgver" "$pkgrel")
 }
 
 # The fork patch is never taken from packaging/arch-labwc: every build exports
 # it from the checkout's labwc/ tree (see export_fork_patch), so local builds
 # always contain the latest fork changes, committed or not.
-FORK_PATCH=0001-wfde.patch
+FORK_PATCH=0001-intide.patch
 
 # fork_files CHECKOUT -> labwc/ files of the fork as they are now: tracked
 # (with local edits) and untracked-but-not-ignored, minus repo-only files.
@@ -25,7 +25,7 @@ fork_files() {
         done)
 }
 
-# labwc_inputs CHECKOUT -> checkout-relative paths labwc-wfde is built from.
+# labwc_inputs CHECKOUT -> checkout-relative paths labwc-intide is built from.
 # Remote archives are pinned by the PKGBUILD's sha256sums, so it covers them.
 labwc_inputs() {
     (cd "$1/packaging/arch-labwc" && source ./PKGBUILD

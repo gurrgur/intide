@@ -13,7 +13,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gi.repository import GLib
-from wfde.common.ipc import Labwc, IPCError
+from intide.common.ipc import Labwc, IPCError
 
 
 def main():
@@ -64,8 +64,8 @@ def main():
         assert backend.call('window-rules/list-views') == []
         backend.watch()
         for i in range(2):
-            clients.append(subprocess.Popen(['foot', '--app-id=wfde-smoke',
-                                             '--title=WFDE-smoke-' + str(i),
+            clients.append(subprocess.Popen(['foot', '--app-id=intide-smoke',
+                                             '--title=Intide-smoke-' + str(i),
                                              *(['--fullscreen'] if i == 1 else []),
                                              'sh', '-c', 'read line']))
             wait(lambda: len(views) == i + 1)
@@ -75,7 +75,7 @@ def main():
         other = Labwc(timeout=3)
         try:
             initial = other.call('window-rules/list-views')
-            assert len(initial) == 2 and all(v['title'].startswith('WFDE-smoke-') for v in initial)
+            assert len(initial) == 2 and all(v['title'].startswith('Intide-smoke-') for v in initial)
             assert all(v['id'] not in ids for v in initial), 'IDs must be scoped to helper lifetime'
             assert not other._pending, 'request-only startup events must not accumulate'
             initial_seen = set()
@@ -90,7 +90,7 @@ def main():
             assert initial_seen == {v['id'] for v in initial}
             other.unwatch()
             try:
-                other.call('wfde/minimize', {'id': first})
+                other.call('intide/minimize', {'id': first})
             except IPCError as error:
                 assert 'stale' in str(error)
             else:
@@ -99,21 +99,21 @@ def main():
             other.close()
         assert all(v['output-names'] and v['output-name'] in v['output-names'] for v in views.values())
         assert all(v['parent'] == -1 and 'geometry' not in v and 'workspace' not in v for v in views.values())
-        backend.call('wfde/minimize', {'id': first})
+        backend.call('intide/minimize', {'id': first})
         wait(lambda: views[first]['minimized'])
-        backend.call('wfde/show-desktop')
+        backend.call('intide/show-desktop')
         wait(lambda: all(v['minimized'] for v in views.values()))
-        backend.call('wfde/show-desktop')
+        backend.call('intide/show-desktop')
         wait(lambda: not views[second]['minimized'])
         assert views[first]['minimized'], 'must not restore windows minimized before show-desktop'
-        backend.call('wfde/activate', {'id': first})
+        backend.call('intide/activate', {'id': first})
         wait(lambda: views[first]['activated'] and not views[first]['minimized'])
-        backend.call('wfde/toggle', {'id': first})
+        backend.call('intide/toggle', {'id': first})
         wait(lambda: views[first]['minimized'])
         backend.call('window-rules/close-view', {'id': second})
         wait(lambda: second not in views)
         try:
-            backend.call('wfde/activate', {'id': second})
+            backend.call('intide/activate', {'id': second})
         except IPCError as error:
             assert 'stale' in str(error)
         else:
@@ -128,8 +128,8 @@ import sys, gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gtk, GLib
 Gtk.init()
-parent = Gtk.Window(title='WFDE-parent')
-child = Gtk.Window(title='WFDE-child')
+parent = Gtk.Window(title='Intide-parent')
+child = Gtk.Window(title='Intide-child')
 parent.present()
 def show_child():
     child.set_transient_for(parent)
@@ -146,10 +146,10 @@ GLib.MainLoop().run()
         clients.append(subprocess.Popen([sys.executable, '-c', fixture], stdin=subprocess.PIPE,
                                         env={**os.environ, 'GSK_RENDERER': 'cairo',
                                              'GDK_BACKEND': 'wayland'}))
-        wait(lambda: any(v['title'] == 'WFDE-child' and v['parent'] != -1 for v in views.values()))
-        child = next(v for v in views.values() if v['title'] == 'WFDE-child')
+        wait(lambda: any(v['title'] == 'Intide-child' and v['parent'] != -1 for v in views.values()))
+        child = next(v for v in views.values() if v['title'] == 'Intide-child')
         parent_id = child['parent']
-        assert views[parent_id]['title'] == 'WFDE-parent'
+        assert views[parent_id]['title'] == 'Intide-parent'
         clients[-1].stdin.write(b'close-parent\n')
         clients[-1].stdin.flush()
         wait(lambda: views[child['id']]['parent'] == -1)

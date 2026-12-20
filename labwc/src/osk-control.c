@@ -11,7 +11,7 @@
 #include "input/ime.h"
 #include "labwc.h"
 #include "osk-control.h"
-#include "wfde-osk-v1-protocol.h"
+#include "intide-osk-v1-protocol.h"
 
 /* A text field focused this long after the press still counts as tapped */
 #define TAP_TIMEOUT_MS 1000
@@ -60,7 +60,7 @@ osk_control_text_input(struct wlr_text_input_v3 *input, bool enabled)
 		if (input == shown_input) {
 			shown_input = NULL;
 			wl_resource_for_each(resource, &resources) {
-				wfde_osk_v1_send_hide(resource);
+				intide_osk_v1_send_hide(resource);
 			}
 		}
 		return;
@@ -74,7 +74,7 @@ osk_control_text_input(struct wlr_text_input_v3 *input, bool enabled)
 	press.client = NULL;
 	shown_input = input;
 	wl_resource_for_each(resource, &resources) {
-		wfde_osk_v1_send_show(resource, press.output);
+		intide_osk_v1_send_show(resource, press.output);
 	}
 }
 
@@ -90,7 +90,7 @@ handle_destroy(struct wl_client *client, struct wl_resource *resource)
 	wl_resource_destroy(resource);
 }
 
-static const struct wfde_osk_v1_interface implementation = {
+static const struct intide_osk_v1_interface implementation = {
 	.destroy = handle_destroy,
 };
 
@@ -108,7 +108,7 @@ static void
 bind_osk(struct wl_client *client, void *data, uint32_t version, uint32_t id)
 {
 	struct wl_resource *resource =
-		wl_resource_create(client, &wfde_osk_v1_interface, version, id);
+		wl_resource_create(client, &intide_osk_v1_interface, version, id);
 	if (!resource) {
 		wl_client_post_no_memory(client);
 		return;
@@ -122,7 +122,7 @@ void
 osk_control_init(void)
 {
 	wl_list_init(&resources);
-	osk_global = wl_global_create(server.wl_display, &wfde_osk_v1_interface,
+	osk_global = wl_global_create(server.wl_display, &intide_osk_v1_interface,
 		1, NULL, bind_osk);
 	if (!osk_global) {
 		wlr_log(WLR_ERROR, "failed to advertise the touch keyboard protocol");

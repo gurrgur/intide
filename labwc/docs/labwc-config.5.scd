@@ -223,7 +223,7 @@ this is for compatibility with Openbox.
 	look to its restored size in 200 ms, once the client has drawn it.
 
 *<core><overview><enabled>* [yes|no]
-	Enable the private WFDE window overview and its ToggleOverview action.
+	Enable the private Intide window overview and its ToggleOverview action.
 	Default yes. Requires an SDR output and a snapshot-capable renderer;
 	unsupported outputs refuse entry without changing windows. Overview is
 	modal on one output at a time. Desktops remain global across all outputs.
@@ -776,7 +776,7 @@ extending outward from the snapped edge.
 *<theme><titlebar><layout>*
 	Selection and order of buttons in a window's titlebar.
 	The following identifiers can be used, each only once:
-	- 'icon': window icon. In wfde it is part of the titlebar, not a
+	- 'icon': window icon. In intide it is part of the titlebar, not a
 	  button: no hover highlight, and the TitleBar/Title mouse bindings
 	  apply to it.
 	- 'menu': window menu
@@ -1059,7 +1059,7 @@ input-devices by the Wayland protocol.
 	  buttons and the window title are shown.
 	- Title: The area of the titlebar (including blank space) between
 	  the window buttons, where the window title is displayed.
-	- Icon: Unused in wfde: the window icon belongs to TitleBar.
+	- Icon: Unused in intide: the window icon belongs to TitleBar.
 	- WindowMenu: A button that, by default, displays a window menu.
 	- Iconify: A button that, by default, iconifies a window.
 	- Maximize: A button that, by default, toggles maximization of a window.

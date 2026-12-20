@@ -1,6 +1,6 @@
 # Fractional geometry and physical-pixel outlines
 
-WFDE's labwc package uses a private, statically linked wlroots scene graph. The
+Intide's labwc package uses a private, statically linked wlroots scene graph. The
 fractional-geometry changes belong to that package; they do not replace a system
 wlroots library or change its public ABI.
 
@@ -84,12 +84,12 @@ From the repository root:
 
 ```sh
 python packaging/arch-labwc/smoke-fractional-scale.py \
-  --binary /path/to/labwc --output /tmp/wfde-fractional
+  --binary /path/to/labwc --output /tmp/intide-fractional
 python packaging/arch-labwc/smoke-fractional-scale.py \
-  --binary /path/to/labwc --output /tmp/wfde-fractional-gles2 \
+  --binary /path/to/labwc --output /tmp/intide-fractional-gles2 \
   --renderer gles2 --render-node /dev/dri/renderD128
 python packaging/arch-labwc/smoke-fractional-scale.py \
-  --binary /path/to/labwc --output /tmp/wfde-fractional-near2 \
+  --binary /path/to/labwc --output /tmp/intide-fractional-near2 \
   --scales 1.99609375
 ```
 
@@ -122,7 +122,7 @@ After preparing the pinned wlroots sources through `makepkg`, run:
 
 ```sh
 python packaging/arch-labwc/smoke-fractional-motion.py \
-  --binary /path/to/labwc --output /tmp/wfde-fractional-motion \
+  --binary /path/to/labwc --output /tmp/intide-fractional-motion \
   --renderer gles2 --render-node /dev/dri/renderD128 \
   --scale 1.75 --transform 270 --actions motion --steps 48
 ```
@@ -144,7 +144,7 @@ source tree; `xkbcommon` development files are also needed for the helper.
 
 ## Original pkg16 baseline
 
-Installed/extracted labwc-wfde 0.20.2-16 binary SHA-256:
+Installed/extracted labwc-intide 0.20.2-16 binary SHA-256:
 
 ```text
 95ab38dc8be19302079f1adf8d55d2316d744b288d79324d6edfa6ed9b59fa61
@@ -163,14 +163,14 @@ checkerboard resampling and position-dependent outline widths. Scene conversion
 uses independently rounded endpoints, so a 401-logical-pixel surface at scale 1.5
 can alternate between 601 and 602 physical pixels after a one-logical-pixel move.
 
-Baseline evidence: `/tmp/wfde-fractional-baseline-final/` contains `pixman.log`,
+Baseline evidence: `/tmp/intide-fractional-baseline-final/` contains `pixman.log`,
 `gles2.log`, `near2.log`, and per-run screenshots, protocol metadata and
 `results.json`. These temporary artifacts are evidence from this development
 machine, not package dependencies.
 
 ## Final pkg17 validation
 
-Frozen stage: `/tmp/wfde-frac17.DuPP4H`. Exact build/runtime commands, renderer logs,
+Frozen stage: `/tmp/intide-frac17.DuPP4H`. Exact build/runtime commands, renderer logs,
 raw captures, result JSONs, hashes and cleanup evidence are indexed by
 `v/REPORT.md` and `v/COMMANDS.md` there. The final patch SHA-256 is
 `7b50b030102fce9898b29a281681460d801620fd23ba0c1ad14627d2fbffdc3c`.
@@ -210,15 +210,15 @@ had no remaining findings. Source equivalence to the frozen reviewed tree passed
 Final archive SHA-256:
 
 ```text
-9770c8c7e707cc5f0f002e0cfe4d1776ded6f42f512b95012ff0a0908f7e7482  labwc-wfde-0.20.2-17-x86_64.pkg.tar.zst
-1df88ebf97620f1025a23065c154f934684ded40fd611ad22a01e3e793cebda1  labwc-wfde-0.20.2-17.src.tar.gz
+9770c8c7e707cc5f0f002e0cfe4d1776ded6f42f512b95012ff0a0908f7e7482  labwc-intide-0.20.2-17-x86_64.pkg.tar.zst
+1df88ebf97620f1025a23065c154f934684ded40fd611ad22a01e3e793cebda1  labwc-intide-0.20.2-17.src.tar.gz
 ```
 
 Validation used read-only-host namespaces, private session/configuration/runtime
 and an AMD Radeon 780M render node; no installation, desktop restart or host input
 was performed. Zero test processes or sockets remained. Physical-display/scanout,
 other GPUs, Vulkan/HDR and performance are **not certified**. In particular the
-AMD DCC workaround's extra submission cost is unmeasured. Broad WFDE Python/UI
+AMD DCC workaround's extra submission cost is unmeasured. Broad Intide Python/UI
 checks were not rerun for pkgrel 17: no shell production code changed. Its helper
 emitted a `$srcdir` reference warning; that helper is removed in pkgrel 18.
 Standalone source verification passed.
@@ -239,11 +239,11 @@ AMD GLES validation passed the full 7,170-capture matrix, 60 stationary 150% cas
 96 transformed-motion actions with 12 exact partial/full comparisons, native frames,
 animations and exit stacking. The isolated labwc Python suite passed 49 tests;
 static removal review had no findings. Exact commands and limits:
-`/tmp/wfde-noinsp18.mqwZLH/v/REPORT.md`.
+`/tmp/intide-noinsp18.mqwZLH/v/REPORT.md`.
 
 ```text
-279ea665c8be43580cf18e26ba4acf3328935ffa8da44cdf82f13c0489361868  labwc-wfde-0.20.2-18-x86_64.pkg.tar.zst
-4bf8e65dbbbff7c595f0f31dee3e93c1a9fe2d96d6062cbdb5910ba2337bbf1c  labwc-wfde-0.20.2-18.src.tar.gz
+279ea665c8be43580cf18e26ba4acf3328935ffa8da44cdf82f13c0489361868  labwc-intide-0.20.2-18-x86_64.pkg.tar.zst
+4bf8e65dbbbff7c595f0f31dee3e93c1a9fe2d96d6062cbdb5910ba2337bbf1c  labwc-intide-0.20.2-18.src.tar.gz
 ```
 
 The archive has no inspector code, payload or dependencies. Its `.BUILDINFO` can

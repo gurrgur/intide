@@ -46,11 +46,11 @@ EMPTY=
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
             (tmp / "backend").touch()
-            launcher = (ROOT / "bin/wfde-session").read_text()
-            for token, value in {"wfde_config_backend": "backend", "qt6_plugindir": "plugins",
+            launcher = (ROOT / "bin/intide-session").read_text()
+            for token, value in {"intide_config_backend": "backend", "qt6_plugindir": "plugins",
                                  "union_styledir": "styles", "datadir": "data", "libexecdir": "libexec"}.items():
                 launcher = launcher.replace(f"@{token}@", str(tmp / value))
-            (tmp / "wfde-session").write_text(launcher)
+            (tmp / "intide-session").write_text(launcher)
             (tmp / "libexec").mkdir()
             fake_helper(tmp / "libexec", lifetime_probe='printf "<%s> <%s> <%s>\\n" "$QT_STYLE_OVERRIDE" '
                                                          '"$UNION_STYLE_NAME" "$QT_QUICK_CONTROLS_STYLE"; exit 0')
@@ -58,32 +58,32 @@ EMPTY=
             for name, script in commands.items():
                 (tmp / name).write_text(script)
                 (tmp / name).chmod(0o755)
-            (tmp / "wfde").mkdir()
+            (tmp / "intide").mkdir()
             (tmp / "data/labwc").mkdir(parents=True)
             for name in ("rc.xml", "autostart"):
                 (tmp / "data/labwc" / name).touch()
-            (tmp / "wfde/environment").write_text("QT_STYLE_OVERRIDE=fusion\nUNION_STYLE_NAME=breeze\n"
+            (tmp / "intide/environment").write_text("QT_STYLE_OVERRIDE=fusion\nUNION_STYLE_NAME=breeze\n"
                                                    "QT_QUICK_CONTROLS_STYLE=Basic\n")
             env = {"PATH": f"{tmp}:/usr/bin:/bin", "LOG": str(tmp / "log"), "DBUS_SESSION_BUS_ADDRESS": "unused",
                    "XDG_CONFIG_HOME": str(tmp), "QT_STYLE_OVERRIDE": "windows", "UNION_STYLE_NAME": "other",
                    "QT_QUICK_CONTROLS_STYLE": "Basic"}
 
             def run():
-                return subprocess.run(["sh", str(tmp / "wfde-session")], env=env, capture_output=True,
+                return subprocess.run(["sh", str(tmp / "intide-session")], env=env, capture_output=True,
                                       text=True, check=True).stdout.strip()
 
             self.assertEqual(run(), "<> <> <>")
             for path in ("plugins/styles/UnionWidgetsStyle.so", "styles/breeze/contents/css/style.css",
-                         "styles/wfde-win11/contents/css/style.css"):
+                         "styles/intide-win11/contents/css/style.css"):
                 file = tmp / path
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.touch()
-            self.assertEqual(run(), "<union> <wfde-win11> <org.kde.union>")
-            (tmp / "plugins/styles/libwfde-union.so").touch()
-            self.assertEqual(run(), "<wfde-union> <wfde-win11> <org.kde.union>")
+            self.assertEqual(run(), "<union> <intide-win11> <org.kde.union>")
+            (tmp / "plugins/styles/libintide-union.so").touch()
+            self.assertEqual(run(), "<intide-union> <intide-win11> <org.kde.union>")
 
     def test_refuses_labwc_session_policy(self):
-        names = ["WFDE_LABWC_CONFIG", "LABWC_PID", "LABWC_CONFIG_DIR", "XDG_SESSION_ID"]
+        names = ["INTIDE_LABWC_CONFIG", "LABWC_PID", "LABWC_CONFIG_DIR", "XDG_SESSION_ID"]
         variables, warnings = session_env("\n".join(f"{name}=override" for name in names), {})
         self.assertEqual(variables, [])
         self.assertEqual(len(warnings), len(names))
@@ -96,7 +96,7 @@ EMPTY=
                 f"A='it''s'\nB=$(touch {marker})\nC=`touch {marker}`; touch {marker}\n"
                 f"D=\"double \\\"quoted\\\"\"\nE=tab\there\n")
             script = (f'out=$({helper()} session-env "$1") && eval "$out"; '
-                      'printf "%s\\n" "$A" "$B" "$C" "$D" "$E" "$WFDE_SESSION_VARS"')
+                      'printf "%s\\n" "$A" "$B" "$C" "$D" "$E" "$INTIDE_SESSION_VARS"')
             result = subprocess.run(["sh", "-c", script, "sh", str(env_file)], cwd=ROOT, capture_output=True,
                                     text=True, check=True)
             self.assertFalse(marker.exists(), "values must never be executed")
@@ -109,7 +109,7 @@ EMPTY=
     def test_missing_file_exports_nothing(self):
         result = subprocess.run([helper(), "session-env", "/nonexistent/environment"],
                                 cwd=ROOT, capture_output=True, text=True, check=True)
-        self.assertEqual(result.stdout.strip(), "export WFDE_SESSION_VARS=''")
+        self.assertEqual(result.stdout.strip(), "export INTIDE_SESSION_VARS=''")
         self.assertEqual(result.stderr, "")
 
     def test_session_start_imports_each_variable_once(self):
@@ -127,8 +127,8 @@ EMPTY=
                 (bin_dir / name).write_text(body)
                 (bin_dir / name).chmod(0o755)
             env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "LOG": str(log),
-                   "QT_QPA_PLATFORM": "wayland", "WFDE_SESSION_VARS": "QT_QPA_PLATFORM WLR_RENDERER"}
-            result = subprocess.run(["sh", str(ROOT / "session/wfde-session-start")], env=env,
+                   "QT_QPA_PLATFORM": "wayland", "INTIDE_SESSION_VARS": "QT_QPA_PLATFORM WLR_RENDERER"}
+            result = subprocess.run(["sh", str(ROOT / "session/intide-session-start")], env=env,
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             calls = log.read_text().splitlines()
@@ -138,7 +138,7 @@ EMPTY=
             self.assertIn("QT_STYLE_OVERRIDE", imported)
             self.assertIn("UNION_STYLE_NAME", imported)
             self.assertIn("QT_QUICK_CONTROLS_STYLE", imported)
-            self.assertEqual(calls[-1], "--user start wfde-session.target")
+            self.assertEqual(calls[-1], "--user start intide-session.target")
 
 
 if __name__ == "__main__":

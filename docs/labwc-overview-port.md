@@ -1,6 +1,6 @@
 # Native labwc overview
 
-WFDE's Task View is a port of its former Wayfire overview plugin into the
+Intide's Task View is a port of its former Wayfire overview plugin into the
 private labwc fork. The packaged implementation is `packaging/arch-labwc/0011-overview.patch`.
 
 ## Ownership and behavior
@@ -11,7 +11,7 @@ metadata alone. No GTK screenshot grid, synthetic keyboard input or global
 libinput daemon is involved.
 
 - `ToggleOverview` opens on the pointer output or closes the existing overview.
-  WFDE seeds Super+W and Super+Tab only after the running compositor advertises
+  Intide seeds Super+W and Super+Tab only after the running compositor advertises
   support, and does not overwrite conflicting/custom bindings.
 - Live decorated window snapshots spread into a workspace card; neighboring
   desktop cards peek in. The backdrop is a solid surface color from the active
@@ -102,14 +102,14 @@ The private native XML contract is:
 ```
 
 `fingers` accepts 2–5. All other fields are booleans. Defaults match the example;
-WFDE does not write behavioral defaults over existing preferences. Settings →
+Intide does not write behavioral defaults over existing preferences. Settings →
 System → Multitasking exposes enable plus the five behavioral controls only when
 the running compositor implements them. Palette/geometry follow the theme;
 physics remain internal rather than becoming another settings page.
 
-`native/protocols/wfde-overview-v1.xml` advertises implemented/enabled flags and
-accepts tokenized, output-specific toggle requests. `wfde-labwc-helper` bridges
-these to `wfde/overview-toggle` JSON. Requests receive acceptance or an explicit
+`native/protocols/intide-overview-v1.xml` advertises implemented/enabled flags and
+accepts tokenized, output-specific toggle requests. `intide-labwc-helper` bridges
+these to `intide/overview-toggle` JSON. Requests receive acceptance or an explicit
 error and are never replayed after disconnect/timeout. The compositor applies
 session-lock, input-inhibition and privileged-interface policy. No geometry,
 workspace metadata, arbitrary actions or taskbar preview API is added.
@@ -138,7 +138,7 @@ libinput swipes or touch, so deterministic tests exercise the real gesture/touch
 handlers with fake wlroots events, separately from live pointer/keyboard tests.
 Package checks also cover pure gesture physics and pathological layout bounds.
 
-Final release checks: 225 discovered WFDE tests (219 pass, 6 skip), 15/15 WFDE
+Final release checks: 225 discovered Intide tests (219 pass, 6 skip), 15/15 Intide
 Meson tests, 12/12 compositor Meson tests and package layout/gesture/handler checks
 pass. Both package builds pass. The clean-built, stripped compositor package
 passes 18/18 smoke cases on Pixman and 18/18 on GLES2. Proxy checks pass Pixman

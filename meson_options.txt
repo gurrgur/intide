@@ -1,2 +1,2 @@
 option('systemd_user_unit_dir', type: 'string', value: '', description: 'systemd user unit directory (default: <prefix>/lib/systemd/user)')
-option('polkit_agent', type: 'string', value: '/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1', description: 'Polkit authentication agent started by wfde-polkit-agent.service')
+option('polkit_agent', type: 'string', value: '/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1', description: 'Polkit authentication agent started by intide-polkit-agent.service')

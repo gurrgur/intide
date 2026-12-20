@@ -1,9 +1,9 @@
-/* wfde shell — Windows 11 look. Colors come from shell-dark.css /
+/* intide shell — Windows 11 look. Colors come from shell-dark.css /
  * shell-light.css (CSS custom properties), accents from libadwaita. */
 
-window.wfde-surface {
+window.intide-surface {
   background: none;
-  color: var(--wfde-fg);
+  color: var(--intide-fg);
 }
 
 window.flyout-surface {
@@ -21,10 +21,10 @@ window.flyout-surface {
  * ("> *:not(popover)"), inside the button's transparent padding. */
 
 .taskbar {
-  background-color: var(--wfde-taskbar-bg);
+  background-color: var(--intide-taskbar-bg);
   /* faint sheen at the top edge */
   background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.035), transparent 60%);
-  box-shadow: inset 0 1px var(--wfde-taskbar-border);
+  box-shadow: inset 0 1px var(--intide-taskbar-border);
   padding: 0;
   min-height: 40px;
 }
@@ -39,7 +39,7 @@ window.flyout-surface {
   padding: 2px 1px;
   min-height: 0;
   min-width: 0;
-  color: var(--wfde-fg);
+  color: var(--intide-fg);
 }
 
 /* the visible part */
@@ -52,12 +52,12 @@ window.flyout-surface {
 }
 
 .taskbar-button:hover > *:not(popover), .task.hover > overlay, .tray-chevron > button:hover > *:not(popover) {
-  background-color: var(--wfde-hover);
-  box-shadow: inset 0 1px var(--wfde-card-border);
+  background-color: var(--intide-hover);
+  box-shadow: inset 0 1px var(--intide-card-border);
 }
 
 .taskbar-button:active > *:not(popover), .task:active > overlay, .tray-chevron > button:active > *:not(popover) {
-  background-color: var(--wfde-press);
+  background-color: var(--intide-press);
 }
 
 .start-button {
@@ -99,7 +99,7 @@ window.flyout-surface {
 /* The focused app's tile is tinted with the accent color. */
 .task.active > overlay {
   background-color: color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
-  box-shadow: inset 0 1px var(--wfde-card-border);
+  box-shadow: inset 0 1px var(--intide-card-border);
 }
 
 .task.active.hover > overlay {
@@ -139,7 +139,7 @@ window.flyout-surface {
 
 .task.running .pill {
   min-width: 4px;
-  background-color: var(--wfde-pill);
+  background-color: var(--intide-pill);
 }
 
 .task.running.multiple .pill {
@@ -196,7 +196,7 @@ window.flyout-surface {
 }
 
 .clock .clock-date {
-  color: var(--wfde-fg-dim);
+  color: var(--intide-fg-dim);
 }
 
 .notif-badge {
@@ -221,7 +221,7 @@ window.flyout-surface {
   min-height: 40px;
   padding: 0;
   margin: 0 0 0 4px;
-  background-image: linear-gradient(to right, var(--wfde-border) 1px, transparent 1px);
+  background-image: linear-gradient(to right, var(--intide-border) 1px, transparent 1px);
   background-size: 1px 24px;
   background-position: left center;
   background-repeat: no-repeat;
@@ -229,16 +229,16 @@ window.flyout-surface {
 }
 
 .show-desktop:hover {
-  background-color: var(--wfde-hover);
+  background-color: var(--intide-hover);
 }
 
 /* --------------------------------------------------------------- flyouts */
 
 .flyout {
-  background: var(--wfde-flyout-bg);
-  color: var(--wfde-fg);
+  background: var(--intide-flyout-bg);
+  color: var(--intide-fg);
   border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 24px var(--wfde-shadow);
+  box-shadow: 0 0 0 1px var(--intide-border), 0 8px 24px var(--intide-shadow);
   margin: 12px;
 }
 
@@ -265,7 +265,7 @@ window.flyout-surface {
 }
 
 .flyout button.flat:hover {
-  background: var(--wfde-hover);
+  background: var(--intide-hover);
 }
 
 .flyout entry, .flyout passwordentry {
@@ -285,8 +285,8 @@ window.flyout-surface {
 .start-search {
   min-height: 34px;
   border-radius: 18px;
-  background: var(--wfde-search-bg);
-  box-shadow: inset 0 0 0 1px var(--wfde-control-border), inset 0 -2px var(--accent-bg-color);
+  background: var(--intide-search-bg);
+  box-shadow: inset 0 0 0 1px var(--intide-control-border), inset 0 -2px var(--accent-bg-color);
   padding: 0 12px;
 }
 
@@ -297,7 +297,7 @@ window.flyout-surface {
 .start-apps {
   min-width: 250px;
   padding-right: 12px;
-  box-shadow: inset -1px 0 var(--wfde-border);
+  box-shadow: inset -1px 0 var(--intide-border);
 }
 
 .start-heading {
@@ -324,7 +324,7 @@ window.flyout-surface {
 }
 
 .letter-overlay {
-  background: var(--wfde-flyout-bg);
+  background: var(--intide-flyout-bg);
 }
 
 .letter-grid button.letter {
@@ -342,8 +342,8 @@ window.flyout-surface {
 }
 
 .start-footer {
-  background: var(--wfde-flyout-footer);
-  box-shadow: inset 0 1px var(--wfde-border);
+  background: var(--intide-flyout-footer);
+  box-shadow: inset 0 1px var(--intide-border);
   border-radius: 0 0 8px 8px;
   padding: 10px 36px;
   min-height: 44px;
@@ -357,7 +357,7 @@ window.flyout-surface {
 }
 
 .start-footer .user-button > button:hover {
-  background: var(--wfde-hover);
+  background: var(--intide-hover);
 }
 
 .avatar {
@@ -381,15 +381,15 @@ window.flyout-surface {
 }
 
 .results-list row:selected {
-  background: var(--wfde-active);
-  color: var(--wfde-fg);
+  background: var(--intide-active);
+  color: var(--intide-fg);
   box-shadow: inset 3px 0 var(--accent-bg-color);
 }
 
 .start-preview {
-  background: var(--wfde-card-bg);
+  background: var(--intide-card-bg);
   border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--wfde-card-border);
+  box-shadow: inset 0 0 0 1px var(--intide-card-border);
   padding: 12px;
 }
 
@@ -409,12 +409,12 @@ window.flyout-surface {
 }
 
 .qs-tile button {
-  background: var(--wfde-control);
-  box-shadow: inset 0 0 0 1px var(--wfde-control-border);
+  background: var(--intide-control);
+  box-shadow: inset 0 0 0 1px var(--intide-control-border);
   border-radius: 6px;
   min-height: 48px;
   padding: 0;
-  color: var(--wfde-fg);
+  color: var(--intide-fg);
 }
 
 .qs-tile.split .qs-toggle {
@@ -450,8 +450,8 @@ window.flyout-surface {
 }
 
 .qs-footer {
-  background: var(--wfde-flyout-footer);
-  box-shadow: inset 0 1px var(--wfde-border);
+  background: var(--intide-flyout-footer);
+  box-shadow: inset 0 1px var(--intide-border);
   border-radius: 0 0 8px 8px;
   padding: 6px 16px;
   min-height: 48px;
@@ -459,7 +459,7 @@ window.flyout-surface {
 
 .qs-media {
   padding: 16px 20px;
-  box-shadow: inset 0 -1px var(--wfde-border);
+  box-shadow: inset 0 -1px var(--intide-border);
 }
 
 .qs-media .art {
@@ -481,12 +481,12 @@ window.flyout-surface {
 }
 
 .qs-row.active {
-  background: var(--wfde-active);
+  background: var(--intide-active);
 }
 
 .qs-expand {
   padding: 8px 10px 12px 38px;
-  background: var(--wfde-card-bg);
+  background: var(--intide-card-bg);
   border-radius: 0 0 4px 4px;
 }
 
@@ -511,9 +511,9 @@ window.flyout-surface {
 }
 
 .flyout-card {
-  background: var(--wfde-flyout-bg);
+  background: var(--intide-flyout-bg);
   border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 24px var(--wfde-shadow);
+  box-shadow: 0 0 0 1px var(--intide-border), 0 8px 24px var(--intide-shadow);
 }
 
 .notification-center {
@@ -542,19 +542,19 @@ window.flyout-surface {
   padding: 12px 16px;
   font-weight: 600;
   border-radius: 8px 8px 0 0;
-  box-shadow: inset 0 -1px var(--wfde-border);
+  box-shadow: inset 0 -1px var(--intide-border);
 }
 
 .notification {
-  background: var(--wfde-card-bg);
+  background: var(--intide-card-bg);
   border-radius: 8px;
-  box-shadow: inset 0 0 0 1px var(--wfde-card-border);
+  box-shadow: inset 0 0 0 1px var(--intide-card-border);
   padding: 10px 12px 12px 12px;
 }
 
 .notification .header .app-name, .notification .header .time {
   font-size: 0.8em;
-  color: var(--wfde-fg-dim);
+  color: var(--intide-fg-dim);
 }
 
 .notification .header button.close {
@@ -573,12 +573,12 @@ window.flyout-surface {
 }
 
 .notification.critical {
-  box-shadow: inset 0 0 0 1px var(--wfde-card-border), inset 3px 0 var(--error-bg-color);
+  box-shadow: inset 0 0 0 1px var(--intide-card-border), inset 3px 0 var(--error-bg-color);
 }
 
 .banner .notification {
-  background: var(--wfde-flyout-bg);
-  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 24px var(--wfde-shadow);
+  background: var(--intide-flyout-bg);
+  box-shadow: 0 0 0 1px var(--intide-border), 0 8px 24px var(--intide-shadow);
   min-width: 340px;
   margin: 12px;
 }
@@ -596,39 +596,39 @@ window.flyout-surface {
 
 /* menus (popovers) */
 
-popover.wfde-menu > contents {
-  background: var(--wfde-flyout-bg);
-  color: var(--wfde-fg);
+popover.intide-menu > contents {
+  background: var(--intide-flyout-bg);
+  color: var(--intide-fg);
   border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--wfde-border), 0 8px 16px var(--wfde-shadow);
+  box-shadow: 0 0 0 1px var(--intide-border), 0 8px 16px var(--intide-shadow);
   padding: 4px;
 }
 
-popover.wfde-menu .menu-item {
+popover.intide-menu .menu-item {
   border-radius: 4px;
   padding: 6px 12px;
   min-height: 28px;
   font-weight: normal;
 }
 
-popover.wfde-menu .context-menu {
+popover.intide-menu .context-menu {
   min-width: 220px;
 }
 
-popover.wfde-menu .context-menu separator {
+popover.intide-menu .context-menu separator {
   margin: 4px 8px;
 }
 
-popover.wfde-menu .menu-title {
+popover.intide-menu .menu-title {
   font-weight: 600;
   margin: 6px 12px 4px 12px;
 }
 
-popover.wfde-menu .menu-heading {
+popover.intide-menu .menu-heading {
   font-size: 0.8em;
   font-weight: 600;
   margin: 6px 12px 2px 12px;
-  color: var(--wfde-fg-dim);
+  color: var(--intide-fg-dim);
 }
 
 .tray-overflow flowboxchild {
@@ -660,9 +660,9 @@ popover.wfde-menu .menu-heading {
 /* OSD */
 
 .osd-pill {
-  background: var(--wfde-flyout-bg);
+  background: var(--intide-flyout-bg);
   border-radius: 24px;
-  box-shadow: 0 0 0 1px var(--wfde-border), 0 6px 16px var(--wfde-shadow);
+  box-shadow: 0 0 0 1px var(--intide-border), 0 6px 16px var(--intide-shadow);
   padding: 12px 20px;
   margin: 12px;
 }
@@ -675,7 +675,7 @@ popover.wfde-menu .menu-heading {
   min-height: 4px;
 }
 
-popover.wfde-menu button {
+popover.intide-menu button {
   font-weight: normal;
 }
 
@@ -704,8 +704,8 @@ popover.wfde-menu button {
 /* ---------------------------------------------------------- touch keyboard */
 
 .touch-keyboard-window {
-  background-color: var(--wfde-taskbar-bg);
-  box-shadow: inset 0 1px var(--wfde-taskbar-border);
+  background-color: var(--intide-taskbar-bg);
+  box-shadow: inset 0 1px var(--intide-taskbar-border);
 }
 
 .touch-keyboard {
@@ -713,20 +713,20 @@ popover.wfde-menu button {
 }
 
 .touch-key {
-  background-color: var(--wfde-control);
-  box-shadow: inset 0 0 0 1px var(--wfde-control-border);
+  background-color: var(--intide-control);
+  box-shadow: inset 0 0 0 1px var(--intide-control-border);
   border-radius: 6px;
   font-size: 16px;
 }
 
 .touch-key-special {
-  background-color: var(--wfde-card-bg);
-  color: var(--wfde-fg-dim);
+  background-color: var(--intide-card-bg);
+  color: var(--intide-fg-dim);
   font-size: 13px;
 }
 
 .touch-key.pressed {
-  background-color: var(--wfde-active);
+  background-color: var(--intide-active);
 }
 
 .touch-key.latched {

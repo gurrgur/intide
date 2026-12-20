@@ -18,7 +18,7 @@
 
 /*
  * Win11 caption metrics for the app icon: 16px, 8px from the frame edge and
- * 8px before the title. Used with independent glyph sizes (WFDE themes).
+ * 8px before the title. Used with independent glyph sizes (Intide themes).
  */
 #define APP_ICON_SIZE 16
 #define APP_ICON_MARGIN 8

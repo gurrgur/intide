@@ -10,13 +10,13 @@ bash -n "$prepare"
 source "$checkout/packaging/ubuntu/lib.sh"
 ver=$(labwc_version "$checkout")
 upstream=${ver%-*}
-orig=labwc-wfde_${upstream}.orig.tar.xz
+orig=labwc-intide_${upstream}.orig.tar.xz
 (umask 077; "$prepare" "$checkout" "$work/one" "$work/cache") > "$work/one.log"
 (umask 002; "$prepare" "$checkout" "$work/two" "$work/cache") > "$work/two.log"
 cmp "$work/one/$orig" "$work/two/$orig"
-tree=$work/one/labwc-wfde-$upstream
+tree=$work/one/labwc-intide-$upstream
 # The orig is only the pinned upstream archives: no debian/, fork patch or checks.
-! tar -tJf "$work/one/$orig" | grep -E '/debian/|wfde-tests'
+! tar -tJf "$work/one/$orig" | grep -E '/debian/|intide-tests'
 # The build copy of the changelog always packages the current PKGBUILD release.
 test "$(dpkg-parsechangelog -l "$tree/debian/changelog" -S Version)" = "$ver"
 # Compare ordered patch list and standalone check sources against the trusted Arch manifest.
@@ -32,7 +32,7 @@ done > "$work/expected-series"
 cmp "$work/expected-series" "$tree/debian/patches/series"
 for entry in "${source[@]}"; do
     if [[ $entry == test-* ]]; then
-        cmp "$checkout/packaging/arch-labwc/$entry" "$tree/debian/wfde-tests/$entry"
+        cmp "$checkout/packaging/arch-labwc/$entry" "$tree/debian/intide-tests/$entry"
     fi
 done
 while read -r patch; do

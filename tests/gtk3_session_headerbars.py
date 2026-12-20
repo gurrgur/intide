@@ -2,7 +2,7 @@
 
 gtk3-session.css on adw-gtk3: title-only headerbars (e.g. Mousepad) shrink to
 windeco's 30px title bar; headerbars with app controls and libhandy's (Eye of
-GNOME) keep their native height; dialogs get WFDE's caption buttons.
+GNOME) keep their native height; dialogs get Intide's caption buttons.
 """
 import os
 from pathlib import Path
@@ -12,8 +12,8 @@ import unittest
 if os.environ.get("GDK_BACKEND") != "broadway":
     raise SystemExit("requires isolated GTK3 Broadway display")
 
-# Keep the user's own GTK stylesheet (which may import WFDE's) out of the test.
-CONFIG = tempfile.TemporaryDirectory(prefix="wfde-gtk3-test-")
+# Keep the user's own GTK stylesheet (which may import Intide's) out of the test.
+CONFIG = tempfile.TemporaryDirectory(prefix="intide-gtk3-test-")
 os.environ["XDG_CONFIG_HOME"] = CONFIG.name
 
 import gi  # noqa: E402
@@ -54,7 +54,7 @@ class HeaderbarTest(unittest.TestCase):
         cls.provider.load_from_path(str(CSS))
 
     def build(self, styled, make):
-        """Lay out a fresh window from make(), with or without WFDE's stylesheet."""
+        """Lay out a fresh window from make(), with or without Intide's stylesheet."""
         screen = Gdk.Screen.get_default()
         if styled:
             Gtk.StyleContext.add_provider_for_screen(screen, self.provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)

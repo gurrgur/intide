@@ -7,7 +7,7 @@
 struct wlr_surface;
 struct wlr_text_input_v3;
 
-/* wfde-osk-v1: tells the touch keyboard when a tap focused a text field. */
+/* intide-osk-v1: tells the touch keyboard when a tap focused a text field. */
 void osk_control_init(void);
 void osk_control_finish(void);
 /* Whether a touch keyboard is listening: text-inputs get focus then */
