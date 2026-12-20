@@ -1,0 +1,198 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="908" viewBox="0 0 1200 908">
+<title>Intide — four desktop identities and start menu icons</title>
+<rect x="0" y="0" width="1200" height="908" rx="0" fill="#f7f8fa"/>
+<text x="32" y="54" font-family="Adwaita Sans, sans-serif" font-size="34" font-weight="750" fill="#181c23">Intide</text>
+<text x="154" y="53" font-family="Adwaita Sans, sans-serif" font-size="18" font-weight="500" fill="#181c23">Desktop identities</text>
+<text x="896" y="51" font-family="Adwaita Sans, sans-serif" font-size="15" font-weight="500" fill="#181c23">Start menu   /   24 px color   +   16 px mono</text>
+<g transform="translate(0 88) scale(1)">
+<rect x="0" y="0" width="600" height="410" rx="0" fill="#072e3e"/>
+<text x="32" y="44" font-family="Adwaita Sans, sans-serif" font-size="18" font-weight="700" fill="#f3fffb">01    Breaker</text>
+<text x="32" y="68" font-family="Adwaita Sans, sans-serif" font-size="15" font-weight="500" fill="#f3fffb">Sun over a curling wave</text>
+<g transform="translate(86 131) scale(4.5)">
+<path fill="#ffae62" d="M4 13A8 8 0 1 1 20 10Q16 6 10 10Q7 12.5 4 13"/>
+<path fill="#57e2cb" d="M1 15C10 17 11 6 20 12C14 11 15 18 23 14C19 24 6 25 1 15"/>
+</g>
+<g transform="translate(218 153) scale(2)">
+<path fill="none" stroke="#f3fffb" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" d="M4 16V38M16 38V16M16 26C16 12 36 11 36 25V38M49 7V30Q49 40 57 37M49 16H56M70 16V38M103 4V38M103 27A11 11 0 1 1 81 27A11 11 0 1 1 103 27M135 35C129 42 114 39 114 27C114 13 135 11 135 26H115"/>
+<circle cx="4" cy="4" r="4.2" fill="#ffae62"/>
+<circle cx="70" cy="4" r="4.2" fill="#f3fffb"/>
+</g>
+<g transform="translate(32 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#181c23"/>
+<g transform="translate(14 11) scale(1)">
+<path fill="#ffae62" d="M4 13A8 8 0 1 1 20 10Q16 6 10 10Q7 12.5 4 13"/>
+<path fill="#57e2cb" d="M1 15C10 17 11 6 20 12C14 11 15 18 23 14C19 24 6 25 1 15"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<path fill="#f7f8fa" d="M4 13A8 8 0 1 1 20 10Q16 6 10 10Q7 12.5 4 13"/>
+<path fill="#f7f8fa" d="M1 15C10 17 11 6 20 12C14 11 15 18 23 14C19 24 6 25 1 15"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#f7f8fa" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#f7f8fa">12:36</text>
+</g>
+<g transform="translate(308 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#f7f8fa"/>
+<g transform="translate(14 11) scale(1)">
+<path fill="#cc4a18" d="M4 13A8 8 0 1 1 20 10Q16 6 10 10Q7 12.5 4 13"/>
+<path fill="#007e80" d="M1 15C10 17 11 6 20 12C14 11 15 18 23 14C19 24 6 25 1 15"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<path fill="#181c23" d="M4 13A8 8 0 1 1 20 10Q16 6 10 10Q7 12.5 4 13"/>
+<path fill="#181c23" d="M1 15C10 17 11 6 20 12C14 11 15 18 23 14C19 24 6 25 1 15"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#181c23" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#181c23">12:36</text>
+</g>
+</g>
+<g transform="translate(600 88) scale(1)">
+<rect x="0" y="0" width="600" height="410" rx="0" fill="#ffebc9"/>
+<text x="32" y="44" font-family="Adwaita Sans, sans-serif" font-size="18" font-weight="700" fill="#48201c">02    Andes</text>
+<text x="32" y="68" font-family="Adwaita Sans, sans-serif" font-size="15" font-weight="500" fill="#48201c">Stepped rays around a diamond</text>
+<g transform="translate(86 131) scale(4.5)">
+<path fill="#b8311c" d="M9 1H15V4H19V8H23V16H19V20H15V23H9V20H5V16H1V8H5V4H9ZM12 5 5 12 12 19 19 12Z"/>
+<path fill="#ed8310" d="M12 8 16 12 12 16 8 12Z"/>
+</g>
+<g transform="translate(218 155) scale(1.86)">
+<path fill="#48201c" d="M0 0H7V34H0ZM14 34V0H21L36 22V0H43V34H36L21 12V34ZM48 0H76V7H66V34H58V7H48ZM81 0H88V34H81ZM95 0H108A17 17 0 0 1 108 34H95ZM102 7V27H108A10 10 0 0 0 108 7ZM131 0H155V7H138V14H153V20H138V27H155V34H131Z"/>
+</g>
+<g transform="translate(32 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#181c23"/>
+<g transform="translate(14 11) scale(1)">
+<path fill="#ff7750" d="M9 1H15V4H19V8H23V16H19V20H15V23H9V20H5V16H1V8H5V4H9ZM12 5 5 12 12 19 19 12Z"/>
+<path fill="#ffbe47" d="M12 8 16 12 12 16 8 12Z"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<path fill="#f7f8fa" d="M9 1H15V4H19V8H23V16H19V20H15V23H9V20H5V16H1V8H5V4H9ZM12 5 5 12 12 19 19 12Z"/>
+<path fill="#f7f8fa" d="M12 8 16 12 12 16 8 12Z"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#f7f8fa" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#f7f8fa">12:36</text>
+</g>
+<g transform="translate(308 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#f7f8fa"/>
+<g transform="translate(14 11) scale(1)">
+<path fill="#b8311c" d="M9 1H15V4H19V8H23V16H19V20H15V23H9V20H5V16H1V8H5V4H9ZM12 5 5 12 12 19 19 12Z"/>
+<path fill="#ed8310" d="M12 8 16 12 12 16 8 12Z"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<path fill="#181c23" d="M9 1H15V4H19V8H23V16H19V20H15V23H9V20H5V16H1V8H5V4H9ZM12 5 5 12 12 19 19 12Z"/>
+<path fill="#181c23" d="M12 8 16 12 12 16 8 12Z"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#181c23" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#181c23">12:36</text>
+</g>
+</g>
+<g transform="translate(0 498) scale(1)">
+<rect x="0" y="0" width="600" height="410" rx="0" fill="#e6e1ff"/>
+<text x="32" y="44" font-family="Adwaita Sans, sans-serif" font-size="18" font-weight="700" fill="#251654">03    Echo</text>
+<text x="32" y="68" font-family="Adwaita Sans, sans-serif" font-size="15" font-weight="500" fill="#251654">One sun, two ripples</text>
+<g transform="translate(86 131) scale(4.5)">
+<circle cx="12" cy="5" r="3.5" fill="#ed4c45"/>
+<path fill="#6036c8" d="M1 9H5V12A7 7 0 0 0 19 12V9H23V12A11 11 0 0 1 1 12ZM7 11H17V12A5 5 0 0 1 7 12Z"/>
+</g>
+<g transform="translate(218 153) scale(2)">
+<path fill="none" stroke="#251654" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" d="M4 16V38M16 38V16M16 26C16 12 36 11 36 25V38M49 7V30Q49 40 57 37M49 16H56M70 16V38M103 4V38M103 27A11 11 0 1 1 81 27A11 11 0 1 1 103 27M135 35C129 42 114 39 114 27C114 13 135 11 135 26H115"/>
+<circle cx="4" cy="4" r="4.2" fill="#6036c8"/>
+<circle cx="70" cy="4" r="4.2" fill="#251654"/>
+</g>
+<g transform="translate(32 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#181c23"/>
+<g transform="translate(14 11) scale(1)">
+<circle cx="12" cy="5" r="3.5" fill="#ff847a"/>
+<path fill="#bca4ff" d="M1 9H5V12A7 7 0 0 0 19 12V9H23V12A11 11 0 0 1 1 12ZM7 11H17V12A5 5 0 0 1 7 12Z"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<circle cx="12" cy="5" r="3.5" fill="#f7f8fa"/>
+<path fill="#f7f8fa" d="M1 9H5V12A7 7 0 0 0 19 12V9H23V12A11 11 0 0 1 1 12ZM7 11H17V12A5 5 0 0 1 7 12Z"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#f7f8fa" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#f7f8fa">12:36</text>
+</g>
+<g transform="translate(308 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#f7f8fa"/>
+<g transform="translate(14 11) scale(1)">
+<circle cx="12" cy="5" r="3.5" fill="#ed4c45"/>
+<path fill="#6036c8" d="M1 9H5V12A7 7 0 0 0 19 12V9H23V12A11 11 0 0 1 1 12ZM7 11H17V12A5 5 0 0 1 7 12Z"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<circle cx="12" cy="5" r="3.5" fill="#181c23"/>
+<path fill="#181c23" d="M1 9H5V12A7 7 0 0 0 19 12V9H23V12A11 11 0 0 1 1 12ZM7 11H17V12A5 5 0 0 1 7 12Z"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#181c23" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#181c23">12:36</text>
+</g>
+</g>
+<g transform="translate(600 498) scale(1)">
+<rect x="0" y="0" width="600" height="410" rx="0" fill="#122f27"/>
+<text x="32" y="44" font-family="Adwaita Sans, sans-serif" font-size="18" font-weight="700" fill="#efffd6">04    Drift</text>
+<text x="32" y="68" font-family="Adwaita Sans, sans-serif" font-size="15" font-weight="500" fill="#efffd6">A sun dot over twin currents</text>
+<g transform="translate(86 131) scale(4.5)">
+<circle cx="6" cy="5" r="3.5" fill="#edfa7d"/>
+<path fill="#85e0a7" d="M3 11C10 13 13 1 22 5L20 11C13 8 10 19 1 16ZM3 19C11 20 13 10 21 14L19 20C13 17 10 26 3 19"/>
+</g>
+<g transform="translate(218 153) scale(2)">
+<path fill="none" stroke="#efffd6" stroke-width="7" stroke-linecap="square" stroke-linejoin="round" d="M4 16V38M16 38V16M16 26C16 12 36 11 36 25V38M49 7V30Q49 40 57 37M49 16H56M70 16V38M103 4V38M103 27A11 11 0 1 1 81 27A11 11 0 1 1 103 27M135 35C129 42 114 39 114 27C114 13 135 11 135 26H115"/>
+<circle cx="4" cy="4" r="4.2" fill="#edfa7d"/>
+<circle cx="70" cy="4" r="4.2" fill="#efffd6"/>
+</g>
+<g transform="translate(32 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#181c23"/>
+<g transform="translate(14 11) scale(1)">
+<circle cx="6" cy="5" r="3.5" fill="#edfa7d"/>
+<path fill="#85e0a7" d="M3 11C10 13 13 1 22 5L20 11C13 8 10 19 1 16ZM3 19C11 20 13 10 21 14L19 20C13 17 10 26 3 19"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<circle cx="6" cy="5" r="3.5" fill="#f7f8fa"/>
+<path fill="#f7f8fa" d="M3 11C10 13 13 1 22 5L20 11C13 8 10 19 1 16ZM3 19C11 20 13 10 21 14L19 20C13 17 10 26 3 19"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#f7f8fa" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#f7f8fa">12:36</text>
+</g>
+<g transform="translate(308 332) scale(1)">
+<rect x="0" y="0" width="260" height="46" rx="9" fill="#f7f8fa"/>
+<g transform="translate(14 11) scale(1)">
+<circle cx="6" cy="5" r="3.5" fill="#aa6100"/>
+<path fill="#167350" d="M3 11C10 13 13 1 22 5L20 11C13 8 10 19 1 16ZM3 19C11 20 13 10 21 14L19 20C13 17 10 26 3 19"/>
+</g>
+<g transform="translate(54 15) scale(0.6666666666666666)">
+<circle cx="6" cy="5" r="3.5" fill="#181c23"/>
+<path fill="#181c23" d="M3 11C10 13 13 1 22 5L20 11C13 8 10 19 1 16ZM3 19C11 20 13 10 21 14L19 20C13 17 10 26 3 19"/>
+</g>
+<rect x="85" y="10" width="1" height="26" rx="0" fill="#848891"/>
+<g fill="none" stroke="#181c23" stroke-width="1.6" stroke-linejoin="round">
+<path d="M103 16h6l3 3h8v12h-17zM137 16h18v15h-18zM140 20l3 3-3 3m5 0h6"/>
+<path d="M182 21q7-7 14 0m-11 3q4-4 8 0m-5 3h2"/>
+</g>
+<text x="208" y="28" font-family="Adwaita Sans, sans-serif" font-size="14" font-weight="600" fill="#181c23">12:36</text>
+</g>
+</g>
+
+</svg>
