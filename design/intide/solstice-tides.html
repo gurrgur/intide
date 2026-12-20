@@ -28,7 +28,7 @@
   input[type=range] { width: clamp(100px, 13vw, 170px); cursor: ew-resize; }
   output { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--gold); }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
-  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
   .grid > * { margin: 0; padding: 15px 8px 18px; text-align: center; background: #202834; border-radius: 14px; border: 1px solid var(--line); }
   .grid button { touch-action: manipulation; }
   .grid button:is(:hover, :focus-visible) { background: #2a3039; border-color: var(--gold); }
@@ -42,12 +42,18 @@
   .sizes span { flex: 1; display: flex; align-items: center; justify-content: space-evenly; height: 38px; color: #151b22; background: #f7f8fb; }
   .sizes span + span { background: #0c1118; color: white; }
   footer { margin-top: 24px; }
-  @media (max-width: 880px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 790px) {
+    .grid:not(#moons) { grid-template-columns: 1fr; }
+    .grid:not(#moons) > * { display: grid; grid-template-columns: 84px 1fr; text-align: left; align-items: center; }
+    .grid:not(#moons) > * > svg { grid-row: span 3; }
+    .grid:not(#moons) .sizes { margin: 8px 0 0; }
+  }
   @media (max-width: 520px) {
     main { padding: 20px 12px; }
     .grid { gap: 8px; }
     .sizes { width: 100%; max-width: 144px; }
     .controls { gap: 12px; }
+    .controls > input[type=range] { width: 100%; }
     small { font-size: 12px; min-height: 2.9em; }
   }
   @media (max-width: 335px) { .grid { grid-template-columns: 1fr; } }
@@ -69,22 +75,31 @@
       <div><p>Intide · Start menu</p><h1>Solstice / Tides</h1></div>
     </div>
     <div class="controls">
-      <label><input id="reload" type="checkbox" checked> Reload Snap &amp; Silk</label>
+      <label><input id="reload" type="checkbox" checked> Reload Snap</label>
       <label><input id="sound" type="checkbox"> Click sound</label>
       <button id="preview">Preview all</button>
     </div>
   </header>
   <div class="bar">
     <div><h2>Hover &amp; click</h2><p id="instructions">Press, then keep the pointer still to try the reload.</p></div>
-    <label>Snap travel <input id="travel" type="range" min="15" max="100" value="42"><output for="travel">42%</output></label>
+    <label>Snap travel <input id="travel" type="range" min="15" max="100" value="65"><output for="travel">65%</output></label>
   </div>
   <div class="grid" id="actions"></div>
   <div class="bar">
-    <div><h2>Loading loops</h2><p>Glide timing · 24 and 16 px on light and dark</p></div>
-    <div class="controls">
+    <div><h2>Lunar loops</h2><p>One full cycle · 24 and 16 px on light and dark</p></div>
+    <div class="controls" id="moon-controls">
+      <label>Cycle <input id="moon-duration" type="range" min="2100" max="9000" step="100" value="4800"><output for="moon-duration">4.8s</output></label>
+      <button aria-controls="moons">Play</button>
+      <input type="range" min="0" max="1000" value="340" aria-label="Scrub lunar loops">
+    </div>
+  </div>
+  <div class="grid" id="moons"></div>
+  <div class="bar">
+    <h2>Reflection loops</h2>
+    <div class="controls" id="reflection-controls">
       <label>Cycle <input id="duration" type="range" min="1200" max="3600" step="100" value="2100"><output for="duration">2.1s</output></label>
-      <button id="play">Play</button>
-      <input id="time" type="range" min="0" max="1000" value="420" aria-label="Scrub loading loops">
+      <button aria-controls="loops">Play</button>
+      <input type="range" min="0" max="1000" value="420" aria-label="Scrub reflection loops">
     </div>
   </div>
   <div class="grid" id="loops"></div>
@@ -99,7 +114,7 @@
   const ease = x => (1 - Math.cos(pi * clamp(x))) / 2;
   const bell = x => Math.sin(pi * clamp(x)) ** 2;
   // Damped return, starting with zero velocity. Each end can follow at its own rate.
-  function settle(ms, rate, drag = .78) {
+  function settle(ms, rate, drag) {
     const x = Math.max(0, ms) / rate;
     return Math.exp(-drag * x) * (Math.cos(x) + drag * Math.sin(x));
   }
@@ -126,7 +141,7 @@
   }
 
   // Upper limb and elliptical terminator of a sphere. Phase 0 = full, 1 = new.
-  function moon({sun, orb}, lift, phase, side = 1) {
+  function moon({sun, orb}, lift, phase, side) {
     const r = 9.4 - 3.25 * lift;
     const w = r * Math.cos(pi * phase);
     sun.setAttribute('clip-path', 'url(#horizon)');
@@ -144,77 +159,28 @@
     sun.setAttribute('d', `M${a}A${r} ${r} 0 0 ${sweep} ${b}A${Math.abs(w)} ${r} ${angle * 180/pi} 0 ${w < 0 ? 1-sweep : sweep} ${a}Z`);
   }
 
-  function curve(a, b, y, height) {
-    let d = `M${a} ${y + height(0)}`;
-    for (let j = 1; j <= 20; j++) d += `L${a + (b-a)*j/20} ${y + height(j/20)}`;
-    return d;
-  }
   function split(a, b, y, u, size, offset = 0) {
     const x = a + (b-a)*u;
     return `M${a} ${y-offset}H${x-size}M${x+size} ${y+offset}H${b}`;
   }
-  function latch(mark, h, ms, silk) {
+  function snap({line}, h, ms) {
     bands.forEach(([a,b,y], i) => {
       const shift = (i ? 4 : -2.1) * h * travel.value / 100;
-      const t = ms - i * (silk ? 58 : 26);
-      const lead = settle(t, silk ? 72 : 43, .68);
-      const tail = settle(t, silk ? 105 : 57, .83);
-      const l = a + shift * (i ? lead : tail), r = b + shift * (i ? tail : lead);
-      const bend = silk ? (i ? -.62 : .62) * h * settle(t, 96) : 0;
-      mark.line(i, `M${l} ${y}Q${(l+r)/2} ${y+2*bend} ${r} ${y}`);
+      const t = ms - i * 36;
+      const lead = settle(t, 44, .34), tail = settle(t, 59, .42);
+      const left = a + shift * (i ? lead : tail), right = b + shift * (i ? tail : lead);
+      const bounce = (i ? .65 : -.45) * (bell(t/195) - .42 * bell((t-195)/170));
+      line(i, `M${left} ${y+bounce}H${right}`);
     });
   }
   function rise({sun, line}, h, ms) {
-    const dip = bell(ms / 290);
+    const dip = ms < 150 ? -1.85*h + (3.8 + 1.85*h) * ease(ms/150) : 3.8 * settle(ms-150, 49, .34);
     sun.setAttribute('clip-path', 'url(#horizon)');
-    sun.setAttribute('d', `M2.6 ${12 - h * 1.2 * settle(ms, 60) + 1.55 * dip}a9.4 9.4 0 1 1 18.8 0a9.4 9.4 0 1 1-18.8 0`);
+    sun.setAttribute('d', `M2.6 ${12+dip}a9.4 9.4 0 1 1 18.8 0a9.4 9.4 0 1 1-18.8 0`);
     bands.forEach(([a,b,y], i) => {
-      const spread = (i ? 1.3 : .7) * bell((ms - 55 - 75*i)/310);
+      const t = ms - 45 - 70*i;
+      const spread = (i ? 2.2 : 1.25) * (bell(t/240) - .42 * bell((t-220)/235));
       line(i, `M${a-spread} ${y}H${b+spread}`);
-    });
-  }
-  function lunar(mark, h, ms) {
-    const lift = h * (1 - ease(ms / 560));
-    moon(mark, lift, .62 * lift);
-    bands.forEach(([a,b,y], i) => mark.line(i, `M${a+2*lift} ${y}H${b-2*lift}`));
-  }
-  function ripple({line}, h, ms, origin) {
-    bands.forEach(([a,b,y], i) => {
-      const t = Math.max(0, ms - 75*i);
-      const strength = i ? .72 : 1;
-      line(i, curve(a, b, y, u => {
-        const x = Math.abs(u - origin);
-        const front = (x - t / 580) * 6;
-        return strength * (h * .75 * Math.exp(-28*x*x) * settle(t, 50)
-          - 1.05 * Math.exp(-front*front) * bell(t/620));
-      }));
-    });
-  }
-  function tide({sun, line}, h, ms) {
-    const wave = u => Math.sin(2*pi*(u - ease(ms / 610)));
-    const height = h * (.55 + .52 * bell(ms / 590)) * (1 - ease((ms-350)/260));
-    const y = 12.8 + height * wave(0);
-    const half = Math.sqrt(9.4**2 - (y-12)**2);
-    const edge = curve(12+half, 12-half, 12.8, u => height * wave(1-u));
-    sun.setAttribute('d', `M${12-half} ${y}A9.4 9.4 0 ${y >= 12 ? 1 : 0} 1 ${edge.slice(1)}Z`);
-    bands.forEach(([a,b,y], i) => line(i, curve(a,b,y,u => height * (i ? .55 : .85) * wave(u + .1 + .08*i))));
-  }
-  function dew({orb: drop, line}, h, ms) {
-    const fall = ease(ms/230);
-    drop.setAttribute('cx', 12);
-    drop.setAttribute('cy', 12.2 + 1.6*h + 6.3*fall);
-    drop.setAttribute('r', 1.35*h*(1-ease((ms-185)/100)));
-    bands.forEach(([a,b,y], i) => {
-      const splash = bell((ms - (i ? 185 : 60))/330);
-      line(i, curve(a,b,y,u => splash * Math.cos(2*pi*u)));
-    });
-  }
-  function skim({line}, h, ms, origin) {
-    bands.forEach(([a,b,y], i) => {
-      const slide = ease((ms - 85*i)/380);
-      const x = origin + (1-origin)*slide;
-      const gap = Math.min(2.55*h*(1-slide*slide), (b-a)*Math.min(x,1-x));
-      line(i, split(a,b,y,x,gap,.45*gap/2.55));
     });
   }
 
@@ -232,15 +198,15 @@
     tone.stop(t + .05);
   }
 
-  function action(name, hint, render) {
+  function action(name, hint, render, releaseMs = 800) {
     const mark = card('#actions', name, hint);
     const button = mark.element;
-    const magnetic = name === 'Snap' || name === 'Silk';
-    const duration = name === 'Lunar' ? 510 : 260;
-    let frame, hover = 0, inside = false, focus = false, pressing = false, origin = .5;
+    const magnetic = render === snap;
+    const duration = name === 'Lunar' ? 740 : 260;
+    let frame, hover = 0, inside = false, focus = false, pressing = false;
     function pose(value, ms = 0) {
       hover = value;
-      render(mark, value, ms, origin);
+      render(mark, value, ms);
     }
     function animate(target, press = false, demo = false) {
       cancelAnimationFrame(frame);
@@ -253,7 +219,7 @@
         const t = Math.max(0, now - start);
         if (t < reach) pose(from + (target-from)*ease(t/reach));
         else if (!press) { pose(target); return; }
-        else if (t < release + 700) pose(1, Math.max(0, t-release));
+        else if (t < release + releaseMs) pose(1, Math.max(0, t-release));
         else {
           pressing = false;
           pose(0);
@@ -271,12 +237,6 @@
     button.onpointerleave = () => { inside = false; hoverChanged(); };
     button.onfocus = () => { focus = button.matches(':focus-visible'); hoverChanged(); };
     button.onblur = () => { focus = false; hoverChanged(); };
-    if (render === skim || render === ripple) button.onpointermove = e => {
-      if (pressing || reduced.matches) return;
-      const box = button.querySelector('svg').getBoundingClientRect();
-      origin = .28 + .44 * clamp((e.clientX - box.left) / box.width);
-      pose(hover);
-    };
     button.onclick = () => {
       if (reduced.matches) pose(1-hover);
       else if (!pressing) animate(1, true);
@@ -303,88 +263,83 @@
       preview.textContent = stills ? 'Reset' : 'Show poses';
     }
   };
-  action('Snap', 'Soft catch · staggered release', (mark,h,t) => latch(mark,h,t,false));
-  action('Silk', 'Flex · longer return', (mark,h,t) => latch(mark,h,t,true));
-  action('Rise', 'Lift · shallow dip', rise);
-  action('Lunar', 'Moonrise · return to daylight', lunar);
-  action('Ripple', 'Press the surface · rings spread', ripple);
-  action('Skim', 'Follow the pointer · glide away', skim);
-  action('Dew', 'Gather · drop through the bands', dew);
-  action('Tide', 'Bend the horizon · send a swell', tide);
+  action('Snap', 'Pull apart · bounce into place', snap);
+  action('Rise', 'Lift · dip · spring back', rise);
+  // Hold on the waning crescent. A press continues along the same orbit as Lunation.
+  const lunarRelease = 1900;
+  action('Lunar', 'Hover to wane · press to wax', (mark,h,ms) => {
+    const u = ms / lunarRelease;
+    moonLoop(mark, .34*h + .66*u*u*(2-u), true);
+  }, lunarRelease);
 
   // One quiet beat after the pulse. The second reflection always arrives later.
-  const loops = [];
-  function loop(name, hint, render) {
-    const mark = card('#loops', name, hint);
-    loops.push(t => render(mark, t));
-  }
   function glide({line}, t, mode) {
     bands.forEach(([a,b,y], i) => {
       const u = clamp((t - .06 - i*.09)/.64);
       const gap = 2.45 * Math.sin(pi*u);
-      if (mode === 'echo') {
-        const r = (b-a)/2 * u;
-        const cut = Math.min(r, (b-a)/2-r, gap);
-        line(i, `M${a} ${y}H${12-r-cut}M${12-r+cut} ${y}H${12+r-cut}M${12+r+cut} ${y}H${b}`);
-      } else {
-        const reverse = mode === 'return' && i;
-        line(i, split(a,b,y,reverse ? 1-u : u,gap,mode === 'prism' ? .85 * bell(u) : 0));
-      }
+      const reverse = mode === 'return' && i;
+      line(i, split(a,b,y,reverse ? 1-u : u,gap,mode === 'prism' ? .85 * bell(u) : 0));
     });
   }
-  loop('Glide', 'Original timing', glide);
-  loop('Return', 'Clockwise · Glide timing', (mark,t) => glide(mark,t,'return'));
-  loop('Echo', 'Twin highlights spread outward', (mark,t) => glide(mark,t,'echo'));
-  loop('Prism', 'Refracted bands slip past', (mark,t) => glide(mark,t,'prism'));
-  loop('Springwater', 'A drop · two ripples', (mark,t) => dew(mark, ease(t/.18), Math.max(0,t-.18)*820));
-  loop('Surge', 'One swell · still water', (mark,t) => tide(mark, ease(t/.17), Math.max(0,t-.17)*850));
-  function moonLoop(mark, t, fullCycle) {
+  function moonLoop(mark, t, rising) {
     const orbit = ease(t/.9);
-    moon(mark, fullCycle ? bell(orbit) : 0, fullCycle ? 1-Math.abs(2*orbit-1) : .64 * bell(t/.9),
-      fullCycle && orbit > .5 ? -1 : 1);
+    moon(mark, rising ? bell(orbit) : 0, 1-Math.abs(2*orbit-1), orbit > .5 ? -1 : 1);
     bands.forEach(([a,b,y], i) => {
       const shade = bell((t - i*.09)/.9);
       const inset = (i ? 2.6 : 3.2) * shade;
-      const shift = (fullCycle ? -Math.cos(pi*orbit) : -1) * shade;
+      const shift = -Math.cos(pi*orbit) * shade;
       mark.line(i, `M${a+inset+shift} ${y}H${b-inset+shift}`);
     });
   }
-  loop('Phases', 'Shadow rolls over the horizon', (mark,t) => moonLoop(mark,t,false));
-  loop('Lunation', 'Wane · wax · set', (mark,t) => moonLoop(mark,t,true));
-
-  const time = $('#time'), duration = $('#duration'), play = $('#play');
-  let frame, previous, visible = false, playing = false, phase = .42;
-  function draw() { loops.forEach(render => render(phase)); }
-  function advance(now) {
-    phase = (phase + Math.min(64, now-previous)/duration.value) % 1;
-    previous = now;
-    time.value = 1000 * phase;
-    draw();
-    frame = requestAnimationFrame(advance);
+  function playback(controls, render) {
+    const [duration, time] = controls.querySelectorAll('input');
+    const play = controls.querySelector('button');
+    let frame, previous, visible = false, playing = !reduced.matches, phase = time.value/1000;
+    function advance(now) {
+      phase = (phase + Math.min(64, now-previous)/duration.value) % 1;
+      previous = now;
+      time.value = 1000 * phase;
+      render(phase);
+      frame = requestAnimationFrame(advance);
+    }
+    function run(enabled) {
+      cancelAnimationFrame(frame);
+      playing = enabled;
+      play.textContent = playing ? 'Pause' : 'Play';
+      previous = performance.now();
+      if (visible && playing) frame = requestAnimationFrame(advance);
+    }
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      run(playing);
+    }).observe(document.getElementById(play.getAttribute('aria-controls')));
+    play.onclick = () => run(!playing);
+    time.oninput = () => { run(false); phase = time.value/1000; render(phase); };
+    duration.oninput = () => duration.nextElementSibling.value = (duration.value/1000).toFixed(1) + 's';
+    reduced.addEventListener('change', () => run(!reduced.matches));
+    render(phase);
   }
-  function run(enabled) {
-    cancelAnimationFrame(frame);
-    playing = enabled;
-    play.textContent = playing ? 'Pause' : 'Play';
-    previous = performance.now();
-    if (visible && playing) frame = requestAnimationFrame(advance);
-  }
-  new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting;
-    run(playing);
-  }).observe($('#loops'));
-  play.onclick = () => run(!playing);
-  time.oninput = () => { run(false); phase = time.value/1000; draw(); };
+  const lunation = card('#moons', 'Lunation', 'Rise · wane · wax · set');
+  const phases = card('#moons', 'Phases', 'Full cycle at the horizon');
+  playback($('#moon-controls'), t => {
+    moonLoop(lunation, t, true);
+    moonLoop(phases, t, false);
+  });
+  const original = card('#loops', 'Glide', 'Original timing');
+  const clockwise = card('#loops', 'Return', 'Clockwise · Glide timing');
+  const prism = card('#loops', 'Prism', 'Refracted bands slip past');
+  playback($('#reflection-controls'), t => {
+    glide(original, t);
+    glide(clockwise, t, 'return');
+    glide(prism, t, 'prism');
+  });
   travel.oninput = () => travel.nextElementSibling.value = travel.value + '%';
-  duration.oninput = () => duration.nextElementSibling.value = (duration.value/1000).toFixed(1) + 's';
   function motionPreference() {
     stills = false;
     preview.textContent = reduced.matches ? 'Show poses' : 'Preview all';
     $('#instructions').textContent = reduced.matches ? 'Reduced motion · press to compare still poses.' : 'Press, then keep the pointer still to try the reload.';
-    run(!reduced.matches);
   }
   reduced.addEventListener('change', motionPreference);
   motionPreference();
-  draw();
 </script>
 </html>
