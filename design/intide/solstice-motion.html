@@ -17,11 +17,12 @@
   #motion header { border-color: #363d47; }
   #motion p { color: var(--sun); font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
   #motion small { color: #b6bfcd; }
-  .controls { display: flex; gap: 14px; align-items: center; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
   button { font: inherit; cursor: pointer; color: inherit; }
   .controls button { background: var(--sun); color: var(--ink); font-weight: 650; border: 0;
                      border-radius: 20px; min-width: 90px; padding: 8px 18px; }
   .controls label { cursor: pointer; }
+  .controls a { color: var(--sun); }
   .controls button:hover { background: #ffdaab; }
   :focus-visible { outline: 2px solid var(--sun); outline-offset: 3px; }
   input { accent-color: var(--sun); }
@@ -187,6 +188,7 @@
     <header>
       <div><p>Intide · Start menu</p><h1>Solstice</h1></div>
       <div class="controls">
+        <a href="solstice-tides.html">Tides studies →</a>
         <label><input id="sound" type="checkbox"> Click sound</label>
         <button type="button" id="preview">Preview all</button>
       </div>
