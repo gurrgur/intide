@@ -95,11 +95,11 @@ install_subdir('intide', install_dir: python.get_install_dir(), exclude_director
 # Rust programs: the shell, the lock screen and the session helper
 cargo = find_program('cargo')
 rust_programs = custom_target('rust-programs',
-    output: ['intide-shell', 'intide-lock', 'intide-helper'],
+    output: ['intide-shell', 'intide-lock', 'intide-helper', 'libintide_lock_tides.so'],
     command: [files('tools/cargo-build.sh'), meson.project_source_root(), meson.current_build_dir(),
               pkgdatadir, libexecdir, 'intide-shell', 'intide-lock', 'intide-helper'],
     console: true, build_by_default: true, build_always_stale: true,
-    install: true, install_dir: [bindir, bindir, libexecdir])
+    install: true, install_dir: [bindir, bindir, libexecdir, libexecdir])
 
 # Programs
 foreach prog : ['intide-settings', 'intide-session', 'intide-mousepad']

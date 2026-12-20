@@ -7,7 +7,7 @@ pkgrel=68
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT')
-depends=('labwc-intide>=0.20.2-75' 'python' 'python-gobject' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
+depends=('labwc-intide>=0.20.2-75' 'python' 'python-gobject' 'gtk3' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
          'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'wlopm' 'kanshi' 'swayidle>=1.9.1' 'gtklock' 'polkit-gnome'

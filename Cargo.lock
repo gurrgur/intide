@@ -636,9 +636,13 @@ dependencies = [
 name = "intide-lock"
 version = "0.1.0"
 dependencies = [
+ "cairo-rs",
  "gio",
  "glib",
  "intide-common",
+ "intide-services",
+ "intide-tides",
+ "tempfile",
 ]
 
 [[package]]

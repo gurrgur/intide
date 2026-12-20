@@ -92,7 +92,7 @@ See [packaging/ubuntu/README.md](packaging/ubuntu/README.md).
 
 ### Build from source
 
-Requires Meson, Ninja, Cargo, a C compiler, Wayland development files and `wayland-scanner`, plus the libraries listed in `packaging/arch/PKGBUILD`: GTK 4, gtk4-layer-shell, libadwaita, WirePlumber, Python/PyGObject (Settings), json-c, cairo, pango, librsvg. `wlopm` and `kanshi` power output and display profiles; `gtklock` locks the session.
+Requires Meson, Ninja, Cargo, a C compiler, Wayland development files and `wayland-scanner`, plus the libraries listed in `packaging/arch/PKGBUILD`: GTK 3 (gtklock), GTK 4, gtk4-layer-shell, libadwaita, WirePlumber, Python/PyGObject (Settings), json-c, cairo, pango, librsvg. `wlopm` and `kanshi` power output and display profiles; `gtklock` locks the session.
 
 ```sh
 meson setup build-labwc --prefix=/usr
@@ -126,6 +126,8 @@ The shell, lock screen and session helper are Rust (`crates/`, built through car
 ## Tides wallpaper
 
 Fresh installations use **Lowrise** by default. Under **Settings → Background → Tides**, choose **Lunation** for a higher arc or **Lowrise** to keep the Sun and Moon close to the water. Both shift from warm amber to deep blue at local twilight. Moon phase and orientation follow the real sky, so a moonless night is possible.
+
+The Intide lock screen uses the background type selected when you lock. Tides follows the same scene, location and motion settings on each display. `gtklock` still handles locking and authentication.
 
 Tides runs entirely offline. It estimates your location from the time zone’s representative city. If unavailable, Intide uses the equator and UTC offset. For local sunrise and moonrise, enter latitude and longitude in degrees (north and east positive). Coordinates are saved in `~/.config/intide/shell.json`.
 
