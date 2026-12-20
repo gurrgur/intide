@@ -140,6 +140,11 @@ class Config(GObject.Object):
             self._user = {"appearance": {"tides": "lowrise"}}
         except (OSError, ValueError):
             self._user = {}
+        if not isinstance(self._user, dict):
+            self._user = {}
+        appearance = self._user.get("appearance")
+        if isinstance(appearance, dict) and appearance.get("tides") == "almanac":
+            appearance["tides"] = "lowrise"
         self._data = _merge(DEFAULTS, self._user)
 
     def _on_file_changed(self, monitor, file, other, event):

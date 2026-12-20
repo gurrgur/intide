@@ -232,7 +232,7 @@ impl Config {
 
     fn load(&self) {
         // Seed new profiles only. Existing profiles without a Tides key keep their wallpaper.
-        let user = match fs::read(&self.path) {
+        let mut user = match fs::read(&self.path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({"appearance": {"tides": "lowrise"}}),
             Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
                 .ok()
@@ -240,6 +240,10 @@ impl Config {
                 .unwrap_or_else(|| json!({})),
             Err(_) => json!({}),
         };
+        // Keep the dynamic background enabled when upgrading from the retired mode.
+        if user["appearance"]["tides"] == "almanac" {
+            user["appearance"]["tides"] = json!("lowrise");
+        }
         *self.data.borrow_mut() = merge(&defaults(), &user);
         *self.user.borrow_mut() = user;
     }
@@ -378,6 +382,14 @@ mod tests {
         let path = dir.path().join("shell.json");
         fs::write(&path, r#"{"appearance":{"wallpaper":"photo.jpg"}}"#).unwrap();
         assert_eq!(Config::new(path).string("appearance.tides"), "off");
+    }
+
+    #[test]
+    fn retired_tides_mode_becomes_lowrise() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("shell.json");
+        fs::write(&path, r#"{"appearance":{"tides":"almanac"}}"#).unwrap();
+        assert_eq!(Config::new(path).string("appearance.tides"), "lowrise");
     }
 
     #[test]
