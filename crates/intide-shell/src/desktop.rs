@@ -77,10 +77,10 @@ impl Desktop {
         let desktop = Rc::new(Desktop { window, picture, popover: RefCell::new(None) });
         let weak = Rc::downgrade(&desktop);
         Config::get().connect_changed(move |k| {
-            if k.starts_with("appearance") {
-                if let Some(d) = weak.upgrade() {
-                    d.update();
-                }
+            if (k == "appearance" || k.starts_with("appearance.wallpaper") || k.starts_with("appearance.tides"))
+                && let Some(d) = weak.upgrade()
+            {
+                d.update();
             }
         });
         let rc = gtk::GestureClick::builder().button(3).build();
@@ -98,13 +98,19 @@ impl Desktop {
 
     fn update(&self) {
         let config = Config::get();
+        if let Some(monitor) = gtk4_layer_shell::LayerShell::monitor(&self.window)
+            && crate::tides::apply(&self.picture, &monitor)
+        {
+            return;
+        }
         let raw = config.string("appearance.wallpaper");
         let path = match raw.strip_prefix('~') {
             Some(rest) => PathBuf::from(format!("{}{rest}", paths::home().display())),
             None => PathBuf::from(&raw),
         };
-        let mut tex = if raw.is_empty() { None } else { texture(&path) };
-        if tex.is_none() && raw.is_empty() {
+        let solid = config.bool("appearance.wallpaper_solid");
+        let mut tex = if solid || raw.is_empty() { None } else { texture(&path) };
+        if !solid && raw.is_empty() {
             for candidate in ["/usr/share/backgrounds/gnome/adwaita-d.jpg", "/usr/share/backgrounds/gnome/adwaita-l.jpg", "/usr/share/backgrounds/default.png"] {
                 let p = PathBuf::from(candidate);
                 if p.exists() {
