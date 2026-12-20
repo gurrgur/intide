@@ -1,0 +1,429 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="1144" viewBox="0 0 1200 1144" font-family="Inter, Adwaita Sans, sans-serif" fill="#161b22">
+  <title>Intide · Solstice — start menu icons</title>
+  <desc>Original Solstice and 24 monochrome variations. Each mark has a 24 by 24 coordinate space. Previews from left to right: 24 and 16 pixels on light and dark panels.</desc>
+  <defs>
+    <g id="solstice">
+      <path d="M2.63 12.8A9.4 9.4 0 1 1 21.37 12.8Z"/>
+      <rect x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
+      <rect x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+    </g>
+
+    <!-- Horizon -->
+    <g id="anchor">
+      <path d="M3 12a9 9 0 0 1 18 0Z"/>
+      <rect x="3" y="13.5" width="18" height="3" rx="1.5"/>
+      <rect x="6" y="18" width="12" height="3" rx="1.5"/>
+    </g>
+    <g id="reach">
+      <path d="M4.25 13a8 8 0 1 1 15.5 0Z"/>
+      <rect x="1" y="15" width="22" height="2.5" rx="1.25"/>
+      <rect x="6.5" y="19" width="11" height="2.5" rx="1.25"/>
+    </g>
+    <g id="shelf">
+      <path d="M3 11a9 9 0 0 1 18 0Z"/>
+      <rect x="2" y="13" width="20" height="4" rx="2"/>
+      <rect x="7" y="19" width="10" height="2.5" rx="1.25"/>
+    </g>
+    <g id="bevel">
+      <path d="M2.5 12a9.5 9.5 0 0 1 19 0Z M2.5 14h19l-2.25 3H4.75Z M6.25 19h11.5l-2 2.5h-7.5Z"/>
+    </g>
+    <g id="low-tide">
+      <path d="M2 11Q4 3 12 3t10 8Z"/>
+      <rect x="1.5" y="13" width="21" height="2.5" rx="1.25"/>
+      <rect x="4" y="17.5" width="16" height="2.5" rx="1.25"/>
+    </g>
+    <g id="pebble">
+      <path d="M3 12a9 9 0 0 1 18 0Z"/>
+      <rect x="3" y="14" width="18" height="3" rx="1.5"/>
+      <circle cx="12" cy="20.5" r="1.75"/>
+    </g>
+
+    <!-- Reflections -->
+    <g id="stillwater">
+      <path d="M3 12a9 9 0 0 1 18 0Z"/>
+      <ellipse cx="12" cy="15.5" rx="11" ry="1.8"/>
+      <ellipse cx="12" cy="20.25" rx="7" ry="1.35"/>
+    </g>
+    <g id="leeway">
+      <path d="M3 12a9 9 0 0 1 18 0Z"/>
+      <rect x="1" y="14" width="18" height="3" rx="1.5"/>
+      <rect x="9" y="19" width="13" height="2.5" rx="1.25"/>
+    </g>
+    <g id="shimmer">
+      <path d="M3 12a9 9 0 0 1 18 0Z"/>
+      <rect x="1.5" y="14" width="13" height="3" rx="1.5"/>
+      <rect x="16.5" y="14" width="6" height="3" rx="1.5"/>
+      <rect x="5" y="19" width="4" height="2.5" rx="1.25"/>
+      <rect x="11" y="19" width="8" height="2.5" rx="1.25"/>
+    </g>
+    <g id="channel">
+      <path d="M3 12a9 9 0 0 1 18 0Z M10.75 14H3a1.5 1.5 0 0 0 0 3h7Z M13.25 14H21a1.5 1.5 0 0 1 0 3h-7Z M9.5 19H5.75a1.25 1.25 0 0 0 0 2.5h3Z M14.5 19h3.75a1.25 1.25 0 0 1 0 2.5h-3Z"/>
+    </g>
+    <g id="skipping">
+      <path d="M3 12a9 9 0 0 1 18 0Z"/>
+      <circle cx="3" cy="15.5" r="1.5"/>
+      <rect x="6.5" y="14" width="11" height="3" rx="1.5"/>
+      <circle cx="21" cy="15.5" r="1.5"/>
+      <rect x="9" y="19" width="6" height="2.5" rx="1.25"/>
+    </g>
+    <g id="mirror">
+      <path d="M3 12a9 9 0 0 1 18 0Z M3 19h18q-9 6.5-18 0Z"/>
+      <rect x="5" y="14" width="14" height="3" rx="1.5"/>
+    </g>
+
+    <!-- Currents -->
+    <g id="ripple">
+      <path d="M3 12a9 9 0 0 1 18 0c-7 4-11-4-18 0Z M2 14c8-4 12 4 20 0v3c-8 4-12-4-20 0Z M4.5 18.25c5-1.25 10 3.25 15 2-4 4.25-11 1.25-15-2Z"/>
+    </g>
+    <g id="rake">
+      <path d="M3 14a9.25 9.25 0 1 1 18-4Z M2.75 16l18-4a1.4 1.4 0 1 1 .6 2.75l-18 4a1.4 1.4 0 0 1-.6-2.75Z M7.5 20l11-2.45a1.2 1.2 0 0 1 .5 2.35L8 22.35A1.2 1.2 0 0 1 7.5 20Z"/>
+    </g>
+    <g id="lagoon">
+      <path d="M3 11a9 9 0 0 1 18 0q-9 3-18 0Z M2 13q10 3.5 20 0c-2 6-18 6-20 0Z M5 18.5q7 2 14 0c-3 4.5-11 4.5-14 0Z"/>
+    </g>
+    <g id="horizon">
+      <path d="M2.5 13.5a9.6 9.6 0 1 1 19 0q-9.5-4-19 0Z M1.5 16q10.5-5 21 0l-1 2.5q-9.5-4.5-19 0Z M5 19.5q7-2.75 14 0l-.75 2.25q-6.25-2.25-12.5 0Z"/>
+    </g>
+    <g id="swell">
+      <path d="M3 12.5a9 9 0 1 1 18 0c-6-6-12 0-18 0Z M1 14.5c9 1 14-7 22 1.5-9-3-13 7-22-1.5Z M5 20c5 .75 9-4 15-2-5 2-9 7-15 2Z"/>
+    </g>
+    <g id="undertow">
+      <path d="M2.5 12.5a9.5 9.5 0 1 1 19 0c-5-7-13 0-19 0Z M1.5 14.5C10 15.5 15 7 22.5 16c-6-2-8 1-6 2 1 .5 3 .5 5-.5C16 26 6 21 4 19c4 1 8 0 8-2-4 1-8 1-10.5-2.5Z"/>
+    </g>
+
+    <!-- Sunlight -->
+    <g id="aureole">
+      <path d="M2 12a10 10 0 0 1 20 0h-3a7 7 0 0 0-14 0Z M7 12a5 5 0 0 1 10 0Z"/>
+      <rect x="2" y="14" width="20" height="3" rx="1.5"/>
+      <rect x="6" y="19" width="12" height="2.5" rx="1.25"/>
+    </g>
+    <g id="pinhole">
+      <path fill-rule="evenodd" d="M2.5 13a9.6 9.6 0 1 1 19 0Z M9.25 8a2.75 2.75 0 1 0 5.5 0 2.75 2.75 0 1 0-5.5 0Z"/>
+      <rect x="2" y="15" width="20" height="2.5" rx="1.25"/>
+      <rect x="6" y="19.5" width="12" height="2.5" rx="1.25"/>
+    </g>
+    <g id="eclipse">
+      <path d="M3 13A9 9 0 0 1 19 6a7 7 0 0 0-9 7Z"/>
+      <circle cx="16" cy="10.5" r="3"/>
+      <rect x="2" y="15.5" width="20" height="2.5" rx="1.25"/>
+      <rect x="6" y="20" width="12" height="2.25" rx="1.125"/>
+    </g>
+    <g id="flare">
+      <path fill-rule="evenodd" d="M2 13a10 10 0 1 1 20 0Z M13 4Q13.8 7.2 17 8 13.8 8.8 13 12 12.2 8.8 9 8 12.2 7.2 13 4Z"/>
+      <rect x="2" y="15" width="20" height="2.5" rx="1.25"/>
+      <rect x="6" y="19.5" width="12" height="2.5" rx="1.25"/>
+    </g>
+    <g id="sundial">
+      <path d="M3 12A9 9 0 0 1 14.5 3.35L10 12Z M13 12l4-7.5A9 9 0 0 1 21 12Z"/>
+      <rect x="2" y="14" width="20" height="3" rx="1.5"/>
+      <rect x="6" y="19" width="12" height="2.5" rx="1.25"/>
+    </g>
+    <g id="daybreak">
+      <path d="M5.5 13.5a6.5 6.5 0 0 1 13 0Z"/>
+      <rect x="10.75" y="1" width="2.5" height="4.25" rx="1.25"/>
+      <rect x="10.75" y="1" width="2.5" height="4.25" rx="1.25" transform="rotate(45 12 13.5)"/>
+      <rect x="10.75" y="1" width="2.5" height="4.25" rx="1.25" transform="rotate(-45 12 13.5)"/>
+      <rect x="1.5" y="15.5" width="21" height="2.5" rx="1.25"/>
+      <rect x="6" y="20" width="12" height="2.25" rx="1.125"/>
+    </g>
+    <g id="swatch">
+      <rect width="156" height="40" rx="8" fill="white" stroke="#dee0e4"/>
+      <path d="M78 0h70a8 8 0 0 1 8 8v24a8 8 0 0 1-8 8H78Z"/>
+    </g>
+  </defs>
+  <rect width="1200" height="1144" fill="#f6f7f9"/>
+  <rect width="1200" height="120"/>
+  <g fill="white">
+    <text x="36" y="42" font-size="13" font-weight="600" letter-spacing="1.7" fill="#ffbf76">INTIDE  /  START MENU</text>
+    <text x="34" y="87" font-size="36" font-weight="700">Solstice</text>
+    <text x="212" y="85" font-size="16" fill="#ccd1db">24 variations  ·  72, 24 and 16 px</text>
+    <text x="974" y="66" font-size="15" text-anchor="end" fill="#ccd1db">Original</text>
+    <use xlink:href="#solstice" transform="translate(994 24) scale(3)" fill="#ffbf76"/>
+    <use xlink:href="#solstice" x="1096" y="48"/>
+    <use xlink:href="#solstice" transform="translate(1140 52) scale(.666667)"/>
+  </g>
+  <g transform="translate(36 120)">
+    <text y="37" font-size="18" font-weight="700">Horizon</text>
+    <text x="1128" y="37" text-anchor="end" font-size="14" fill="#586473">Weight and proportions</text>
+    <path d="M0 50h1128" stroke="#d7dbe0"/>
+    <g transform="translate(0 0)">
+      <use xlink:href="#anchor" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">01 ·</tspan> Anchor</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#anchor" x="27" y="188"/>
+      <use xlink:href="#anchor" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#anchor" x="105" y="188"/>
+        <use xlink:href="#anchor" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(188 0)">
+      <use xlink:href="#reach" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">02 ·</tspan> Reach</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#reach" x="27" y="188"/>
+      <use xlink:href="#reach" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#reach" x="105" y="188"/>
+        <use xlink:href="#reach" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(376 0)">
+      <use xlink:href="#shelf" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">03 ·</tspan> Shelf</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#shelf" x="27" y="188"/>
+      <use xlink:href="#shelf" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#shelf" x="105" y="188"/>
+        <use xlink:href="#shelf" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(564 0)">
+      <use xlink:href="#bevel" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">04 ·</tspan> Bevel</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#bevel" x="27" y="188"/>
+      <use xlink:href="#bevel" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#bevel" x="105" y="188"/>
+        <use xlink:href="#bevel" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(752 0)">
+      <use xlink:href="#low-tide" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">05 ·</tspan> Low tide</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#low-tide" x="27" y="188"/>
+      <use xlink:href="#low-tide" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#low-tide" x="105" y="188"/>
+        <use xlink:href="#low-tide" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(940 0)">
+      <use xlink:href="#pebble" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">06 ·</tspan> Pebble</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#pebble" x="27" y="188"/>
+      <use xlink:href="#pebble" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#pebble" x="105" y="188"/>
+        <use xlink:href="#pebble" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(36 372)">
+    <text y="37" font-size="18" font-weight="700">Reflections</text>
+    <text x="1128" y="37" text-anchor="end" font-size="14" fill="#586473">Broken light on still water</text>
+    <path d="M0 50h1128" stroke="#d7dbe0"/>
+    <g transform="translate(0 0)">
+      <use xlink:href="#stillwater" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">07 ·</tspan> Stillwater</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#stillwater" x="27" y="188"/>
+      <use xlink:href="#stillwater" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#stillwater" x="105" y="188"/>
+        <use xlink:href="#stillwater" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(188 0)">
+      <use xlink:href="#leeway" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">08 ·</tspan> Leeway</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#leeway" x="27" y="188"/>
+      <use xlink:href="#leeway" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#leeway" x="105" y="188"/>
+        <use xlink:href="#leeway" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(376 0)">
+      <use xlink:href="#shimmer" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">09 ·</tspan> Shimmer</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#shimmer" x="27" y="188"/>
+      <use xlink:href="#shimmer" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#shimmer" x="105" y="188"/>
+        <use xlink:href="#shimmer" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(564 0)">
+      <use xlink:href="#channel" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">10 ·</tspan> Channel</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#channel" x="27" y="188"/>
+      <use xlink:href="#channel" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#channel" x="105" y="188"/>
+        <use xlink:href="#channel" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(752 0)">
+      <use xlink:href="#skipping" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">11 ·</tspan> Skipping</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#skipping" x="27" y="188"/>
+      <use xlink:href="#skipping" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#skipping" x="105" y="188"/>
+        <use xlink:href="#skipping" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(940 0)">
+      <use xlink:href="#mirror" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">12 ·</tspan> Mirror</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#mirror" x="27" y="188"/>
+      <use xlink:href="#mirror" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#mirror" x="105" y="188"/>
+        <use xlink:href="#mirror" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(36 624)">
+    <text y="37" font-size="18" font-weight="700">Currents</text>
+    <text x="1128" y="37" text-anchor="end" font-size="14" fill="#586473">Movement in the waterline</text>
+    <path d="M0 50h1128" stroke="#d7dbe0"/>
+    <g transform="translate(0 0)">
+      <use xlink:href="#ripple" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">13 ·</tspan> Ripple</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#ripple" x="27" y="188"/>
+      <use xlink:href="#ripple" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#ripple" x="105" y="188"/>
+        <use xlink:href="#ripple" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(188 0)">
+      <use xlink:href="#rake" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">14 ·</tspan> Rake</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#rake" x="27" y="188"/>
+      <use xlink:href="#rake" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#rake" x="105" y="188"/>
+        <use xlink:href="#rake" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(376 0)">
+      <use xlink:href="#lagoon" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">15 ·</tspan> Lagoon</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#lagoon" x="27" y="188"/>
+      <use xlink:href="#lagoon" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#lagoon" x="105" y="188"/>
+        <use xlink:href="#lagoon" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(564 0)">
+      <use xlink:href="#horizon" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">16 ·</tspan> Horizon</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#horizon" x="27" y="188"/>
+      <use xlink:href="#horizon" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#horizon" x="105" y="188"/>
+        <use xlink:href="#horizon" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(752 0)">
+      <use xlink:href="#swell" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">17 ·</tspan> Swell</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#swell" x="27" y="188"/>
+      <use xlink:href="#swell" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#swell" x="105" y="188"/>
+        <use xlink:href="#swell" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(940 0)">
+      <use xlink:href="#undertow" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">18 ·</tspan> Undertow</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#undertow" x="27" y="188"/>
+      <use xlink:href="#undertow" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#undertow" x="105" y="188"/>
+        <use xlink:href="#undertow" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+  </g>
+  <g transform="translate(36 876)">
+    <text y="37" font-size="18" font-weight="700">Sunlight</text>
+    <text x="1128" y="37" text-anchor="end" font-size="14" fill="#586473">Cuts, halos and rays</text>
+    <path d="M0 50h1128" stroke="#d7dbe0"/>
+    <g transform="translate(0 0)">
+      <use xlink:href="#aureole" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">19 ·</tspan> Aureole</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#aureole" x="27" y="188"/>
+      <use xlink:href="#aureole" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#aureole" x="105" y="188"/>
+        <use xlink:href="#aureole" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(188 0)">
+      <use xlink:href="#pinhole" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">20 ·</tspan> Pinhole</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#pinhole" x="27" y="188"/>
+      <use xlink:href="#pinhole" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#pinhole" x="105" y="188"/>
+        <use xlink:href="#pinhole" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(376 0)">
+      <use xlink:href="#eclipse" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">21 ·</tspan> Eclipse</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#eclipse" x="27" y="188"/>
+      <use xlink:href="#eclipse" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#eclipse" x="105" y="188"/>
+        <use xlink:href="#eclipse" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(564 0)">
+      <use xlink:href="#flare" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">22 ·</tspan> Flare</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#flare" x="27" y="188"/>
+      <use xlink:href="#flare" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#flare" x="105" y="188"/>
+        <use xlink:href="#flare" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(752 0)">
+      <use xlink:href="#sundial" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">23 ·</tspan> Sundial</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#sundial" x="27" y="188"/>
+      <use xlink:href="#sundial" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#sundial" x="105" y="188"/>
+        <use xlink:href="#sundial" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+    <g transform="translate(940 0)">
+      <use xlink:href="#daybreak" transform="translate(58 65) scale(3)"/>
+      <text x="94" y="162" font-size="15" font-weight="600" text-anchor="middle"><tspan fill="#667180" font-size="13">24 ·</tspan> Daybreak</text>
+      <use xlink:href="#swatch" x="16" y="180"/>
+      <use xlink:href="#daybreak" x="27" y="188"/>
+      <use xlink:href="#daybreak" transform="translate(59 192) scale(.666667)"/>
+      <g fill="white">
+        <use xlink:href="#daybreak" x="105" y="188"/>
+        <use xlink:href="#daybreak" transform="translate(137 192) scale(.666667)"/>
+      </g>
+    </g>
+  </g>
+</svg>
