@@ -79,6 +79,7 @@ mod imp {
             );
             let bounds = Rect::new(0., 0., scene.width as f32, scene.height as f32);
             snapshot.push_clip(&bounds);
+            snapshot.push_blend(gtk::gsk::BlendMode::Screen);
             let fade = frame.since.elapsed().as_secs_f64() / 2.;
             let mut previous = self.previous.borrow_mut();
             if let Some(old) = previous.as_ref().filter(|_| fade < 1. && !still) {
@@ -90,6 +91,7 @@ mod imp {
                 *previous = None;
                 snapshot.append_texture(&frame.texture, &bounds);
             }
+            snapshot.pop();
             scene.effects(
                 if still {
                     201.
@@ -107,6 +109,7 @@ mod imp {
                         .append_color(&rgba, &Rect::new(x as f32, y as f32, w as f32, h as f32));
                 },
             );
+            snapshot.pop();
             snapshot.pop();
             snapshot.restore();
             if !self.covered.get() && self.timer.borrow().is_none() {

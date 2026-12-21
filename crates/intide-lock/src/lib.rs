@@ -271,6 +271,7 @@ impl Background {
             } else {
                 glib::monotonic_time() as f64 / 1e6
             };
+            cr.set_operator(cairo::Operator::Screen);
             frame.scene.effects(t, |x, y, w, h, color, alpha| {
                 cr.set_source_rgba(color.0, color.1, color.2, alpha);
                 cr.rectangle(x, y, w, h);
