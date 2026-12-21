@@ -1,5 +1,32 @@
+diff --git a/LICENSE.wayfire b/LICENSE.wayfire
+new file mode 100644
+index 00000000..8070ddf9
+--- /dev/null
++++ b/LICENSE.wayfire
+@@ -0,0 +1,21 @@
++The MIT License (MIT)
++
++Copyright (c) 2018 Iliya Bozhinov
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
 diff --git a/docs/labwc-actions.5.scd b/docs/labwc-actions.5.scd
-index 3414247..3226fd4 100644
+index 3414247e..be919a82 100644
 --- a/docs/labwc-actions.5.scd
 +++ b/docs/labwc-actions.5.scd
 @@ -433,6 +433,16 @@ Actions are used in menus and keyboard/mouse bindings.
@@ -20,7 +47,7 @@ index 3414247..3226fd4 100644
  	Minimize all windows in the current workspace so that the desktop
  	becomes visible. On calling the action again the hidden windows are
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
-index cf142cf..5a3b65e 100644
+index cf142cf4..a6344a06 100644
 --- a/docs/labwc-config.5.scd
 +++ b/docs/labwc-config.5.scd
 @@ -173,6 +173,18 @@ this is for compatibility with Openbox.
@@ -296,7 +323,7 @@ index cf142cf..5a3b65e 100644
  	*fixedPosition* disallows interactive move/resize and prevents
  	re-positioning in response to changes in reserved output space, which
 diff --git a/docs/labwc-menu.5.scd b/docs/labwc-menu.5.scd
-index e2c40d8..7270529 100644
+index e2c40d84..7270529e 100644
 --- a/docs/labwc-menu.5.scd
 +++ b/docs/labwc-menu.5.scd
 @@ -165,9 +165,10 @@ The accelerator for an item with the label "e_Macs" is 'm'.
@@ -314,7 +341,7 @@ index e2c40d8..7270529 100644
  # SEE ALSO
  
 diff --git a/docs/labwc-theme.5.scd b/docs/labwc-theme.5.scd
-index dce48bd..941bdfe 100644
+index dce48bdf..941bdfed 100644
 --- a/docs/labwc-theme.5.scd
 +++ b/docs/labwc-theme.5.scd
 @@ -128,6 +128,26 @@ window.*.title.bg.colorTo.splitTo: #557485
@@ -429,7 +456,7 @@ index dce48bd..941bdfe 100644
  	Border color of on-screen-display. Inherits *osd.label.text.color* if
  	not set.
 diff --git a/docs/rc.xml.all b/docs/rc.xml.all
-index 8e08432..d158ee3 100644
+index 8e084321..638d561a 100644
 --- a/docs/rc.xml.all
 +++ b/docs/rc.xml.all
 @@ -10,7 +10,22 @@
@@ -474,7 +501,7 @@ index 8e08432..d158ee3 100644
        <mousebind button="Left" action="Click">
          <action name="ShowMenu" menu="client-menu" atCursor="no" />
 diff --git a/docs/themerc b/docs/themerc
-index 83ea726..09f478f 100644
+index 83ea726b..09f478fd 100644
 --- a/docs/themerc
 +++ b/docs/themerc
 @@ -70,18 +70,23 @@ menu.width.min: 20
@@ -509,7 +536,7 @@ index 83ea726..09f478f 100644
  
  # on screen display (window-cycle dialog)
 diff --git a/include/action.h b/include/action.h
-index b09aa35..7e28852 100644
+index b09aa35c..7e288527 100644
 --- a/include/action.h
 +++ b/include/action.h
 @@ -27,6 +27,8 @@ const char *action_get_str(struct action *action, const char *key,
@@ -523,7 +550,7 @@ index b09aa35..7e28852 100644
  void action_arg_add_actionlist(struct action *action, const char *key);
 diff --git a/include/buffer-ready.h b/include/buffer-ready.h
 new file mode 100644
-index 0000000..9ae6f0e
+index 00000000..9ae6f0ea
 --- /dev/null
 +++ b/include/buffer-ready.h
 @@ -0,0 +1,13 @@
@@ -541,7 +568,7 @@ index 0000000..9ae6f0e
 +
 +#endif
 diff --git a/include/common/graphic-helpers.h b/include/common/graphic-helpers.h
-index 886a4c9..5cbf7a9 100644
+index 886a4c92..5cbf7a90 100644
 --- a/include/common/graphic-helpers.h
 +++ b/include/common/graphic-helpers.h
 @@ -30,6 +30,13 @@ bool is_pattern_opaque(cairo_pattern_t *pattern);
@@ -559,7 +586,7 @@ index 886a4c9..5cbf7a9 100644
  bool lookup_named_color(const char *name, uint32_t *argb);
  
 diff --git a/include/common/lab-scene-rect.h b/include/common/lab-scene-rect.h
-index 5005fbb..c572009 100644
+index 5005fbb3..c5720093 100644
 --- a/include/common/lab-scene-rect.h
 +++ b/include/common/lab-scene-rect.h
 @@ -12,12 +12,15 @@ struct lab_scene_rect_options {
@@ -580,7 +607,7 @@ index 5005fbb..c572009 100644
  
 diff --git a/include/common/repaint-budget.h b/include/common/repaint-budget.h
 new file mode 100644
-index 0000000..4a2e3e7
+index 00000000..4a2e3e75
 --- /dev/null
 +++ b/include/common/repaint-budget.h
 @@ -0,0 +1,121 @@
@@ -707,7 +734,7 @@ index 0000000..4a2e3e7
 +#endif
 diff --git a/include/common/repaint-diagnostics.h b/include/common/repaint-diagnostics.h
 new file mode 100644
-index 0000000..3fc5730
+index 00000000..3fc5730b
 --- /dev/null
 +++ b/include/common/repaint-diagnostics.h
 @@ -0,0 +1,151 @@
@@ -864,7 +891,7 @@ index 0000000..3fc5730
 +#endif
 diff --git a/include/common/repaint.h b/include/common/repaint.h
 new file mode 100644
-index 0000000..af1ec32
+index 00000000..af1ec327
 --- /dev/null
 +++ b/include/common/repaint.h
 @@ -0,0 +1,206 @@
@@ -1075,7 +1102,7 @@ index 0000000..af1ec32
 +
 +#endif
 diff --git a/include/common/scene-helpers.h b/include/common/scene-helpers.h
-index 3b9b952..52002b7 100644
+index 3b9b9521..52002b71 100644
 --- a/include/common/scene-helpers.h
 +++ b/include/common/scene-helpers.h
 @@ -8,6 +8,7 @@ struct wlr_buffer;
@@ -1096,7 +1123,7 @@ index 3b9b952..52002b7 100644
  #endif /* LABWC_SCENE_HELPERS_H */
 diff --git a/include/common/window-motion.h b/include/common/window-motion.h
 new file mode 100644
-index 0000000..f7ed4f6
+index 00000000..f7ed4f6f
 --- /dev/null
 +++ b/include/common/window-motion.h
 @@ -0,0 +1,47 @@
@@ -1148,7 +1175,7 @@ index 0000000..f7ed4f6
 +}
 +#endif
 diff --git a/include/config/rcxml.h b/include/config/rcxml.h
-index 320fbdd..7b028a4 100644
+index 320fbdda..7b028a43 100644
 --- a/include/config/rcxml.h
 +++ b/include/config/rcxml.h
 @@ -79,6 +79,21 @@ struct rcxml {
@@ -1183,7 +1210,7 @@ index 320fbdd..7b028a4 100644
  	/* libinput */
  	struct wl_list libinput_categories;
 diff --git a/include/config/tablet.h b/include/config/tablet.h
-index ae3772b..73b2ded 100644
+index ae3772b5..73b2ded0 100644
 --- a/include/config/tablet.h
 +++ b/include/config/tablet.h
 @@ -3,8 +3,21 @@
@@ -1222,7 +1249,7 @@ index ae3772b..73b2ded 100644
 +
  #endif /* LABWC_TABLET_CONFIG_H */
 diff --git a/include/cycle.h b/include/cycle.h
-index 440b938..ecbdf74 100644
+index 440b938f..ecbdf749 100644
 --- a/include/cycle.h
 +++ b/include/cycle.h
 @@ -53,6 +53,7 @@ struct cycle_filter {
@@ -1247,7 +1274,7 @@ index 440b938..ecbdf74 100644
  void cycle_osd_field_get_content(struct cycle_osd_field *field,
  	struct buf *buf, struct view *view);
 diff --git a/include/input/cursor.h b/include/input/cursor.h
-index 3d7aa71..f7582a3 100644
+index 3d7aa71a..f7582a38 100644
 --- a/include/input/cursor.h
 +++ b/include/input/cursor.h
 @@ -73,6 +73,19 @@ void cursor_set(struct seat *seat, enum lab_cursors cursor);
@@ -1284,7 +1311,7 @@ index 3d7aa71..f7582a3 100644
   * cursor_update_image - re-set the labwc cursor image
   * @seat - seat
 diff --git a/include/input/gestures.h b/include/input/gestures.h
-index 2c161b7..6ea21ad 100644
+index 2c161b7d..6ea21ad1 100644
 --- a/include/input/gestures.h
 +++ b/include/input/gestures.h
 @@ -4,6 +4,8 @@
@@ -1297,7 +1324,7 @@ index 2c161b7..6ea21ad 100644
  void gestures_finish(struct seat *seat);
  
 diff --git a/include/input/ime.h b/include/input/ime.h
-index 046e092..c083ad9 100644
+index 046e0926..c083ad9c 100644
 --- a/include/input/ime.h
 +++ b/include/input/ime.h
 @@ -84,6 +84,9 @@ struct input_method_relay *input_method_relay_create(struct seat *seat);
@@ -1312,7 +1339,7 @@ index 046e092..c083ad9 100644
  	struct wlr_surface *surface);
 diff --git a/include/input/overview-gesture.h b/include/input/overview-gesture.h
 new file mode 100644
-index 0000000..0f42e57
+index 00000000..64c8fc27
 --- /dev/null
 +++ b/include/input/overview-gesture.h
 @@ -0,0 +1,188 @@
@@ -1320,7 +1347,7 @@ index 0000000..0f42e57
 +#ifndef LABWC_OVERVIEW_GESTURE_H
 +#define LABWC_OVERVIEW_GESTURE_H
 +
-+/* Pure Wayfire/GNOME swipe math. No compositor or clock dependencies. */
++/* Pure swipe math with Wayfire/GNOME-style activation thresholds. No compositor or clock dependencies. */
 +#include <math.h>
 +#include <stdbool.h>
 +#include <stdint.h>
@@ -1505,7 +1532,7 @@ index 0000000..0f42e57
 +}
 +#endif
 diff --git a/include/input/tablet-pad.h b/include/input/tablet-pad.h
-index e8be74f..0431b4a 100644
+index e8be74f5..0431b4ad 100644
 --- a/include/input/tablet-pad.h
 +++ b/include/input/tablet-pad.h
 @@ -35,6 +35,7 @@ struct drawing_tablet_pad {
@@ -1517,7 +1544,7 @@ index e8be74f..0431b4a 100644
  void tablet_pad_attach_tablet(struct seat *seat);
  void tablet_pad_enter_surface(struct seat *seat, struct wlr_surface *wlr_surface);
 diff --git a/include/input/tablet.h b/include/input/tablet.h
-index eb3234f..5e639bc 100644
+index eb3234f4..5e639bcf 100644
 --- a/include/input/tablet.h
 +++ b/include/input/tablet.h
 @@ -46,6 +46,7 @@ struct drawing_tablet {
@@ -1529,7 +1556,7 @@ index eb3234f..5e639bc 100644
  void tablet_finish(struct seat *seat);
  void tablet_create(struct seat *seat, struct wlr_input_device *wlr_input_device);
 diff --git a/include/input/touch.h b/include/input/touch.h
-index 27e6a26..144daf8 100644
+index 27e6a261..144daf8a 100644
 --- a/include/input/touch.h
 +++ b/include/input/touch.h
 @@ -4,6 +4,8 @@
@@ -1542,7 +1569,7 @@ index 27e6a26..144daf8 100644
  void touch_finish(struct seat *seat);
  
 diff --git a/include/labwc.h b/include/labwc.h
-index 87a4219..4e84ab5 100644
+index 87a42198..4e84ab50 100644
 --- a/include/labwc.h
 +++ b/include/labwc.h
 @@ -20,6 +20,7 @@ enum input_mode {
@@ -1622,7 +1649,7 @@ index 87a4219..4e84ab5 100644
  void interactive_set_grab_context(const struct cursor_context *ctx);
  void interactive_begin(struct view *view, enum input_mode mode,
 diff --git a/include/menu/menu.h b/include/menu/menu.h
-index 3d546ef..6136303 100644
+index 3d546efa..61363036 100644
 --- a/include/menu/menu.h
 +++ b/include/menu/menu.h
 @@ -56,6 +56,7 @@ struct menu {
@@ -1635,7 +1662,7 @@ index 3d546ef..6136303 100644
  	bool has_icons;
 diff --git a/include/osk-control.h b/include/osk-control.h
 new file mode 100644
-index 0000000..d89db2e
+index 00000000..98ea2997
 --- /dev/null
 +++ b/include/osk-control.h
 @@ -0,0 +1,20 @@
@@ -1660,7 +1687,7 @@ index 0000000..d89db2e
 +
 +#endif /* LABWC_OSK_CONTROL_H */
 diff --git a/include/output.h b/include/output.h
-index c17defa..4f6bce4 100644
+index c17defa4..4f6bce45 100644
 --- a/include/output.h
 +++ b/include/output.h
 @@ -4,6 +4,10 @@
@@ -1743,7 +1770,7 @@ index c17defa..4f6bce4 100644
  #endif // LABWC_OUTPUT_H
 diff --git a/include/overview-control.h b/include/overview-control.h
 new file mode 100644
-index 0000000..5d9d9e9
+index 00000000..5d9d9e98
 --- /dev/null
 +++ b/include/overview-control.h
 @@ -0,0 +1,10 @@
@@ -1759,7 +1786,7 @@ index 0000000..5d9d9e9
 +#endif /* LABWC_OVERVIEW_CONTROL_H */
 diff --git a/include/overview.h b/include/overview.h
 new file mode 100644
-index 0000000..2557683
+index 00000000..25576835
 --- /dev/null
 +++ b/include/overview.h
 @@ -0,0 +1,137 @@
@@ -1902,7 +1929,7 @@ index 0000000..2557683
 +#endif /* LABWC_OVERVIEW_H */
 diff --git a/include/perf.h b/include/perf.h
 new file mode 100644
-index 0000000..126e4ab
+index 00000000..c70b775d
 --- /dev/null
 +++ b/include/perf.h
 @@ -0,0 +1,46 @@
@@ -1953,7 +1980,7 @@ index 0000000..126e4ab
 +
 +#endif /* LABWC_PERF_H */
 diff --git a/include/resistance.h b/include/resistance.h
-index 0a6c278..85dc2df 100644
+index 0a6c2783..85dc2df6 100644
 --- a/include/resistance.h
 +++ b/include/resistance.h
 @@ -11,7 +11,7 @@ struct view;
@@ -1966,7 +1993,7 @@ index 0a6c278..85dc2df 100644
  void resistance_resize_apply(struct view *view, struct wlr_box *new_view_geo);
  
 diff --git a/include/scaled-buffer/scaled-icon-buffer.h b/include/scaled-buffer/scaled-icon-buffer.h
-index 45f83c9..d58fb98 100644
+index 45f83c91..d58fb989 100644
 --- a/include/scaled-buffer/scaled-icon-buffer.h
 +++ b/include/scaled-buffer/scaled-icon-buffer.h
 @@ -46,4 +46,7 @@ void scaled_icon_buffer_set_view(struct scaled_icon_buffer *self,
@@ -1978,7 +2005,7 @@ index 45f83c9..d58fb98 100644
 +
  #endif /* LABWC_SCALED_ICON_BUFFER_H */
 diff --git a/include/ssd-internal.h b/include/ssd-internal.h
-index 600b907..6f861dd 100644
+index 600b9076..6f861dd8 100644
 --- a/include/ssd-internal.h
 +++ b/include/ssd-internal.h
 @@ -4,6 +4,7 @@
@@ -2097,7 +2124,7 @@ index 600b907..6f861dd 100644
  void ssd_extents_create(struct ssd *ssd);
  void ssd_extents_update(struct ssd *ssd);
 diff --git a/include/ssd.h b/include/ssd.h
-index 9c61747..1b84c37 100644
+index 9c617474..1b84c376 100644
 --- a/include/ssd.h
 +++ b/include/ssd.h
 @@ -19,7 +19,6 @@ struct wlr_cursor;
@@ -2132,7 +2159,7 @@ index 9c61747..1b84c37 100644
  /* TODO: clean up / update */
  struct border ssd_thickness(struct view *view);
 diff --git a/include/theme.h b/include/theme.h
-index 2fb499a..f82b67d 100644
+index 2fb499a9..f82b67d5 100644
 --- a/include/theme.h
 +++ b/include/theme.h
 @@ -69,6 +69,8 @@ struct theme {
@@ -2234,7 +2261,7 @@ index 2fb499a..f82b67d 100644
 +
  #endif /* LABWC_THEME_H */
 diff --git a/include/view.h b/include/view.h
-index 46943ab..c1d6e25 100644
+index 46943ab2..c1d6e252 100644
 --- a/include/view.h
 +++ b/include/view.h
 @@ -111,6 +111,8 @@ struct view_size_hints {
@@ -2331,7 +2358,7 @@ index 46943ab..c1d6e25 100644
  void view_toggle_fullscreen(struct view *view);
 diff --git a/include/window-animation.h b/include/window-animation.h
 new file mode 100644
-index 0000000..0f755d4
+index 00000000..0f755d49
 --- /dev/null
 +++ b/include/window-animation.h
 @@ -0,0 +1,21 @@
@@ -2357,7 +2384,7 @@ index 0000000..0f755d4
 +bool window_animation_enabled(void);
 +#endif
 diff --git a/include/window-rules.h b/include/window-rules.h
-index 624f3b8..a814019 100644
+index 624f3b85..a8140197 100644
 --- a/include/window-rules.h
 +++ b/include/window-rules.h
 @@ -5,6 +5,7 @@
@@ -2417,7 +2444,7 @@ index 624f3b8..a814019 100644
  
  #endif /* LABWC_WINDOW_RULES_H */
 diff --git a/include/workspaces.h b/include/workspaces.h
-index 3a5c6d0..242de1d 100644
+index 3a5c6d06..242de1d3 100644
 --- a/include/workspaces.h
 +++ b/include/workspaces.h
 @@ -16,6 +16,7 @@ struct workspace {
@@ -2429,7 +2456,7 @@ index 3a5c6d0..242de1d 100644
  	struct wlr_ext_workspace_handle_v1 *ext_workspace;
  };
 diff --git a/meson.build b/meson.build
-index 283cbb5..883f51d 100644
+index 283cbb56..208d8ca7 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -69,6 +69,7 @@ drm_full = dependency('libdrm', required: wlroots.get_variable('have_drm_backend
@@ -2448,7 +2475,7 @@ index 283cbb5..883f51d 100644
    cairo,
    drm,
    pangocairo,
-@@ -193,12 +195,62 @@ subdir('src')
+@@ -193,12 +195,66 @@ subdir('src')
  subdir('docs')
  subdir('clients')
  
@@ -2488,6 +2515,10 @@ index 283cbb5..883f51d 100644
 +  't/intide-overview-proxy.c', dependencies: [wlroots, math],
 +  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
 +
++test('intide-overview-swipe', executable('intide-overview-swipe',
++  't/intide-overview-swipe.c', dependencies: [wlroots, math],
++  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
++
 +test('intide-fractional-scene', executable('intide-fractional-scene',
 +  't/intide-fractional-scene.c', dependencies: [wlroots, math],
 +  c_args: ['-UNDEBUG', '-DWLR_PRIVATE=']), timeout: 120)
@@ -2512,7 +2543,7 @@ index 283cbb5..883f51d 100644
    meson.project_name(),
    labwc_sources,
    include_directories: [labwc_inc],
-@@ -207,6 +259,18 @@ executable(
+@@ -207,6 +263,18 @@ executable(
    link_args: link_args,
  )
  
@@ -2531,8 +2562,80 @@ index 283cbb5..883f51d 100644
  install_data('data/labwc.desktop', install_dir: get_option('datadir') / 'wayland-sessions')
  
  install_data('data/labwc-portals.conf', install_dir: get_option('datadir') / 'xdg-desktop-portal')
+diff --git a/protocols/intide-osk-v1.xml b/protocols/intide-osk-v1.xml
+new file mode 100644
+index 00000000..65d4fbc4
+--- /dev/null
++++ b/protocols/intide-osk-v1.xml
+@@ -0,0 +1,19 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="intide_osk_v1">
++  <copyright>Copyright 2026 Intide contributors. MIT license.</copyright>
++  <interface name="intide_osk_v1" version="1">
++    <description summary="when to show the Intide touch keyboard">
++      Tells the shell's touch keyboard when a text field was focused by a
++      tap: show is sent when an app enables text input (text-input-v3), or
++      commits it enabled, within a second of a touch or pen-tip press on one
++      of its surfaces, once per press. hide is sent when that text input is
++      disabled or destroyed. Mouse clicks and keyboard focus changes never
++      show the keyboard. No text, content or geometry is exposed.
++    </description>
++    <request name="destroy" type="destructor"/>
++    <event name="show">
++      <arg name="output" type="string" summary="name of the output that was tapped"/>
++    </event>
++    <event name="hide"/>
++  </interface>
++</protocol>
+diff --git a/protocols/intide-overview-v1.xml b/protocols/intide-overview-v1.xml
+new file mode 100644
+index 00000000..224f6b80
+--- /dev/null
++++ b/protocols/intide-overview-v1.xml
+@@ -0,0 +1,41 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<protocol name="intide_overview_v1">
++  <copyright>Copyright 2026 Intide contributors. MIT license.</copyright>
++  <interface name="intide_overview_manager_v1" version="1">
++    <description summary="private Intide overview control">
++      Runtime feature negotiation and explicit overview activation only. No window,
++      workspace, geometry or capture metadata is exposed. Capabilities are sent on
++      bind and whenever policy changes. Global removal revokes all capabilities.
++    </description>
++    <enum name="capability" bitfield="true">
++      <entry name="overview" value="1" summary="ToggleOverview and six behavior options implemented"/>
++      <entry name="enabled" value="2" summary="overview enabled by current configuration"/>
++    </enum>
++    <enum name="status">
++      <entry name="success" value="0"/>
++      <entry name="unavailable" value="1"/>
++      <entry name="inhibited" value="2"/>
++      <entry name="invalid_output" value="3"/>
++      <entry name="failed" value="4"/>
++    </enum>
++    <request name="destroy" type="destructor"/>
++    <request name="toggle">
++      <description summary="toggle on an output">
++        Null output selects the compositor's pointer output. An explicit output
++        must still be enabled, non-inert and belong to this compositor, even when
++        closing. If an overview is already open, a valid toggle closes that modal
++        session regardless of the supplied output. Exactly one result
++        is sent for each request; success means accepted, not animation complete.
++        Locked or input-inhibited sessions must reject the request. Clients must
++        not replay a request after connection loss or a timeout.
++      </description>
++      <arg name="token" type="uint"/>
++      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
++    </request>
++    <event name="capabilities"><arg name="flags" type="uint" enum="capability"/></event>
++    <event name="result">
++      <arg name="token" type="uint"/>
++      <arg name="status" type="uint" enum="status"/>
++    </event>
++  </interface>
++</protocol>
 diff --git a/protocols/meson.build b/protocols/meson.build
-index 928bd60..58580ae 100644
+index 928bd601..f9fcdbaa 100644
 --- a/protocols/meson.build
 +++ b/protocols/meson.build
 @@ -14,6 +14,8 @@ wayland_scanner_server = generator(
@@ -2546,7 +2649,7 @@ index 928bd60..58580ae 100644
  ]
 diff --git a/protocols/virtual-keyboard-unstable-v1.xml b/protocols/virtual-keyboard-unstable-v1.xml
 new file mode 100644
-index 0000000..5095c91
+index 00000000..5095c91b
 --- /dev/null
 +++ b/protocols/virtual-keyboard-unstable-v1.xml
 @@ -0,0 +1,113 @@
@@ -2663,81 +2766,9 @@ index 0000000..5095c91
 +    </request>
 +  </interface>
 +</protocol>
-diff --git a/protocols/intide-osk-v1.xml b/protocols/intide-osk-v1.xml
-new file mode 100644
-index 0000000..e48cd16
---- /dev/null
-+++ b/protocols/intide-osk-v1.xml
-@@ -0,0 +1,19 @@
-+<?xml version="1.0" encoding="UTF-8"?>
-+<protocol name="intide_osk_v1">
-+  <copyright>Copyright 2026 Intide contributors. MIT license.</copyright>
-+  <interface name="intide_osk_v1" version="1">
-+    <description summary="when to show the Intide touch keyboard">
-+      Tells the shell's touch keyboard when a text field was focused by a
-+      tap: show is sent when an app enables text input (text-input-v3), or
-+      commits it enabled, within a second of a touch or pen-tip press on one
-+      of its surfaces, once per press. hide is sent when that text input is
-+      disabled or destroyed. Mouse clicks and keyboard focus changes never
-+      show the keyboard. No text, content or geometry is exposed.
-+    </description>
-+    <request name="destroy" type="destructor"/>
-+    <event name="show">
-+      <arg name="output" type="string" summary="name of the output that was tapped"/>
-+    </event>
-+    <event name="hide"/>
-+  </interface>
-+</protocol>
-diff --git a/protocols/intide-overview-v1.xml b/protocols/intide-overview-v1.xml
-new file mode 100644
-index 0000000..fb6a571
---- /dev/null
-+++ b/protocols/intide-overview-v1.xml
-@@ -0,0 +1,41 @@
-+<?xml version="1.0" encoding="UTF-8"?>
-+<protocol name="intide_overview_v1">
-+  <copyright>Copyright 2026 Intide contributors. MIT license.</copyright>
-+  <interface name="intide_overview_manager_v1" version="1">
-+    <description summary="private Intide overview control">
-+      Runtime feature negotiation and explicit overview activation only. No window,
-+      workspace, geometry or capture metadata is exposed. Capabilities are sent on
-+      bind and whenever policy changes. Global removal revokes all capabilities.
-+    </description>
-+    <enum name="capability" bitfield="true">
-+      <entry name="overview" value="1" summary="ToggleOverview and six behavior options implemented"/>
-+      <entry name="enabled" value="2" summary="overview enabled by current configuration"/>
-+    </enum>
-+    <enum name="status">
-+      <entry name="success" value="0"/>
-+      <entry name="unavailable" value="1"/>
-+      <entry name="inhibited" value="2"/>
-+      <entry name="invalid_output" value="3"/>
-+      <entry name="failed" value="4"/>
-+    </enum>
-+    <request name="destroy" type="destructor"/>
-+    <request name="toggle">
-+      <description summary="toggle on an output">
-+        Null output selects the compositor's pointer output. An explicit output
-+        must still be enabled, non-inert and belong to this compositor, even when
-+        closing. If an overview is already open, a valid toggle closes that modal
-+        session regardless of the supplied output. Exactly one result
-+        is sent for each request; success means accepted, not animation complete.
-+        Locked or input-inhibited sessions must reject the request. Clients must
-+        not replay a request after connection loss or a timeout.
-+      </description>
-+      <arg name="token" type="uint"/>
-+      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
-+    </request>
-+    <event name="capabilities"><arg name="flags" type="uint" enum="capability"/></event>
-+    <event name="result">
-+      <arg name="token" type="uint"/>
-+      <arg name="status" type="uint" enum="status"/>
-+    </event>
-+  </interface>
-+</protocol>
 diff --git a/protocols/wlr-screencopy-unstable-v1.xml b/protocols/wlr-screencopy-unstable-v1.xml
 new file mode 100644
-index 0000000..85b57d7
+index 00000000..85b57d7e
 --- /dev/null
 +++ b/protocols/wlr-screencopy-unstable-v1.xml
 @@ -0,0 +1,231 @@
@@ -2974,7 +3005,7 @@ index 0000000..85b57d7
 +</protocol>
 diff --git a/protocols/wlr-virtual-pointer-unstable-v1.xml b/protocols/wlr-virtual-pointer-unstable-v1.xml
 new file mode 100644
-index 0000000..ea243e7
+index 00000000..ea243e7c
 --- /dev/null
 +++ b/protocols/wlr-virtual-pointer-unstable-v1.xml
 @@ -0,0 +1,152 @@
@@ -3131,7 +3162,7 @@ index 0000000..ea243e7
 +  </interface>
 +</protocol>
 diff --git a/src/action.c b/src/action.c
-index 31a8fe5..fea621b 100644
+index 31a8fe5f..fea621b1 100644
 --- a/src/action.c
 +++ b/src/action.c
 @@ -27,6 +27,7 @@
@@ -3194,7 +3225,7 @@ index 31a8fe5..fea621b 100644
  		break;
 diff --git a/src/buffer-ready.c b/src/buffer-ready.c
 new file mode 100644
-index 0000000..5b7cee4
+index 00000000..5b7cee42
 --- /dev/null
 +++ b/src/buffer-ready.c
 @@ -0,0 +1,190 @@
@@ -3389,7 +3420,7 @@ index 0000000..5b7cee4
 +	held_commits = held_ns_total = held_ns_max = 0;
 +}
 diff --git a/src/common/graphic-helpers.c b/src/common/graphic-helpers.c
-index 4371c9e..f94459f 100644
+index 4371c9e5..f94459f5 100644
 --- a/src/common/graphic-helpers.c
 +++ b/src/common/graphic-helpers.c
 @@ -2,7 +2,8 @@
@@ -3443,7 +3474,7 @@ index 4371c9e..f94459f 100644
  void
  set_cairo_color(cairo_t *cairo, const float *color)
 diff --git a/src/common/lab-scene-rect.c b/src/common/lab-scene-rect.c
-index 6689d48..0aac9ec 100644
+index 6689d48f..0aac9ec4 100644
 --- a/src/common/lab-scene-rect.c
 +++ b/src/common/lab-scene-rect.c
 @@ -2,12 +2,15 @@
@@ -3540,7 +3571,7 @@ index 6689d48..0aac9ec 100644
  	}
  }
 diff --git a/src/common/scene-helpers.c b/src/common/scene-helpers.c
-index e9c80bb..eaf7490 100644
+index e9c80bb9..eaf74900 100644
 --- a/src/common/scene-helpers.c
 +++ b/src/common/scene-helpers.c
 @@ -97,7 +97,7 @@ scene_output_damage(struct wlr_scene_output *scene_output,
@@ -3563,7 +3594,7 @@ index e9c80bb..eaf7490 100644
  			wlr_output->name);
  		return false;
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
-index b341e8e..69ed0af 100644
+index b341e8e1..74cf0748 100644
 --- a/src/config/rcxml.c
 +++ b/src/config/rcxml.c
 @@ -21,6 +21,8 @@
@@ -3829,7 +3860,7 @@ index b341e8e..69ed0af 100644
  
  	clear_title_layout();
 diff --git a/src/config/tablet.c b/src/config/tablet.c
-index 17435a9..89166f7 100644
+index 17435a9f..89166f79 100644
 --- a/src/config/tablet.c
 +++ b/src/config/tablet.c
 @@ -5,6 +5,8 @@
@@ -3915,7 +3946,7 @@ index 17435a9..89166f7 100644
 +	return entry ? &entry->tool : &rc.tablet_tool;
 +}
 diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
-index c687ff4..e1d5d46 100644
+index c687ff44..e1d5d466 100644
 --- a/src/cycle/cycle.c
 +++ b/src/cycle/cycle.c
 @@ -82,6 +82,36 @@ get_first_view(struct wl_list *views)
@@ -3971,7 +4002,7 @@ index c687ff4..e1d5d46 100644
  			osd_output->tree_destroy.notify = handle_osd_tree_destroy;
  			wl_signal_add(&osd_output->tree->node.events.destroy,
 diff --git a/src/cycle/osd-classic.c b/src/cycle/osd-classic.c
-index 7e5abfb..d7869e8 100644
+index 7e5abfb6..d7869e8f 100644
 --- a/src/cycle/osd-classic.c
 +++ b/src/cycle/osd-classic.c
 @@ -24,7 +24,7 @@
@@ -4044,7 +4075,7 @@ index 7e5abfb..d7869e8 100644
  }
  
 diff --git a/src/cycle/osd-thumbnail.c b/src/cycle/osd-thumbnail.c
-index defedf0..7c52c5a 100644
+index defedf09..7c52c5a2 100644
 --- a/src/cycle/osd-thumbnail.c
 +++ b/src/cycle/osd-thumbnail.c
 @@ -1,8 +1,6 @@
@@ -4265,7 +4296,7 @@ index defedf0..7c52c5a 100644
  }
  
 diff --git a/src/desktop.c b/src/desktop.c
-index 57ef9e3..9757c47 100644
+index 57ef9e3c..9757c476 100644
 --- a/src/desktop.c
 +++ b/src/desktop.c
 @@ -15,6 +15,7 @@
@@ -4381,7 +4412,7 @@ index 57ef9e3..9757c47 100644
  		outputs_covered |= view->outputs;
  	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index e8ac7d9..8c920b0 100644
+index e8ac7d96..8c920b07 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -2,6 +2,8 @@
@@ -4827,7 +4858,7 @@ index e8ac7d9..8c920b0 100644
  	wlr_cursor_move(seat->cursor, device, dx, dy);
  	double sx, sy;
 diff --git a/src/input/gestures.c b/src/input/gestures.c
-index 6b488ed..2c670a2 100644
+index 6b488ed2..2c670a2d 100644
 --- a/src/input/gestures.c
 +++ b/src/input/gestures.c
 @@ -1,10 +1,67 @@
@@ -5086,7 +5117,7 @@ index 6b488ed..2c670a2 100644
  	wl_list_remove(&seat->pinch_update.link);
  	wl_list_remove(&seat->pinch_end.link);
 diff --git a/src/input/ime.c b/src/input/ime.c
-index 1758d1c..65bfda0 100644
+index 1758d1c0..821415c2 100644
 --- a/src/input/ime.c
 +++ b/src/input/ime.c
 @@ -16,6 +16,7 @@
@@ -5178,7 +5209,7 @@ index 1758d1c..65bfda0 100644
  input_method_relay_set_focus(struct input_method_relay *relay,
  		struct wlr_surface *surface)
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 3688414..fc47e88 100644
+index 36884144..fc47e886 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
 @@ -16,7 +16,9 @@
@@ -5326,7 +5357,7 @@ index 3688414..fc47e88 100644
  		}
  	} else if (!input_method_keyboard_grab_forward_key(keyboard, event)) {
 diff --git a/src/input/tablet-pad.c b/src/input/tablet-pad.c
-index 7c52278..e65261a 100644
+index 7c52278c..e65261ac 100644
 --- a/src/input/tablet-pad.c
 +++ b/src/input/tablet-pad.c
 @@ -75,10 +75,23 @@ handle_surface_destroy(struct wl_listener *listener, void *data)
@@ -5385,7 +5416,7 @@ index 7c52278..e65261a 100644
  	if (!rc.tablet.force_mouse_emulation
  			&& pad->pad_v2 && pad->current_surface) {
 diff --git a/src/input/tablet.c b/src/input/tablet.c
-index 139b456..76bd702 100644
+index 139b456a..76bd7024 100644
 --- a/src/input/tablet.c
 +++ b/src/input/tablet.c
 @@ -18,6 +18,7 @@
@@ -5567,7 +5598,7 @@ index 139b456..76bd702 100644
  tablet_init(struct seat *seat)
  {
 diff --git a/src/input/touch.c b/src/input/touch.c
-index 31a3ea4..e774d56 100644
+index 31a3ea4a..e774d568 100644
 --- a/src/input/touch.c
 +++ b/src/input/touch.c
 @@ -14,7 +14,10 @@
@@ -5787,7 +5818,7 @@ index 31a3ea4..e774d56 100644
 +	wl_list_remove(&touch_cancel.link);
  }
 diff --git a/src/interactive.c b/src/interactive.c
-index dcea0c0..fc268b7 100644
+index dcea0c0c..fc268b7b 100644
 --- a/src/interactive.c
 +++ b/src/interactive.c
 @@ -1,5 +1,6 @@
@@ -5880,7 +5911,7 @@ index dcea0c0..fc268b7 100644
  
  	if (rc.resize_indicator) {
 diff --git a/src/main.c b/src/main.c
-index 081bd62..0510dad 100644
+index 081bd62a..0510dad1 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -13,6 +13,7 @@
@@ -5918,7 +5949,7 @@ index 081bd62..0510dad 100644
  	rcxml_finish();
  	font_finish();
 diff --git a/src/menu/menu.c b/src/menu/menu.c
-index c0e93c5..69e1541 100644
+index c0e93c59..69e15418 100644
 --- a/src/menu/menu.c
 +++ b/src/menu/menu.c
 @@ -4,12 +4,14 @@
@@ -6294,7 +6325,7 @@ index c0e93c5..69e1541 100644
  		item_add_action(item, "Close");
  	}
 diff --git a/src/meson.build b/src/meson.build
-index 05163cf..1ca8963 100644
+index 05163cfa..1ca89634 100644
 --- a/src/meson.build
 +++ b/src/meson.build
 @@ -1,6 +1,7 @@
@@ -6327,7 +6358,7 @@ index 05163cf..1ca8963 100644
    'xdg-popup.c',
 diff --git a/src/osk-control.c b/src/osk-control.c
 new file mode 100644
-index 0000000..d8a3aea
+index 00000000..7aaee0ee
 --- /dev/null
 +++ b/src/osk-control.c
 @@ -0,0 +1,143 @@
@@ -6475,7 +6506,7 @@ index 0000000..d8a3aea
 +	shown_input = NULL;
 +}
 diff --git a/src/output.c b/src/output.c
-index 1308f56..9369fa2 100644
+index 1308f563..9369fa2a 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -11,9 +11,13 @@
@@ -7156,7 +7187,7 @@ index 1308f56..9369fa2 100644
  void
 diff --git a/src/overview-control.c b/src/overview-control.c
 new file mode 100644
-index 0000000..66c995a
+index 00000000..e1d9c29b
 --- /dev/null
 +++ b/src/overview-control.c
 @@ -0,0 +1,131 @@
@@ -7293,7 +7324,7 @@ index 0000000..66c995a
 +}
 diff --git a/src/overview-layout.c b/src/overview-layout.c
 new file mode 100644
-index 0000000..86b5e10
+index 00000000..86b5e10b
 --- /dev/null
 +++ b/src/overview-layout.c
 @@ -0,0 +1,119 @@
@@ -7418,7 +7449,7 @@ index 0000000..86b5e10
 +}
 diff --git a/src/overview.c b/src/overview.c
 new file mode 100644
-index 0000000..c73352c
+index 00000000..c73352ce
 --- /dev/null
 +++ b/src/overview.c
 @@ -0,0 +1,2678 @@
@@ -10102,7 +10133,7 @@ index 0000000..c73352c
 +}
 diff --git a/src/perf.c b/src/perf.c
 new file mode 100644
-index 0000000..777bd52
+index 00000000..777bd52a
 --- /dev/null
 +++ b/src/perf.c
 @@ -0,0 +1,507 @@
@@ -10614,7 +10645,7 @@ index 0000000..777bd52
 +	}
 +}
 diff --git a/src/resistance.c b/src/resistance.c
-index 6d34c40..54f46b4 100644
+index 6d34c404..54f46b4c 100644
 --- a/src/resistance.c
 +++ b/src/resistance.c
 @@ -1,6 +1,7 @@
@@ -10666,7 +10697,7 @@ index 6d34c40..54f46b4 100644
  		}
  	}
 diff --git a/src/resize-outlines.c b/src/resize-outlines.c
-index 113f128..d723b24 100644
+index 113f128d..d723b243 100644
 --- a/src/resize-outlines.c
 +++ b/src/resize-outlines.c
 @@ -56,7 +56,8 @@ resize_outlines_update(struct view *view, struct wlr_box new_geo)
@@ -10680,7 +10711,7 @@ index 113f128..d723b24 100644
  		&view->resize_outlines.rect->tree->node, false);
  }
 diff --git a/src/scaled-buffer/scaled-font-buffer.c b/src/scaled-buffer/scaled-font-buffer.c
-index b85a79f..7326e2d 100644
+index b85a79ff..7326e2da 100644
 --- a/src/scaled-buffer/scaled-font-buffer.c
 +++ b/src/scaled-buffer/scaled-font-buffer.c
 @@ -100,7 +100,9 @@ scaled_font_buffer_create_for_titlebar(struct wlr_scene_tree *parent,
@@ -10695,7 +10726,7 @@ index b85a79f..7326e2d 100644
  	return self;
  }
 diff --git a/src/scaled-buffer/scaled-icon-buffer.c b/src/scaled-buffer/scaled-icon-buffer.c
-index f4cfb14..e1077bc 100644
+index f4cfb140..e1077bca 100644
 --- a/src/scaled-buffer/scaled-icon-buffer.c
 +++ b/src/scaled-buffer/scaled-icon-buffer.c
 @@ -51,6 +51,95 @@ img_to_buffer(struct lab_img *img, int width, int height, double scale)
@@ -10893,7 +10924,7 @@ index f4cfb14..e1077bc 100644
  	return NULL;
  }
 diff --git a/src/seat.c b/src/seat.c
-index fe85dc2..6c73796 100644
+index fe85dc26..6c73796b 100644
 --- a/src/seat.c
 +++ b/src/seat.c
 @@ -1,6 +1,8 @@
@@ -11110,7 +11141,7 @@ index fe85dc2..6c73796 100644
  
  	if (seat->focus_override.surface) {
 diff --git a/src/server.c b/src/server.c
-index e1a91ec..6c26233 100644
+index e1a91eca..6c262334 100644
 --- a/src/server.c
 +++ b/src/server.c
 @@ -52,6 +52,7 @@
@@ -11287,7 +11318,7 @@ index e1a91ec..6c26233 100644
  
  	nag_finish();
 diff --git a/src/session-lock.c b/src/session-lock.c
-index 4e5eb8a..d4eec64 100644
+index 4e5eb8ab..d4eec645 100644
 --- a/src/session-lock.c
 +++ b/src/session-lock.c
 @@ -8,6 +8,7 @@
@@ -11313,7 +11344,7 @@ index 4e5eb8a..d4eec64 100644
  	manager->last_active_view = server.active_view;
  	seat_focus_surface(&server.seat, NULL);
 diff --git a/src/ssd/ssd-border.c b/src/ssd/ssd-border.c
-index c2c99f8..afcc82d 100644
+index c2c99f8d..afcc82d4 100644
 --- a/src/ssd/ssd-border.c
 +++ b/src/ssd/ssd-border.c
 @@ -10,6 +10,85 @@
@@ -11680,7 +11711,7 @@ index c2c99f8..afcc82d 100644
  	ssd->border = (struct ssd_border_scene){0};
  }
 diff --git a/src/ssd/ssd-button.c b/src/ssd/ssd-button.c
-index 7342dfa..585d58e 100644
+index 7342dfad..55b4ccce 100644
 --- a/src/ssd/ssd-button.c
 +++ b/src/ssd/ssd-button.c
 @@ -4,6 +4,7 @@
@@ -11842,7 +11873,7 @@ index 7342dfa..585d58e 100644
  {
  	wl_list_remove(&button->link);
 diff --git a/src/ssd/ssd-extents.c b/src/ssd/ssd-extents.c
-index 3840b10..1617e66 100644
+index 3840b107..1617e661 100644
 --- a/src/ssd/ssd-extents.c
 +++ b/src/ssd/ssd-extents.c
 @@ -20,7 +20,8 @@ ssd_extents_create(struct ssd *ssd)
@@ -11866,7 +11897,7 @@ index 3840b10..1617e66 100644
  		return;
  	}
 diff --git a/src/ssd/ssd-shadow.c b/src/ssd/ssd-shadow.c
-index 9a45612..6c2bb6e 100644
+index 9a456124..6c2bb6e9 100644
 --- a/src/ssd/ssd-shadow.c
 +++ b/src/ssd/ssd-shadow.c
 @@ -1,8 +1,12 @@
@@ -12164,7 +12195,7 @@ index 9a45612..6c2bb6e 100644
  	bool tiled_shadows = false;
  	if (rc.shadows_on_tiled) {
 diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
-index d1a0881..abc18b4 100644
+index d1a08810..1728fcfc 100644
 --- a/src/ssd/ssd-titlebar.c
 +++ b/src/ssd/ssd-titlebar.c
 @@ -27,11 +27,12 @@ void
@@ -12493,7 +12524,7 @@ index d1a0881..abc18b4 100644
 +	return ssd->view->maximized != VIEW_AXIS_BOTH;
  }
 diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
-index e2ab637..4a6ca01 100644
+index e2ab6375..4a6ca013 100644
 --- a/src/ssd/ssd.c
 +++ b/src/ssd/ssd.c
 @@ -20,6 +20,13 @@
@@ -12781,7 +12812,7 @@ index e2ab637..4a6ca01 100644
  
  bool
 diff --git a/src/theme.c b/src/theme.c
-index 71e577c..a10a900 100644
+index 71e577ce..429a4fbb 100644
 --- a/src/theme.c
 +++ b/src/theme.c
 @@ -134,6 +134,11 @@ round_right_corner_button(cairo_t *cairo, int w, int h)
@@ -13397,7 +13428,7 @@ index 71e577c..a10a900 100644
  	}
  }
 diff --git a/src/view-impl-common.c b/src/view-impl-common.c
-index 092ca55..177d50c 100644
+index 092ca55f..177d50c2 100644
 --- a/src/view-impl-common.c
 +++ b/src/view-impl-common.c
 @@ -3,12 +3,18 @@
@@ -13437,7 +13468,7 @@ index 092ca55..177d50c 100644
  
  	/*
 diff --git a/src/view.c b/src/view.c
-index 21005f2..93b6347 100644
+index 21005f20..93b63473 100644
 --- a/src/view.c
 +++ b/src/view.c
 @@ -1,6 +1,7 @@
@@ -13918,7 +13949,7 @@ index 21005f2..93b6347 100644
  	snap_constraints_invalidate(view);
 diff --git a/src/window-animation.c b/src/window-animation.c
 new file mode 100644
-index 0000000..f9d9f84
+index 00000000..57da93af
 --- /dev/null
 +++ b/src/window-animation.c
 @@ -0,0 +1,595 @@
@@ -14518,7 +14549,7 @@ index 0000000..f9d9f84
 +	clear(view, false);
 +}
 diff --git a/src/window-rules.c b/src/window-rules.c
-index 4118ae3..573dc49 100644
+index 4118ae32..573dc49d 100644
 --- a/src/window-rules.c
 +++ b/src/window-rules.c
 @@ -58,6 +58,54 @@ window_rules_apply(struct view *view, enum window_rule_event event)
@@ -14598,7 +14629,7 @@ index 4118ae3..573dc49 100644
  	}
  	return LAB_PROP_UNSPECIFIED;
 diff --git a/src/workspaces.c b/src/workspaces.c
-index f58709f..877c74d 100644
+index f58709f4..877c74d7 100644
 --- a/src/workspaces.c
 +++ b/src/workspaces.c
 @@ -21,6 +21,7 @@
@@ -14680,7 +14711,7 @@ index f58709f..877c74d 100644
  
  void
 diff --git a/src/xdg-popup.c b/src/xdg-popup.c
-index 7ca9ab0..ff509bd 100644
+index 7ca9ab01..ff509bdc 100644
 --- a/src/xdg-popup.c
 +++ b/src/xdg-popup.c
 @@ -7,6 +7,7 @@
@@ -14772,7 +14803,7 @@ index 7ca9ab0..ff509bd 100644
  	wlr_popup->base->surface->data =
  		wlr_scene_xdg_surface_create(parent_tree, wlr_popup->base);
 diff --git a/src/xdg.c b/src/xdg.c
-index ccba0de..0e641be 100644
+index ccba0de1..0e641be5 100644
 --- a/src/xdg.c
 +++ b/src/xdg.c
 @@ -25,6 +25,7 @@
@@ -14839,7 +14870,7 @@ index ccba0de..0e641be 100644
  	.set_activated = xdg_toplevel_view_set_activated,
  	.set_fullscreen = xdg_toplevel_view_set_fullscreen,
 diff --git a/src/xwayland.c b/src/xwayland.c
-index 9bca84e..d61b8b2 100644
+index 9bca84eb..d61b8b2a 100644
 --- a/src/xwayland.c
 +++ b/src/xwayland.c
 @@ -198,21 +198,10 @@ top_parent_of(struct view *view)
@@ -14911,7 +14942,7 @@ index 9bca84e..d61b8b2 100644
  	.wants_focus = xwayland_view_wants_focus,
  	.offer_focus = xwayland_view_offer_focus,
 diff --git a/subprojects/wlroots/backend/drm/atomic.c b/subprojects/wlroots/backend/drm/atomic.c
-index faa535d..cd8fe8d 100644
+index faa535d4..cd8fe8dc 100644
 --- a/subprojects/wlroots/backend/drm/atomic.c
 +++ b/subprojects/wlroots/backend/drm/atomic.c
 @@ -535,7 +535,7 @@ static void atomic_connector_add(struct atomic *atom,
@@ -14945,7 +14976,7 @@ index faa535d..cd8fe8d 100644
  
  	if (test_only) {
 diff --git a/subprojects/wlroots/backend/drm/drm.c b/subprojects/wlroots/backend/drm/drm.c
-index bd29872..1dbd72a 100644
+index bd29872f..1dbd72aa 100644
 --- a/subprojects/wlroots/backend/drm/drm.c
 +++ b/subprojects/wlroots/backend/drm/drm.c
 @@ -3,6 +3,7 @@
@@ -15251,8 +15282,21 @@ index bd29872..1dbd72a 100644
  	if (conn->crtc->cursor && conn->crtc->cursor->queued_fb) {
  		drm_fb_move(&conn->crtc->cursor->current_fb,
  			&conn->crtc->cursor->queued_fb);
+diff --git a/subprojects/wlroots/backend/libinput/switch.c b/subprojects/wlroots/backend/libinput/switch.c
+index 2055d88f..a8310ff1 100644
+--- a/subprojects/wlroots/backend/libinput/switch.c
++++ b/subprojects/wlroots/backend/libinput/switch.c
+@@ -37,6 +37,8 @@ static bool switch_type_from_libinput(enum libinput_switch type, enum wlr_switch
+ 		*out = WLR_SWITCH_TYPE_KEYPAD_SLIDE;
+ 		return true;
+ #endif
++	default:
++		return false;
+ 	}
+ 	return false;
+ }
 diff --git a/subprojects/wlroots/docs/env_vars.md b/subprojects/wlroots/docs/env_vars.md
-index 59c8f07..bf340fc 100644
+index 59c8f078..bf340fc5 100644
 --- a/subprojects/wlroots/docs/env_vars.md
 +++ b/subprojects/wlroots/docs/env_vars.md
 @@ -30,6 +30,9 @@ wlroots reads these environment variables
@@ -15266,7 +15310,7 @@ index 59c8f07..bf340fc 100644
  ## Headless backend
  
 diff --git a/subprojects/wlroots/include/backend/drm/drm.h b/subprojects/wlroots/include/backend/drm/drm.h
-index a8c5e07..4615fbc 100644
+index a8c5e077..4615fbc8 100644
 --- a/subprojects/wlroots/include/backend/drm/drm.h
 +++ b/subprojects/wlroots/include/backend/drm/drm.h
 @@ -84,6 +84,8 @@ struct wlr_drm_crtc {
@@ -15311,7 +15355,7 @@ index a8c5e07..4615fbc 100644
  	struct wlr_drm_crtc *crtc);
  void drm_lease_destroy(struct wlr_drm_lease *lease);
 diff --git a/subprojects/wlroots/include/render/gles2.h b/subprojects/wlroots/include/render/gles2.h
-index 6b852dc..a329d4d 100644
+index 6b852dcb..a329d4d1 100644
 --- a/subprojects/wlroots/include/render/gles2.h
 +++ b/subprojects/wlroots/include/render/gles2.h
 @@ -37,6 +37,29 @@ struct wlr_gles2_tex_shader {
@@ -15364,7 +15408,7 @@ index 6b852dc..a329d4d 100644
  
  bool is_gles2_pixel_format_supported(const struct wlr_gles2_renderer *renderer,
 diff --git a/subprojects/wlroots/include/render/vulkan.h b/subprojects/wlroots/include/render/vulkan.h
-index f96619f..6efa8eb 100644
+index f96619f2..c74e975c 100644
 --- a/subprojects/wlroots/include/render/vulkan.h
 +++ b/subprojects/wlroots/include/render/vulkan.h
 @@ -49,6 +49,10 @@ struct wlr_vk_device {
@@ -15401,7 +15445,7 @@ index f96619f..6efa8eb 100644
  	struct wlr_vk_render_buffer *buffer, const struct wlr_buffer_pass_options *options);
  
 diff --git a/subprojects/wlroots/include/types/wlr_output.h b/subprojects/wlroots/include/types/wlr_output.h
-index fdbffaf..e536eed 100644
+index fdbffaf9..e536eed3 100644
 --- a/subprojects/wlroots/include/types/wlr_output.h
 +++ b/subprojects/wlroots/include/types/wlr_output.h
 @@ -17,6 +17,7 @@ bool output_pick_format(struct wlr_output *output,
@@ -15413,7 +15457,7 @@ index fdbffaf..e536eed 100644
  	struct wlr_texture *texture, bool own_texture, const struct wlr_fbox *src_box,
  	int dst_width, int dst_height, enum wl_output_transform transform,
 diff --git a/subprojects/wlroots/include/types/wlr_scene.h b/subprojects/wlroots/include/types/wlr_scene.h
-index c4b40cd..1785f7b 100644
+index c4b40cdd..1785f7bd 100644
 --- a/subprojects/wlroots/include/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/types/wlr_scene.h
 @@ -5,7 +5,7 @@
@@ -15426,7 +15470,7 @@ index c4b40cd..1785f7b 100644
  void scene_surface_set_clip(struct wlr_scene_surface *surface, struct wlr_box *clip);
  
 diff --git a/subprojects/wlroots/include/wlr/render/pass.h b/subprojects/wlroots/include/wlr/render/pass.h
-index 61ab771..6ee79d3 100644
+index 61ab7713..cd8fb434 100644
 --- a/subprojects/wlroots/include/wlr/render/pass.h
 +++ b/subprojects/wlroots/include/wlr/render/pass.h
 @@ -84,6 +84,18 @@ enum wlr_scale_filter_mode {
@@ -15475,7 +15519,7 @@ index 61ab771..6ee79d3 100644
  
  /**
 diff --git a/subprojects/wlroots/include/wlr/render/wlr_renderer.h b/subprojects/wlroots/include/wlr/render/wlr_renderer.h
-index 902d756..f2edcc3 100644
+index 902d7564..f2edcc35 100644
 --- a/subprojects/wlroots/include/wlr/render/wlr_renderer.h
 +++ b/subprojects/wlroots/include/wlr/render/wlr_renderer.h
 @@ -57,6 +57,11 @@ struct wlr_renderer {
@@ -15491,7 +15535,7 @@ index 902d756..f2edcc3 100644
  
  	struct {
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h b/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
-index bd27151..780f6e9 100644
+index bd271517..780f6e98 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
 @@ -51,6 +51,18 @@ void wlr_pointer_gestures_v1_send_swipe_end(
@@ -15514,7 +15558,7 @@ index bd27151..780f6e9 100644
  	struct wlr_pointer_gestures_v1 *gestures,
  	struct wlr_seat *seat,
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_scene.h b/subprojects/wlroots/include/wlr/types/wlr_scene.h
-index 6c627b1..7368b71 100644
+index 6c627b1f..9859bda1 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
 @@ -66,7 +66,22 @@ struct wlr_scene_node {
@@ -15735,7 +15779,7 @@ index 6c627b1..7368b71 100644
  /**
   * Set a transform which will be applied to the buffer.
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h b/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h
-index a08a6a7..e864b85 100644
+index a08a6a7f..e864b852 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h
 @@ -43,6 +43,10 @@ struct wlr_xdg_toplevel_icon_v1_buffer {
@@ -15750,7 +15794,7 @@ index a08a6a7..e864b85 100644
  
  struct wlr_xdg_toplevel_icon_v1 {
 diff --git a/subprojects/wlroots/render/gles2/pass.c b/subprojects/wlroots/render/gles2/pass.c
-index a70ea13..3bb727b 100644
+index a70ea132..3bb727bb 100644
 --- a/subprojects/wlroots/render/gles2/pass.c
 +++ b/subprojects/wlroots/render/gles2/pass.c
 @@ -1,5 +1,8 @@
@@ -16054,7 +16098,7 @@ index a70ea13..3bb727b 100644
  		pass->signal_timeline = wlr_drm_syncobj_timeline_ref(signal_timeline);
  		pass->signal_point = signal_point;
 diff --git a/subprojects/wlroots/render/gles2/renderer.c b/subprojects/wlroots/render/gles2/renderer.c
-index e362dae..dc245fc 100644
+index e362daee..dc245fcd 100644
 --- a/subprojects/wlroots/render/gles2/renderer.c
 +++ b/subprojects/wlroots/render/gles2/renderer.c
 @@ -25,6 +25,8 @@
@@ -16194,7 +16238,7 @@ index e362dae..dc245fc 100644
  	pop_gles2_debug(renderer);
  
 diff --git a/subprojects/wlroots/render/gles2/shaders/meson.build b/subprojects/wlroots/render/gles2/shaders/meson.build
-index 1e649f7..e0ba2fe 100644
+index 1e649f7b..e0ba2fe0 100644
 --- a/subprojects/wlroots/render/gles2/shaders/meson.build
 +++ b/subprojects/wlroots/render/gles2/shaders/meson.build
 @@ -7,6 +7,8 @@ shaders = [
@@ -16208,7 +16252,7 @@ index 1e649f7..e0ba2fe 100644
  foreach name : shaders
 diff --git a/subprojects/wlroots/render/gles2/shaders/rounded.frag b/subprojects/wlroots/render/gles2/shaders/rounded.frag
 new file mode 100644
-index 0000000..c945e76
+index 00000000..c945e76c
 --- /dev/null
 +++ b/subprojects/wlroots/render/gles2/shaders/rounded.frag
 @@ -0,0 +1,66 @@
@@ -16280,7 +16324,7 @@ index 0000000..c945e76
 +}
 diff --git a/subprojects/wlroots/render/gles2/shaders/rounded.vert b/subprojects/wlroots/render/gles2/shaders/rounded.vert
 new file mode 100644
-index 0000000..33292f7
+index 00000000..33292f73
 --- /dev/null
 +++ b/subprojects/wlroots/render/gles2/shaders/rounded.vert
 @@ -0,0 +1,13 @@
@@ -16298,7 +16342,7 @@ index 0000000..33292f7
 +	v_pos = pixel_box.xy + pos * pixel_box.zw;
 +}
 diff --git a/subprojects/wlroots/render/vulkan/pass.c b/subprojects/wlroots/render/vulkan/pass.c
-index 503e37c..a6ab1b1 100644
+index 503e37c0..a6ab1b1f 100644
 --- a/subprojects/wlroots/render/vulkan/pass.c
 +++ b/subprojects/wlroots/render/vulkan/pass.c
 @@ -340,6 +340,10 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
@@ -16338,7 +16382,7 @@ index 503e37c..a6ab1b1 100644
  		renderer->dummy3d_image_transitioned = true;
  		vulkan_change_layout(cb->vk, renderer->dummy3d_image,
 diff --git a/subprojects/wlroots/render/vulkan/renderer.c b/subprojects/wlroots/render/vulkan/renderer.c
-index da17a47..3a23eef 100644
+index da17a470..3a23eef9 100644
 --- a/subprojects/wlroots/render/vulkan/renderer.c
 +++ b/subprojects/wlroots/render/vulkan/renderer.c
 @@ -1485,6 +1485,74 @@ static struct wlr_render_pass *vulkan_begin_buffer_pass(struct wlr_renderer *wlr
@@ -16425,7 +16469,7 @@ index da17a47..3a23eef 100644
  
  // Initializes the VkDescriptorSetLayout and VkPipelineLayout needed
 diff --git a/subprojects/wlroots/render/vulkan/vulkan.c b/subprojects/wlroots/render/vulkan/vulkan.c
-index 0c0445d..bf74a69 100644
+index 0c0445d8..bf74a69a 100644
 --- a/subprojects/wlroots/render/vulkan/vulkan.c
 +++ b/subprojects/wlroots/render/vulkan/vulkan.c
 @@ -500,6 +500,11 @@ struct wlr_vk_device *vulkan_device_create(struct wlr_vk_instance *ini,
@@ -16441,7 +16485,7 @@ index 0c0445d..bf74a69 100644
  
  	bool exportable_semaphore = false, importable_semaphore = false;
 diff --git a/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c b/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
-index 7d4b892..09a78a0 100644
+index 7d4b8928..09a78a07 100644
 --- a/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
 +++ b/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
 @@ -34,7 +34,7 @@ struct scene_node_source_frame_event {
@@ -16476,7 +16520,7 @@ index 7d4b892..09a78a0 100644
  	int x_max = INT_MIN, y_max = INT_MIN;
  	_get_scene_node_extents(node, lx, ly, &box->x, &box->y, &x_max, &y_max);
 diff --git a/subprojects/wlroots/types/output/cursor.c b/subprojects/wlroots/types/output/cursor.c
-index 5e93b0b..b3eaa6a 100644
+index 5e93b0b2..b3eaa6ac 100644
 --- a/subprojects/wlroots/types/output/cursor.c
 +++ b/subprojects/wlroots/types/output/cursor.c
 @@ -1,6 +1,7 @@
@@ -16538,10 +16582,10 @@ index 5e93b0b..b3eaa6a 100644
  struct wlr_output_cursor *wlr_output_cursor_create(struct wlr_output *output) {
 diff --git a/subprojects/wlroots/types/scene/geometry.c b/subprojects/wlroots/types/scene/geometry.c
 new file mode 100644
-index 0000000..66ce905
+index 00000000..4fb16311
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/geometry.c
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,263 @@
 +/* SPDX-License-Identifier: MIT
 + * Private scene geometry. Integer regions are coverage, never layout storage. */
 +static struct wlr_fbox scene_node_box(struct wlr_scene_node *node, double x, double y) {
@@ -16753,7 +16797,9 @@ index 0000000..66ce905
 +		wl_list_for_each_reverse(child, &tree->children, link) {
 +			if (scene_project_reference_mode(child, client, output_x, output_y, scale, result, native_only)) return true;
 +		}
-+	} else if (root->type == WLR_SCENE_NODE_BUFFER && !root->animation_snapshot) {
++	} else if (root->type == WLR_SCENE_NODE_BUFFER && !root->animation_snapshot
++			&& !root->frame_reference) {
++		/* Decoration buffers project against the client, never themselves. */
 +		struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(root);
 +		double width, height, x, y;
 +		if (native_only && !scene_native_size(buffer, scale, &width, &height)) return false;
@@ -16797,12 +16843,15 @@ index 0000000..66ce905
 +
 +static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
 +		double output_x, double output_y, double scale, struct wlr_box *result) {
++	if (client.width <= 0 || client.height <= 0) {
++		return false;
++	}
 +	return scene_project_reference_mode(root, client, output_x, output_y, scale, result, true) ||
 +		scene_project_reference_mode(root, client, output_x, output_y, scale, result, false);
 +}
 diff --git a/subprojects/wlroots/types/scene/snapshot.c b/subprojects/wlroots/types/scene/snapshot.c
 new file mode 100644
-index 0000000..f5bd092
+index 00000000..f5bd092b
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/snapshot.c
 @@ -0,0 +1,484 @@
@@ -17291,7 +17340,7 @@ index 0000000..f5bd092
 +		scene_output_sdr(&(struct wlr_output_state){0}, output);
 +}
 diff --git a/subprojects/wlroots/types/scene/surface.c b/subprojects/wlroots/types/scene/surface.c
-index 89c54a9..bacc8c2 100644
+index 89c54a9e..bacc8c2b 100644
 --- a/subprojects/wlroots/types/scene/surface.c
 +++ b/subprojects/wlroots/types/scene/surface.c
 @@ -161,6 +161,18 @@ static void handle_scene_buffer_output_sample(
@@ -17337,7 +17386,7 @@ index 89c54a9..bacc8c2 100644
  	scene_buffer->point_accepts_input = scene_buffer_point_accepts_input;
  
 diff --git a/subprojects/wlroots/types/scene/wlr_scene.c b/subprojects/wlroots/types/scene/wlr_scene.c
-index 7bc8b76..419c618 100644
+index 7bc8b767..419c6186 100644
 --- a/subprojects/wlroots/types/scene/wlr_scene.c
 +++ b/subprojects/wlroots/types/scene/wlr_scene.c
 @@ -1,5 +1,9 @@
@@ -18702,7 +18751,7 @@ index 7bc8b76..419c618 100644
  	} else if (node->type == WLR_SCENE_NODE_TREE) {
  		struct wlr_scene_tree *scene_tree = wlr_scene_tree_from_node(node);
 diff --git a/subprojects/wlroots/types/scene/xdg_shell.c b/subprojects/wlroots/types/scene/xdg_shell.c
-index 73d0acb..9c14c0f 100644
+index 73d0acb7..9c14c0fc 100644
 --- a/subprojects/wlroots/types/scene/xdg_shell.c
 +++ b/subprojects/wlroots/types/scene/xdg_shell.c
 @@ -69,6 +69,7 @@ struct wlr_scene_tree *wlr_scene_xdg_surface_create(
@@ -18714,7 +18763,7 @@ index 73d0acb..9c14c0f 100644
  		scene_xdg_surface->tree, xdg_surface->surface);
  	if (scene_xdg_surface->surface_tree == NULL) {
 diff --git a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
-index 2e09b9e..35bdec8 100644
+index 2e09b9e2..35bdec8c 100644
 --- a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
 +++ b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
 @@ -232,15 +232,22 @@ static void surface_commit_handle_surface_destroy(struct wl_listener *listener,
@@ -18746,7 +18795,7 @@ index 2e09b9e..35bdec8 100644
  	}
  
 diff --git a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c b/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
-index a027faa..6f971e3 100644
+index a027faac..6f971e34 100644
 --- a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
 +++ b/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
 @@ -41,14 +41,12 @@ static struct wlr_seat *seat_from_pointer_resource(
@@ -18839,7 +18888,7 @@ index a027faa..6f971e3 100644
  	.destroy = resource_handle_destroy,
  };
 diff --git a/subprojects/wlroots/types/wlr_shm.c b/subprojects/wlroots/types/wlr_shm.c
-index 1717244..36e0392 100644
+index 17172447..36e03928 100644
 --- a/subprojects/wlroots/types/wlr_shm.c
 +++ b/subprojects/wlroots/types/wlr_shm.c
 @@ -2,6 +2,7 @@
@@ -18964,7 +19013,7 @@ index 1717244..36e0392 100644
  }
  
 diff --git a/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c b/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c
-index e67ad53..957c2ae 100644
+index e67ad537..957c2aec 100644
 --- a/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c
 +++ b/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c
 @@ -20,10 +20,69 @@ static struct wlr_xdg_toplevel_icon_v1 *icon_from_resource(struct wl_resource *r
@@ -19072,384 +19121,9 @@ index e67ad53..957c2ae 100644
  	icon_buffer->scale = scale;
  
  	wl_list_insert(&icon->buffers, &icon_buffer->link);
-diff --git a/t/labwc-intide-input.c b/t/labwc-intide-input.c
-new file mode 100644
-index 0000000..ae58c38
---- /dev/null
-+++ b/t/labwc-intide-input.c
-@@ -0,0 +1,369 @@
-+// SPDX-License-Identifier: GPL-2.0-only
-+/*
-+ * Synthetic input for scripted performance scenarios (intide-perf), through
-+ * the virtual keyboard and virtual pointer protocols:
-+ *
-+ *   labwc-intide-input key [MODIFIER...] KEY      press and release a combo
-+ *   labwc-intide-input switcher ROUNDS HOLD_MS     Alt+Tab, holding Alt HOLD_MS
-+ *   labwc-intide-input move X Y                   absolute pointer position
-+ *   labwc-intide-input click X Y                  left click at X Y
-+ *   labwc-intide-input drag X1 Y1 X2 Y2 MS [alt|alt-right]
-+ *                                               press, move in 4 ms steps, release;
-+ *                                               alt: hold Alt (move a window anywhere),
-+ *                                               alt-right: Alt + right button (resize)
-+ *   labwc-intide-input capture SECONDS            capture the output repeatedly into one
-+ *                                               reused shm buffer (wlr-screencopy), like
-+ *                                               a screencast; prints frames to stdout
-+ *
-+ * Coordinates are output-layout pixels of a single output whose size is
-+ * given by INTIDE_INPUT_SIZE=WxH (default 1920x1080). Keys are evdev names
-+ * without the KEY_ prefix in lower case, e.g. "tab", "up", "leftmeta".
-+ */
-+#define _GNU_SOURCE
-+#include <stdio.h>
-+#include <stdlib.h>
-+#include <string.h>
-+#include <strings.h>
-+#include <sys/mman.h>
-+#include <fcntl.h>
-+#include <time.h>
-+#include <unistd.h>
-+#include <linux/input-event-codes.h>
-+#include <wayland-client.h>
-+#include <xkbcommon/xkbcommon.h>
-+#include "virtual-keyboard-unstable-v1-client-protocol.h"
-+#include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
-+#include "wlr-screencopy-unstable-v1-client-protocol.h"
-+
-+static struct wl_display *display;
-+static struct wl_seat *seat;
-+static struct zwp_virtual_keyboard_manager_v1 *keyboard_manager;
-+static struct zwlr_virtual_pointer_manager_v1 *pointer_manager;
-+static struct zwlr_screencopy_manager_v1 *screencopy_manager;
-+static struct wl_shm *shm;
-+static struct wl_output *output;
-+static struct zwp_virtual_keyboard_v1 *keyboard;
-+static struct zwlr_virtual_pointer_v1 *pointer;
-+static struct xkb_keymap *keymap;
-+static int width = 1920, height = 1080;
-+
-+static void
-+handle_global(void *data, struct wl_registry *registry, uint32_t name,
-+		const char *interface, uint32_t version)
-+{
-+	if (!strcmp(interface, wl_seat_interface.name)) {
-+		seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
-+	} else if (!strcmp(interface, zwp_virtual_keyboard_manager_v1_interface.name)) {
-+		keyboard_manager = wl_registry_bind(registry, name,
-+			&zwp_virtual_keyboard_manager_v1_interface, 1);
-+	} else if (!strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name)) {
-+		pointer_manager = wl_registry_bind(registry, name,
-+			&zwlr_virtual_pointer_manager_v1_interface, 1);
-+	} else if (!strcmp(interface, zwlr_screencopy_manager_v1_interface.name)) {
-+		screencopy_manager = wl_registry_bind(registry, name,
-+			&zwlr_screencopy_manager_v1_interface, 1);
-+	} else if (!strcmp(interface, wl_shm_interface.name)) {
-+		shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
-+	} else if (!strcmp(interface, wl_output_interface.name) && !output) {
-+		output = wl_registry_bind(registry, name, &wl_output_interface, 1);
-+	}
-+}
-+
-+static void
-+handle_global_remove(void *data, struct wl_registry *registry, uint32_t name)
-+{
-+}
-+
-+static const struct wl_registry_listener registry_listener = {
-+	.global = handle_global,
-+	.global_remove = handle_global_remove,
-+};
-+
-+static uint32_t
-+now_ms(void)
-+{
-+	struct timespec ts;
-+	clock_gettime(CLOCK_MONOTONIC, &ts);
-+	return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
-+}
-+
-+static void
-+sleep_ms(int ms)
-+{
-+	struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
-+	nanosleep(&ts, NULL);
-+}
-+
-+static const struct { const char *name; int code; } keys[] = {
-+	{ "tab", KEY_TAB }, { "escape", KEY_ESC }, { "enter", KEY_ENTER },
-+	{ "space", KEY_SPACE }, { "up", KEY_UP }, { "down", KEY_DOWN },
-+	{ "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "w", KEY_W },
-+	{ "f9", KEY_F9 }, { "f11", KEY_F11 }, { "leftmeta", KEY_LEFTMETA },
-+	{ "leftalt", KEY_LEFTALT }, { "leftctrl", KEY_LEFTCTRL },
-+	{ "leftshift", KEY_LEFTSHIFT },
-+};
-+
-+static int
-+key_code(const char *name)
-+{
-+	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
-+		if (!strcasecmp(keys[i].name, name)) {
-+			return keys[i].code;
-+		}
-+	}
-+	fprintf(stderr, "unknown key: %s\n", name);
-+	exit(2);
-+}
-+
-+/* xkb modifier mask of a modifier key code, 0 for other keys */
-+static uint32_t
-+modifier_mask(int code)
-+{
-+	const char *name = code == KEY_LEFTMETA ? XKB_MOD_NAME_LOGO
-+		: code == KEY_LEFTALT ? XKB_MOD_NAME_ALT
-+		: code == KEY_LEFTCTRL ? XKB_MOD_NAME_CTRL
-+		: code == KEY_LEFTSHIFT ? XKB_MOD_NAME_SHIFT : NULL;
-+	return name ? 1u << xkb_keymap_mod_get_index(keymap, name) : 0;
-+}
-+
-+static void
-+setup_keyboard(void)
-+{
-+	keyboard = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(
-+		keyboard_manager, seat);
-+	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-+	struct xkb_rule_names names = { .layout = "us" };
-+	keymap = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
-+	char *text = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
-+	size_t size = strlen(text) + 1;
-+	FILE *file = tmpfile();
-+	fwrite(text, 1, size, file);
-+	fflush(file);
-+	zwp_virtual_keyboard_v1_keymap(keyboard, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
-+		fileno(file), size);
-+	wl_display_roundtrip(display);
-+	free(text);
-+	sleep_ms(50);
-+}
-+
-+static void
-+key(int code, bool pressed, uint32_t *mods)
-+{
-+	zwp_virtual_keyboard_v1_key(keyboard, now_ms(), code,
-+		pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
-+	uint32_t mask = modifier_mask(code);
-+	if (mask) {
-+		*mods = pressed ? *mods | mask : *mods & ~mask;
-+		zwp_virtual_keyboard_v1_modifiers(keyboard, *mods, 0, 0, 0);
-+	}
-+	wl_display_flush(display);
-+}
-+
-+static void
-+pointer_move(int x, int y)
-+{
-+	zwlr_virtual_pointer_v1_motion_absolute(pointer, now_ms(), x, y, width, height);
-+	zwlr_virtual_pointer_v1_frame(pointer);
-+	wl_display_flush(display);
-+}
-+
-+static int button = BTN_LEFT;
-+
-+static void
-+pointer_button(bool pressed)
-+{
-+	zwlr_virtual_pointer_v1_button(pointer, now_ms(), button,
-+		pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
-+	zwlr_virtual_pointer_v1_frame(pointer);
-+	wl_display_flush(display);
-+}
-+
-+/* One shm buffer, created on the first frame and reused like a screencast */
-+static struct {
-+	struct wl_buffer *buffer;
-+	uint32_t format, width, height, stride;
-+	int state; /* 0 pending, 1 ready, -1 failed */
-+} capture;
-+
-+static void
-+handle_capture_buffer(void *data, struct zwlr_screencopy_frame_v1 *frame,
-+		uint32_t format, uint32_t w, uint32_t h, uint32_t stride)
-+{
-+	if (capture.buffer && (format != capture.format || w != capture.width
-+			|| h != capture.height || stride != capture.stride)) {
-+		wl_buffer_destroy(capture.buffer);
-+		capture.buffer = NULL;
-+	}
-+	if (!capture.buffer) {
-+		size_t size = (size_t)stride * h;
-+		int fd = memfd_create("labwc-intide-capture", MFD_CLOEXEC);
-+		if (fd < 0 || ftruncate(fd, size) < 0) {
-+			perror("shm");
-+			exit(1);
-+		}
-+		struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
-+		capture.buffer = wl_shm_pool_create_buffer(pool, 0, w, h, stride, format);
-+		wl_shm_pool_destroy(pool);
-+		close(fd);
-+		capture.format = format;
-+		capture.width = w;
-+		capture.height = h;
-+		capture.stride = stride;
-+	}
-+	zwlr_screencopy_frame_v1_copy(frame, capture.buffer);
-+}
-+
-+static void
-+handle_capture_flags(void *data, struct zwlr_screencopy_frame_v1 *frame, uint32_t flags)
-+{
-+}
-+
-+static void
-+handle_capture_ready(void *data, struct zwlr_screencopy_frame_v1 *frame,
-+		uint32_t sec_hi, uint32_t sec_lo, uint32_t nsec)
-+{
-+	capture.state = 1;
-+}
-+
-+static void
-+handle_capture_failed(void *data, struct zwlr_screencopy_frame_v1 *frame)
-+{
-+	capture.state = -1;
-+}
-+
-+static const struct zwlr_screencopy_frame_v1_listener capture_listener = {
-+	.buffer = handle_capture_buffer,
-+	.flags = handle_capture_flags,
-+	.ready = handle_capture_ready,
-+	.failed = handle_capture_failed,
-+};
-+
-+static int
-+capture_output(int seconds)
-+{
-+	if (!screencopy_manager || !shm || !output) {
-+		fprintf(stderr, "compositor lacks wlr-screencopy\n");
-+		return 1;
-+	}
-+	uint32_t end = now_ms() + seconds * 1000;
-+	int frames = 0;
-+	while (now_ms() < end) {
-+		struct zwlr_screencopy_frame_v1 *frame =
-+			zwlr_screencopy_manager_v1_capture_output(screencopy_manager, 0, output);
-+		zwlr_screencopy_frame_v1_add_listener(frame, &capture_listener, NULL);
-+		capture.state = 0;
-+		while (capture.state == 0 && wl_display_dispatch(display) >= 0) {
-+		}
-+		zwlr_screencopy_frame_v1_destroy(frame);
-+		if (capture.state < 0) {
-+			fprintf(stderr, "capture failed\n");
-+			return 1;
-+		}
-+		frames++;
-+	}
-+	printf("%d\n", frames);
-+	return 0;
-+}
-+
-+static int
-+usage(void)
-+{
-+	fprintf(stderr, "usage: labwc-intide-input key [MOD...] KEY | switcher ROUNDS HOLD_MS"
-+		" | move X Y | click X Y | drag X1 Y1 X2 Y2 MS [alt|alt-right]"
-+		" | capture SECONDS\n");
-+	return 2;
-+}
-+
-+int
-+main(int argc, char **argv)
-+{
-+	if (argc < 2) {
-+		return usage();
-+	}
-+	const char *size = getenv("INTIDE_INPUT_SIZE");
-+	if (size && sscanf(size, "%dx%d", &width, &height) != 2) {
-+		return usage();
-+	}
-+	display = wl_display_connect(NULL);
-+	if (!display) {
-+		fprintf(stderr, "cannot connect to the Wayland display\n");
-+		return 1;
-+	}
-+	struct wl_registry *registry = wl_display_get_registry(display);
-+	wl_registry_add_listener(registry, &registry_listener, NULL);
-+	wl_display_roundtrip(display);
-+	if (!strcmp(argv[1], "capture") && argc == 3) {
-+		return capture_output(atoi(argv[2]));
-+	}
-+	if (!seat || !keyboard_manager || !pointer_manager) {
-+		fprintf(stderr, "compositor lacks virtual keyboard/pointer support\n");
-+		return 1;
-+	}
-+	const char *command = argv[1];
-+	uint32_t mods = 0;
-+	if (!strcmp(command, "key") && argc >= 3) {
-+		setup_keyboard();
-+		for (int i = 2; i < argc; i++) {
-+			key(key_code(argv[i]), true, &mods);
-+			sleep_ms(10);
-+		}
-+		for (int i = argc - 1; i >= 2; i--) {
-+			key(key_code(argv[i]), false, &mods);
-+			sleep_ms(10);
-+		}
-+	} else if (!strcmp(command, "switcher") && argc == 4) {
-+		setup_keyboard();
-+		int rounds = atoi(argv[2]), hold = atoi(argv[3]);
-+		for (int i = 0; i < rounds; i++) {
-+			key(KEY_LEFTALT, true, &mods);
-+			key(KEY_TAB, true, &mods);
-+			key(KEY_TAB, false, &mods);
-+			sleep_ms(hold);
-+			key(KEY_LEFTALT, false, &mods);
-+			sleep_ms(hold);
-+		}
-+	} else if (argc >= 4 && (!strcmp(command, "move") || !strcmp(command, "click")
-+			|| !strcmp(command, "drag"))) {
-+		pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(
-+			pointer_manager, seat);
-+		int x = atoi(argv[2]), y = atoi(argv[3]);
-+		pointer_move(x, y);
-+		sleep_ms(30);
-+		if (!strcmp(command, "click")) {
-+			pointer_button(true);
-+			sleep_ms(40);
-+			pointer_button(false);
-+		} else if (!strcmp(command, "drag") && (argc == 7 || argc == 8)) {
-+			int x2 = atoi(argv[4]), y2 = atoi(argv[5]), ms = atoi(argv[6]);
-+			bool alt = argc == 8;
-+			if (alt) {
-+				if (strcmp(argv[7], "alt") && strcmp(argv[7], "alt-right")) {
-+					return usage();
-+				}
-+				button = strcmp(argv[7], "alt-right") ? BTN_LEFT : BTN_RIGHT;
-+				setup_keyboard();
-+				key(KEY_LEFTALT, true, &mods);
-+				sleep_ms(20);
-+			}
-+			pointer_button(true);
-+			int steps = ms / 4 > 0 ? ms / 4 : 1;
-+			for (int i = 1; i <= steps; i++) {
-+				pointer_move(x + (x2 - x) * i / steps, y + (y2 - y) * i / steps);
-+				sleep_ms(4);
-+			}
-+			pointer_button(false);
-+			if (alt) {
-+				sleep_ms(20);
-+				key(KEY_LEFTALT, false, &mods);
-+			}
-+		} else if (strcmp(command, "move")) {
-+			return usage();
-+		}
-+	} else {
-+		return usage();
-+	}
-+	wl_display_roundtrip(display);
-+	sleep_ms(30);
-+	wl_display_disconnect(display);
-+	return 0;
-+}
 diff --git a/t/intide-fractional-scene.c b/t/intide-fractional-scene.c
 new file mode 100644
-index 0000000..60bb43c
+index 00000000..008b4a7e
 --- /dev/null
 +++ b/t/intide-fractional-scene.c
 @@ -0,0 +1,481 @@
@@ -19936,10 +19610,10 @@ index 0000000..60bb43c
 +}
 diff --git a/t/intide-fractional-ssd.c b/t/intide-fractional-ssd.c
 new file mode 100644
-index 0000000..ca38ede
+index 00000000..cdab782a
 --- /dev/null
 +++ b/t/intide-fractional-ssd.c
-@@ -0,0 +1,580 @@
+@@ -0,0 +1,591 @@
 +/* Actual labwc caller/SSD objects, not a reimplementation of frame policy. */
 +#include <assert.h>
 +#include <math.h>
@@ -20504,6 +20178,17 @@ index 0000000..ca38ede
 +		ssd_update_margin(ssd); ssd_update_geometry(ssd);
 +		assert(ssd->border.tree->node.enabled);
 +	}
++	/* Shaded: the zero-height client rect lies on the titlebar bar's edge. */
++	view_set_shade(&view, true);
++	view.current.width++;
++	ssd_update_geometry(view.ssd);
++	assert(view.ssd->titlebar.subtrees[SSD_ACTIVE].bar->node.frame_reference
++		== &view.scene_tree->node);
++	uint32_t *shaded = capture_titlebar(output.scene_output);
++	assert(shaded);
++	free(shaded);
++	view.current.width--;
++	view_set_shade(&view, false);
 +	ssd_destroy(view.ssd);
 +	free(view.last_placement.output_name);
 +	wlr_scene_node_destroy(&view.scene_tree->node);
@@ -20522,7 +20207,7 @@ index 0000000..ca38ede
 +}
 diff --git a/t/intide-gles2-waits.c b/t/intide-gles2-waits.c
 new file mode 100644
-index 0000000..8aa999b
+index 00000000..3cbfc80e
 --- /dev/null
 +++ b/t/intide-gles2-waits.c
 @@ -0,0 +1,196 @@
@@ -20724,7 +20409,7 @@ index 0000000..8aa999b
 +}
 diff --git a/t/intide-move-bench.c b/t/intide-move-bench.c
 new file mode 100644
-index 0000000..c83bb59
+index 00000000..24d3f7c9
 --- /dev/null
 +++ b/t/intide-move-bench.c
 @@ -0,0 +1,314 @@
@@ -21044,7 +20729,7 @@ index 0000000..c83bb59
 +}
 diff --git a/t/intide-overview-gesture-protocol.c b/t/intide-overview-gesture-protocol.c
 new file mode 100644
-index 0000000..84747b1
+index 00000000..84747b15
 --- /dev/null
 +++ b/t/intide-overview-gesture-protocol.c
 @@ -0,0 +1,329 @@
@@ -21379,7 +21064,7 @@ index 0000000..84747b1
 +}
 diff --git a/t/intide-overview-proxy.c b/t/intide-overview-proxy.c
 new file mode 100644
-index 0000000..556e7ba
+index 00000000..08a943f4
 --- /dev/null
 +++ b/t/intide-overview-proxy.c
 @@ -0,0 +1,577 @@
@@ -21960,9 +21645,244 @@ index 0000000..556e7ba
 +	puts("overview proxy: shared pixels/ownership/fractional bounds/transforms/downsample+crop/format rejection/budget/reuse OK");
 +	return 0;
 +}
+diff --git a/t/intide-overview-swipe.c b/t/intide-overview-swipe.c
+new file mode 100644
+index 00000000..9bad662d
+--- /dev/null
++++ b/t/intide-overview-swipe.c
+@@ -0,0 +1,229 @@
++/*
++ * Overview workspace swipe regression: a slow horizontal swipe moves cards
++ * (wallpaper snapshot under a fill rect) and a maximized window proxy by small
++ * fractional steps. Every incrementally damaged frame must equal a full
++ * repaint, and no wallpaper may show inside the window's area.
++ */
++#include <assert.h>
++#include <math.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <drm_fourcc.h>
++#include <wayland-server-core.h>
++#include <wlr/backend/headless.h>
++#include <wlr/render/allocator.h>
++#include <wlr/render/drm_syncobj.h>
++#include <wlr/render/pixman.h>
++#include <wlr/render/wlr_renderer.h>
++#include <wlr/render/wlr_texture.h>
++#include <wlr/types/wlr_buffer.h>
++#include <wlr/types/wlr_damage_ring.h>
++#include <wlr/types/wlr_output.h>
++#include <wlr/types/wlr_scene.h>
++
++#define W 128
++#define H 96
++#define GAP 32.0
++
++static struct wlr_backend *backend;
++static struct wlr_renderer *renderer;
++static struct wlr_allocator *allocator;
++
++static uint32_t *read_buffer(struct wlr_buffer *target) {
++	uint32_t *pixels = calloc((size_t)target->width * target->height, 4);
++	assert(pixels);
++	struct wlr_texture *texture = wlr_texture_from_buffer(renderer, target);
++	assert(texture && wlr_texture_read_pixels(texture,
++		&(struct wlr_texture_read_pixels_options){.data = pixels,
++			.format = DRM_FORMAT_ARGB8888, .stride = target->width * 4}));
++	wlr_texture_destroy(texture);
++	return pixels;
++}
++
++/* One output frame; @whole forces a full repaint instead of damage only. */
++static uint32_t *frame(struct wlr_scene_output *so, bool whole) {
++	struct wlr_output_state state;
++	wlr_output_state_init(&state);
++	if (whole) {
++		wlr_damage_ring_add_whole(&so->damage_ring);
++	}
++	assert(wlr_scene_output_build_state(so, &state, NULL));
++	uint32_t *pixels = NULL;
++	if (state.buffer) {
++		pixels = read_buffer(state.buffer);
++		assert(wlr_output_commit_state(so->output, &state));
++	}
++	wlr_output_state_finish(&state);
++	return pixels;
++}
++
++static struct wlr_output *output_create(float scale) {
++	int w = round(W * scale), h = round(H * scale);
++	struct wlr_output *output = wlr_headless_add_output(backend, w, h);
++	assert(output && wlr_output_init_render(output, allocator, renderer));
++	struct wlr_output_state state;
++	wlr_output_state_init(&state);
++	wlr_output_state_set_enabled(&state, true);
++	wlr_output_state_set_custom_mode(&state, w, h, 60000);
++	wlr_output_state_set_scale(&state, scale);
++	assert(wlr_output_commit_state(output, &state));
++	wlr_output_state_finish(&state);
++	return output;
++}
++
++struct card {
++	struct wlr_scene_tree *tree;
++	struct wlr_scene_rect *fill;
++	struct wlr_scene_buffer *wallpaper;
++};
++
++static int swipe(float scale, double step) {
++	struct wlr_output *output = output_create(scale);
++	struct wlr_scene *scene = wlr_scene_create();
++	assert(scene);
++	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
++	assert(so);
++	/* Reference: same place, always fully repainted. */
++	struct wlr_output *ref_output = output_create(scale);
++	struct wlr_scene_output *ref = wlr_scene_output_create(scene, ref_output);
++	assert(ref);
++
++	/* Sources: a blue wallpaper and a red maximized window below a panel. */
++	struct wlr_scene_tree *sources = wlr_scene_tree_create(&scene->tree);
++	struct wlr_scene_tree *wall_src = wlr_scene_tree_create(sources);
++	struct wlr_scene_tree *win_src = wlr_scene_tree_create(sources);
++	assert(wlr_scene_rect_create(wall_src, W, H, (float[4]){0, 0, 1, 1}));
++	struct wlr_scene_rect *win = wlr_scene_rect_create(win_src, W, H - 8, (float[4]){1, 0, 0, 1});
++	assert(win);
++	wlr_scene_node_set_position(&win->node, 0, 8);
++	struct wlr_scene_snapshot_image wall_img, win_img;
++	assert(wlr_scene_tree_snapshot_image(wall_src, output, scale, &wall_img));
++	assert(wlr_scene_tree_snapshot_image(win_src, output, scale, &win_img));
++	wlr_scene_node_set_enabled(&sources->node, false);
++
++	/* Live desktop under the stage: green wallpaper, the window itself. */
++	struct wlr_scene_tree *live = wlr_scene_tree_create(&scene->tree);
++	assert(wlr_scene_rect_create(live, W, H, (float[4]){0, 1, 0, 1}));
++	struct wlr_scene_rect *live_win = wlr_scene_rect_create(live, W, H - 8, (float[4]){1, 1, 0, 1});
++	assert(live_win);
++	wlr_scene_node_set_position(&live_win->node, 0, 8);
++
++	/* Stage like overview.c: clipped to the output; base, cards, windows. */
++	struct wlr_scene_tree *stage = wlr_scene_tree_create(&scene->tree);
++	pixman_region32_t clip;
++	pixman_region32_init_rect(&clip, 0, 0, W, H);
++	wlr_scene_tree_set_clip_region(stage, &clip);
++	pixman_region32_fini(&clip);
++	assert(wlr_scene_rect_create(stage, W, H, (float[4]){.2, .2, .2, 1}));
++	struct wlr_scene_tree *cards_tree = wlr_scene_tree_create(stage);
++	struct wlr_scene_tree *windows_tree = wlr_scene_tree_create(stage);
++	struct card cards[2];
++	for (int i = 0; i < 2; i++) {
++		cards[i].tree = wlr_scene_tree_create(cards_tree);
++		cards[i].fill = wlr_scene_rect_create(cards[i].tree, W, H, (float[4]){.3, .3, .3, 1});
++		cards[i].wallpaper = wlr_scene_snapshot_image_present(&wall_img, cards[i].tree, output);
++		assert(cards[i].wallpaper);
++		wlr_scene_buffer_set_filter_mode(cards[i].wallpaper, WLR_SCALE_FILTER_BILINEAR);
++	}
++	struct wlr_scene_buffer *proxy = wlr_scene_snapshot_image_present(&win_img, windows_tree, output);
++	assert(proxy);
++
++	free(frame(so, true));
++	free(frame(ref, true));
++	int failures = 0;
++	size_t bytes = (size_t)output->width * output->height * 4;
++	for (double pos = 0; pos <= 1.0 + 1e-9; pos += step) {
++		for (int i = 0; i < 2; i++) {
++			double x = (i - pos) * (W + GAP);
++			wlr_scene_node_set_position(&cards[i].tree->node, x, 0);
++			wlr_scene_node_set_position(&cards[i].wallpaper->node, wall_img.box.x, wall_img.box.y);
++			wlr_scene_buffer_set_dest_size(cards[i].wallpaper, wall_img.box.width, wall_img.box.height);
++		}
++		/* Window on card 0. */
++		double wx = -pos * (W + GAP);
++		wlr_scene_node_set_position(&proxy->node, wx + win_img.box.x, win_img.box.y);
++		wlr_scene_buffer_set_dest_size(proxy, win_img.box.width, win_img.box.height);
++
++		uint32_t *inc = frame(so, false);
++		uint32_t *full = frame(ref, true);
++		if (!inc) {
++			free(full);
++			continue;
++		}
++		if (memcmp(inc, full, bytes)) {
++			int bad = 0, fx = -1, fy = -1;
++			for (int y = 0; y < output->height; y++) for (int x = 0; x < output->width; x++) {
++				if (inc[y * output->width + x] != full[y * output->width + x]) {
++					if (!bad++) { fx = x; fy = y; }
++				}
++			}
++			if (failures++ < 5) {
++				fprintf(stderr, "scale %.2f pos %.4f: %d stale pixels, first (%d,%d) inc %08x full %08x\n",
++					scale, pos, bad, fx, fy, inc[fy * output->width + fx], full[fy * output->width + fx]);
++			}
++		}
++		for (int i = 0; i < output->width * output->height; i++) {
++			if (full[i] == 0xff00ff00 || full[i] == 0xffffff00 || inc[i] == 0xff00ff00 || inc[i] == 0xffffff00) {
++				if (failures++ < 5) {
++					fprintf(stderr, "scale %.2f pos %.4f: live desktop at (%d,%d)\n",
++						scale, pos, i % output->width, i / output->width);
++				}
++				break;
++			}
++		}
++		/*
++		 * The window covers its card in its rows: no wallpaper there, in
++		 * either frame. Skip one pixel per edge, which filtering may blend.
++		 */
++		int row = output->height / 2;
++		int x0 = fmax(0, round(wx * scale) + 1), x1 = fmin(output->width, round((wx + W) * scale) - 1);
++		for (int f = 0; f < 2; f++) {
++			uint32_t *p = &(f ? inc : full)[row * output->width];
++			for (int x = x0; x < x1; x++) {
++				if (p[x] != 0xffff0000) {
++					if (failures++ < 5) {
++						fprintf(stderr, "scale %.2f pos %.4f: wallpaper at x=%d (left %08x right %08x)\n",
++							scale, pos, x, x ? p[x - 1] : 0, x + 1 < output->width ? p[x + 1] : 0);
++					}
++					break;
++				}
++			}
++		}
++		free(inc);
++		free(full);
++	}
++	wlr_scene_snapshot_image_finish(&wall_img);
++	wlr_scene_snapshot_image_finish(&win_img);
++	wlr_scene_node_destroy(&scene->tree.node);
++	wlr_output_destroy(output);
++	wlr_output_destroy(ref_output);
++	return failures;
++}
++
++int main(void) {
++	struct wl_display *display = wl_display_create();
++	assert(display);
++	backend = wlr_headless_backend_create(wl_display_get_event_loop(display));
++	assert(backend);
++	renderer = getenv("INTIDE_TEST_RENDERER") ? wlr_renderer_autocreate(backend) : wlr_pixman_renderer_create();
++	assert(renderer);
++	allocator = wlr_allocator_autocreate(backend, renderer);
++	assert(allocator && wlr_backend_start(backend));
++	const float scales[] = {1, 1.25, 1.5, 1.75, 2};
++	int failures = 0;
++	for (size_t i = 0; i < sizeof(scales) / sizeof(scales[0]); i++) {
++		failures += swipe(scales[i], 0.00731);
++	}
++	wlr_backend_destroy(backend);
++	wlr_allocator_destroy(allocator);
++	wlr_renderer_destroy(renderer);
++	wl_display_destroy(display);
++	if (failures) {
++		fprintf(stderr, "overview swipe: %d failing frames\n", failures);
++		return 1;
++	}
++	puts("overview swipe: incremental frames match full repaints OK");
++	return 0;
++}
 diff --git a/t/intide-repaint.c b/t/intide-repaint.c
 new file mode 100644
-index 0000000..a1aa8d0
+index 00000000..a1aa8d02
 --- /dev/null
 +++ b/t/intide-repaint.c
 @@ -0,0 +1,492 @@
@@ -22460,7 +22380,7 @@ index 0000000..a1aa8d0
 +}
 diff --git a/t/intide-rounded.c b/t/intide-rounded.c
 new file mode 100644
-index 0000000..7ec0419
+index 00000000..7ec04198
 --- /dev/null
 +++ b/t/intide-rounded.c
 @@ -0,0 +1,241 @@
@@ -22707,7 +22627,7 @@ index 0000000..7ec0419
 +}
 diff --git a/t/intide-scene-clip.c b/t/intide-scene-clip.c
 new file mode 100644
-index 0000000..bf7f65e
+index 00000000..bf7f65e2
 --- /dev/null
 +++ b/t/intide-scene-clip.c
 @@ -0,0 +1,52 @@
@@ -22765,7 +22685,7 @@ index 0000000..bf7f65e
 +}
 diff --git a/t/intide-snapped-borders.c b/t/intide-snapped-borders.c
 new file mode 100644
-index 0000000..a9f99c0
+index 00000000..99c77dba
 --- /dev/null
 +++ b/t/intide-snapped-borders.c
 @@ -0,0 +1,140 @@
@@ -22907,5 +22827,380 @@ index 0000000..a9f99c0
 +	wlr_renderer_destroy(server.renderer);
 +	wl_display_destroy(server.wl_display);
 +	puts("snapped SSD: edge/region, notification=false, state-only, recreation, hit-test and restore passed");
++	return 0;
++}
+diff --git a/t/labwc-intide-input.c b/t/labwc-intide-input.c
+new file mode 100644
+index 00000000..d62201db
+--- /dev/null
++++ b/t/labwc-intide-input.c
+@@ -0,0 +1,369 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Synthetic input for scripted performance scenarios (intide-perf), through
++ * the virtual keyboard and virtual pointer protocols:
++ *
++ *   labwc-intide-input key [MODIFIER...] KEY      press and release a combo
++ *   labwc-intide-input switcher ROUNDS HOLD_MS     Alt+Tab, holding Alt HOLD_MS
++ *   labwc-intide-input move X Y                   absolute pointer position
++ *   labwc-intide-input click X Y                  left click at X Y
++ *   labwc-intide-input drag X1 Y1 X2 Y2 MS [alt|alt-right]
++ *                                               press, move in 4 ms steps, release;
++ *                                               alt: hold Alt (move a window anywhere),
++ *                                               alt-right: Alt + right button (resize)
++ *   labwc-intide-input capture SECONDS            capture the output repeatedly into one
++ *                                               reused shm buffer (wlr-screencopy), like
++ *                                               a screencast; prints frames to stdout
++ *
++ * Coordinates are output-layout pixels of a single output whose size is
++ * given by INTIDE_INPUT_SIZE=WxH (default 1920x1080). Keys are evdev names
++ * without the KEY_ prefix in lower case, e.g. "tab", "up", "leftmeta".
++ */
++#define _GNU_SOURCE
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include <sys/mman.h>
++#include <fcntl.h>
++#include <time.h>
++#include <unistd.h>
++#include <linux/input-event-codes.h>
++#include <wayland-client.h>
++#include <xkbcommon/xkbcommon.h>
++#include "virtual-keyboard-unstable-v1-client-protocol.h"
++#include "wlr-virtual-pointer-unstable-v1-client-protocol.h"
++#include "wlr-screencopy-unstable-v1-client-protocol.h"
++
++static struct wl_display *display;
++static struct wl_seat *seat;
++static struct zwp_virtual_keyboard_manager_v1 *keyboard_manager;
++static struct zwlr_virtual_pointer_manager_v1 *pointer_manager;
++static struct zwlr_screencopy_manager_v1 *screencopy_manager;
++static struct wl_shm *shm;
++static struct wl_output *output;
++static struct zwp_virtual_keyboard_v1 *keyboard;
++static struct zwlr_virtual_pointer_v1 *pointer;
++static struct xkb_keymap *keymap;
++static int width = 1920, height = 1080;
++
++static void
++handle_global(void *data, struct wl_registry *registry, uint32_t name,
++		const char *interface, uint32_t version)
++{
++	if (!strcmp(interface, wl_seat_interface.name)) {
++		seat = wl_registry_bind(registry, name, &wl_seat_interface, 1);
++	} else if (!strcmp(interface, zwp_virtual_keyboard_manager_v1_interface.name)) {
++		keyboard_manager = wl_registry_bind(registry, name,
++			&zwp_virtual_keyboard_manager_v1_interface, 1);
++	} else if (!strcmp(interface, zwlr_virtual_pointer_manager_v1_interface.name)) {
++		pointer_manager = wl_registry_bind(registry, name,
++			&zwlr_virtual_pointer_manager_v1_interface, 1);
++	} else if (!strcmp(interface, zwlr_screencopy_manager_v1_interface.name)) {
++		screencopy_manager = wl_registry_bind(registry, name,
++			&zwlr_screencopy_manager_v1_interface, 1);
++	} else if (!strcmp(interface, wl_shm_interface.name)) {
++		shm = wl_registry_bind(registry, name, &wl_shm_interface, 1);
++	} else if (!strcmp(interface, wl_output_interface.name) && !output) {
++		output = wl_registry_bind(registry, name, &wl_output_interface, 1);
++	}
++}
++
++static void
++handle_global_remove(void *data, struct wl_registry *registry, uint32_t name)
++{
++}
++
++static const struct wl_registry_listener registry_listener = {
++	.global = handle_global,
++	.global_remove = handle_global_remove,
++};
++
++static uint32_t
++now_ms(void)
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static void
++sleep_ms(int ms)
++{
++	struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
++	nanosleep(&ts, NULL);
++}
++
++static const struct { const char *name; int code; } keys[] = {
++	{ "tab", KEY_TAB }, { "escape", KEY_ESC }, { "enter", KEY_ENTER },
++	{ "space", KEY_SPACE }, { "up", KEY_UP }, { "down", KEY_DOWN },
++	{ "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "w", KEY_W },
++	{ "f9", KEY_F9 }, { "f11", KEY_F11 }, { "leftmeta", KEY_LEFTMETA },
++	{ "leftalt", KEY_LEFTALT }, { "leftctrl", KEY_LEFTCTRL },
++	{ "leftshift", KEY_LEFTSHIFT },
++};
++
++static int
++key_code(const char *name)
++{
++	for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
++		if (!strcasecmp(keys[i].name, name)) {
++			return keys[i].code;
++		}
++	}
++	fprintf(stderr, "unknown key: %s\n", name);
++	exit(2);
++}
++
++/* xkb modifier mask of a modifier key code, 0 for other keys */
++static uint32_t
++modifier_mask(int code)
++{
++	const char *name = code == KEY_LEFTMETA ? XKB_MOD_NAME_LOGO
++		: code == KEY_LEFTALT ? XKB_MOD_NAME_ALT
++		: code == KEY_LEFTCTRL ? XKB_MOD_NAME_CTRL
++		: code == KEY_LEFTSHIFT ? XKB_MOD_NAME_SHIFT : NULL;
++	return name ? 1u << xkb_keymap_mod_get_index(keymap, name) : 0;
++}
++
++static void
++setup_keyboard(void)
++{
++	keyboard = zwp_virtual_keyboard_manager_v1_create_virtual_keyboard(
++		keyboard_manager, seat);
++	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
++	struct xkb_rule_names names = { .layout = "us" };
++	keymap = xkb_keymap_new_from_names(context, &names, XKB_KEYMAP_COMPILE_NO_FLAGS);
++	char *text = xkb_keymap_get_as_string(keymap, XKB_KEYMAP_FORMAT_TEXT_V1);
++	size_t size = strlen(text) + 1;
++	FILE *file = tmpfile();
++	fwrite(text, 1, size, file);
++	fflush(file);
++	zwp_virtual_keyboard_v1_keymap(keyboard, WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1,
++		fileno(file), size);
++	wl_display_roundtrip(display);
++	free(text);
++	sleep_ms(50);
++}
++
++static void
++key(int code, bool pressed, uint32_t *mods)
++{
++	zwp_virtual_keyboard_v1_key(keyboard, now_ms(), code,
++		pressed ? WL_KEYBOARD_KEY_STATE_PRESSED : WL_KEYBOARD_KEY_STATE_RELEASED);
++	uint32_t mask = modifier_mask(code);
++	if (mask) {
++		*mods = pressed ? *mods | mask : *mods & ~mask;
++		zwp_virtual_keyboard_v1_modifiers(keyboard, *mods, 0, 0, 0);
++	}
++	wl_display_flush(display);
++}
++
++static void
++pointer_move(int x, int y)
++{
++	zwlr_virtual_pointer_v1_motion_absolute(pointer, now_ms(), x, y, width, height);
++	zwlr_virtual_pointer_v1_frame(pointer);
++	wl_display_flush(display);
++}
++
++static int button = BTN_LEFT;
++
++static void
++pointer_button(bool pressed)
++{
++	zwlr_virtual_pointer_v1_button(pointer, now_ms(), button,
++		pressed ? WL_POINTER_BUTTON_STATE_PRESSED : WL_POINTER_BUTTON_STATE_RELEASED);
++	zwlr_virtual_pointer_v1_frame(pointer);
++	wl_display_flush(display);
++}
++
++/* One shm buffer, created on the first frame and reused like a screencast */
++static struct {
++	struct wl_buffer *buffer;
++	uint32_t format, width, height, stride;
++	int state; /* 0 pending, 1 ready, -1 failed */
++} capture;
++
++static void
++handle_capture_buffer(void *data, struct zwlr_screencopy_frame_v1 *frame,
++		uint32_t format, uint32_t w, uint32_t h, uint32_t stride)
++{
++	if (capture.buffer && (format != capture.format || w != capture.width
++			|| h != capture.height || stride != capture.stride)) {
++		wl_buffer_destroy(capture.buffer);
++		capture.buffer = NULL;
++	}
++	if (!capture.buffer) {
++		size_t size = (size_t)stride * h;
++		int fd = memfd_create("labwc-intide-capture", MFD_CLOEXEC);
++		if (fd < 0 || ftruncate(fd, size) < 0) {
++			perror("shm");
++			exit(1);
++		}
++		struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, size);
++		capture.buffer = wl_shm_pool_create_buffer(pool, 0, w, h, stride, format);
++		wl_shm_pool_destroy(pool);
++		close(fd);
++		capture.format = format;
++		capture.width = w;
++		capture.height = h;
++		capture.stride = stride;
++	}
++	zwlr_screencopy_frame_v1_copy(frame, capture.buffer);
++}
++
++static void
++handle_capture_flags(void *data, struct zwlr_screencopy_frame_v1 *frame, uint32_t flags)
++{
++}
++
++static void
++handle_capture_ready(void *data, struct zwlr_screencopy_frame_v1 *frame,
++		uint32_t sec_hi, uint32_t sec_lo, uint32_t nsec)
++{
++	capture.state = 1;
++}
++
++static void
++handle_capture_failed(void *data, struct zwlr_screencopy_frame_v1 *frame)
++{
++	capture.state = -1;
++}
++
++static const struct zwlr_screencopy_frame_v1_listener capture_listener = {
++	.buffer = handle_capture_buffer,
++	.flags = handle_capture_flags,
++	.ready = handle_capture_ready,
++	.failed = handle_capture_failed,
++};
++
++static int
++capture_output(int seconds)
++{
++	if (!screencopy_manager || !shm || !output) {
++		fprintf(stderr, "compositor lacks wlr-screencopy\n");
++		return 1;
++	}
++	uint32_t end = now_ms() + seconds * 1000;
++	int frames = 0;
++	while (now_ms() < end) {
++		struct zwlr_screencopy_frame_v1 *frame =
++			zwlr_screencopy_manager_v1_capture_output(screencopy_manager, 0, output);
++		zwlr_screencopy_frame_v1_add_listener(frame, &capture_listener, NULL);
++		capture.state = 0;
++		while (capture.state == 0 && wl_display_dispatch(display) >= 0) {
++		}
++		zwlr_screencopy_frame_v1_destroy(frame);
++		if (capture.state < 0) {
++			fprintf(stderr, "capture failed\n");
++			return 1;
++		}
++		frames++;
++	}
++	printf("%d\n", frames);
++	return 0;
++}
++
++static int
++usage(void)
++{
++	fprintf(stderr, "usage: labwc-intide-input key [MOD...] KEY | switcher ROUNDS HOLD_MS"
++		" | move X Y | click X Y | drag X1 Y1 X2 Y2 MS [alt|alt-right]"
++		" | capture SECONDS\n");
++	return 2;
++}
++
++int
++main(int argc, char **argv)
++{
++	if (argc < 2) {
++		return usage();
++	}
++	const char *size = getenv("INTIDE_INPUT_SIZE");
++	if (size && sscanf(size, "%dx%d", &width, &height) != 2) {
++		return usage();
++	}
++	display = wl_display_connect(NULL);
++	if (!display) {
++		fprintf(stderr, "cannot connect to the Wayland display\n");
++		return 1;
++	}
++	struct wl_registry *registry = wl_display_get_registry(display);
++	wl_registry_add_listener(registry, &registry_listener, NULL);
++	wl_display_roundtrip(display);
++	if (!strcmp(argv[1], "capture") && argc == 3) {
++		return capture_output(atoi(argv[2]));
++	}
++	if (!seat || !keyboard_manager || !pointer_manager) {
++		fprintf(stderr, "compositor lacks virtual keyboard/pointer support\n");
++		return 1;
++	}
++	const char *command = argv[1];
++	uint32_t mods = 0;
++	if (!strcmp(command, "key") && argc >= 3) {
++		setup_keyboard();
++		for (int i = 2; i < argc; i++) {
++			key(key_code(argv[i]), true, &mods);
++			sleep_ms(10);
++		}
++		for (int i = argc - 1; i >= 2; i--) {
++			key(key_code(argv[i]), false, &mods);
++			sleep_ms(10);
++		}
++	} else if (!strcmp(command, "switcher") && argc == 4) {
++		setup_keyboard();
++		int rounds = atoi(argv[2]), hold = atoi(argv[3]);
++		for (int i = 0; i < rounds; i++) {
++			key(KEY_LEFTALT, true, &mods);
++			key(KEY_TAB, true, &mods);
++			key(KEY_TAB, false, &mods);
++			sleep_ms(hold);
++			key(KEY_LEFTALT, false, &mods);
++			sleep_ms(hold);
++		}
++	} else if (argc >= 4 && (!strcmp(command, "move") || !strcmp(command, "click")
++			|| !strcmp(command, "drag"))) {
++		pointer = zwlr_virtual_pointer_manager_v1_create_virtual_pointer(
++			pointer_manager, seat);
++		int x = atoi(argv[2]), y = atoi(argv[3]);
++		pointer_move(x, y);
++		sleep_ms(30);
++		if (!strcmp(command, "click")) {
++			pointer_button(true);
++			sleep_ms(40);
++			pointer_button(false);
++		} else if (!strcmp(command, "drag") && (argc == 7 || argc == 8)) {
++			int x2 = atoi(argv[4]), y2 = atoi(argv[5]), ms = atoi(argv[6]);
++			bool alt = argc == 8;
++			if (alt) {
++				if (strcmp(argv[7], "alt") && strcmp(argv[7], "alt-right")) {
++					return usage();
++				}
++				button = strcmp(argv[7], "alt-right") ? BTN_LEFT : BTN_RIGHT;
++				setup_keyboard();
++				key(KEY_LEFTALT, true, &mods);
++				sleep_ms(20);
++			}
++			pointer_button(true);
++			int steps = ms / 4 > 0 ? ms / 4 : 1;
++			for (int i = 1; i <= steps; i++) {
++				pointer_move(x + (x2 - x) * i / steps, y + (y2 - y) * i / steps);
++				sleep_ms(4);
++			}
++			pointer_button(false);
++			if (alt) {
++				sleep_ms(20);
++				key(KEY_LEFTALT, false, &mods);
++			}
++		} else if (strcmp(command, "move")) {
++			return usage();
++		}
++	} else {
++		return usage();
++	}
++	wl_display_roundtrip(display);
++	sleep_ms(30);
++	wl_display_disconnect(display);
 +	return 0;
 +}
