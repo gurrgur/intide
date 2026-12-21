@@ -31,7 +31,7 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
             '5ddf19f38011809000de4cef897562fb34af6f9f3ee74c641cd15c9014ebf6a1'
-            '57c85533d6b47187ab2056d3fb114295cfee0a3c5a05415e85c4ee8c8420e7c4'
+            '5ca46a3d10fab2852cffc89ef626a7ef752c31cb5f8120b53c436fb0360b3dda'
             'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
             'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
             'e212e8d4bee16fc29acd4a0639d1d5d8b36d6586871cd2fde95bb9db5ea4a8bb'
@@ -42,7 +42,7 @@ prepare() {
   mkdir -p "labwc-${_labwc}/subprojects/wlroots"
   cp -a "wlroots-${_wlroots}/." "labwc-${_labwc}/subprojects/wlroots/"
   patch -d "labwc-${_labwc}" -Np1 < 0001-intide.patch
-  patch -d "labwc-${_labwc}/subprojects/wlroots" -Np1 < 0002-wlroots-libinput-switch-default.patch
+  patch -d "labwc-${_labwc}" -Np1 < 0002-wlroots-libinput-switch-default.patch
 }
 
 build() {
