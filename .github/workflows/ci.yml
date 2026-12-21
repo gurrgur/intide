@@ -16,7 +16,7 @@ jobs:
           pacman -Syu --noconfirm --needed base-devel meson ninja cargo git \
             python python-gobject gtk3 gtk4 gtk4-layer-shell libadwaita libnm \
             wireplumber pipewire bluez upower json-c wayland wayland-protocols \
-            cairo pango librsvg glib2 gsettings-desktop-schemas qt6-base qt6-wayland
+            cairo pango librsvg glib2 gsettings-desktop-schemas qt6-base qt6-wayland xvfb
       - uses: actions/checkout@v4
       - name: Rust tests
         run: cargo test --workspace
@@ -25,6 +25,6 @@ jobs:
           meson setup build-labwc --prefix=/usr
           meson compile -C build-labwc
       - name: Meson tests
-        run: meson test -C build-labwc --print-errorlogs
+        run: xvfb-run -a meson test -C build-labwc --print-errorlogs
       - name: Headless Python tests
-        run: python3 -m unittest discover -s tests -v
+        run: xvfb-run -a python3 -m unittest discover -s tests -v

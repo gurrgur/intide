@@ -267,6 +267,7 @@ print(accent)
         with self.assertRaisesRegex(ValueError, "symlink"):
             compositor_config()
 
+    @unittest.skipIf(os.geteuid() == 0, "root ignores directory permissions")
     def test_atomic_replace_failure_keeps_original_and_cleans_temp(self):
         ini = compositor_config()
         ini.set("input", "kb_repeat_rate", 30)
