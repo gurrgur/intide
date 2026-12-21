@@ -79,109 +79,99 @@ struct Disc {
     x: f64,
     y: f64,
     r: f64,
-    opacity: f64,
     light: f64,
     angle: f64,
-    lunar: bool,
+    lit_right: bool,
 }
 
 impl Disc {
-    fn project(mode: Mode, sky: Sky, w: f64, h: f64) -> Self {
-        let lunar = sky.sun_altitude < -0.27;
-        let altitude = if lunar {
-            sky.moon_altitude
-        } else {
-            sky.sun_altitude
-        };
-        // The loading scenes' two arcs, driven by elevation instead of a loop.
-        let lift =
-            altitude.to_radians().sin().max(0.) * if mode == Mode::Lowrise { 0.45 } else { 1. };
+    fn project(mode: Mode, sky: Sky, warm: f64, w: f64, h: f64) -> Self {
+        let horizon = (h * HORIZON).round();
+        // Match design/intide/loading.html and the Lunation/Lowrise spinner arcs:
+        // warm daylight rests on the horizon as the full Solstice dome; twilight
+        // smoothly raises, tilts and phases it into tonight's real lunar phase.
+        let light = sky.illumination + warm * (1. - sky.illumination);
+        let lift = (1. - light) * if mode == Mode::Lowrise { 0.45 } else { 1. };
         let r = (h * 0.192).min(w * 0.26) * (1. - 0.29 * lift);
-        let mut opacity = smooth(-0.27, 0.05, altitude);
-        if lunar {
-            opacity *= 1. - smooth(-6., -0.27, sky.sun_altitude);
-        }
         Self {
             x: w / 2.,
-            y: h * (HORIZON - 0.17 * lift) - r * 0.085,
+            y: horizon - r * 0.085 - h * 0.17 * lift,
             r,
-            opacity,
-            lunar,
-            light: if lunar { sky.illumination } else { 1. },
-            angle: if lunar { sky.limb_angle } else { 0. },
+            light,
+            angle: -0.48 * lift,
+            lit_right: sky.lit_right,
         }
     }
 
-    fn paint(&self, c: &Context, w: f64, h: f64) -> Result<(), cairo::Error> {
-        if self.opacity <= 0. {
-            return Ok(());
-        }
+    fn shift(&self) -> f64 {
+        2. * (self.light * (1. - self.light)).max(0.).sqrt()
+    }
+
+    fn paint(&self, c: &Context, w: f64, h: f64, warm: f64) -> Result<(), cairo::Error> {
+        let horizon = (h * HORIZON).round();
         let r = self.r;
+        let shift = self.shift();
         c.save()?;
-        c.rectangle(0., 0., w, HORIZON * h);
+        c.rectangle(0., 0., w, horizon);
         c.clip();
         c.translate(self.x, self.y);
+        c.rotate(self.angle);
+        if self.lit_right {
+            c.scale(-1., 1.);
+        }
         c.set_operator(Operator::Screen);
-        let base = if self.lunar {
+        if warm < 1. {
+            glow(c, 0., 0., r * 2.7, Color::hex(0x88baff), 0.25 * (1. - warm))?;
+        }
+        if warm > 0. {
             glow(
                 c,
-                0.,
-                0.,
-                r * 2.7,
-                Color::hex(0x88baff),
-                0.25 * self.opacity,
-            )?;
-            Color::hex(0xc0f2ff)
-        } else {
-            glow(
-                c,
-                -r * 0.25,
+                -r * 0.25 * shift,
                 0.,
                 r * 2.4,
                 Color::hex(0xffb25f),
-                0.8 * self.opacity,
+                0.8 * warm,
             )?;
-            glow(
-                c,
-                0.,
-                0.,
-                r * 1.42,
-                Color::hex(0xffe297),
-                0.75 * self.opacity,
-            )?;
-            Color::hex(0xffbd54)
-        };
+            glow(c, 0., 0., r * 1.42, Color::hex(0xffe297), 0.75 * warm)?;
+        }
         c.set_operator(Operator::Over);
-        c.rotate(self.angle);
-        c.arc(0., 0., r, 0., TAU);
-        if self.lunar {
-            c.save()?;
-            c.clip_preserve();
+        if self.light < 1. - 1e-4 {
+            c.arc(0., 0., r, 0., TAU);
             gradient(
                 c,
                 -r,
                 r,
                 &[(0., Color::hex(0x192e58)), (1., Color::hex(0x4976a1))],
             )?;
-            c.paint_with_alpha(self.opacity)?;
-            c.restore()?;
-            Color::hex(0xc9efff).source(c, self.opacity / 3.);
-            c.set_line_width(h / 900.);
-            c.stroke()?;
-            // Right limb followed by the projected, elliptical terminator.
-            c.arc(0., 0., r, -FRAC_PI_2, FRAC_PI_2);
-            let width = 1. - 2. * self.light;
+            c.fill_preserve()?;
+            let rim = smooth(1., 0.96, self.light);
+            if rim > 0. {
+                Color::hex(0xc9efff).source(c, rim / 3.);
+                c.set_line_width(h / 900.);
+                c.stroke()?;
+            } else {
+                c.new_path();
+            }
+        }
+        if self.light > 1e-4 {
+            // Left limb (mirrored when right-lit) followed by the projected elliptical terminator.
+            c.arc_negative(0., 0., r, -FRAC_PI_2, FRAC_PI_2);
+            let width = 2. * self.light - 1.;
             if width.abs() > 1e-6 {
                 c.save()?;
-                c.scale(width, 1.);
-                c.arc_negative(0., 0., r, FRAC_PI_2, -FRAC_PI_2);
+                c.scale(width.abs(), 1.);
+                if width > 0. {
+                    c.arc_negative(0., 0., r, FRAC_PI_2, -FRAC_PI_2);
+                } else {
+                    c.arc(0., 0., r, FRAC_PI_2, 3. * FRAC_PI_2);
+                }
                 c.restore()?;
             }
             c.close_path();
+            let base = Color::hex(0xc0f2ff).mix(Color::hex(0xffbd54), warm);
+            gradient(c, -r, r, &[(0., Color::hex(0xfffdf3)), (1., base)])?;
+            c.fill()?;
         }
-        c.clip();
-        gradient(c, -r, r, &[(0., Color::hex(0xfffdf3)), (1., base)])?;
-        c.paint_with_alpha(self.opacity)?;
         c.restore()
     }
 }
@@ -195,11 +185,12 @@ pub struct Scene {
 
 impl Scene {
     pub(crate) fn new(width: i32, height: i32, mode: Mode, sky: Sky) -> Self {
+        let warm = smooth(-12., 0., sky.sun_altitude);
         Self {
             width,
             height,
-            warm: smooth(-12., 0., sky.sun_altitude),
-            disc: Disc::project(mode, sky, width as f64, height as f64),
+            warm,
+            disc: Disc::project(mode, sky, warm, width as f64, height as f64),
         }
     }
 
@@ -211,7 +202,7 @@ impl Scene {
         let canvas = ImageSurface::create(Format::ARgb32, self.width, self.height)?;
         let c = Context::new(&canvas)?;
         let (w, h) = (self.width as f64, self.height as f64);
-        let horizon = h * HORIZON;
+        let horizon = (h * HORIZON).round();
         // The two twilight palettes from design/intide/loading.html.
         let edge = self.tint(0x97dfd5, 0xffd598);
         gradient(
@@ -307,7 +298,7 @@ impl Scene {
                 c.restore()?;
             }
         }
-        self.disc.paint(&c, w, h)?;
+        self.disc.paint(&c, w, h, self.warm)?;
         // Fixed, fine grain prevents gradient bands without flicker between frames.
         let noise: Vec<u8> = (0..128 * 128)
             .flat_map(|_| {
@@ -328,7 +319,7 @@ impl Scene {
     pub fn effects(&self, t: f64, mut stroke: impl FnMut(f64, f64, f64, f64, Color, f64)) {
         let w = self.width as f64;
         let h = self.height as f64;
-        let horizon = h * HORIZON;
+        let horizon = (h * HORIZON).round();
         let unit = h / 900.;
         let mut rng = Random(719);
         let water = self.tint(0x86e4fc, 0xffcb8d);
@@ -346,26 +337,24 @@ impl Scene {
             );
         }
         let disc = &self.disc;
-        if disc.opacity > 0. {
-            let x = disc.x + disc.angle.cos() * disc.r * (1. - disc.light) * 0.55;
-            let reflection = self.tint(0xa0edff, 0xffed9d);
-            for i in 0..128 {
-                let n = i as f64;
-                let u = n / 128.;
-                let drift = (17. * n + t).sin() + 0.55 * (6.7 * n - 1.4 * t).sin();
-                let half = disc.r
-                    * (1. - 0.82 * u)
-                    * (0.68 + 0.28 * (7.9 * n + t * 0.8).sin() + 0.12 * drift);
-                let alpha = (1. - u).powf(1.65) * (0.62 + 0.28 * (23. * n - t).sin());
-                stroke(
-                    x + disc.r * (0.035 + 0.31 * u) * drift - half,
-                    horizon + 1. + u * u * (h - horizon) * 0.84,
-                    2. * half,
-                    (0.7 + 2. * u) * unit,
-                    reflection,
-                    alpha * disc.opacity * (0.28 + 0.72 * disc.light),
-                );
-            }
+        let sign = if disc.lit_right { 1. } else { -1. };
+        let x = disc.x + sign * disc.r * 0.49 * disc.shift();
+        let reflection = self.tint(0xa0edff, 0xffed9d);
+        for i in 0..128 {
+            let n = i as f64;
+            let u = n / 128.;
+            let drift = (17. * n + t).sin() + 0.55 * (6.7 * n - 1.4 * t).sin();
+            let half =
+                disc.r * (1. - 0.82 * u) * (0.68 + 0.28 * (7.9 * n + t * 0.8).sin() + 0.12 * drift);
+            let alpha = (1. - u).powf(1.65) * (0.62 + 0.28 * (23. * n - t).sin());
+            stroke(
+                x + disc.r * (0.035 + 0.31 * u) * drift - half,
+                horizon + 1. + u * u * (h - horizon) * 0.84,
+                2. * half,
+                (0.7 + 2. * u) * unit,
+                reflection,
+                alpha * (0.28 + 0.72 * disc.light),
+            );
         }
         let stars = 1. - self.warm;
         if stars > 0. {
@@ -374,7 +363,7 @@ impl Scene {
                 let x = rng.next() * w;
                 let y = rng.next() * h * 0.32;
                 let twinkle = 0.34 + 0.26 * (t * (0.55 + rng.next()) + x).sin();
-                if disc.opacity == 0. || (disc.x - x).hypot(disc.y - y) > disc.r {
+                if (disc.x - x).hypot(disc.y - y) > disc.r {
                     stroke(x, y, unit * 1.5, unit * 1.5, white, twinkle * stars);
                 }
             }
@@ -405,21 +394,31 @@ mod tests {
 
     const NIGHT: Sky = Sky {
         sun_altitude: -25.,
-        moon_altitude: 45.,
         illumination: 0.5,
-        limb_angle: -0.5,
+        lit_right: false,
     };
 
     #[test]
     fn centered_loading_screen_arcs() {
-        let disc = |mode| Disc::project(mode, NIGHT, 1200., 800.);
-        let high = disc(Mode::Lunation);
-        let low = disc(Mode::Lowrise);
+        let horizon = (800. * HORIZON).round();
+        let disc = |mode, warm| Disc::project(mode, NIGHT, warm, 1200., 800.);
+        let high = disc(Mode::Lunation, 0.);
+        let low = disc(Mode::Lowrise, 0.);
         assert_eq!((high.x, low.x), (600., 600.));
-        let lift = |d: &Disc| 800. * HORIZON - d.y - d.r * 0.085;
+        let lift = |d: &Disc| horizon - d.y - d.r * 0.085;
         assert!((lift(&low) / lift(&high) - 0.45).abs() < 1e-6);
-        assert_eq!(high.angle, NIGHT.limb_angle);
+        assert!((high.angle - -0.24).abs() < 1e-6);
+        assert!((low.angle - -0.108).abs() < 1e-6);
         assert_eq!(high.light, NIGHT.illumination);
+        // Daylight sun rests cleanly on the horizon as the full Solstice dome.
+        let sun = disc(Mode::Lunation, 1.);
+        assert_eq!(sun.light, 1.);
+        assert_eq!(sun.angle, 0.);
+        assert!(lift(&sun).abs() < 1e-6);
+        // Twilight smoothly interpolates phase and elevation between day and night.
+        let dusk = disc(Mode::Lunation, 0.5);
+        assert!((dusk.light - 0.75).abs() < 1e-6);
+        assert!((lift(&dusk) / lift(&high) - 0.5).abs() < 1e-6);
     }
 
     #[test]
@@ -438,35 +437,81 @@ mod tests {
             };
             let noon = scene(70.);
             assert_eq!(noon.warm, 1.);
-            assert!(!noon.disc.lunar);
+            assert_eq!(noon.disc.light, 1.);
+            assert_eq!(noon.disc.angle, 0.);
             assert_eq!(scene(-6.).warm, 0.5);
             assert_eq!(scene(-18.).warm, 0.);
         }
     }
 
     #[test]
-    fn full_and_new_moon_render_different_opaque_frames() {
-        let render = |illumination| {
+    fn full_new_and_sided_phases_render_distinct_opaque_frames() {
+        let render = |illumination, lit_right| {
             Scene::new(
                 320,
                 180,
                 Mode::Lunation,
                 Sky {
                     illumination,
+                    lit_right,
                     ..NIGHT
                 },
             )
             .paint()
             .unwrap()
         };
-        let full = render(1.);
-        let new = render(0.);
-        let index = 4 * (72 * 320 + 160);
-        let pixel = |data: &ImageSurfaceDataOwned| {
-            u32::from_ne_bytes(data[index..index + 4].try_into().unwrap())
+        let luma = |data: &ImageSurfaceDataOwned, x: usize, y: usize| {
+            let i = 4 * (y * 320 + x);
+            assert_eq!(data[i + 3], 255);
+            u32::from(data[i]) + u32::from(data[i + 1]) + u32::from(data[i + 2])
         };
-        assert_eq!(pixel(&new) >> 24, 255);
-        assert!(pixel(&full) > pixel(&new));
-        assert_eq!(&*full, &*render(1.));
+        let full = render(1., false);
+        let new = render(0., false);
+        assert!(luma(&full, 160, 72) > luma(&new, 160, 72));
+        assert_eq!(&*full, &*render(1., true));
+        // Quarter moon flips cleanly between left-lit (waning) and right-lit (waxing).
+        let left = render(0.5, false);
+        let right = render(0.5, true);
+        assert!(luma(&left, 146, 78) > luma(&left, 174, 78));
+        assert!(luma(&right, 174, 78) > luma(&right, 146, 78));
+        // Near-new and near-full phases render cleanly without path or rim artifacts.
+        for illumination in [0.0001, 0.97] {
+            let pixels = render(illumination, true);
+            assert_eq!(pixels[3], 255);
+        }
+    }
+
+    #[test]
+    fn reflection_tracks_lit_side_and_centers_at_full_and_new() {
+        let centroid = |illumination, lit_right| {
+            let scene = Scene::new(
+                320,
+                180,
+                Mode::Lunation,
+                Sky {
+                    illumination,
+                    lit_right,
+                    ..NIGHT
+                },
+            );
+            let mut sum = 0.;
+            let mut count = 0.;
+            let mut i = 0;
+            scene.effects(201., |x, _, w, _, _, _| {
+                if (320..448).contains(&i) {
+                    sum += x + w / 2.;
+                    count += 1.;
+                }
+                i += 1;
+            });
+            sum / count
+        };
+        let full = centroid(1., false);
+        let new = centroid(0., true);
+        let left = centroid(0.5, false);
+        let right = centroid(0.5, true);
+        assert!((full - new).abs() < 3.);
+        assert!(left < full - 8.);
+        assert!(right > full + 8.);
     }
 }

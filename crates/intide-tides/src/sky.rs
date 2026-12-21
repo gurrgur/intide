@@ -1,11 +1,12 @@
+use std::f64::consts::{PI, TAU};
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Sky {
-    /// Apparent centers, degrees above the horizon.
+    /// Apparent solar center, degrees above the horizon.
     pub sun_altitude: f64,
-    pub moon_altitude: f64,
     pub illumination: f64,
-    /// Radians toward the Sun on a horizon-level screen (right = 0, down = π/2).
-    pub limb_angle: f64,
+    /// True when the lit lunar limb faces right (waxing in the northern hemisphere).
+    pub lit_right: bool,
 }
 
 fn apparent(altitude: f64) -> f64 {
@@ -80,10 +81,10 @@ pub(crate) fn at(unix_seconds: f64, latitude: f64, longitude: f64) -> Sky {
         - 3699.0 * e.cos()
         - 2956.0 * (2.0 * d).cos()
         - 570.0 * (2.0 * p).cos();
-    let (mh, ma, mr) = horizontal(l + lon.to_radians(), lat.to_radians(), km);
+    let moon_lon = l + lon.to_radians();
+    let (mh, ma, mr) = horizontal(moon_lon, lat.to_radians(), km);
 
-    // Project the Sun onto the Moon's local tangent plane. Horizontal axes
-    // already include parallactic rotation; use unrefracted rays for phase.
+    // Project the Sun onto the Moon's local tangent plane; use unrefracted rays for phase.
     let (ss, cs) = sh.sin_cos();
     let (sm, cm) = mh.sin_cos();
     let (sd, cd) = (sa - ma).sin_cos();
@@ -91,11 +92,11 @@ pub(crate) fn at(unix_seconds: f64, latitude: f64, longitude: f64) -> Sky {
     let down = sm * cs * cd - cm * ss;
     let toward_observer = mr / sr - (sm * ss + cm * cs * cd);
     let phase_cos = toward_observer / toward_observer.hypot(right.hypot(down));
+    let waxing = (moon_lon - sun_lon).rem_euclid(TAU) < PI;
     Sky {
         sun_altitude: apparent(sh),
-        moon_altitude: apparent(mh),
         illumination: (1.0 + phase_cos) / 2.0,
-        limb_angle: down.atan2(right),
+        lit_right: waxing ^ (latitude < 0.0),
     }
 }
 
@@ -110,37 +111,32 @@ mod tests {
         );
     }
 
-    // JPL Horizons, topocentric airless elevation and illuminated fraction.
-    // Limb bearings from the reference great-circle directions, y down.
+    // JPL Horizons, topocentric airless solar elevation and illuminated lunar fraction.
     #[test]
     fn greenwich_2024_jan_01_midnight() {
         let s = at(1704067200.0, 51.48, 0.0);
         close(s.sun_altitude, -61.5734, 0.03);
-        close(s.moon_altitude, 28.1752 + 0.031, 0.1);
         close(s.illumination, 0.77551, 0.001);
-        close(s.limb_angle, 2.1410, 0.005);
+        assert!(!s.lit_right);
     }
 
     #[test]
     fn sydney_2024_jan_18_0900_utc() {
         let s = at(1705568400.0, -33.87, 151.21);
-        close(s.moon_altitude, 40.5837 + 0.020, 0.1);
         close(s.illumination, 0.52527, 0.001);
-        close(s.limb_angle, -3.0837, 0.005);
+        assert!(!s.lit_right);
     }
 
     #[test]
     fn svalbard_2024_jun_21_noon_utc() {
         let s = at(1718971200.0, 78.22, 15.65);
         close(s.sun_altitude, 34.7584 + 0.024, 0.03);
-        close(s.moon_altitude, -39.5052, 0.1);
         close(s.illumination, 0.99429, 0.001);
         for pole in [-90.0, 90.0] {
             let s = at(1718971200.0, pole, 0.0);
             close(s.sun_altitude, pole.signum() * 23.435, 0.06);
-            // Rotating the reference meridian shifts both azimuths equally.
             let rotated = at(1718971200.0, pole, 90.0);
-            close(s.limb_angle, rotated.limb_angle, 1e-10);
+            assert_eq!(s.lit_right, rotated.lit_right);
         }
     }
 
@@ -148,5 +144,8 @@ mod tests {
     fn equatorial_sunrise_2024_mar_20_0604_utc() {
         let sky = at(1710914640.0, 0.0, 0.0);
         close(sky.sun_altitude, -0.8481 + 0.621, 0.03);
+        assert!(sky.lit_right);
+        assert!(at(1710914640.0, 40.0, 0.0).lit_right);
+        assert!(!at(1710914640.0, -40.0, 0.0).lit_right);
     }
 }
