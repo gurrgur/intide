@@ -14,9 +14,9 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed base-devel meson ninja cargo git \
-            python python-gobject gtk4 gtk4-layer-shell libadwaita libnm \
-            json-c wayland wayland-protocols cairo pango librsvg glib2 \
-            gsettings-desktop-schemas qt6-base qt6-wayland
+            python python-gobject gtk3 gtk4 gtk4-layer-shell libadwaita libnm \
+            wireplumber pipewire bluez upower json-c wayland wayland-protocols \
+            cairo pango librsvg glib2 gsettings-desktop-schemas qt6-base qt6-wayland
       - uses: actions/checkout@v4
       - name: Rust tests
         run: cargo test --workspace
