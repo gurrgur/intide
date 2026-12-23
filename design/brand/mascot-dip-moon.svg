@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="340" viewBox="30 50 340 340" role="img" aria-label="Dip, the Intide jellyfish, by night">
+<title>Dip, the Intide jellyfish, by night</title>
+<g transform="rotate(0 200 200)">
+<path d="M118 247C98 270 138 300 112 345" fill="none" stroke="#5b8fc0" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M172 247C152 285 194 315 168 372" fill="none" stroke="#5b8fc0" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M228 247C208 285 250 315 226 372" fill="none" stroke="#5b8fc0" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M282 247C262 270 302 300 280 345" fill="none" stroke="#5b8fc0" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+<clipPath id="u2">
+<path d="M68 208A132 132 0 0 1 332 208Q332 214 326 214H74Q68 214 68 208Z"/>
+</clipPath>
+<g clip-path="url(#u2)">
+<rect x="60" y="70" width="280" height="150" fill="#8fc9e6"/>
+<circle cx="184" cy="196" r="134" fill="#c0f2ff"/>
+<g fill="#8fc9e6" opacity=".7">
+<circle cx="262" cy="108" r="13"/>
+<circle cx="292" cy="142" r="8"/>
+<circle cx="222" cy="88" r="7"/>
+</g>
+</g>
+<path d="M96 158A112 112 0 0 1 140 105" fill="none" stroke="#f2fdff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#a9b9ee">
+<ellipse cx="128" cy="184" rx="15" ry="9"/>
+<ellipse cx="272" cy="184" rx="15" ry="9"/>
+</g>
+<path d="M143 160Q158 174 173 160M227 160Q242 174 257 160" fill="none" stroke="#17254d" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M191 180Q200 187 209 180" fill="none" stroke="#17254d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="62" y="230" width="276" height="34" rx="17" fill="#8fc9e6"/>
+<rect x="116" y="282" width="168" height="31" rx="15.5" fill="#6ba6d0"/>
+</g>
+</svg>

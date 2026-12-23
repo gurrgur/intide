@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="360" viewBox="20 34 360 360" role="img" aria-label="Tunki, a cock-of-the-rock">
+<title>Tunki, a cock-of-the-rock</title>
+<path d="M112 262L46 322Q36 334 52 338L92 336L150 300Z" fill="#101831"/>
+<path d="M178 318V346M216 318V346" fill="none" stroke="#ffbd54" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<clipPath id="u3">
+<path d="M206 130C290 140 304 230 270 284C244 326 160 334 122 300C84 264 104 150 206 130Z"/>
+</clipPath>
+<g clip-path="url(#u3)">
+<rect x="80" y="120" width="240" height="220" fill="#d9503f"/>
+<ellipse cx="212" cy="196" rx="88" ry="118" fill="#f0765a"/>
+</g>
+<path d="M300 150L344 170Q349 175 342 178L296 188Z" fill="#ffbd54"/>
+<clipPath id="u4">
+<circle cx="232" cy="134" r="94"/>
+</clipPath>
+<g clip-path="url(#u4)">
+<rect x="130" y="36" width="200" height="196" fill="#ff9a5c"/>
+<circle cx="232" cy="134" r="78" fill="#c23f4a"/>
+<circle cx="232" cy="134" r="71" fill="#ff9a5c"/>
+<rect x="130" y="172" width="200" height="60" fill="#ff9a5c"/>
+</g>
+<circle cx="244" cy="146" r="19" fill="#fff"/>
+<circle cx="249" cy="146" r="11" fill="#2a1633"/>
+<circle cx="253" cy="141" r="4" fill="#fff"/>
+<ellipse cx="218" cy="178" rx="14" ry="8" fill="#f0765a"/>
+<path d="M104 236C116 206 158 206 190 226C220 246 212 286 176 300C136 314 96 296 84 280C98 270 100 252 104 236Z" fill="#101831"/>
+<path d="M122 236C142 220 170 226 186 240C170 252 136 254 122 236Z" fill="#f4e9ea"/>
+<path d="M112 276Q142 286 172 270" fill="none" stroke="#4a5690" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="62" y="346" width="276" height="17" rx="8.5" fill="#c0f2ff"/>
+<rect x="118" y="374" width="164" height="15" rx="7.5" fill="#c0f2ff"/>
+</svg>
