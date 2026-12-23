@@ -47,7 +47,7 @@ Depends:
  gsettings-desktop-schemas,
  gtklock,
  kanshi,
- labwc-intide (>= 0.20.2+intide-75~intide26.04.1),
+ labwc-intide (>= 0.20.2+intide-78~intide26.04.1),
  libnotify-bin,
  network-manager,
  pipewire,

@@ -5,7 +5,7 @@ The default build produces the current **labwc-based Intide session**:
 | Package | Version | Source |
 | --- | --- | --- |
 | `labwc-intide` | `0.20.2+intide-<pkgrel>~intide26.04.1` | pinned labwc/wlroots 0.20.2 archives + `0001-intide.patch` exported from `labwc/` at build time, including local edits |
-| `intide` | `0.1.0+intide51` | tracked files from this checkout, including local edits |
+| `intide` | `0.1.1+intide70` | tracked files from this checkout, including local edits |
 | `swayidle` | `1.9.1-0intide1~26.04.1` | pinned upstream release; logind bus-processing fix missing from Ubuntu's 1.9.0 |
 
 `labwc-intide` is the in-tree `labwc/` fork as one patch over the pinned
@@ -66,7 +66,7 @@ newly exported labwc release or a re-exported patch.
 Copy these three files from `out/` to your **Ubuntu 26.04 amd64** machine:
 
 - `labwc-intide_0.20.2+intide-<pkgrel>~intide26.04.1_amd64.deb` (newest)
-- `intide_0.1.0+intide51_amd64.deb`
+- `intide_0.1.1+intide70_amd64.deb`
 - `swayidle_1.9.1-0intide1~26.04.1_amd64.deb`
 
 Log out of an existing labwc session before replacing its compositor. From the
@@ -75,7 +75,7 @@ Ubuntu dependencies:
 
 ```sh
 sudo apt install ./labwc-intide_0.20.2+intide-35~intide26.04.1_amd64.deb \
-    ./swayidle_1.9.1-0intide1~26.04.1_amd64.deb ./intide_0.1.0+intide51_amd64.deb
+    ./swayidle_1.9.1-0intide1~26.04.1_amd64.deb ./intide_0.1.1+intide70_amd64.deb
 ```
 
 `labwc-intide` conflicts with and replaces Ubuntu's stock `labwc`; review apt's

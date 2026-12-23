@@ -2,7 +2,7 @@
 
 import os
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 # Data files (CSS, icons, default configs). Installed builds set INTIDE_DATA_DIR;
 # a source checkout uses the repo's data/ directory.
