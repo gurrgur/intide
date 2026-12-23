@@ -4,6 +4,13 @@ Release notes for the patched labwc fork (`packaging/arch-labwc`), newest first.
 The package's reference documentation is in
 [`packaging/arch-labwc/README.md`](packaging/arch-labwc/README.md).
 
+## libdisplay-info 0.4 rebuild (pkgrel 78)
+
+Rebuilt for Arch's libdisplay-info 0.4: release 77 links `libdisplay-info.so.3`,
+which that update removed, so the session did not start. The package now depends
+on the exact library soname, so pacman refuses an incompatible update instead of
+installing it. The compositor source is unchanged.
+
 ## Outline flush with right and bottom edges (pkgrel 70)
 
 At fractional scales the outline of Chromium/Electron windows met their
