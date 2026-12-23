@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="309" height="98" viewBox="-1 10 309 98" role="img" aria-label="Intide wordmark">
+<title>Intide wordmark</title>
+<g fill="none" stroke="#101831" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 50V100"/>
+<path d="M34 50V100M34 72A22 22 0 0 1 78 72V100"/>
+<path d="M112 28V84A16 16 0 0 0 128 100H130M97 50H128"/>
+<path d="M152 50V100"/>
+<circle cx="200" cy="75" r="25"/>
+<path d="M225 22V100"/>
+<path d="M250 75H300A25 25 0 1 0 291 94"/>
+</g>
+<circle cx="10" cy="26" r="10" fill="#c04a2c"/>
+<path d="M155 15.5A10.5 10.5 0 1 0 162.6 28.4A9.2 9.2 0 0 1 155 15.5Z" fill="#1f6690"/>
+</svg>

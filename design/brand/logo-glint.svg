@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="25" viewBox="0 0 24 25" role="img" aria-label="Intide logo, Glint">
+<title>Intide logo, Glint</title>
+<circle cx="12" cy="5.2" r="4.2" fill="#c04a2c"/>
+<g fill="#101831">
+<rect x="8.5" y="11" width="7" height="3" rx="1.5"/>
+<rect x="8.5" y="15.6" width="7" height="3" rx="1.5"/>
+<rect x="5" y="20.2" width="14" height="3" rx="1.5"/>
+</g>
+</svg>

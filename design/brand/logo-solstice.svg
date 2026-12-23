@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="434" height="98" viewBox="4 10 434 98" role="img" aria-label="Intide logo, Solstice, for light backgrounds">
+<title>Intide logo, Solstice, for light backgrounds</title>
+<g transform="translate(-4 5) scale(4.76)">
+<path d="M2.63 12.8A9.4 9.4 0 1 1 21.37 12.8Z" fill="#c04a2c"/>
+<g fill="#101831">
+<rect x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
+<rect x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+</g>
+</g>
+<g transform="translate(130 0)">
+<g fill="none" stroke="#101831" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10 50V100"/>
+<path d="M34 50V100M34 72A22 22 0 0 1 78 72V100"/>
+<path d="M112 28V84A16 16 0 0 0 128 100H130M97 50H128"/>
+<path d="M152 50V100"/>
+<circle cx="200" cy="75" r="25"/>
+<path d="M225 22V100"/>
+<path d="M250 75H300A25 25 0 1 0 291 94"/>
+</g>
+<circle cx="10" cy="26" r="10" fill="#c04a2c"/>
+<path d="M155 15.5A10.5 10.5 0 1 0 162.6 28.4A9.2 9.2 0 0 1 155 15.5Z" fill="#1f6690"/>
+</g>
+</svg>
