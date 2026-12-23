@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Intide icon">
+<title>Intide icon</title>
+<clipPath id="u6">
+<rect width="64" height="64" rx="15"/>
+</clipPath>
+<g clip-path="url(#u6)">
+<rect width="64" height="64" fill="#8a4574"/>
+<rect y="36.8" width="64" height="28" fill="#4d2b5e"/>
+</g>
+<g transform="translate(11 11.6) scale(1.75)">
+<path d="M2.63 12.8A9.4 9.4 0 1 1 21.37 12.8Z" fill="#ffbd54"/>
+<g fill="#ffbd54">
+<rect x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
+<rect x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+</g>
+</g>
+</svg>

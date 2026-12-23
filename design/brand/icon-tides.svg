@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Tides icon">
+<title>Tides icon</title>
+<clipPath id="u10">
+<rect width="64" height="64" rx="15"/>
+</clipPath>
+<g clip-path="url(#u10)">
+<rect width="64" height="64" fill="#22305f"/>
+<rect y="36.8" width="64" height="28" fill="#2f5d8c"/>
+</g>
+<g transform="translate(11 11.6) scale(1.75)">
+<path d="M12.6 1.9A5.7 5.7 0 1 0 18 9.7A5.2 5.2 0 0 1 12.6 1.9Z" fill="#c0f2ff"/>
+<g fill="#c0f2ff">
+<rect x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
+<rect x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+</g>
+</g>
+</svg>

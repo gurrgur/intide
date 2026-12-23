@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="Caffeine symbolic icon">
+<title>Caffeine symbolic icon</title>
+<path d="M4.4 4.6H16.4V8.8A4 4 0 0 1 12.4 12.8H8.4A4 4 0 0 1 4.4 8.8Z" fill="#000"/>
+<path d="M16 5.3H17.6A3 3 0 0 1 17.6 11.3H15.4V9.5H17.6A1.2 1.2 0 0 0 17.6 7.1H16Z" fill="#000"/>
+<g fill="#000">
+<rect x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
+<rect x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+</g>
+</svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="Displays symbolic icon">
+<title>Displays symbolic icon</title>
+<path d="M3 12.8V5A3 3 0 0 1 6 2H18A3 3 0 0 1 21 5V12.8H19V5A1 1 0 0 0 18 4H6A1 1 0 0 0 5 5V12.8Z" fill="#000"/>
+<path d="M7.6 12.8A4.4 4.4 0 0 1 16.4 12.8Z" fill="#000"/>
+<g fill="#000">
+<rect x="2.29" y="14.8" width="19.42" height="2.4" rx="1.2"/>
+<rect x="6.13" y="19" width="11.74" height="2.2" rx="1.1"/>
+</g>
+</svg>
