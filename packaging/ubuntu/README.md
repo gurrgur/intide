@@ -74,7 +74,7 @@ directory containing the files, install all three together so apt resolves their
 Ubuntu dependencies:
 
 ```sh
-sudo apt install ./labwc-intide_0.20.2+intide-35~intide26.04.1_amd64.deb \
+sudo apt install ./labwc-intide_0.20.2+intide-78~intide26.04.1_amd64.deb \
     ./swayidle_1.9.1-0intide1~26.04.1_amd64.deb ./intide_0.1.1+intide70_amd64.deb
 ```
 
