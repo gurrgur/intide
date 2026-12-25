@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intide · Tides, clear day</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #141a22; color: #f7f9fc; font: 15px/1.45 Inter, 'Adwaita Sans', sans-serif; }
+  main { max-width: 1440px; margin: auto; padding: 28px 20px 48px; }
+  h1 { margin: 0; font-size: 32px; letter-spacing: -.03em; }
+  main > p { margin: 4px 0 0; color: #b6c1ce; }
+  .sun { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 0; background: #141a22; }
+  .sun input { flex: 1 1 240px; accent-color: #ffc686; }
+  .sun output { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: #ffc686; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 24px 16px; }
+  figure { margin: 0; }
+  button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+  button:fullscreen { cursor: zoom-out; }
+  :focus-visible { outline: 2px solid #ffc686; outline-offset: 3px; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  button:fullscreen canvas { height: 100%; aspect-ratio: auto; }
+  figcaption { margin-top: 8px; color: #b6c1ce; }
+  b { color: #f7f9fc; }
+</style>
+<main>
+  <h1>Tides, clear day</h1>
+  <p>Eight daylight states that blend out of the shipped night and sunset. Drag the sun; select a study to fill the screen.</p>
+  <label class="sun">Sun altitude <input type="range" autocomplete="off" min="-14" max="45" value="45"><output>45°</output></label>
+  <div class="grid"></div>
+</main>
+<script src="tides-clear.js"></script>
+<script>
+  const studies = {
+    azure: ['Azure', 'half-sun, clean blue'],
+    ascent: ['Ascent', 'the sun climbs and shrinks'],
+    cobalt: ['Cobalt', 'deep sky, pale rock'],
+    lagoon: ['Lagoon', 'turquoise shallows'],
+    alpine: ['Alpine', 'crisp air, snowy peaks'],
+    evergreen: ['Evergreen', 'green coast, calm water'],
+    honey: ['Honey light', 'blue above, warm horizon'],
+    breeze: ['Fair breeze', 'thin high cloud, lively water'],
+  };
+  const views = Object.entries(studies).map(([id, [name, note]]) => {
+    const figure = document.createElement('figure');
+    figure.innerHTML = `<button aria-label="${name}, full screen"><canvas></canvas></button><figcaption><b>${name}</b> · ${note}</figcaption>`;
+    document.querySelector('.grid').append(figure);
+    const button = figure.querySelector('button');
+    button.onclick = () => document.fullscreenElement ? document.exitFullscreen() : button.requestFullscreen?.();
+    return TidesClear.mount(figure.querySelector('canvas'), id);
+  });
+  const slider = document.querySelector('.sun input');
+  let queued;
+  slider.oninput = () => {
+    slider.nextElementSibling.value = slider.value + '°';
+    cancelAnimationFrame(queued);
+    queued = requestAnimationFrame(() => views.forEach(view => view.set(Number(slider.value))));
+  };
+</script>
+</html>
