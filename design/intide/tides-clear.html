@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Intide · Tides, clear day</title>
+<title>Intide · Tides by day: moods</title>
 <style>
   :root { color-scheme: dark; }
   body { margin: 0; background: #141a22; color: #f7f9fc; font: 15px/1.45 Inter, 'Adwaita Sans', sans-serif; }
@@ -13,6 +13,8 @@
   .sun input { flex: 1 1 240px; accent-color: #ffc686; }
   .sun output { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: #ffc686; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 24px 16px; }
+  h2 { margin: 40px 0 14px; font-size: 20px; }
+  .sun + h2 { margin-top: 8px; }
   figure { margin: 0; }
   button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
   button:fullscreen { cursor: zoom-out; }
@@ -23,31 +25,61 @@
   b { color: #f7f9fc; }
 </style>
 <main>
-  <h1>Tides, clear day</h1>
-  <p>Eight daylight states that blend out of the shipped night and sunset. Drag the sun; select a study to fill the screen.</p>
+  <h1>Tides by day</h1>
+  <p>Daylight states that blend out of the shipped night and sunset. Drag the sun; select a study to fill the screen.</p>
   <label class="sun">Sun altitude <input type="range" autocomplete="off" min="-14" max="45" value="45"><output>45°</output></label>
-  <div class="grid"></div>
 </main>
 <script src="tides-clear.js"></script>
+<script src="tides-moods.js"></script>
 <script>
   const studies = {
-    azure: ['Azure', 'half-sun, clean blue'],
-    ascent: ['Ascent', 'the sun climbs and shrinks'],
-    cobalt: ['Cobalt', 'deep sky, pale rock'],
-    lagoon: ['Lagoon', 'turquoise shallows'],
-    alpine: ['Alpine', 'crisp air, snowy peaks'],
-    evergreen: ['Evergreen', 'green coast, calm water'],
-    honey: ['Honey light', 'blue above, warm horizon'],
-    breeze: ['Fair breeze', 'thin high cloud, lively water'],
+    'Blue, warmed': {
+      warmblue: ['Warm blue', 'soft blue, ochre coast, gold horizon'],
+      terracotta: ['Terracotta coast', 'red clay against teal water'],
+      desert: ['Desert lake', 'sandy rock and pale jade water'],
+      coral: ['Coral', 'coral horizon, plum land, turquoise'],
+    },
+    'Gold and green': {
+      goldnoon: ['Golden noon', 'gold light, olive coast'],
+      olive: ['Olive grove', 'soft olive and warm haze'],
+      jade: ['Honeyed jade', 'jade sky melting into honey'],
+      meadow: ['Meadow', 'fresh spring green and lemon light'],
+    },
+    'Warm skies': {
+      apricot: ['Apricot sky', 'apricot above, rosewood below'],
+      saffron: ['Saffron', 'deep gold from top to bottom'],
+      peachteal: ['Peach and teal', 'peach sky over cool teal water'],
+      mango: ['Mango', 'orange sky, slate-green coast'],
+    },
+    'Soft light': {
+      rose: ['Rose', 'dusty pink and mauve'],
+      lilac: ['Lilac and honey', 'lilac sky with a honey horizon'],
+      autumn: ['Autumn', 'rust hills over deep green water'],
+      amber: ['Amber', 'wheat sky over sage water'],
+    },
+    'Clear day, earlier drafts': {
+      azure: ['Azure', 'half-sun, clean blue'],
+      ascent: ['Ascent', 'the sun climbs and shrinks'],
+      cobalt: ['Cobalt', 'deep sky, pale rock'],
+      lagoon: ['Lagoon', 'turquoise shallows'],
+      alpine: ['Alpine', 'crisp air, snowy peaks'],
+      evergreen: ['Evergreen', 'green coast, calm water'],
+      honey: ['Honey light', 'blue above, warm horizon'],
+      breeze: ['Fair breeze', 'thin high cloud, lively water'],
+    },
   };
-  const views = Object.entries(studies).map(([id, [name, note]]) => {
-    const figure = document.createElement('figure');
-    figure.innerHTML = `<button aria-label="${name}, full screen"><canvas></canvas></button><figcaption><b>${name}</b> · ${note}</figcaption>`;
-    document.querySelector('.grid').append(figure);
-    const button = figure.querySelector('button');
-    button.onclick = () => document.fullscreenElement ? document.exitFullscreen() : button.requestFullscreen?.();
-    return TidesClear.mount(figure.querySelector('canvas'), id);
-  });
+  const views = [], main = document.querySelector('main');
+  for (const [title, group] of Object.entries(studies)) {
+    main.insertAdjacentHTML('beforeend', `<h2>${title}</h2><div class="grid"></div>`);
+    for (const [id, [name, note]] of Object.entries(group)) {
+      const figure = document.createElement('figure');
+      figure.innerHTML = `<button aria-label="${name}, full screen"><canvas></canvas></button><figcaption><b>${name}</b> · ${note}</figcaption>`;
+      main.lastElementChild.append(figure);
+      const button = figure.querySelector('button');
+      button.onclick = () => document.fullscreenElement ? document.exitFullscreen() : button.requestFullscreen?.();
+      views.push(TidesClear.mount(figure.querySelector('canvas'), id));
+    }
+  }
   const slider = document.querySelector('.sun input');
   let queued;
   slider.oninput = () => {

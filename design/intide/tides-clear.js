@@ -267,5 +267,7 @@
       stop() { clearInterval(timer); clearTimeout(pending); sized.disconnect(); watch.disconnect(); reduced.removeEventListener('change', run); document.removeEventListener('visibilitychange', run); },
     };
   }
-  window.TidesClear = {mount, drafts: Object.keys(drafts)};
+  // Other studies add their own day states, given as changes to DAY.
+  const define = (name, state) => { drafts[name] = {...DAY, ...state}; };
+  window.TidesClear = {mount, define};
 })();
