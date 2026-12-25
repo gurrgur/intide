@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intide · Tides by day</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #141a22; color: #f7f9fc; font: 15px/1.45 Inter, 'Adwaita Sans', sans-serif; }
+  main { max-width: 1440px; margin: auto; padding: 28px 20px 48px; }
+  h1 { margin: 0; font-size: 32px; letter-spacing: -.03em; }
+  main > p { margin: 4px 0 24px; color: #b6c1ce; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 24px 16px; }
+  figure { margin: 0; }
+  button { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+  button:fullscreen { cursor: zoom-out; }
+  :focus-visible { outline: 2px solid #ffc686; outline-offset: 3px; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; }
+  button:fullscreen canvas { height: 100%; aspect-ratio: auto; }
+  figcaption { margin-top: 8px; color: #b6c1ce; }
+  b { color: #f7f9fc; }
+</style>
+<main>
+  <h1>Tides by day</h1>
+  <p>Eight studies for the daylight end of the wallpaper. Select one to fill the screen.</p>
+  <div class="grid"></div>
+</main>
+<script src="tides-day.js"></script>
+<script>
+  const studies = {
+    noon: ['Clear noon', 'white sun, teal sea'],
+    haze: ['Sea haze', 'pale sun over drowned headlands'],
+    apricot: ['Apricot morning', 'the current warmth, lifted into day'],
+    lowtide: ['Low tide', 'rippled sand and standing pools'],
+    cumulus: ['Cumulus', 'high sun over heaped cloud'],
+    bands: ['Bands', 'the Solstice mark in flat color'],
+    daymoon: ['Day moon', 'a gibbous moon in a pale sky'],
+    shafts: ['Sun shafts', 'light through a slate cloud deck'],
+  };
+  for (const [id, [name, note]] of Object.entries(studies)) {
+    const figure = document.createElement('figure');
+    figure.innerHTML = `<button aria-label="${name}, full screen"><canvas></canvas></button><figcaption><b>${name}</b> · ${note}</figcaption>`;
+    document.querySelector('.grid').append(figure);
+    const button = figure.querySelector('button');
+    button.onclick = () => document.fullscreenElement ? document.exitFullscreen() : button.requestFullscreen?.();
+    TidesDay.mount(figure.querySelector('canvas'), id);
+  }
+</script>
+</html>
