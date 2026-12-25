@@ -1,5 +1,5 @@
 // Clear-day drafts for Tides, on a port of crates/intide-tides/src/scene.rs:
-// Lunation mode, half moon, without the twinkling stars and meteors.
+// Lunation mode, half moon, without the meteors.
 // NIGHT and DUSK are the shipped colors. Each draft adds one more state with the
 // same fields, blended in as the sun climbs from the horizon to DAY_AT degrees.
 (() => {
@@ -229,6 +229,15 @@
       c.globalAlpha = clamp(p.pathK * (1 - n) ** 1.65 * (.62 + .28 * sin(23 * i - t)) * (.28 + .72 * s.light));
       c.fillRect(x + s.r * (.035 + .31 * n) * drift - half, y + 1 + n * n * depth * .84, 2 * half, (.7 + 2 * n) * u);
     }
+    if (p.warm < 1) {
+      c.fillStyle = '#e2f6ff';
+      for (let i = 0; i < 60; i++) {
+        const x = random() * w, sy = random() * h * .32, twinkle = .34 + .26 * sin(t * (.55 + random()) + x);
+        if (Math.hypot(s.x - x, s.cy - sy) <= s.r) continue;
+        c.globalAlpha = twinkle * (1 - p.warm);
+        c.fillRect(x, sy, u * 1.5, u * 1.5);
+      }
+    }
     if (p.glitter > 0) {
       // A raised sun scatters: glints wink on and off across a wider lane.
       random = lehmer(1213);
@@ -267,7 +276,31 @@
       stop() { clearInterval(timer); clearTimeout(pending); sized.disconnect(); watch.disconnect(); reduced.removeEventListener('change', run); document.removeEventListener('visibilitychange', run); },
     };
   }
+  // Returns draw(altitude, seconds) at the canvas's own pixel size, for animations.
+  // To close a loop, fade in the highlights of another moment on top.
+  function painter(canvas, draft) {
+    const c = canvas.getContext('2d', {alpha: false}), plate = document.createElement('canvas');
+    let s, painted, layer;
+    return (altitude, t, other = 0, fade = 0) => {
+      // Colors hold still below -12 and above DAY_AT degrees, so the plate does too.
+      const at = max(-12, min(DAY_AT, altitude)), key = `${at} ${canvas.width} ${canvas.height}`;
+      if (key !== painted) {
+        plate.width = canvas.width; plate.height = canvas.height;
+        s = scene(plate.width, plate.height, draft, at);
+        paint(plate.getContext('2d', {alpha: false}), s);
+        painted = key;
+      }
+      c.drawImage(plate, 0, 0); effects(c, s, t);
+      if (fade > 0) {
+        layer ??= document.createElement('canvas');
+        layer.width = canvas.width; layer.height = canvas.height;
+        const k = layer.getContext('2d', {alpha: false});
+        k.drawImage(plate, 0, 0); effects(k, s, other);
+        c.globalAlpha = fade; c.drawImage(layer, 0, 0); c.globalAlpha = 1;
+      }
+    };
+  }
   // Other studies add their own day states, given as changes to DAY.
   const define = (name, state) => { drafts[name] = {...DAY, ...state}; };
-  window.TidesClear = {mount, define};
+  window.TidesClear = {mount, painter, define};
 })();

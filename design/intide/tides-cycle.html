@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Intide · Tides day and night</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #141a22; }
+  #cycle { max-width: calc((100vh - 120px) * 16 / 9); margin: auto; }
+</style>
+<div id="cycle"></div>
+<script src="tides-clear.js"></script>
+<script src="tides-natural.js"></script>
+<script src="tides-cycle.js"></script>
+<script>window.cycle = TidesCycle.mount(document.getElementById('cycle'), 'spruceDeep');</script>
+</html>
