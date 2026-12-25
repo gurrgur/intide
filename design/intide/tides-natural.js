@@ -18,6 +18,17 @@
     drygrass: light(['#3b7bae', '#6ba0c3', '#b9ccd2', '#f0e3cc', '#fbe5c0'], ['#cdcab8', '#6196ac', '#366b89', '#224d67'], ['#d6c39c', '#bda470', '#917c4e', '#565434']),
     sandstone: light(['#3f7dac', '#72a4c2', '#bfccd0', '#f0dfca', '#fae1c2'], ['#d2c8b8', '#6b97a9', '#3c6d86', '#264e66'], ['#d2b9a2', '#b48f74', '#8a6853', '#584a3d']),
   };
+  // Summer and spruce again with more contrast: less veil over the scene, blue held
+  // further down the sky, much darker foreground ridges and a brighter sun path.
+  const punch = {glowA: .07, bandA: .2, haloA: .34, foot: .94, mirror: .62, swellA: .24, pathK: 1.25, rippleK: 2.2};
+  Object.assign(days, {
+    summerCrisp: light(['#2a6fae', '#5799c8', '#a3cadd', '#ebe7d6', '#ffecc4'], ['#a9c6c8', '#3f88a8', '#1c5b7d', '#0f3b57'], ['#93aea4', '#557c67', '#2c5539', '#143022'], punch),
+    summerDeep: light(['#24679f', '#4d91bf', '#9dc8d9', '#ece7d5', '#ffeabe'], ['#a0c0c4', '#347e9b', '#175371', '#0c344b'], ['#7f9f98', '#3f6a55', '#1b422a', '#0a2016'], punch),
+    summerWarm: light(['#2566a4', '#5593c0', '#aecbd3', '#f8dfb4', '#ffdc9c'], ['#c9c4a4', '#3f829c', '#195470', '#0c344b'], ['#9fae92', '#5f7f56', '#31562f', '#15301a'], {...punch, disc: ['#fffdf4', '#ffe2a0'], halo: '#ffe2ac'}),
+    spruceCrisp: light(['#2c6da3', '#5a98c0', '#a9cbd7', '#eee7d4', '#ffebc4'], ['#b0c6c2', '#47829d', '#215a77', '#123c54'], ['#8ba79b', '#48796a', '#22503f', '#0f2d23'], punch),
+    spruceDeep: light(['#1c5c94', '#468abb', '#9ac7da', '#eee7d4', '#ffe9ba'], ['#a0c0c2', '#347795', '#17506c', '#0c3148'], ['#74958a', '#375f50', '#183d31', '#0a211a'], punch),
+    spruceWarm: light(['#2a6699', '#5a92b8', '#b3cdd2', '#f8dfb6', '#ffdb9e'], ['#cdc4a4', '#4a8199', '#205570', '#113a50'], ['#98a68c', '#507560', '#26503d', '#112e22'], {...punch, disc: ['#fffdf4', '#ffe0a0'], halo: '#ffdfaa'}),
+  });
   for (const [name, state] of Object.entries(days)) TidesClear.define(name, state);
   window.TidesNatural = Object.keys(days);
 })();
