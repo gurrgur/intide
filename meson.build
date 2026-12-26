@@ -31,7 +31,9 @@ if qtwidgets.found()
     intide_union = shared_module('intide-union', 'theme/qt-style.cpp',
                                qt.compile_moc(sources: 'theme/qt-style.cpp', dependencies: qtwidgets),
                                dependencies: qtwidgets, install: true, install_dir: qt6_plugindir / 'styles')
-    qt_style_test = executable('qt-style-test', 'tests/qt-style.cpp', dependencies: qtwidgets)
+    qt_style_test = executable('qt-style-test', 'tests/qt-style.cpp',
+                               qt.compile_moc(sources: 'tests/qt-style.cpp', dependencies: qtwidgets),
+                               dependencies: qtwidgets)
     test('qt-style', qt_style_test, args: [intide_union], env: ['QT_QPA_PLATFORM=offscreen', 'UNION_STYLE_NAME=breeze'])
 
     # intide's Qt platform theme keeps Qt apps on the kdeglobals palette without

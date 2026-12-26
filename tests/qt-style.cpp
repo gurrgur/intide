@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <QAbstractScrollArea>
 #include <QApplication>
 #include <QListWidget>
 #include <QMainWindow>
@@ -98,6 +99,49 @@ static bool listCheckBoxesHaveRoom()
         width() - plainWidth == text.left() - plainText.left();
 }
 
+// Named like Dolphin's widgets, which the style recognizes by class.
+class DolphinView : public QWidget
+{
+    Q_OBJECT
+};
+
+class KItemListContainer : public QAbstractScrollArea
+{
+    Q_OBJECT
+public:
+    using QAbstractScrollArea::QAbstractScrollArea;
+};
+
+// The strip around the scrollbars continues the file view's color, which
+// Dolphin makes translucent in an inactive split pane, and no other view's.
+static bool fileViewFillsScrollBarStrip()
+{
+    const auto stripMatches = [](QWidget &parent, const QColor &base) {
+        KItemListContainer container(&parent);
+        container.setFrameShape(QFrame::NoFrame);
+        container.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+        QPalette palette = container.viewport()->palette();
+        palette.setColor(QPalette::Window, Qt::black);
+        parent.setPalette(palette);
+        parent.setAutoFillBackground(true);
+        palette.setColor(QPalette::Base, base);
+        container.viewport()->setPalette(palette);
+        container.viewport()->setBackgroundRole(QPalette::Base);
+        container.viewport()->setAutoFillBackground(true);
+        container.resize(200, 100);
+        parent.resize(200, 100);
+        parent.show();
+        QApplication::processEvents();
+        const auto image = parent.grab().toImage();
+        const int y = image.height() / 2;
+        return image.pixel(image.width() - 2, y) == image.pixel(2, y);
+    };
+    DolphinView active, inactive;
+    QWidget panel;
+    return stripMatches(active, Qt::white) && stripMatches(inactive, QColor(255, 255, 255, 150)) &&
+        !stripMatches(panel, Qt::white);
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -113,7 +157,7 @@ int main(int argc, char **argv)
         return 1;
     app.setStyle(style);
 
-    if (!headerFollowsFocus() || !listCheckBoxesHaveRoom())
+    if (!headerFollowsFocus() || !listCheckBoxesHaveRoom() || !fileViewFillsScrollBarStrip())
         return 1;
 
     QTabWidget tabs;
@@ -137,3 +181,5 @@ int main(int argc, char **argv)
     app.processEvents();
     return bar->width() > tabs.width();
 }
+
+#include "qt-style.moc"

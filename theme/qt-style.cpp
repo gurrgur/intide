@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+#include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
 #include <QEvent>
 #include <QIcon>
@@ -26,12 +27,8 @@ public:
         QProxyStyle::polish(widget);
         if (isHeaderBar(widget))
             widget->installEventFilter(this);
-        if (isFileView(widget)) {
-            // Dolphin leaves the strip around its file view's scrollbars in
-            // the window color.
-            widget->setBackgroundRole(QPalette::Base);
-            widget->setAutoFillBackground(true);
-        }
+        if (isFileView(widget) || isFileView(viewportOwner(widget)))
+            widget->installEventFilter(this);
         auto *bar = qobject_cast<QTabBar *>(widget);
         const auto *tabs = bar ? qobject_cast<const QTabWidget *>(bar->parentWidget()) : nullptr;
         if (tabs && tabs->documentMode() &&
@@ -45,21 +42,26 @@ public:
     {
         if (isHeaderBar(widget))
             widget->removeEventFilter(this);
-        if (isFileView(widget)) {
-            widget->setBackgroundRole(QPalette::NoRole);
-            widget->setAutoFillBackground(false);
-        }
+        if (isFileView(widget) || isFileView(viewportOwner(widget)))
+            widget->removeEventFilter(this);
         QProxyStyle::unpolish(widget);
     }
 
     bool eventFilter(QObject *object, QEvent *event) override
     {
+        auto *widget = static_cast<QWidget *>(object);
         // Header bars have another color in inactive windows. Qt repaints a
         // widget on focus changes only when its palette's active and inactive
         // colors differ, and those of Intide's platform theme do not: the bar
         // would keep its old color, except behind buttons that repaint.
-        if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate)
-            static_cast<QWidget *>(object)->update();
+        if (isHeaderBar(widget) &&
+            (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate))
+            widget->update();
+        if (event->type() == QEvent::Paint && isFileView(widget))
+            paintAroundViewport(static_cast<const QAbstractScrollArea *>(widget));
+        // Dolphin tints the viewport of an inactive split pane.
+        if (event->type() == QEvent::PaletteChange && isFileView(viewportOwner(widget)))
+            widget->parentWidget()->update();
         return QProxyStyle::eventFilter(object, event);
     }
 
@@ -236,9 +238,30 @@ private:
         return qobject_cast<const QToolBar *>(widget) || qobject_cast<const QMenuBar *>(widget);
     }
 
+    // Dolphin's folder panel is the same class, but has the window color.
     static bool isFileView(const QWidget *widget)
     {
-        return widget->inherits("KItemListContainer");
+        return widget && widget->inherits("KItemListContainer") && widget->parentWidget() &&
+            widget->parentWidget()->inherits("DolphinView");
+    }
+
+    static const QWidget *viewportOwner(const QWidget *widget)
+    {
+        const auto *area = qobject_cast<const QAbstractScrollArea *>(widget->parentWidget());
+        return area && area->viewport() == widget ? area : nullptr;
+    }
+
+    // Dolphin leaves the strip around its file view's scrollbars in the window
+    // color. Continue the viewport's color there. The viewport is a scroll area
+    // too and leaves a gap of its own.
+    static void paintAroundViewport(const QAbstractScrollArea *area)
+    {
+        const QWidget *content = area->viewport();
+        if (const auto *view = qobject_cast<const QAbstractScrollArea *>(content))
+            content = view->viewport();
+        QPainter painter(const_cast<QAbstractScrollArea *>(area));
+        painter.setClipRegion(QRegion(area->rect()) - QRect(content->mapTo(area, QPoint()), content->size()));
+        painter.fillRect(area->rect(), area->viewport()->palette().brush(QPalette::Base));
     }
 };
 
