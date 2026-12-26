@@ -4,6 +4,15 @@ Release notes for the patched labwc fork (`packaging/arch-labwc`), newest first.
 The package's reference documentation is in
 [`packaging/arch-labwc/README.md`](packaging/arch-labwc/README.md).
 
+## Windows turn inactive under popups and the overview (pkgrel 79)
+
+Opening the start menu, another taskbar popup or menu, or the overview takes the
+keyboard from the active window. Qt apps then drew themselves inactive under a
+titlebar that stayed active. Wayland windows are now shown inactive as a whole,
+frame and content, until they get the keyboard back. The taskbar keeps marking
+the window as active. X11 windows are not told about the focus change and stay
+active, as before. `smoke-unfocused-view.sh` checks it headless.
+
 ## libdisplay-info 0.4 rebuild (pkgrel 78)
 
 Rebuilt for Arch's libdisplay-info 0.4: release 77 links `libdisplay-info.so.3`,

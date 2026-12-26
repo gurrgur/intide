@@ -3,7 +3,7 @@
 #   git diff <vendor commit> HEAD --relative=labwc -- labwc
 pkgname=labwc-intide
 pkgver=0.20.2
-pkgrel=78
+pkgrel=79
 pkgdesc='labwc with Intide square frames, fractional geometry and native overview'
 arch=('x86_64')
 url='https://github.com/labwc/labwc'
@@ -29,7 +29,7 @@ source=("labwc-${_labwc}.tar.gz::https://codeload.github.com/labwc/labwc/tar.gz/
         'LICENSE.wayfire')
 sha256sums=('022676dbcbf6b6206b97d7bac8a339c8a0203e3e99693107c15b5a6183e4b0ea'
             'd4d7c5f4ff5729d5eff33859b58ab7ced812aca54367b75ecbdaf9aae448fff6'
-            '9bf324b977bc906044357cfe70de0c32cb7084b74ed3e178a0c505f73281dfb9'
+            'b087c3025a20a02bbbe0de364a421e289d6d98557ef8ff0416453348a46ee77c'
             'c7a12e79e243f1bec39267e661d6fa58f41777056f4af0809a187607ac5efecb'
             'a624f618c29c038c9f11917e3a78384af50e6ebafbcb47ed77e53b69f5820dc8'
             'e212e8d4bee16fc29acd4a0639d1d5d8b36d6586871cd2fde95bb9db5ea4a8bb'

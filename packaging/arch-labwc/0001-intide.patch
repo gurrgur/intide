@@ -1,6 +1,6 @@
 diff --git a/LICENSE.wayfire b/LICENSE.wayfire
 new file mode 100644
-index 00000000..8070ddf9
+index 0000000..8070ddf
 --- /dev/null
 +++ b/LICENSE.wayfire
 @@ -0,0 +1,21 @@
@@ -26,7 +26,7 @@ index 00000000..8070ddf9
 +OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 +SOFTWARE.
 diff --git a/docs/labwc-actions.5.scd b/docs/labwc-actions.5.scd
-index 3414247e..be919a82 100644
+index 3414247..be919a8 100644
 --- a/docs/labwc-actions.5.scd
 +++ b/docs/labwc-actions.5.scd
 @@ -433,6 +433,16 @@ Actions are used in menus and keyboard/mouse bindings.
@@ -47,7 +47,7 @@ index 3414247e..be919a82 100644
  	Minimize all windows in the current workspace so that the desktop
  	becomes visible. On calling the action again the hidden windows are
 diff --git a/docs/labwc-config.5.scd b/docs/labwc-config.5.scd
-index cf142cf4..a6344a06 100644
+index cf142cf..a6344a0 100644
 --- a/docs/labwc-config.5.scd
 +++ b/docs/labwc-config.5.scd
 @@ -173,6 +173,18 @@ this is for compatibility with Openbox.
@@ -323,7 +323,7 @@ index cf142cf4..a6344a06 100644
  	*fixedPosition* disallows interactive move/resize and prevents
  	re-positioning in response to changes in reserved output space, which
 diff --git a/docs/labwc-menu.5.scd b/docs/labwc-menu.5.scd
-index e2c40d84..7270529e 100644
+index e2c40d8..7270529 100644
 --- a/docs/labwc-menu.5.scd
 +++ b/docs/labwc-menu.5.scd
 @@ -165,9 +165,10 @@ The accelerator for an item with the label "e_Macs" is 'm'.
@@ -341,7 +341,7 @@ index e2c40d84..7270529e 100644
  # SEE ALSO
  
 diff --git a/docs/labwc-theme.5.scd b/docs/labwc-theme.5.scd
-index dce48bdf..941bdfed 100644
+index dce48bd..941bdfe 100644
 --- a/docs/labwc-theme.5.scd
 +++ b/docs/labwc-theme.5.scd
 @@ -128,6 +128,26 @@ window.*.title.bg.colorTo.splitTo: #557485
@@ -456,7 +456,7 @@ index dce48bdf..941bdfed 100644
  	Border color of on-screen-display. Inherits *osd.label.text.color* if
  	not set.
 diff --git a/docs/rc.xml.all b/docs/rc.xml.all
-index 8e084321..638d561a 100644
+index 8e08432..638d561 100644
 --- a/docs/rc.xml.all
 +++ b/docs/rc.xml.all
 @@ -10,7 +10,22 @@
@@ -501,7 +501,7 @@ index 8e084321..638d561a 100644
        <mousebind button="Left" action="Click">
          <action name="ShowMenu" menu="client-menu" atCursor="no" />
 diff --git a/docs/themerc b/docs/themerc
-index 83ea726b..09f478fd 100644
+index 83ea726..09f478f 100644
 --- a/docs/themerc
 +++ b/docs/themerc
 @@ -70,18 +70,23 @@ menu.width.min: 20
@@ -536,7 +536,7 @@ index 83ea726b..09f478fd 100644
  
  # on screen display (window-cycle dialog)
 diff --git a/include/action.h b/include/action.h
-index b09aa35c..7e288527 100644
+index b09aa35..7e28852 100644
 --- a/include/action.h
 +++ b/include/action.h
 @@ -27,6 +27,8 @@ const char *action_get_str(struct action *action, const char *key,
@@ -550,7 +550,7 @@ index b09aa35c..7e288527 100644
  void action_arg_add_actionlist(struct action *action, const char *key);
 diff --git a/include/buffer-ready.h b/include/buffer-ready.h
 new file mode 100644
-index 00000000..9ae6f0ea
+index 0000000..9ae6f0e
 --- /dev/null
 +++ b/include/buffer-ready.h
 @@ -0,0 +1,13 @@
@@ -568,7 +568,7 @@ index 00000000..9ae6f0ea
 +
 +#endif
 diff --git a/include/common/graphic-helpers.h b/include/common/graphic-helpers.h
-index 886a4c92..5cbf7a90 100644
+index 886a4c9..5cbf7a9 100644
 --- a/include/common/graphic-helpers.h
 +++ b/include/common/graphic-helpers.h
 @@ -30,6 +30,13 @@ bool is_pattern_opaque(cairo_pattern_t *pattern);
@@ -586,7 +586,7 @@ index 886a4c92..5cbf7a90 100644
  bool lookup_named_color(const char *name, uint32_t *argb);
  
 diff --git a/include/common/lab-scene-rect.h b/include/common/lab-scene-rect.h
-index 5005fbb3..c5720093 100644
+index 5005fbb..c572009 100644
 --- a/include/common/lab-scene-rect.h
 +++ b/include/common/lab-scene-rect.h
 @@ -12,12 +12,15 @@ struct lab_scene_rect_options {
@@ -607,7 +607,7 @@ index 5005fbb3..c5720093 100644
  
 diff --git a/include/common/repaint-budget.h b/include/common/repaint-budget.h
 new file mode 100644
-index 00000000..4a2e3e75
+index 0000000..4a2e3e7
 --- /dev/null
 +++ b/include/common/repaint-budget.h
 @@ -0,0 +1,121 @@
@@ -734,7 +734,7 @@ index 00000000..4a2e3e75
 +#endif
 diff --git a/include/common/repaint-diagnostics.h b/include/common/repaint-diagnostics.h
 new file mode 100644
-index 00000000..3fc5730b
+index 0000000..3fc5730
 --- /dev/null
 +++ b/include/common/repaint-diagnostics.h
 @@ -0,0 +1,151 @@
@@ -891,7 +891,7 @@ index 00000000..3fc5730b
 +#endif
 diff --git a/include/common/repaint.h b/include/common/repaint.h
 new file mode 100644
-index 00000000..af1ec327
+index 0000000..af1ec32
 --- /dev/null
 +++ b/include/common/repaint.h
 @@ -0,0 +1,206 @@
@@ -1102,7 +1102,7 @@ index 00000000..af1ec327
 +
 +#endif
 diff --git a/include/common/scene-helpers.h b/include/common/scene-helpers.h
-index 3b9b9521..52002b71 100644
+index 3b9b952..52002b7 100644
 --- a/include/common/scene-helpers.h
 +++ b/include/common/scene-helpers.h
 @@ -8,6 +8,7 @@ struct wlr_buffer;
@@ -1123,7 +1123,7 @@ index 3b9b9521..52002b71 100644
  #endif /* LABWC_SCENE_HELPERS_H */
 diff --git a/include/common/window-motion.h b/include/common/window-motion.h
 new file mode 100644
-index 00000000..f7ed4f6f
+index 0000000..f7ed4f6
 --- /dev/null
 +++ b/include/common/window-motion.h
 @@ -0,0 +1,47 @@
@@ -1175,7 +1175,7 @@ index 00000000..f7ed4f6f
 +}
 +#endif
 diff --git a/include/config/rcxml.h b/include/config/rcxml.h
-index 320fbdda..7b028a43 100644
+index 320fbdd..7b028a4 100644
 --- a/include/config/rcxml.h
 +++ b/include/config/rcxml.h
 @@ -79,6 +79,21 @@ struct rcxml {
@@ -1210,7 +1210,7 @@ index 320fbdda..7b028a43 100644
  	/* libinput */
  	struct wl_list libinput_categories;
 diff --git a/include/config/tablet.h b/include/config/tablet.h
-index ae3772b5..73b2ded0 100644
+index ae3772b..73b2ded 100644
 --- a/include/config/tablet.h
 +++ b/include/config/tablet.h
 @@ -3,8 +3,21 @@
@@ -1249,7 +1249,7 @@ index ae3772b5..73b2ded0 100644
 +
  #endif /* LABWC_TABLET_CONFIG_H */
 diff --git a/include/cycle.h b/include/cycle.h
-index 440b938f..ecbdf749 100644
+index 440b938..ecbdf74 100644
 --- a/include/cycle.h
 +++ b/include/cycle.h
 @@ -53,6 +53,7 @@ struct cycle_filter {
@@ -1274,7 +1274,7 @@ index 440b938f..ecbdf749 100644
  void cycle_osd_field_get_content(struct cycle_osd_field *field,
  	struct buf *buf, struct view *view);
 diff --git a/include/input/cursor.h b/include/input/cursor.h
-index 3d7aa71a..f7582a38 100644
+index 3d7aa71..f7582a3 100644
 --- a/include/input/cursor.h
 +++ b/include/input/cursor.h
 @@ -73,6 +73,19 @@ void cursor_set(struct seat *seat, enum lab_cursors cursor);
@@ -1311,7 +1311,7 @@ index 3d7aa71a..f7582a38 100644
   * cursor_update_image - re-set the labwc cursor image
   * @seat - seat
 diff --git a/include/input/gestures.h b/include/input/gestures.h
-index 2c161b7d..6ea21ad1 100644
+index 2c161b7..6ea21ad 100644
 --- a/include/input/gestures.h
 +++ b/include/input/gestures.h
 @@ -4,6 +4,8 @@
@@ -1324,7 +1324,7 @@ index 2c161b7d..6ea21ad1 100644
  void gestures_finish(struct seat *seat);
  
 diff --git a/include/input/ime.h b/include/input/ime.h
-index 046e0926..c083ad9c 100644
+index 046e092..c083ad9 100644
 --- a/include/input/ime.h
 +++ b/include/input/ime.h
 @@ -84,6 +84,9 @@ struct input_method_relay *input_method_relay_create(struct seat *seat);
@@ -1339,7 +1339,7 @@ index 046e0926..c083ad9c 100644
  	struct wlr_surface *surface);
 diff --git a/include/input/overview-gesture.h b/include/input/overview-gesture.h
 new file mode 100644
-index 00000000..64c8fc27
+index 0000000..64c8fc2
 --- /dev/null
 +++ b/include/input/overview-gesture.h
 @@ -0,0 +1,188 @@
@@ -1532,7 +1532,7 @@ index 00000000..64c8fc27
 +}
 +#endif
 diff --git a/include/input/tablet-pad.h b/include/input/tablet-pad.h
-index e8be74f5..0431b4ad 100644
+index e8be74f..0431b4a 100644
 --- a/include/input/tablet-pad.h
 +++ b/include/input/tablet-pad.h
 @@ -35,6 +35,7 @@ struct drawing_tablet_pad {
@@ -1544,7 +1544,7 @@ index e8be74f5..0431b4ad 100644
  void tablet_pad_attach_tablet(struct seat *seat);
  void tablet_pad_enter_surface(struct seat *seat, struct wlr_surface *wlr_surface);
 diff --git a/include/input/tablet.h b/include/input/tablet.h
-index eb3234f4..5e639bcf 100644
+index eb3234f..5e639bc 100644
 --- a/include/input/tablet.h
 +++ b/include/input/tablet.h
 @@ -46,6 +46,7 @@ struct drawing_tablet {
@@ -1556,7 +1556,7 @@ index eb3234f4..5e639bcf 100644
  void tablet_finish(struct seat *seat);
  void tablet_create(struct seat *seat, struct wlr_input_device *wlr_input_device);
 diff --git a/include/input/touch.h b/include/input/touch.h
-index 27e6a261..144daf8a 100644
+index 27e6a26..144daf8 100644
 --- a/include/input/touch.h
 +++ b/include/input/touch.h
 @@ -4,6 +4,8 @@
@@ -1569,7 +1569,7 @@ index 27e6a261..144daf8a 100644
  void touch_finish(struct seat *seat);
  
 diff --git a/include/labwc.h b/include/labwc.h
-index 87a42198..4e84ab50 100644
+index 87a4219..9fe7b46 100644
 --- a/include/labwc.h
 +++ b/include/labwc.h
 @@ -20,6 +20,7 @@ enum input_mode {
@@ -1612,7 +1612,32 @@ index 87a42198..4e84ab50 100644
  	/* View geometry when interactive move/resize is requested */
  	struct wlr_box grab_box;
  	enum lab_edge resize_edges;
-@@ -330,6 +342,7 @@ struct server {
+@@ -225,8 +237,9 @@ struct server {
+ 	 * each "focus change". This view is drawn with "active" SSD coloring.
+ 	 *
+ 	 * The exceptions are:
+-	 * - when a layer-shell client takes keyboard-focus in which case the
+-	 *   currently active view stays active
++	 * - when a layer-shell client takes keyboard-focus or the overview is
++	 *   open, in which case the currently active view stays 'active_view'
++	 *   but is shown inactive (see active_view_unfocused)
+ 	 * - when keyboard focus is temporarily cleared for server-side
+ 	 *   interactions like Move/Resize, window switcher and menus.
+ 	 *
+@@ -234,6 +247,12 @@ struct server {
+ 	 */
+ 	struct view *active_view;
+ 
++	/*
++	 * The active view has lost the keyboard to a layer-shell client (e.g.
++	 * a start menu) or the overview. See view_is_shown_active().
++	 */
++	bool active_view_unfocused;
++
+ 	struct ssd_button *hovered_button;
+ 
+ 	/* Tree for all non-layer xdg/xwayland-shell surfaces */
+@@ -330,6 +349,7 @@ struct server {
  extern struct server server;
  
  void xdg_popup_create(struct view *view, struct wlr_xdg_popup *wlr_popup);
@@ -1620,7 +1645,7 @@ index 87a42198..4e84ab50 100644
  void xdg_shell_init(void);
  void xdg_shell_finish(void);
  
-@@ -382,6 +395,9 @@ void desktop_focus_output(struct output *output);
+@@ -382,6 +402,9 @@ void desktop_focus_output(struct output *output);
   */
  void desktop_update_top_layer_visibility(void);
  
@@ -1630,7 +1655,7 @@ index 87a42198..4e84ab50 100644
  /**
   * desktop_focus_topmost_view() - focus the topmost view on the current
   * workspace, skipping views that claim not to want focus (those can
-@@ -397,6 +413,8 @@ void seat_finish(void);
+@@ -397,6 +420,8 @@ void seat_finish(void);
  void seat_reconfigure(void);
  void seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface);
  void seat_focus_surface(struct seat *seat, struct wlr_surface *surface);
@@ -1639,7 +1664,7 @@ index 87a42198..4e84ab50 100644
  
  void seat_pointer_end_grab(struct seat *seat, struct wlr_surface *surface);
  
-@@ -432,7 +450,7 @@ void seat_focus_override_end(struct seat *seat, bool restore_focus);
+@@ -432,7 +457,7 @@ void seat_focus_override_end(struct seat *seat, bool restore_focus);
   * geo->{width,height} are provided by the caller.
   * geo->{x,y} are computed by this function.
   */
@@ -1649,7 +1674,7 @@ index 87a42198..4e84ab50 100644
  void interactive_set_grab_context(const struct cursor_context *ctx);
  void interactive_begin(struct view *view, enum input_mode mode,
 diff --git a/include/menu/menu.h b/include/menu/menu.h
-index 3d546efa..61363036 100644
+index 3d546ef..6136303 100644
 --- a/include/menu/menu.h
 +++ b/include/menu/menu.h
 @@ -56,6 +56,7 @@ struct menu {
@@ -1662,7 +1687,7 @@ index 3d546efa..61363036 100644
  	bool has_icons;
 diff --git a/include/osk-control.h b/include/osk-control.h
 new file mode 100644
-index 00000000..98ea2997
+index 0000000..98ea299
 --- /dev/null
 +++ b/include/osk-control.h
 @@ -0,0 +1,20 @@
@@ -1687,7 +1712,7 @@ index 00000000..98ea2997
 +
 +#endif /* LABWC_OSK_CONTROL_H */
 diff --git a/include/output.h b/include/output.h
-index c17defa4..4f6bce45 100644
+index c17defa..4f6bce4 100644
 --- a/include/output.h
 +++ b/include/output.h
 @@ -4,6 +4,10 @@
@@ -1770,7 +1795,7 @@ index c17defa4..4f6bce45 100644
  #endif // LABWC_OUTPUT_H
 diff --git a/include/overview-control.h b/include/overview-control.h
 new file mode 100644
-index 00000000..5d9d9e98
+index 0000000..5d9d9e9
 --- /dev/null
 +++ b/include/overview-control.h
 @@ -0,0 +1,10 @@
@@ -1786,7 +1811,7 @@ index 00000000..5d9d9e98
 +#endif /* LABWC_OVERVIEW_CONTROL_H */
 diff --git a/include/overview.h b/include/overview.h
 new file mode 100644
-index 00000000..25576835
+index 0000000..2557683
 --- /dev/null
 +++ b/include/overview.h
 @@ -0,0 +1,137 @@
@@ -1929,7 +1954,7 @@ index 00000000..25576835
 +#endif /* LABWC_OVERVIEW_H */
 diff --git a/include/perf.h b/include/perf.h
 new file mode 100644
-index 00000000..c70b775d
+index 0000000..c70b775
 --- /dev/null
 +++ b/include/perf.h
 @@ -0,0 +1,46 @@
@@ -1980,7 +2005,7 @@ index 00000000..c70b775d
 +
 +#endif /* LABWC_PERF_H */
 diff --git a/include/resistance.h b/include/resistance.h
-index 0a6c2783..85dc2df6 100644
+index 0a6c278..85dc2df 100644
 --- a/include/resistance.h
 +++ b/include/resistance.h
 @@ -11,7 +11,7 @@ struct view;
@@ -1993,7 +2018,7 @@ index 0a6c2783..85dc2df6 100644
  void resistance_resize_apply(struct view *view, struct wlr_box *new_view_geo);
  
 diff --git a/include/scaled-buffer/scaled-icon-buffer.h b/include/scaled-buffer/scaled-icon-buffer.h
-index 45f83c91..d58fb989 100644
+index 45f83c9..d58fb98 100644
 --- a/include/scaled-buffer/scaled-icon-buffer.h
 +++ b/include/scaled-buffer/scaled-icon-buffer.h
 @@ -46,4 +46,7 @@ void scaled_icon_buffer_set_view(struct scaled_icon_buffer *self,
@@ -2005,7 +2030,7 @@ index 45f83c91..d58fb989 100644
 +
  #endif /* LABWC_SCALED_ICON_BUFFER_H */
 diff --git a/include/ssd-internal.h b/include/ssd-internal.h
-index 600b9076..6f861dd8 100644
+index 600b907..6f861dd 100644
 --- a/include/ssd-internal.h
 +++ b/include/ssd-internal.h
 @@ -4,6 +4,7 @@
@@ -2124,7 +2149,7 @@ index 600b9076..6f861dd8 100644
  void ssd_extents_create(struct ssd *ssd);
  void ssd_extents_update(struct ssd *ssd);
 diff --git a/include/ssd.h b/include/ssd.h
-index 9c617474..1b84c376 100644
+index 9c61747..1b84c37 100644
 --- a/include/ssd.h
 +++ b/include/ssd.h
 @@ -19,7 +19,6 @@ struct wlr_cursor;
@@ -2159,7 +2184,7 @@ index 9c617474..1b84c376 100644
  /* TODO: clean up / update */
  struct border ssd_thickness(struct view *view);
 diff --git a/include/theme.h b/include/theme.h
-index 2fb499a9..f82b67d5 100644
+index 2fb499a..f82b67d 100644
 --- a/include/theme.h
 +++ b/include/theme.h
 @@ -69,6 +69,8 @@ struct theme {
@@ -2261,7 +2286,7 @@ index 2fb499a9..f82b67d5 100644
 +
  #endif /* LABWC_THEME_H */
 diff --git a/include/view.h b/include/view.h
-index 46943ab2..c1d6e252 100644
+index 46943ab..4e06131 100644
 --- a/include/view.h
 +++ b/include/view.h
 @@ -111,6 +111,8 @@ struct view_size_hints {
@@ -2329,7 +2354,29 @@ index 46943ab2..c1d6e252 100644
  	} last_placement;
  	/* Set temporarily when moving view due to layout change */
  	bool adjusting_for_layout_change;
-@@ -493,9 +509,16 @@ void view_move_resize(struct view *view, struct wlr_box geo);
+@@ -478,6 +494,21 @@ void view_toggle_keybinds(struct view *view);
+ bool view_inhibits_actions(struct view *view, struct wl_list *actions);
+ 
+ void view_set_activated(struct view *view, bool activated);
++
++/**
++ * view_is_shown_active() - whether the view's frame and client use active
++ * colors: it is the active view and has not lost the keyboard to a layer-shell
++ * client or the overview. Xwayland does not tell X11 clients about the latter,
++ * so their views stay active.
++ */
++bool view_is_shown_active(struct view *view);
++
++/**
++ * view_set_active_unfocused() - show the active view inactive while a
++ * layer-shell client or the overview has the keyboard. It remains the active
++ * view, also for foreign-toplevel clients such as taskbars.
++ */
++void view_set_active_unfocused(bool unfocused);
+ void view_set_output(struct view *view, struct output *output);
+ void view_close(struct view *view);
+ 
+@@ -493,9 +524,16 @@ void view_move_resize(struct view *view, struct wlr_box geo);
  void view_resize_relative(struct view *view,
  	int left, int right, int top, int bottom);
  void view_move_relative(struct view *view, int x, int y);
@@ -2347,7 +2394,7 @@ index 46943ab2..c1d6e252 100644
  bool view_compute_centered_position(struct view *view,
  	const struct wlr_box *ref, int w, int h, int *x, int *y);
  struct wlr_box view_get_fallback_natural_geometry(struct view *view);
-@@ -569,6 +592,8 @@ bool view_is_tiled_and_notify_tiled(struct view *view);
+@@ -569,6 +607,8 @@ bool view_is_tiled_and_notify_tiled(struct view *view);
  bool view_is_floating(struct view *view);
  void view_move_to_workspace(struct view *view, struct workspace *workspace);
  bool view_titlebar_visible(struct view *view);
@@ -2358,7 +2405,7 @@ index 46943ab2..c1d6e252 100644
  void view_toggle_fullscreen(struct view *view);
 diff --git a/include/window-animation.h b/include/window-animation.h
 new file mode 100644
-index 00000000..0f755d49
+index 0000000..0f755d4
 --- /dev/null
 +++ b/include/window-animation.h
 @@ -0,0 +1,21 @@
@@ -2384,7 +2431,7 @@ index 00000000..0f755d49
 +bool window_animation_enabled(void);
 +#endif
 diff --git a/include/window-rules.h b/include/window-rules.h
-index 624f3b85..a8140197 100644
+index 624f3b8..a814019 100644
 --- a/include/window-rules.h
 +++ b/include/window-rules.h
 @@ -5,6 +5,7 @@
@@ -2444,7 +2491,7 @@ index 624f3b85..a8140197 100644
  
  #endif /* LABWC_WINDOW_RULES_H */
 diff --git a/include/workspaces.h b/include/workspaces.h
-index 3a5c6d06..242de1d3 100644
+index 3a5c6d0..242de1d 100644
 --- a/include/workspaces.h
 +++ b/include/workspaces.h
 @@ -16,6 +16,7 @@ struct workspace {
@@ -2456,7 +2503,7 @@ index 3a5c6d06..242de1d3 100644
  	struct wlr_ext_workspace_handle_v1 *ext_workspace;
  };
 diff --git a/meson.build b/meson.build
-index 283cbb56..208d8ca7 100644
+index 283cbb5..208d8ca 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -69,6 +69,7 @@ drm_full = dependency('libdrm', required: wlroots.get_variable('have_drm_backend
@@ -2564,7 +2611,7 @@ index 283cbb56..208d8ca7 100644
  install_data('data/labwc-portals.conf', install_dir: get_option('datadir') / 'xdg-desktop-portal')
 diff --git a/protocols/intide-osk-v1.xml b/protocols/intide-osk-v1.xml
 new file mode 100644
-index 00000000..65d4fbc4
+index 0000000..65d4fbc
 --- /dev/null
 +++ b/protocols/intide-osk-v1.xml
 @@ -0,0 +1,19 @@
@@ -2589,7 +2636,7 @@ index 00000000..65d4fbc4
 +</protocol>
 diff --git a/protocols/intide-overview-v1.xml b/protocols/intide-overview-v1.xml
 new file mode 100644
-index 00000000..224f6b80
+index 0000000..224f6b8
 --- /dev/null
 +++ b/protocols/intide-overview-v1.xml
 @@ -0,0 +1,41 @@
@@ -2635,7 +2682,7 @@ index 00000000..224f6b80
 +  </interface>
 +</protocol>
 diff --git a/protocols/meson.build b/protocols/meson.build
-index 928bd601..f9fcdbaa 100644
+index 928bd60..f9fcdba 100644
 --- a/protocols/meson.build
 +++ b/protocols/meson.build
 @@ -14,6 +14,8 @@ wayland_scanner_server = generator(
@@ -2649,7 +2696,7 @@ index 928bd601..f9fcdbaa 100644
  ]
 diff --git a/protocols/virtual-keyboard-unstable-v1.xml b/protocols/virtual-keyboard-unstable-v1.xml
 new file mode 100644
-index 00000000..5095c91b
+index 0000000..5095c91
 --- /dev/null
 +++ b/protocols/virtual-keyboard-unstable-v1.xml
 @@ -0,0 +1,113 @@
@@ -2768,7 +2815,7 @@ index 00000000..5095c91b
 +</protocol>
 diff --git a/protocols/wlr-screencopy-unstable-v1.xml b/protocols/wlr-screencopy-unstable-v1.xml
 new file mode 100644
-index 00000000..85b57d7e
+index 0000000..85b57d7
 --- /dev/null
 +++ b/protocols/wlr-screencopy-unstable-v1.xml
 @@ -0,0 +1,231 @@
@@ -3005,7 +3052,7 @@ index 00000000..85b57d7e
 +</protocol>
 diff --git a/protocols/wlr-virtual-pointer-unstable-v1.xml b/protocols/wlr-virtual-pointer-unstable-v1.xml
 new file mode 100644
-index 00000000..ea243e7c
+index 0000000..ea243e7
 --- /dev/null
 +++ b/protocols/wlr-virtual-pointer-unstable-v1.xml
 @@ -0,0 +1,152 @@
@@ -3162,7 +3209,7 @@ index 00000000..ea243e7c
 +  </interface>
 +</protocol>
 diff --git a/src/action.c b/src/action.c
-index 31a8fe5f..fea621b1 100644
+index 31a8fe5..fea621b 100644
 --- a/src/action.c
 +++ b/src/action.c
 @@ -27,6 +27,7 @@
@@ -3225,7 +3272,7 @@ index 31a8fe5f..fea621b1 100644
  		break;
 diff --git a/src/buffer-ready.c b/src/buffer-ready.c
 new file mode 100644
-index 00000000..5b7cee42
+index 0000000..5b7cee4
 --- /dev/null
 +++ b/src/buffer-ready.c
 @@ -0,0 +1,190 @@
@@ -3420,7 +3467,7 @@ index 00000000..5b7cee42
 +	held_commits = held_ns_total = held_ns_max = 0;
 +}
 diff --git a/src/common/graphic-helpers.c b/src/common/graphic-helpers.c
-index 4371c9e5..f94459f5 100644
+index 4371c9e..f94459f 100644
 --- a/src/common/graphic-helpers.c
 +++ b/src/common/graphic-helpers.c
 @@ -2,7 +2,8 @@
@@ -3474,7 +3521,7 @@ index 4371c9e5..f94459f5 100644
  void
  set_cairo_color(cairo_t *cairo, const float *color)
 diff --git a/src/common/lab-scene-rect.c b/src/common/lab-scene-rect.c
-index 6689d48f..0aac9ec4 100644
+index 6689d48..0aac9ec 100644
 --- a/src/common/lab-scene-rect.c
 +++ b/src/common/lab-scene-rect.c
 @@ -2,12 +2,15 @@
@@ -3571,7 +3618,7 @@ index 6689d48f..0aac9ec4 100644
  	}
  }
 diff --git a/src/common/scene-helpers.c b/src/common/scene-helpers.c
-index e9c80bb9..eaf74900 100644
+index e9c80bb..eaf7490 100644
 --- a/src/common/scene-helpers.c
 +++ b/src/common/scene-helpers.c
 @@ -97,7 +97,7 @@ scene_output_damage(struct wlr_scene_output *scene_output,
@@ -3594,7 +3641,7 @@ index e9c80bb9..eaf74900 100644
  			wlr_output->name);
  		return false;
 diff --git a/src/config/rcxml.c b/src/config/rcxml.c
-index b341e8e1..74cf0748 100644
+index b341e8e..74cf074 100644
 --- a/src/config/rcxml.c
 +++ b/src/config/rcxml.c
 @@ -21,6 +21,8 @@
@@ -3860,7 +3907,7 @@ index b341e8e1..74cf0748 100644
  
  	clear_title_layout();
 diff --git a/src/config/tablet.c b/src/config/tablet.c
-index 17435a9f..89166f79 100644
+index 17435a9..89166f7 100644
 --- a/src/config/tablet.c
 +++ b/src/config/tablet.c
 @@ -5,6 +5,8 @@
@@ -3946,7 +3993,7 @@ index 17435a9f..89166f79 100644
 +	return entry ? &entry->tool : &rc.tablet_tool;
 +}
 diff --git a/src/cycle/cycle.c b/src/cycle/cycle.c
-index c687ff44..e1d5d466 100644
+index c687ff4..e1d5d46 100644
 --- a/src/cycle/cycle.c
 +++ b/src/cycle/cycle.c
 @@ -82,6 +82,36 @@ get_first_view(struct wl_list *views)
@@ -4002,7 +4049,7 @@ index c687ff44..e1d5d466 100644
  			osd_output->tree_destroy.notify = handle_osd_tree_destroy;
  			wl_signal_add(&osd_output->tree->node.events.destroy,
 diff --git a/src/cycle/osd-classic.c b/src/cycle/osd-classic.c
-index 7e5abfb6..d7869e8f 100644
+index 7e5abfb..d7869e8 100644
 --- a/src/cycle/osd-classic.c
 +++ b/src/cycle/osd-classic.c
 @@ -24,7 +24,7 @@
@@ -4075,7 +4122,7 @@ index 7e5abfb6..d7869e8f 100644
  }
  
 diff --git a/src/cycle/osd-thumbnail.c b/src/cycle/osd-thumbnail.c
-index defedf09..7c52c5a2 100644
+index defedf0..7c52c5a 100644
 --- a/src/cycle/osd-thumbnail.c
 +++ b/src/cycle/osd-thumbnail.c
 @@ -1,8 +1,6 @@
@@ -4296,7 +4343,7 @@ index defedf09..7c52c5a2 100644
  }
  
 diff --git a/src/desktop.c b/src/desktop.c
-index 57ef9e3c..9757c476 100644
+index 57ef9e3..9757c47 100644
 --- a/src/desktop.c
 +++ b/src/desktop.c
 @@ -15,6 +15,7 @@
@@ -4412,7 +4459,7 @@ index 57ef9e3c..9757c476 100644
  		outputs_covered |= view->outputs;
  	}
 diff --git a/src/input/cursor.c b/src/input/cursor.c
-index e8ac7d96..8c920b07 100644
+index e8ac7d9..8c920b0 100644
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
 @@ -2,6 +2,8 @@
@@ -4858,7 +4905,7 @@ index e8ac7d96..8c920b07 100644
  	wlr_cursor_move(seat->cursor, device, dx, dy);
  	double sx, sy;
 diff --git a/src/input/gestures.c b/src/input/gestures.c
-index 6b488ed2..2c670a2d 100644
+index 6b488ed..2c670a2 100644
 --- a/src/input/gestures.c
 +++ b/src/input/gestures.c
 @@ -1,10 +1,67 @@
@@ -5117,7 +5164,7 @@ index 6b488ed2..2c670a2d 100644
  	wl_list_remove(&seat->pinch_update.link);
  	wl_list_remove(&seat->pinch_end.link);
 diff --git a/src/input/ime.c b/src/input/ime.c
-index 1758d1c0..821415c2 100644
+index 1758d1c..821415c 100644
 --- a/src/input/ime.c
 +++ b/src/input/ime.c
 @@ -16,6 +16,7 @@
@@ -5209,7 +5256,7 @@ index 1758d1c0..821415c2 100644
  input_method_relay_set_focus(struct input_method_relay *relay,
  		struct wlr_surface *surface)
 diff --git a/src/input/keyboard.c b/src/input/keyboard.c
-index 36884144..fc47e886 100644
+index 3688414..fc47e88 100644
 --- a/src/input/keyboard.c
 +++ b/src/input/keyboard.c
 @@ -16,7 +16,9 @@
@@ -5357,7 +5404,7 @@ index 36884144..fc47e886 100644
  		}
  	} else if (!input_method_keyboard_grab_forward_key(keyboard, event)) {
 diff --git a/src/input/tablet-pad.c b/src/input/tablet-pad.c
-index 7c52278c..e65261ac 100644
+index 7c52278..e65261a 100644
 --- a/src/input/tablet-pad.c
 +++ b/src/input/tablet-pad.c
 @@ -75,10 +75,23 @@ handle_surface_destroy(struct wl_listener *listener, void *data)
@@ -5416,7 +5463,7 @@ index 7c52278c..e65261ac 100644
  	if (!rc.tablet.force_mouse_emulation
  			&& pad->pad_v2 && pad->current_surface) {
 diff --git a/src/input/tablet.c b/src/input/tablet.c
-index 139b456a..76bd7024 100644
+index 139b456..76bd702 100644
 --- a/src/input/tablet.c
 +++ b/src/input/tablet.c
 @@ -18,6 +18,7 @@
@@ -5598,7 +5645,7 @@ index 139b456a..76bd7024 100644
  tablet_init(struct seat *seat)
  {
 diff --git a/src/input/touch.c b/src/input/touch.c
-index 31a3ea4a..e774d568 100644
+index 31a3ea4..e774d56 100644
 --- a/src/input/touch.c
 +++ b/src/input/touch.c
 @@ -14,7 +14,10 @@
@@ -5818,7 +5865,7 @@ index 31a3ea4a..e774d568 100644
 +	wl_list_remove(&touch_cancel.link);
  }
 diff --git a/src/interactive.c b/src/interactive.c
-index dcea0c0c..fc268b7b 100644
+index dcea0c0..fc268b7 100644
 --- a/src/interactive.c
 +++ b/src/interactive.c
 @@ -1,5 +1,6 @@
@@ -5911,7 +5958,7 @@ index dcea0c0c..fc268b7b 100644
  
  	if (rc.resize_indicator) {
 diff --git a/src/main.c b/src/main.c
-index 081bd62a..0510dad1 100644
+index 081bd62..0510dad 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -13,6 +13,7 @@
@@ -5949,7 +5996,7 @@ index 081bd62a..0510dad1 100644
  	rcxml_finish();
  	font_finish();
 diff --git a/src/menu/menu.c b/src/menu/menu.c
-index c0e93c59..69e15418 100644
+index c0e93c5..69e1541 100644
 --- a/src/menu/menu.c
 +++ b/src/menu/menu.c
 @@ -4,12 +4,14 @@
@@ -6325,7 +6372,7 @@ index c0e93c59..69e15418 100644
  		item_add_action(item, "Close");
  	}
 diff --git a/src/meson.build b/src/meson.build
-index 05163cfa..1ca89634 100644
+index 05163cf..1ca8963 100644
 --- a/src/meson.build
 +++ b/src/meson.build
 @@ -1,6 +1,7 @@
@@ -6358,7 +6405,7 @@ index 05163cfa..1ca89634 100644
    'xdg-popup.c',
 diff --git a/src/osk-control.c b/src/osk-control.c
 new file mode 100644
-index 00000000..7aaee0ee
+index 0000000..7aaee0e
 --- /dev/null
 +++ b/src/osk-control.c
 @@ -0,0 +1,143 @@
@@ -6506,7 +6553,7 @@ index 00000000..7aaee0ee
 +	shown_input = NULL;
 +}
 diff --git a/src/output.c b/src/output.c
-index 1308f563..9369fa2a 100644
+index 1308f56..9369fa2 100644
 --- a/src/output.c
 +++ b/src/output.c
 @@ -11,9 +11,13 @@
@@ -7187,7 +7234,7 @@ index 1308f563..9369fa2a 100644
  void
 diff --git a/src/overview-control.c b/src/overview-control.c
 new file mode 100644
-index 00000000..e1d9c29b
+index 0000000..e1d9c29
 --- /dev/null
 +++ b/src/overview-control.c
 @@ -0,0 +1,131 @@
@@ -7324,7 +7371,7 @@ index 00000000..e1d9c29b
 +}
 diff --git a/src/overview-layout.c b/src/overview-layout.c
 new file mode 100644
-index 00000000..86b5e10b
+index 0000000..86b5e10
 --- /dev/null
 +++ b/src/overview-layout.c
 @@ -0,0 +1,119 @@
@@ -7449,7 +7496,7 @@ index 00000000..86b5e10b
 +}
 diff --git a/src/overview.c b/src/overview.c
 new file mode 100644
-index 00000000..c73352ce
+index 0000000..c73352c
 --- /dev/null
 +++ b/src/overview.c
 @@ -0,0 +1,2678 @@
@@ -10133,7 +10180,7 @@ index 00000000..c73352ce
 +}
 diff --git a/src/perf.c b/src/perf.c
 new file mode 100644
-index 00000000..777bd52a
+index 0000000..777bd52
 --- /dev/null
 +++ b/src/perf.c
 @@ -0,0 +1,507 @@
@@ -10645,7 +10692,7 @@ index 00000000..777bd52a
 +	}
 +}
 diff --git a/src/resistance.c b/src/resistance.c
-index 6d34c404..54f46b4c 100644
+index 6d34c40..54f46b4 100644
 --- a/src/resistance.c
 +++ b/src/resistance.c
 @@ -1,6 +1,7 @@
@@ -10697,7 +10744,7 @@ index 6d34c404..54f46b4c 100644
  		}
  	}
 diff --git a/src/resize-outlines.c b/src/resize-outlines.c
-index 113f128d..d723b243 100644
+index 113f128..d723b24 100644
 --- a/src/resize-outlines.c
 +++ b/src/resize-outlines.c
 @@ -56,7 +56,8 @@ resize_outlines_update(struct view *view, struct wlr_box new_geo)
@@ -10711,7 +10758,7 @@ index 113f128d..d723b243 100644
  		&view->resize_outlines.rect->tree->node, false);
  }
 diff --git a/src/scaled-buffer/scaled-font-buffer.c b/src/scaled-buffer/scaled-font-buffer.c
-index b85a79ff..7326e2da 100644
+index b85a79f..7326e2d 100644
 --- a/src/scaled-buffer/scaled-font-buffer.c
 +++ b/src/scaled-buffer/scaled-font-buffer.c
 @@ -100,7 +100,9 @@ scaled_font_buffer_create_for_titlebar(struct wlr_scene_tree *parent,
@@ -10726,7 +10773,7 @@ index b85a79ff..7326e2da 100644
  	return self;
  }
 diff --git a/src/scaled-buffer/scaled-icon-buffer.c b/src/scaled-buffer/scaled-icon-buffer.c
-index f4cfb140..e1077bca 100644
+index f4cfb14..e1077bc 100644
 --- a/src/scaled-buffer/scaled-icon-buffer.c
 +++ b/src/scaled-buffer/scaled-icon-buffer.c
 @@ -51,6 +51,95 @@ img_to_buffer(struct lab_img *img, int width, int height, double scale)
@@ -10924,7 +10971,7 @@ index f4cfb140..e1077bca 100644
  	return NULL;
  }
 diff --git a/src/seat.c b/src/seat.c
-index fe85dc26..6c73796b 100644
+index fe85dc2..e1fdeec 100644
 --- a/src/seat.c
 +++ b/src/seat.c
 @@ -1,6 +1,8 @@
@@ -11024,7 +11071,36 @@ index fe85dc26..6c73796b 100644
  
  	return input;
  }
-@@ -768,7 +813,7 @@ seat_reconfigure(void)
+@@ -616,6 +661,19 @@ handle_focus_change(struct wl_listener *listener, void *data)
+ 	struct wlr_surface *surface = event->new_surface;
+ 	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
+ 
++	/*
++	 * Clients like Qt draw themselves inactive when they lose the keyboard
++	 * to a layer-shell client, so the frame and the activated state of the
++	 * view have to follow. The view remains server.active_view. The only
++	 * popups that are focused themselves are those of layer surfaces.
++	 */
++	if (surface && (wlr_layer_surface_v1_try_from_wlr_surface(surface)
++			|| wlr_xdg_popup_try_from_wlr_surface(surface))) {
++		view_set_active_unfocused(true);
++	} else if (view && view == server.active_view) {
++		view_set_active_unfocused(false);
++	}
++
+ 	/*
+ 	 * Prevent focus switch to non-view surface (e.g. layer-shell
+ 	 * or xwayland-unmanaged) from updating view state
+@@ -636,6 +694,8 @@ handle_focus_change(struct wl_listener *listener, void *data)
+ 		if (server.active_view) {
+ 			view_set_activated(server.active_view, false);
+ 		}
++		/* The previous view is inactive already, do not show it again */
++		server.active_view_unfocused = false;
+ 		if (view) {
+ 			view_set_activated(view, true);
+ 			tablet_pad_enter_surface(seat, surface);
+@@ -768,7 +828,7 @@ seat_reconfigure(void)
  			map_touch_to_output(seat, input->wlr_input_device);
  			break;
  		case WLR_INPUT_DEVICE_TABLET:
@@ -11033,7 +11109,7 @@ index fe85dc26..6c73796b 100644
  			break;
  		default:
  			break;
-@@ -776,6 +821,29 @@ seat_reconfigure(void)
+@@ -776,6 +836,30 @@ seat_reconfigure(void)
  	}
  }
  
@@ -11055,6 +11131,7 @@ index fe85dc26..6c73796b 100644
 +		if (server.active_view) {
 +			view_set_activated(server.active_view, false);
 +		}
++		server.active_view_unfocused = false;
 +		view_set_activated(view, true);
 +		server.active_view = view;
 +	}
@@ -11063,7 +11140,7 @@ index fe85dc26..6c73796b 100644
  void
  seat_force_focus_surface(struct seat *seat, struct wlr_surface *surface)
  {
-@@ -871,11 +939,14 @@ seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
+@@ -871,11 +955,14 @@ seat_set_focus_layer(struct seat *seat, struct wlr_layer_surface_v1 *layer)
  	if (!layer) {
  		seat->focused_layer = NULL;
  		desktop_focus_topmost_view();
@@ -11078,7 +11155,7 @@ index fe85dc26..6c73796b 100644
  }
  
  void
-@@ -891,7 +962,7 @@ seat_output_layout_changed(struct seat *seat)
+@@ -891,7 +978,7 @@ seat_output_layout_changed(struct seat *seat)
  			map_touch_to_output(seat, input->wlr_input_device);
  			break;
  		case WLR_INPUT_DEVICE_TABLET:
@@ -11087,7 +11164,7 @@ index fe85dc26..6c73796b 100644
  			break;
  		default:
  			break;
-@@ -916,17 +987,33 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
+@@ -916,17 +1003,42 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
  	assert(server.input_mode == LAB_INPUT_STATE_PASSTHROUGH);
  
  	server.input_mode = input_mode;
@@ -11127,10 +11204,19 @@ index fe85dc26..6c73796b 100644
 +		seat_focus(seat, NULL, /*replace_exclusive_layer*/ false,
 +			/*is_lock_surface*/ false);
 +	}
++	/*
++	 * The view keeps the keyboard if it has a popup grab. Otherwise it is
++	 * shown active again when it gets the keyboard back.
++	 */
++	if (input_mode == LAB_INPUT_STATE_OVERVIEW && server.active_view
++			&& seat->wlr_seat->keyboard_state.focused_surface
++				!= server.active_view->surface) {
++		view_set_active_unfocused(true);
++	}
  	wlr_seat_pointer_clear_focus(seat->wlr_seat);
  	cursor_set(seat, cursor_shape);
  }
-@@ -934,6 +1021,9 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
+@@ -934,6 +1046,9 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
  void
  seat_focus_override_end(struct seat *seat, bool restore_focus)
  {
@@ -11141,7 +11227,7 @@ index fe85dc26..6c73796b 100644
  
  	if (seat->focus_override.surface) {
 diff --git a/src/server.c b/src/server.c
-index e1a91eca..6c262334 100644
+index e1a91ec..6c26233 100644
 --- a/src/server.c
 +++ b/src/server.c
 @@ -52,6 +52,7 @@
@@ -11318,7 +11404,7 @@ index e1a91eca..6c262334 100644
  
  	nag_finish();
 diff --git a/src/session-lock.c b/src/session-lock.c
-index 4e5eb8ab..d4eec645 100644
+index 4e5eb8a..d4eec64 100644
 --- a/src/session-lock.c
 +++ b/src/session-lock.c
 @@ -8,6 +8,7 @@
@@ -11344,7 +11430,7 @@ index 4e5eb8ab..d4eec645 100644
  	manager->last_active_view = server.active_view;
  	seat_focus_surface(&server.seat, NULL);
 diff --git a/src/ssd/ssd-border.c b/src/ssd/ssd-border.c
-index c2c99f8d..afcc82d4 100644
+index c2c99f8..afcc82d 100644
 --- a/src/ssd/ssd-border.c
 +++ b/src/ssd/ssd-border.c
 @@ -10,6 +10,85 @@
@@ -11711,7 +11797,7 @@ index c2c99f8d..afcc82d4 100644
  	ssd->border = (struct ssd_border_scene){0};
  }
 diff --git a/src/ssd/ssd-button.c b/src/ssd/ssd-button.c
-index 7342dfad..55b4ccce 100644
+index 7342dfa..55b4ccc 100644
 --- a/src/ssd/ssd-button.c
 +++ b/src/ssd/ssd-button.c
 @@ -4,6 +4,7 @@
@@ -11873,7 +11959,7 @@ index 7342dfad..55b4ccce 100644
  {
  	wl_list_remove(&button->link);
 diff --git a/src/ssd/ssd-extents.c b/src/ssd/ssd-extents.c
-index 3840b107..1617e661 100644
+index 3840b10..1617e66 100644
 --- a/src/ssd/ssd-extents.c
 +++ b/src/ssd/ssd-extents.c
 @@ -20,7 +20,8 @@ ssd_extents_create(struct ssd *ssd)
@@ -11897,7 +11983,7 @@ index 3840b107..1617e661 100644
  		return;
  	}
 diff --git a/src/ssd/ssd-shadow.c b/src/ssd/ssd-shadow.c
-index 9a456124..6c2bb6e9 100644
+index 9a45612..6c2bb6e 100644
 --- a/src/ssd/ssd-shadow.c
 +++ b/src/ssd/ssd-shadow.c
 @@ -1,8 +1,12 @@
@@ -12195,7 +12281,7 @@ index 9a456124..6c2bb6e9 100644
  	bool tiled_shadows = false;
  	if (rc.shadows_on_tiled) {
 diff --git a/src/ssd/ssd-titlebar.c b/src/ssd/ssd-titlebar.c
-index d1a08810..1728fcfc 100644
+index d1a0881..1728fcf 100644
 --- a/src/ssd/ssd-titlebar.c
 +++ b/src/ssd/ssd-titlebar.c
 @@ -27,11 +27,12 @@ void
@@ -12524,7 +12610,7 @@ index d1a08810..1728fcfc 100644
 +	return ssd->view->maximized != VIEW_AXIS_BOTH;
  }
 diff --git a/src/ssd/ssd.c b/src/ssd/ssd.c
-index e2ab6375..4a6ca013 100644
+index e2ab637..4a6ca01 100644
 --- a/src/ssd/ssd.c
 +++ b/src/ssd/ssd.c
 @@ -20,6 +20,13 @@
@@ -12812,7 +12898,7 @@ index e2ab6375..4a6ca013 100644
  
  bool
 diff --git a/src/theme.c b/src/theme.c
-index 71e577ce..429a4fbb 100644
+index 71e577c..429a4fb 100644
 --- a/src/theme.c
 +++ b/src/theme.c
 @@ -134,6 +134,11 @@ round_right_corner_button(cairo_t *cairo, int w, int h)
@@ -13428,7 +13514,7 @@ index 71e577ce..429a4fbb 100644
  	}
  }
 diff --git a/src/view-impl-common.c b/src/view-impl-common.c
-index 092ca55f..177d50c2 100644
+index 092ca55..177d50c 100644
 --- a/src/view-impl-common.c
 +++ b/src/view-impl-common.c
 @@ -3,12 +3,18 @@
@@ -13468,7 +13554,7 @@ index 092ca55f..177d50c2 100644
  
  	/*
 diff --git a/src/view.c b/src/view.c
-index 21005f20..93b63473 100644
+index 21005f2..d079aa8 100644
 --- a/src/view.c
 +++ b/src/view.c
 @@ -1,6 +1,7 @@
@@ -13510,16 +13596,40 @@ index 21005f20..93b63473 100644
  void
  view_set_activated(struct view *view, bool activated)
  {
-@@ -480,7 +491,7 @@ view_set_activated(struct view *view, bool activated)
+@@ -480,7 +491,31 @@ view_set_activated(struct view *view, bool activated)
  			keyboard_update_layout(&server.seat, view->keyboard_layout);
  		}
  	}
 -	output_set_has_fullscreen_view(view->output, view->fullscreen);
 +	output_set_has_fullscreen_view(view->output, view_wants_adaptive_sync(view));
++}
++
++bool
++view_is_shown_active(struct view *view)
++{
++	return view == server.active_view
++		&& !(server.active_view_unfocused
++			&& view->type == LAB_XDG_SHELL_VIEW);
++}
++
++void
++view_set_active_unfocused(bool unfocused)
++{
++	if (server.active_view_unfocused == unfocused) {
++		return;
++	}
++	server.active_view_unfocused = unfocused;
++
++	struct view *view = server.active_view;
++	if (!view || view->type != LAB_XDG_SHELL_VIEW) {
++		return;
++	}
++	ssd_set_active(view->ssd, !unfocused);
++	view->impl->set_activated(view, !unfocused);
  }
  
  void
-@@ -492,6 +503,9 @@ view_set_output(struct view *view, struct output *output)
+@@ -492,6 +527,9 @@ view_set_output(struct view *view, struct output *output)
  		return;
  	}
  	view->output = output;
@@ -13529,7 +13639,7 @@ index 21005f20..93b63473 100644
  	/* Show fullscreen views above top-layer */
  	if (view->fullscreen) {
  		desktop_update_top_layer_visibility();
-@@ -526,6 +540,10 @@ view_update_outputs(struct view *view)
+@@ -526,6 +564,10 @@ view_update_outputs(struct view *view)
  		wl_signal_emit_mutable(&view->events.new_outputs, NULL);
  		desktop_update_top_layer_visibility();
  	}
@@ -13540,7 +13650,7 @@ index 21005f20..93b63473 100644
  }
  
  bool
-@@ -537,14 +555,15 @@ view_on_output(struct view *view, struct output *output)
+@@ -537,14 +579,15 @@ view_on_output(struct view *view, struct output *output)
  }
  
  void
@@ -13560,7 +13670,7 @@ index 21005f20..93b63473 100644
  }
  
  void
-@@ -552,7 +571,7 @@ view_moved(struct view *view)
+@@ -552,7 +595,7 @@ view_moved(struct view *view)
  {
  	assert(view);
  	wlr_scene_node_set_position(&view->scene_tree->node,
@@ -13569,7 +13679,7 @@ index 21005f20..93b63473 100644
  	/*
  	 * Only floating views change output when moved. Non-floating
  	 * views (maximized/tiled/fullscreen) are tied to a particular
-@@ -563,6 +582,7 @@ view_moved(struct view *view)
+@@ -563,6 +606,7 @@ view_moved(struct view *view)
  	}
  	view_update_outputs(view);
  	ssd_update_geometry(view->ssd);
@@ -13577,7 +13687,7 @@ index 21005f20..93b63473 100644
  	cursor_update_focus();
  	if (rc.resize_indicator && server.grabbed_view == view) {
  		resize_indicator_update(view);
-@@ -571,8 +591,19 @@ view_moved(struct view *view)
+@@ -571,8 +615,19 @@ view_moved(struct view *view)
  
  void
  view_move_resize(struct view *view, struct wlr_box geo)
@@ -13597,7 +13707,7 @@ index 21005f20..93b63473 100644
  	if (view->impl->configure) {
  		view->impl->configure(view, geo);
  	}
-@@ -605,7 +636,7 @@ view_resize_relative(struct view *view, int left, int right, int top, int bottom
+@@ -605,7 +660,7 @@ view_resize_relative(struct view *view, int left, int right, int top, int bottom
  	newgeo.width += left + right;
  	newgeo.y -= top;
  	newgeo.height += top + bottom;
@@ -13606,7 +13716,7 @@ index 21005f20..93b63473 100644
  	view_set_untiled(view);
  }
  
-@@ -619,9 +650,9 @@ view_move_relative(struct view *view, int x, int y)
+@@ -619,9 +674,9 @@ view_move_relative(struct view *view, int x, int y)
  	view_maximize(view, VIEW_AXIS_NONE);
  	if (view_is_tiled(view)) {
  		view_set_untiled(view);
@@ -13618,7 +13728,7 @@ index 21005f20..93b63473 100644
  }
  
  static bool
-@@ -727,20 +758,23 @@ view_adjust_size(struct view *view, int *w, int *h)
+@@ -727,20 +782,23 @@ view_adjust_size(struct view *view, int *w, int *h)
  }
  
  static void
@@ -13643,7 +13753,7 @@ index 21005f20..93b63473 100644
  
  	/*
  	 * Need to focus a different view when:
-@@ -761,7 +795,8 @@ view_append_children(struct view *view, struct wl_array *children)
+@@ -761,7 +819,8 @@ view_append_children(struct view *view, struct wl_array *children)
  }
  
  static void
@@ -13653,7 +13763,7 @@ index 21005f20..93b63473 100644
  {
  	struct view **child;
  	struct wl_array children;
-@@ -769,8 +804,8 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
+@@ -769,8 +828,8 @@ minimize_sub_views(struct view *view, bool minimized, bool *need_refocus)
  	wl_array_init(&children);
  	view_append_children(view, &children);
  	wl_array_for_each(child, &children) {
@@ -13664,7 +13774,7 @@ index 21005f20..93b63473 100644
  	}
  	wl_array_release(&children);
  }
-@@ -798,8 +833,8 @@ view_minimize(struct view *view, bool minimized)
+@@ -798,8 +857,8 @@ view_minimize(struct view *view, bool minimized)
  	 * 'open file' dialog), so it saves trying to unmap them twice
  	 */
  	struct view *root = view_get_root(view);
@@ -13675,7 +13785,7 @@ index 21005f20..93b63473 100644
  
  	/*
  	 * Update focus only at the end to avoid repeated focus changes.
-@@ -814,6 +849,36 @@ view_minimize(struct view *view, bool minimized)
+@@ -814,6 +873,36 @@ view_minimize(struct view *view, bool minimized)
  	}
  }
  
@@ -13712,7 +13822,7 @@ index 21005f20..93b63473 100644
  bool
  view_compute_centered_position(struct view *view, const struct wlr_box *ref,
  		int w, int h, int *x, int *y)
-@@ -937,10 +1002,12 @@ view_store_natural_geometry(struct view *view)
+@@ -937,10 +1026,12 @@ view_store_natural_geometry(struct view *view)
  	 */
  	if (!(view->maximized & VIEW_AXIS_HORIZONTAL)) {
  		view->natural_geometry.x = view->pending.x;
@@ -13725,7 +13835,7 @@ index 21005f20..93b63473 100644
  		view->natural_geometry.height = view->pending.height;
  	}
  }
-@@ -1152,7 +1219,9 @@ view_apply_natural_geometry(struct view *view)
+@@ -1152,7 +1243,9 @@ view_apply_natural_geometry(struct view *view)
  		adjust_floating_geometry(view, &geometry,
  			/* midpoint_visibility */ false);
  	}
@@ -13736,7 +13846,7 @@ index 21005f20..93b63473 100644
  }
  
  struct wlr_box
-@@ -1296,7 +1365,11 @@ view_apply_maximized_geometry(struct view *view)
+@@ -1296,7 +1389,11 @@ view_apply_maximized_geometry(struct view *view)
  		box.height = natural.height;
  	}
  
@@ -13749,7 +13859,7 @@ index 21005f20..93b63473 100644
  }
  
  static void
-@@ -1389,6 +1462,9 @@ view_notify_tiled(struct view *view)
+@@ -1389,6 +1486,9 @@ view_notify_tiled(struct view *view)
  	if (view->impl->notify_tiled) {
  		view->impl->notify_tiled(view);
  	}
@@ -13759,7 +13869,7 @@ index 21005f20..93b63473 100644
  }
  
  /* Reset tiled state of view without changing geometry */
-@@ -1422,6 +1498,7 @@ view_maximize(struct view *view, enum view_axis axis)
+@@ -1422,6 +1522,7 @@ view_maximize(struct view *view, enum view_axis axis)
  		return;
  	}
  
@@ -13767,7 +13877,7 @@ index 21005f20..93b63473 100644
  	bool store_natural_geometry = !in_interactive_move(view);
  	view_set_shade(view, false);
  
-@@ -1450,6 +1527,7 @@ view_maximize(struct view *view, enum view_axis axis)
+@@ -1450,6 +1551,7 @@ view_maximize(struct view *view, enum view_axis axis)
  	if ((axis == VIEW_AXIS_HORIZONTAL || axis == VIEW_AXIS_VERTICAL)
  			&& wlr_box_empty(&view->natural_geometry)) {
  		view->natural_geometry = view_get_fallback_natural_geometry(view);
@@ -13775,7 +13885,7 @@ index 21005f20..93b63473 100644
  	}
  
  	view_set_maximized(view, axis);
-@@ -1458,6 +1536,7 @@ view_maximize(struct view *view, enum view_axis axis)
+@@ -1458,6 +1560,7 @@ view_maximize(struct view *view, enum view_axis axis)
  	} else {
  		view_apply_special_geometry(view);
  	}
@@ -13783,7 +13893,7 @@ index 21005f20..93b63473 100644
  }
  
  void
-@@ -1496,6 +1575,10 @@ view_wants_decorations(struct view *view)
+@@ -1496,6 +1599,10 @@ view_wants_decorations(struct view *view)
  		break;
  	}
  
@@ -13794,7 +13904,7 @@ index 21005f20..93b63473 100644
  	/*
  	 * view->ssd_preference may be set by the decoration implementation
  	 * e.g. src/decorations/xdg-deco.c or src/decorations/kde-deco.c.
-@@ -1592,6 +1675,7 @@ view_move_to_workspace(struct view *view, struct workspace *workspace)
+@@ -1592,6 +1699,7 @@ view_move_to_workspace(struct view *view, struct workspace *workspace)
  		view->workspace = workspace;
  		wlr_scene_node_reparent(&view->scene_tree->node,
  			workspace->view_trees[view->layer]);
@@ -13802,7 +13912,17 @@ index 21005f20..93b63473 100644
  	}
  }
  
-@@ -1611,6 +1695,12 @@ undecorate(struct view *view)
+@@ -1599,8 +1707,7 @@ static void
+ decorate(struct view *view)
+ {
+ 	if (!view->ssd) {
+-		view->ssd = ssd_create(view,
+-			view == server.active_view);
++		view->ssd = ssd_create(view, view_is_shown_active(view));
+ 	}
+ }
+ 
+@@ -1611,6 +1718,12 @@ undecorate(struct view *view)
  	view->ssd = NULL;
  }
  
@@ -13815,7 +13935,7 @@ index 21005f20..93b63473 100644
  bool
  view_titlebar_visible(struct view *view)
  {
-@@ -1626,8 +1716,19 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
+@@ -1626,8 +1739,19 @@ view_set_ssd_mode(struct view *view, enum lab_ssd_mode mode)
  {
  	assert(view);
  
@@ -13837,7 +13957,7 @@ index 21005f20..93b63473 100644
  		return;
  	}
  
-@@ -1676,11 +1777,15 @@ set_fullscreen(struct view *view, bool fullscreen)
+@@ -1676,11 +1800,15 @@ set_fullscreen(struct view *view, bool fullscreen)
  	}
  
  	view->fullscreen = fullscreen;
@@ -13855,7 +13975,7 @@ index 21005f20..93b63473 100644
  	}
  
  	/* Show fullscreen views above top-layer */
-@@ -1716,7 +1821,7 @@ view_set_fullscreen(struct view *view, bool fullscreen)
+@@ -1716,7 +1844,7 @@ view_set_fullscreen(struct view *view, bool fullscreen)
  	} else {
  		view_apply_special_geometry(view);
  	}
@@ -13864,7 +13984,7 @@ index 21005f20..93b63473 100644
  	/*
  	 * Entering/leaving fullscreen might result in a different
  	 * scene node ending up under the cursor even if view_moved()
-@@ -1738,6 +1843,8 @@ view_save_last_placement(struct view *view)
+@@ -1738,6 +1866,8 @@ view_save_last_placement(struct view *view)
  		xstrdup_replace(view->last_placement.output_name,
  			output->wlr_output->name);
  	}
@@ -13873,7 +13993,7 @@ index 21005f20..93b63473 100644
  	view->last_placement.layout_geo = view->pending;
  	view->last_placement.relative_geo = view->pending;
  	view->last_placement.relative_geo.x -= output->scene_output->x;
-@@ -1790,10 +1897,13 @@ view_adjust_for_layout_change(struct view *view)
+@@ -1790,10 +1920,13 @@ view_adjust_for_layout_change(struct view *view)
  	if (!view_is_floating(view)) {
  		view_apply_special_geometry(view);
  	} else {
@@ -13889,7 +14009,7 @@ index 21005f20..93b63473 100644
  	}
  
  	view_update_outputs(view);
-@@ -1868,7 +1978,7 @@ view_move_to_edge(struct view *view, enum lab_edge direction, bool snap_to_windo
+@@ -1868,7 +2001,7 @@ view_move_to_edge(struct view *view, enum lab_edge direction, bool snap_to_windo
  
  	if (dx != 0 || dy != 0) {
  		/* Move the window if a change was discovered */
@@ -13898,7 +14018,7 @@ index 21005f20..93b63473 100644
  		return;
  	}
  
-@@ -2301,6 +2411,7 @@ view_set_title(struct view *view, const char *title)
+@@ -2301,6 +2434,7 @@ view_set_title(struct view *view, const char *title)
  
  	ssd_update_title(view->ssd);
  	wl_signal_emit_mutable(&view->events.new_title, NULL);
@@ -13906,7 +14026,7 @@ index 21005f20..93b63473 100644
  }
  
  void
-@@ -2316,6 +2427,10 @@ view_set_app_id(struct view *view, const char *app_id)
+@@ -2316,6 +2450,10 @@ view_set_app_id(struct view *view, const char *app_id)
  	}
  	xstrdup_replace(view->app_id, app_id);
  
@@ -13917,7 +14037,7 @@ index 21005f20..93b63473 100644
  	wl_signal_emit_mutable(&view->events.new_app_id, NULL);
  }
  
-@@ -2323,6 +2438,19 @@ void
+@@ -2323,6 +2461,19 @@ void
  view_reload_ssd(struct view *view)
  {
  	assert(view);
@@ -13937,7 +14057,7 @@ index 21005f20..93b63473 100644
  	if (view->ssd_mode && !view->fullscreen) {
  		undecorate(view);
  		decorate(view);
-@@ -2492,6 +2620,9 @@ void
+@@ -2492,6 +2643,9 @@ void
  view_destroy(struct view *view)
  {
  	assert(view);
@@ -13949,7 +14069,7 @@ index 21005f20..93b63473 100644
  	snap_constraints_invalidate(view);
 diff --git a/src/window-animation.c b/src/window-animation.c
 new file mode 100644
-index 00000000..57da93af
+index 0000000..57da93a
 --- /dev/null
 +++ b/src/window-animation.c
 @@ -0,0 +1,595 @@
@@ -14549,7 +14669,7 @@ index 00000000..57da93af
 +	clear(view, false);
 +}
 diff --git a/src/window-rules.c b/src/window-rules.c
-index 4118ae32..573dc49d 100644
+index 4118ae3..573dc49 100644
 --- a/src/window-rules.c
 +++ b/src/window-rules.c
 @@ -58,6 +58,54 @@ window_rules_apply(struct view *view, enum window_rule_event event)
@@ -14629,7 +14749,7 @@ index 4118ae32..573dc49d 100644
  	}
  	return LAB_PROP_UNSPECIFIED;
 diff --git a/src/workspaces.c b/src/workspaces.c
-index f58709f4..877c74d7 100644
+index f58709f..877c74d 100644
 --- a/src/workspaces.c
 +++ b/src/workspaces.c
 @@ -21,6 +21,7 @@
@@ -14711,7 +14831,7 @@ index f58709f4..877c74d7 100644
  
  void
 diff --git a/src/xdg-popup.c b/src/xdg-popup.c
-index 7ca9ab01..ff509bdc 100644
+index 7ca9ab0..ff509bd 100644
 --- a/src/xdg-popup.c
 +++ b/src/xdg-popup.c
 @@ -7,6 +7,7 @@
@@ -14803,7 +14923,7 @@ index 7ca9ab01..ff509bdc 100644
  	wlr_popup->base->surface->data =
  		wlr_scene_xdg_surface_create(parent_tree, wlr_popup->base);
 diff --git a/src/xdg.c b/src/xdg.c
-index ccba0de1..0e641be5 100644
+index ccba0de..0e641be 100644
 --- a/src/xdg.c
 +++ b/src/xdg.c
 @@ -25,6 +25,7 @@
@@ -14870,7 +14990,7 @@ index ccba0de1..0e641be5 100644
  	.set_activated = xdg_toplevel_view_set_activated,
  	.set_fullscreen = xdg_toplevel_view_set_fullscreen,
 diff --git a/src/xwayland.c b/src/xwayland.c
-index 9bca84eb..d61b8b2a 100644
+index 9bca84e..d61b8b2 100644
 --- a/src/xwayland.c
 +++ b/src/xwayland.c
 @@ -198,21 +198,10 @@ top_parent_of(struct view *view)
@@ -14942,7 +15062,7 @@ index 9bca84eb..d61b8b2a 100644
  	.wants_focus = xwayland_view_wants_focus,
  	.offer_focus = xwayland_view_offer_focus,
 diff --git a/subprojects/wlroots/backend/drm/atomic.c b/subprojects/wlroots/backend/drm/atomic.c
-index faa535d4..cd8fe8dc 100644
+index faa535d..cd8fe8d 100644
 --- a/subprojects/wlroots/backend/drm/atomic.c
 +++ b/subprojects/wlroots/backend/drm/atomic.c
 @@ -535,7 +535,7 @@ static void atomic_connector_add(struct atomic *atom,
@@ -14976,7 +15096,7 @@ index faa535d4..cd8fe8dc 100644
  
  	if (test_only) {
 diff --git a/subprojects/wlroots/backend/drm/drm.c b/subprojects/wlroots/backend/drm/drm.c
-index bd29872f..1dbd72aa 100644
+index bd29872..1dbd72a 100644
 --- a/subprojects/wlroots/backend/drm/drm.c
 +++ b/subprojects/wlroots/backend/drm/drm.c
 @@ -3,6 +3,7 @@
@@ -15283,7 +15403,7 @@ index bd29872f..1dbd72aa 100644
  		drm_fb_move(&conn->crtc->cursor->current_fb,
  			&conn->crtc->cursor->queued_fb);
 diff --git a/subprojects/wlroots/backend/libinput/switch.c b/subprojects/wlroots/backend/libinput/switch.c
-index 2055d88f..a8310ff1 100644
+index 2055d88..a8310ff 100644
 --- a/subprojects/wlroots/backend/libinput/switch.c
 +++ b/subprojects/wlroots/backend/libinput/switch.c
 @@ -37,6 +37,8 @@ static bool switch_type_from_libinput(enum libinput_switch type, enum wlr_switch
@@ -15296,7 +15416,7 @@ index 2055d88f..a8310ff1 100644
  	return false;
  }
 diff --git a/subprojects/wlroots/docs/env_vars.md b/subprojects/wlroots/docs/env_vars.md
-index 59c8f078..bf340fc5 100644
+index 59c8f07..bf340fc 100644
 --- a/subprojects/wlroots/docs/env_vars.md
 +++ b/subprojects/wlroots/docs/env_vars.md
 @@ -30,6 +30,9 @@ wlroots reads these environment variables
@@ -15310,7 +15430,7 @@ index 59c8f078..bf340fc5 100644
  ## Headless backend
  
 diff --git a/subprojects/wlroots/include/backend/drm/drm.h b/subprojects/wlroots/include/backend/drm/drm.h
-index a8c5e077..4615fbc8 100644
+index a8c5e07..4615fbc 100644
 --- a/subprojects/wlroots/include/backend/drm/drm.h
 +++ b/subprojects/wlroots/include/backend/drm/drm.h
 @@ -84,6 +84,8 @@ struct wlr_drm_crtc {
@@ -15355,7 +15475,7 @@ index a8c5e077..4615fbc8 100644
  	struct wlr_drm_crtc *crtc);
  void drm_lease_destroy(struct wlr_drm_lease *lease);
 diff --git a/subprojects/wlroots/include/render/gles2.h b/subprojects/wlroots/include/render/gles2.h
-index 6b852dcb..a329d4d1 100644
+index 6b852dc..a329d4d 100644
 --- a/subprojects/wlroots/include/render/gles2.h
 +++ b/subprojects/wlroots/include/render/gles2.h
 @@ -37,6 +37,29 @@ struct wlr_gles2_tex_shader {
@@ -15408,7 +15528,7 @@ index 6b852dcb..a329d4d1 100644
  
  bool is_gles2_pixel_format_supported(const struct wlr_gles2_renderer *renderer,
 diff --git a/subprojects/wlroots/include/render/vulkan.h b/subprojects/wlroots/include/render/vulkan.h
-index f96619f2..c74e975c 100644
+index f96619f..c74e975 100644
 --- a/subprojects/wlroots/include/render/vulkan.h
 +++ b/subprojects/wlroots/include/render/vulkan.h
 @@ -49,6 +49,10 @@ struct wlr_vk_device {
@@ -15445,7 +15565,7 @@ index f96619f2..c74e975c 100644
  	struct wlr_vk_render_buffer *buffer, const struct wlr_buffer_pass_options *options);
  
 diff --git a/subprojects/wlroots/include/types/wlr_output.h b/subprojects/wlroots/include/types/wlr_output.h
-index fdbffaf9..e536eed3 100644
+index fdbffaf..e536eed 100644
 --- a/subprojects/wlroots/include/types/wlr_output.h
 +++ b/subprojects/wlroots/include/types/wlr_output.h
 @@ -17,6 +17,7 @@ bool output_pick_format(struct wlr_output *output,
@@ -15457,7 +15577,7 @@ index fdbffaf9..e536eed3 100644
  	struct wlr_texture *texture, bool own_texture, const struct wlr_fbox *src_box,
  	int dst_width, int dst_height, enum wl_output_transform transform,
 diff --git a/subprojects/wlroots/include/types/wlr_scene.h b/subprojects/wlroots/include/types/wlr_scene.h
-index c4b40cdd..1785f7bd 100644
+index c4b40cd..1785f7b 100644
 --- a/subprojects/wlroots/include/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/types/wlr_scene.h
 @@ -5,7 +5,7 @@
@@ -15470,7 +15590,7 @@ index c4b40cdd..1785f7bd 100644
  void scene_surface_set_clip(struct wlr_scene_surface *surface, struct wlr_box *clip);
  
 diff --git a/subprojects/wlroots/include/wlr/render/pass.h b/subprojects/wlroots/include/wlr/render/pass.h
-index 61ab7713..cd8fb434 100644
+index 61ab771..cd8fb43 100644
 --- a/subprojects/wlroots/include/wlr/render/pass.h
 +++ b/subprojects/wlroots/include/wlr/render/pass.h
 @@ -84,6 +84,18 @@ enum wlr_scale_filter_mode {
@@ -15519,7 +15639,7 @@ index 61ab7713..cd8fb434 100644
  
  /**
 diff --git a/subprojects/wlroots/include/wlr/render/wlr_renderer.h b/subprojects/wlroots/include/wlr/render/wlr_renderer.h
-index 902d7564..f2edcc35 100644
+index 902d756..f2edcc3 100644
 --- a/subprojects/wlroots/include/wlr/render/wlr_renderer.h
 +++ b/subprojects/wlroots/include/wlr/render/wlr_renderer.h
 @@ -57,6 +57,11 @@ struct wlr_renderer {
@@ -15535,7 +15655,7 @@ index 902d7564..f2edcc35 100644
  
  	struct {
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h b/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
-index bd271517..780f6e98 100644
+index bd27151..780f6e9 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_pointer_gestures_v1.h
 @@ -51,6 +51,18 @@ void wlr_pointer_gestures_v1_send_swipe_end(
@@ -15558,7 +15678,7 @@ index bd271517..780f6e98 100644
  	struct wlr_pointer_gestures_v1 *gestures,
  	struct wlr_seat *seat,
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_scene.h b/subprojects/wlroots/include/wlr/types/wlr_scene.h
-index 6c627b1f..9859bda1 100644
+index 6c627b1..9859bda 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_scene.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_scene.h
 @@ -66,7 +66,22 @@ struct wlr_scene_node {
@@ -15779,7 +15899,7 @@ index 6c627b1f..9859bda1 100644
  /**
   * Set a transform which will be applied to the buffer.
 diff --git a/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h b/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h
-index a08a6a7f..e864b852 100644
+index a08a6a7..e864b85 100644
 --- a/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h
 +++ b/subprojects/wlroots/include/wlr/types/wlr_xdg_toplevel_icon_v1.h
 @@ -43,6 +43,10 @@ struct wlr_xdg_toplevel_icon_v1_buffer {
@@ -15794,7 +15914,7 @@ index a08a6a7f..e864b852 100644
  
  struct wlr_xdg_toplevel_icon_v1 {
 diff --git a/subprojects/wlroots/render/gles2/pass.c b/subprojects/wlroots/render/gles2/pass.c
-index a70ea132..3bb727bb 100644
+index a70ea13..3bb727b 100644
 --- a/subprojects/wlroots/render/gles2/pass.c
 +++ b/subprojects/wlroots/render/gles2/pass.c
 @@ -1,5 +1,8 @@
@@ -16098,7 +16218,7 @@ index a70ea132..3bb727bb 100644
  		pass->signal_timeline = wlr_drm_syncobj_timeline_ref(signal_timeline);
  		pass->signal_point = signal_point;
 diff --git a/subprojects/wlroots/render/gles2/renderer.c b/subprojects/wlroots/render/gles2/renderer.c
-index e362daee..dc245fcd 100644
+index e362dae..dc245fc 100644
 --- a/subprojects/wlroots/render/gles2/renderer.c
 +++ b/subprojects/wlroots/render/gles2/renderer.c
 @@ -25,6 +25,8 @@
@@ -16238,7 +16358,7 @@ index e362daee..dc245fcd 100644
  	pop_gles2_debug(renderer);
  
 diff --git a/subprojects/wlroots/render/gles2/shaders/meson.build b/subprojects/wlroots/render/gles2/shaders/meson.build
-index 1e649f7b..e0ba2fe0 100644
+index 1e649f7..e0ba2fe 100644
 --- a/subprojects/wlroots/render/gles2/shaders/meson.build
 +++ b/subprojects/wlroots/render/gles2/shaders/meson.build
 @@ -7,6 +7,8 @@ shaders = [
@@ -16252,7 +16372,7 @@ index 1e649f7b..e0ba2fe0 100644
  foreach name : shaders
 diff --git a/subprojects/wlroots/render/gles2/shaders/rounded.frag b/subprojects/wlroots/render/gles2/shaders/rounded.frag
 new file mode 100644
-index 00000000..c945e76c
+index 0000000..c945e76
 --- /dev/null
 +++ b/subprojects/wlroots/render/gles2/shaders/rounded.frag
 @@ -0,0 +1,66 @@
@@ -16324,7 +16444,7 @@ index 00000000..c945e76c
 +}
 diff --git a/subprojects/wlroots/render/gles2/shaders/rounded.vert b/subprojects/wlroots/render/gles2/shaders/rounded.vert
 new file mode 100644
-index 00000000..33292f73
+index 0000000..33292f7
 --- /dev/null
 +++ b/subprojects/wlroots/render/gles2/shaders/rounded.vert
 @@ -0,0 +1,13 @@
@@ -16342,7 +16462,7 @@ index 00000000..33292f73
 +	v_pos = pixel_box.xy + pos * pixel_box.zw;
 +}
 diff --git a/subprojects/wlroots/render/vulkan/pass.c b/subprojects/wlroots/render/vulkan/pass.c
-index 503e37c0..a6ab1b1f 100644
+index 503e37c..a6ab1b1 100644
 --- a/subprojects/wlroots/render/vulkan/pass.c
 +++ b/subprojects/wlroots/render/vulkan/pass.c
 @@ -340,6 +340,10 @@ static bool render_pass_submit(struct wlr_render_pass *wlr_pass) {
@@ -16382,7 +16502,7 @@ index 503e37c0..a6ab1b1f 100644
  		renderer->dummy3d_image_transitioned = true;
  		vulkan_change_layout(cb->vk, renderer->dummy3d_image,
 diff --git a/subprojects/wlroots/render/vulkan/renderer.c b/subprojects/wlroots/render/vulkan/renderer.c
-index da17a470..3a23eef9 100644
+index da17a47..3a23eef 100644
 --- a/subprojects/wlroots/render/vulkan/renderer.c
 +++ b/subprojects/wlroots/render/vulkan/renderer.c
 @@ -1485,6 +1485,74 @@ static struct wlr_render_pass *vulkan_begin_buffer_pass(struct wlr_renderer *wlr
@@ -16469,7 +16589,7 @@ index da17a470..3a23eef9 100644
  
  // Initializes the VkDescriptorSetLayout and VkPipelineLayout needed
 diff --git a/subprojects/wlroots/render/vulkan/vulkan.c b/subprojects/wlroots/render/vulkan/vulkan.c
-index 0c0445d8..bf74a69a 100644
+index 0c0445d..bf74a69 100644
 --- a/subprojects/wlroots/render/vulkan/vulkan.c
 +++ b/subprojects/wlroots/render/vulkan/vulkan.c
 @@ -500,6 +500,11 @@ struct wlr_vk_device *vulkan_device_create(struct wlr_vk_instance *ini,
@@ -16485,7 +16605,7 @@ index 0c0445d8..bf74a69a 100644
  
  	bool exportable_semaphore = false, importable_semaphore = false;
 diff --git a/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c b/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
-index 7d4b8928..09a78a07 100644
+index 7d4b892..09a78a0 100644
 --- a/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
 +++ b/subprojects/wlroots/types/ext_image_capture_source_v1/scene.c
 @@ -34,7 +34,7 @@ struct scene_node_source_frame_event {
@@ -16520,7 +16640,7 @@ index 7d4b8928..09a78a07 100644
  	int x_max = INT_MIN, y_max = INT_MIN;
  	_get_scene_node_extents(node, lx, ly, &box->x, &box->y, &x_max, &y_max);
 diff --git a/subprojects/wlroots/types/output/cursor.c b/subprojects/wlroots/types/output/cursor.c
-index 5e93b0b2..b3eaa6ac 100644
+index 5e93b0b..b3eaa6a 100644
 --- a/subprojects/wlroots/types/output/cursor.c
 +++ b/subprojects/wlroots/types/output/cursor.c
 @@ -1,6 +1,7 @@
@@ -16582,7 +16702,7 @@ index 5e93b0b2..b3eaa6ac 100644
  struct wlr_output_cursor *wlr_output_cursor_create(struct wlr_output *output) {
 diff --git a/subprojects/wlroots/types/scene/geometry.c b/subprojects/wlroots/types/scene/geometry.c
 new file mode 100644
-index 00000000..4fb16311
+index 0000000..4fb1631
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/geometry.c
 @@ -0,0 +1,263 @@
@@ -16851,7 +16971,7 @@ index 00000000..4fb16311
 +}
 diff --git a/subprojects/wlroots/types/scene/snapshot.c b/subprojects/wlroots/types/scene/snapshot.c
 new file mode 100644
-index 00000000..f5bd092b
+index 0000000..f5bd092
 --- /dev/null
 +++ b/subprojects/wlroots/types/scene/snapshot.c
 @@ -0,0 +1,484 @@
@@ -17340,7 +17460,7 @@ index 00000000..f5bd092b
 +		scene_output_sdr(&(struct wlr_output_state){0}, output);
 +}
 diff --git a/subprojects/wlroots/types/scene/surface.c b/subprojects/wlroots/types/scene/surface.c
-index 89c54a9e..bacc8c2b 100644
+index 89c54a9..bacc8c2 100644
 --- a/subprojects/wlroots/types/scene/surface.c
 +++ b/subprojects/wlroots/types/scene/surface.c
 @@ -161,6 +161,18 @@ static void handle_scene_buffer_output_sample(
@@ -17386,7 +17506,7 @@ index 89c54a9e..bacc8c2b 100644
  	scene_buffer->point_accepts_input = scene_buffer_point_accepts_input;
  
 diff --git a/subprojects/wlroots/types/scene/wlr_scene.c b/subprojects/wlroots/types/scene/wlr_scene.c
-index 7bc8b767..419c6186 100644
+index 7bc8b76..419c618 100644
 --- a/subprojects/wlroots/types/scene/wlr_scene.c
 +++ b/subprojects/wlroots/types/scene/wlr_scene.c
 @@ -1,5 +1,9 @@
@@ -18751,7 +18871,7 @@ index 7bc8b767..419c6186 100644
  	} else if (node->type == WLR_SCENE_NODE_TREE) {
  		struct wlr_scene_tree *scene_tree = wlr_scene_tree_from_node(node);
 diff --git a/subprojects/wlroots/types/scene/xdg_shell.c b/subprojects/wlroots/types/scene/xdg_shell.c
-index 73d0acb7..9c14c0fc 100644
+index 73d0acb..9c14c0f 100644
 --- a/subprojects/wlroots/types/scene/xdg_shell.c
 +++ b/subprojects/wlroots/types/scene/xdg_shell.c
 @@ -69,6 +69,7 @@ struct wlr_scene_tree *wlr_scene_xdg_surface_create(
@@ -18763,7 +18883,7 @@ index 73d0acb7..9c14c0fc 100644
  		scene_xdg_surface->tree, xdg_surface->surface);
  	if (scene_xdg_surface->surface_tree == NULL) {
 diff --git a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
-index 2e09b9e2..35bdec8c 100644
+index 2e09b9e..35bdec8 100644
 --- a/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
 +++ b/subprojects/wlroots/types/wlr_linux_drm_syncobj_v1.c
 @@ -232,15 +232,22 @@ static void surface_commit_handle_surface_destroy(struct wl_listener *listener,
@@ -18795,7 +18915,7 @@ index 2e09b9e2..35bdec8c 100644
  	}
  
 diff --git a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c b/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
-index a027faac..6f971e34 100644
+index a027faa..6f971e3 100644
 --- a/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
 +++ b/subprojects/wlroots/types/wlr_pointer_gestures_v1.c
 @@ -41,14 +41,12 @@ static struct wlr_seat *seat_from_pointer_resource(
@@ -18888,7 +19008,7 @@ index a027faac..6f971e34 100644
  	.destroy = resource_handle_destroy,
  };
 diff --git a/subprojects/wlroots/types/wlr_shm.c b/subprojects/wlroots/types/wlr_shm.c
-index 17172447..36e03928 100644
+index 1717244..36e0392 100644
 --- a/subprojects/wlroots/types/wlr_shm.c
 +++ b/subprojects/wlroots/types/wlr_shm.c
 @@ -2,6 +2,7 @@
@@ -19013,7 +19133,7 @@ index 17172447..36e03928 100644
  }
  
 diff --git a/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c b/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c
-index e67ad537..957c2aec 100644
+index e67ad53..957c2ae 100644
 --- a/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c
 +++ b/subprojects/wlroots/types/wlr_xdg_toplevel_icon_v1.c
 @@ -20,10 +20,69 @@ static struct wlr_xdg_toplevel_icon_v1 *icon_from_resource(struct wl_resource *r
@@ -19123,7 +19243,7 @@ index e67ad537..957c2aec 100644
  	wl_list_insert(&icon->buffers, &icon_buffer->link);
 diff --git a/t/intide-fractional-scene.c b/t/intide-fractional-scene.c
 new file mode 100644
-index 00000000..008b4a7e
+index 0000000..008b4a7
 --- /dev/null
 +++ b/t/intide-fractional-scene.c
 @@ -0,0 +1,481 @@
@@ -19610,7 +19730,7 @@ index 00000000..008b4a7e
 +}
 diff --git a/t/intide-fractional-ssd.c b/t/intide-fractional-ssd.c
 new file mode 100644
-index 00000000..cdab782a
+index 0000000..cdab782
 --- /dev/null
 +++ b/t/intide-fractional-ssd.c
 @@ -0,0 +1,591 @@
@@ -20207,7 +20327,7 @@ index 00000000..cdab782a
 +}
 diff --git a/t/intide-gles2-waits.c b/t/intide-gles2-waits.c
 new file mode 100644
-index 00000000..3cbfc80e
+index 0000000..3cbfc80
 --- /dev/null
 +++ b/t/intide-gles2-waits.c
 @@ -0,0 +1,196 @@
@@ -20409,7 +20529,7 @@ index 00000000..3cbfc80e
 +}
 diff --git a/t/intide-move-bench.c b/t/intide-move-bench.c
 new file mode 100644
-index 00000000..24d3f7c9
+index 0000000..24d3f7c
 --- /dev/null
 +++ b/t/intide-move-bench.c
 @@ -0,0 +1,314 @@
@@ -20729,7 +20849,7 @@ index 00000000..24d3f7c9
 +}
 diff --git a/t/intide-overview-gesture-protocol.c b/t/intide-overview-gesture-protocol.c
 new file mode 100644
-index 00000000..84747b15
+index 0000000..84747b1
 --- /dev/null
 +++ b/t/intide-overview-gesture-protocol.c
 @@ -0,0 +1,329 @@
@@ -21064,7 +21184,7 @@ index 00000000..84747b15
 +}
 diff --git a/t/intide-overview-proxy.c b/t/intide-overview-proxy.c
 new file mode 100644
-index 00000000..08a943f4
+index 0000000..08a943f
 --- /dev/null
 +++ b/t/intide-overview-proxy.c
 @@ -0,0 +1,577 @@
@@ -21647,7 +21767,7 @@ index 00000000..08a943f4
 +}
 diff --git a/t/intide-overview-swipe.c b/t/intide-overview-swipe.c
 new file mode 100644
-index 00000000..9bad662d
+index 0000000..9bad662
 --- /dev/null
 +++ b/t/intide-overview-swipe.c
 @@ -0,0 +1,229 @@
@@ -21882,7 +22002,7 @@ index 00000000..9bad662d
 +}
 diff --git a/t/intide-repaint.c b/t/intide-repaint.c
 new file mode 100644
-index 00000000..a1aa8d02
+index 0000000..a1aa8d0
 --- /dev/null
 +++ b/t/intide-repaint.c
 @@ -0,0 +1,492 @@
@@ -22380,7 +22500,7 @@ index 00000000..a1aa8d02
 +}
 diff --git a/t/intide-rounded.c b/t/intide-rounded.c
 new file mode 100644
-index 00000000..7ec04198
+index 0000000..7ec0419
 --- /dev/null
 +++ b/t/intide-rounded.c
 @@ -0,0 +1,241 @@
@@ -22627,7 +22747,7 @@ index 00000000..7ec04198
 +}
 diff --git a/t/intide-scene-clip.c b/t/intide-scene-clip.c
 new file mode 100644
-index 00000000..bf7f65e2
+index 0000000..bf7f65e
 --- /dev/null
 +++ b/t/intide-scene-clip.c
 @@ -0,0 +1,52 @@
@@ -22685,7 +22805,7 @@ index 00000000..bf7f65e2
 +}
 diff --git a/t/intide-snapped-borders.c b/t/intide-snapped-borders.c
 new file mode 100644
-index 00000000..99c77dba
+index 0000000..99c77db
 --- /dev/null
 +++ b/t/intide-snapped-borders.c
 @@ -0,0 +1,140 @@
@@ -22831,7 +22951,7 @@ index 00000000..99c77dba
 +}
 diff --git a/t/labwc-intide-input.c b/t/labwc-intide-input.c
 new file mode 100644
-index 00000000..d62201db
+index 0000000..d62201d
 --- /dev/null
 +++ b/t/labwc-intide-input.c
 @@ -0,0 +1,369 @@
