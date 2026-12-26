@@ -121,6 +121,7 @@ install_subdir('data/caption-icons', install_dir: pkgdatadir)
 install_data('data/color-schemes/IntideLight.colors', 'data/color-schemes/IntideDark.colors',
              install_dir: datadir / 'color-schemes')
 install_subdir('data/union/styles/intide-win11', install_dir: datadir / 'union' / 'styles')
+install_subdir('data/union/icons/hicolor', install_dir: datadir / 'icons')
 install_subdir('data/labwc/themes', install_dir: datadir)
 install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
 install_data('data/libinput/90-intide-tablet.quirks', install_dir: datadir / 'libinput')
