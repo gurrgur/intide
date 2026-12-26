@@ -2,7 +2,7 @@
 # Build the patched compositor: cd packaging/arch-labwc && makepkg
 # Installation is a separate deliberate step; log out before replacing labwc.
 pkgname=intide
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')

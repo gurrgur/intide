@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "intide-common"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gio",
  "gio-unix",
@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "intide-helper"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gio",
  "intide-common",
@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "intide-lock"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cairo-rs",
  "gio",
@@ -647,7 +647,7 @@ dependencies = [
 
 [[package]]
 name = "intide-services"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gio",
  "glib",
@@ -659,7 +659,7 @@ dependencies = [
 
 [[package]]
 name = "intide-shell"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "gio",
  "gio-unix",
@@ -680,7 +680,7 @@ dependencies = [
 
 [[package]]
 name = "intide-tides"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cairo-rs",
  "glib",
