@@ -69,8 +69,14 @@
     --view-selected: mix(var(--view), var(--view-text), 0.11);
     --view-pressed: mix(var(--view), var(--view-text), 0.14);
 
-    /* The current item of a list, selected or not */
+    /* The current item: a frame, or a stronger fill if it is selected */
     --current: mix(var(--view), var(--view-text), 0.34);
+    --current-selected: mix(var(--view), var(--view-text), 0.17);
+    --current-cell: mix(var(--view), var(--view-text), 0.20);
+
+    /* Files in Dolphin */
+    --file-selected: mix(var(--view), var(--accent), 0.24);
+    --file-current-selected: mix(var(--view), var(--accent), 0.36);
 
     /* Scrollbars, sliders and progress bars */
     --track: mix(var(--view), var(--view-text), 0.20);
