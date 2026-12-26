@@ -494,6 +494,21 @@ void view_toggle_keybinds(struct view *view);
 bool view_inhibits_actions(struct view *view, struct wl_list *actions);
 
 void view_set_activated(struct view *view, bool activated);
+
+/**
+ * view_is_shown_active() - whether the view's frame and client use active
+ * colors: it is the active view and has not lost the keyboard to a layer-shell
+ * client or the overview. Xwayland does not tell X11 clients about the latter,
+ * so their views stay active.
+ */
+bool view_is_shown_active(struct view *view);
+
+/**
+ * view_set_active_unfocused() - show the active view inactive while a
+ * layer-shell client or the overview has the keyboard. It remains the active
+ * view, also for foreign-toplevel clients such as taskbars.
+ */
+void view_set_active_unfocused(bool unfocused);
 void view_set_output(struct view *view, struct output *output);
 void view_close(struct view *view);
 

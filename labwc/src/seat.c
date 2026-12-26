@@ -662,6 +662,19 @@ handle_focus_change(struct wl_listener *listener, void *data)
 	struct view *view = surface ? view_from_wlr_surface(surface) : NULL;
 
 	/*
+	 * Clients like Qt draw themselves inactive when they lose the keyboard
+	 * to a layer-shell client, so the frame and the activated state of the
+	 * view have to follow. The view remains server.active_view. The only
+	 * popups that are focused themselves are those of layer surfaces.
+	 */
+	if (surface && (wlr_layer_surface_v1_try_from_wlr_surface(surface)
+			|| wlr_xdg_popup_try_from_wlr_surface(surface))) {
+		view_set_active_unfocused(true);
+	} else if (view && view == server.active_view) {
+		view_set_active_unfocused(false);
+	}
+
+	/*
 	 * Prevent focus switch to non-view surface (e.g. layer-shell
 	 * or xwayland-unmanaged) from updating view state
 	 */
@@ -681,6 +694,8 @@ handle_focus_change(struct wl_listener *listener, void *data)
 		if (server.active_view) {
 			view_set_activated(server.active_view, false);
 		}
+		/* The previous view is inactive already, do not show it again */
+		server.active_view_unfocused = false;
 		if (view) {
 			view_set_activated(view, true);
 			tablet_pad_enter_surface(seat, surface);
@@ -839,6 +854,7 @@ seat_focus_view_during_overview(struct seat *seat, struct view *view)
 		if (server.active_view) {
 			view_set_activated(server.active_view, false);
 		}
+		server.active_view_unfocused = false;
 		view_set_activated(view, true);
 		server.active_view = view;
 	}
@@ -1013,6 +1029,15 @@ seat_focus_override_begin(struct seat *seat, enum input_mode input_mode,
 		}
 		seat_focus(seat, NULL, /*replace_exclusive_layer*/ false,
 			/*is_lock_surface*/ false);
+	}
+	/*
+	 * The view keeps the keyboard if it has a popup grab. Otherwise it is
+	 * shown active again when it gets the keyboard back.
+	 */
+	if (input_mode == LAB_INPUT_STATE_OVERVIEW && server.active_view
+			&& seat->wlr_seat->keyboard_state.focused_surface
+				!= server.active_view->surface) {
+		view_set_active_unfocused(true);
 	}
 	wlr_seat_pointer_clear_focus(seat->wlr_seat);
 	cursor_set(seat, cursor_shape);

@@ -494,6 +494,30 @@ view_set_activated(struct view *view, bool activated)
 	output_set_has_fullscreen_view(view->output, view_wants_adaptive_sync(view));
 }
 
+bool
+view_is_shown_active(struct view *view)
+{
+	return view == server.active_view
+		&& !(server.active_view_unfocused
+			&& view->type == LAB_XDG_SHELL_VIEW);
+}
+
+void
+view_set_active_unfocused(bool unfocused)
+{
+	if (server.active_view_unfocused == unfocused) {
+		return;
+	}
+	server.active_view_unfocused = unfocused;
+
+	struct view *view = server.active_view;
+	if (!view || view->type != LAB_XDG_SHELL_VIEW) {
+		return;
+	}
+	ssd_set_active(view->ssd, !unfocused);
+	view->impl->set_activated(view, !unfocused);
+}
+
 void
 view_set_output(struct view *view, struct output *output)
 {
@@ -1683,8 +1707,7 @@ static void
 decorate(struct view *view)
 {
 	if (!view->ssd) {
-		view->ssd = ssd_create(view,
-			view == server.active_view);
+		view->ssd = ssd_create(view, view_is_shown_active(view));
 	}
 }
 

@@ -237,14 +237,21 @@ struct server {
 	 * each "focus change". This view is drawn with "active" SSD coloring.
 	 *
 	 * The exceptions are:
-	 * - when a layer-shell client takes keyboard-focus in which case the
-	 *   currently active view stays active
+	 * - when a layer-shell client takes keyboard-focus or the overview is
+	 *   open, in which case the currently active view stays 'active_view'
+	 *   but is shown inactive (see active_view_unfocused)
 	 * - when keyboard focus is temporarily cleared for server-side
 	 *   interactions like Move/Resize, window switcher and menus.
 	 *
 	 * Note that active_view is synced with foreign-toplevel clients.
 	 */
 	struct view *active_view;
+
+	/*
+	 * The active view has lost the keyboard to a layer-shell client (e.g.
+	 * a start menu) or the overview. See view_is_shown_active().
+	 */
+	bool active_view_unfocused;
 
 	struct ssd_button *hovered_button;
 
