@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+#include <QEvent>
+#include <QMenuBar>
 #include <QPainter>
 #include <QProxyStyle>
 #include <QStyleFactory>
@@ -6,6 +8,7 @@
 #include <QStylePlugin>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QToolBar>
 #include <QtGlobal>
 
 class IntideStyle final : public QProxyStyle
@@ -13,9 +16,14 @@ class IntideStyle final : public QProxyStyle
 public:
     explicit IntideStyle(QStyle *base) : QProxyStyle(base) {}
 
+    using QProxyStyle::polish;
+    using QProxyStyle::unpolish;
+
     void polish(QWidget *widget) override
     {
         QProxyStyle::polish(widget);
+        if (isHeaderBar(widget))
+            widget->installEventFilter(this);
         auto *bar = qobject_cast<QTabBar *>(widget);
         const auto *tabs = bar ? qobject_cast<const QTabWidget *>(bar->parentWidget()) : nullptr;
         if (tabs && tabs->documentMode() &&
@@ -23,6 +31,24 @@ public:
             // Keep the bar full width for the baseline, without stretching individual tabs.
             bar->setExpanding(false);
         }
+    }
+
+    void unpolish(QWidget *widget) override
+    {
+        if (isHeaderBar(widget))
+            widget->removeEventFilter(this);
+        QProxyStyle::unpolish(widget);
+    }
+
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        // Header bars have another color in inactive windows. Qt repaints a
+        // widget on focus changes only when its palette's active and inactive
+        // colors differ, and those of Intide's platform theme do not: the bar
+        // would keep its old color, except behind buttons that repaint.
+        if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate)
+            static_cast<QWidget *>(object)->update();
+        return QProxyStyle::eventFilter(object, event);
     }
 
     void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter,
@@ -42,6 +68,12 @@ public:
             return;
         }
         QProxyStyle::drawControl(element, option, painter, widget);
+    }
+
+private:
+    static bool isHeaderBar(const QWidget *widget)
+    {
+        return qobject_cast<const QToolBar *>(widget) || qobject_cast<const QMenuBar *>(widget);
     }
 };
 
