@@ -1,4 +1,6 @@
-# intide color scheme for Qt and KDE apps, matching the libadwaita palette.
+# intide color scheme for Qt and KDE apps, with neutral Windows 11 style
+# surfaces and libadwaita's accent and status colors. Alternate rows look like the
+# others: the view background is plain.
 
 [ColorEffects:Disabled]
 Color=56,56,56
@@ -21,8 +23,8 @@ IntensityAmount=0
 IntensityEffect=0
 
 [Colors:Button]
-BackgroundAlternate=214,214,217
-BackgroundNormal=225,225,227
+BackgroundAlternate=245,245,245
+BackgroundNormal=253,253,253
 DecorationFocus=53,132,228
 DecorationHover=53,132,228
 ForegroundActive=28,113,216
@@ -35,8 +37,8 @@ ForegroundPositive=27,133,83
 ForegroundVisited=129,61,156
 
 [Colors:Complementary]
-BackgroundAlternate=46,46,50
-BackgroundNormal=34,34,38
+BackgroundAlternate=45,45,45
+BackgroundNormal=32,32,32
 DecorationFocus=53,132,228
 DecorationHover=53,132,228
 ForegroundActive=120,174,237
@@ -49,7 +51,7 @@ ForegroundPositive=120,233,171
 ForegroundVisited=192,97,203
 
 [Colors:Header]
-BackgroundAlternate=250,250,251
+BackgroundAlternate=249,249,249
 BackgroundNormal=255,255,255
 DecorationFocus=53,132,228
 DecorationHover=53,132,228
@@ -63,7 +65,7 @@ ForegroundPositive=27,133,83
 ForegroundVisited=129,61,156
 
 [Colors:Header][Inactive]
-BackgroundAlternate=250,250,251
+BackgroundAlternate=249,249,249
 BackgroundNormal=243,243,243
 DecorationFocus=53,132,228
 DecorationHover=53,132,228
@@ -91,8 +93,8 @@ ForegroundPositive=27,133,83
 ForegroundVisited=255,255,255
 
 [Colors:Tooltip]
-BackgroundAlternate=40,40,44
-BackgroundNormal=48,48,52
+BackgroundAlternate=40,40,40
+BackgroundNormal=48,48,48
 DecorationFocus=53,132,228
 DecorationHover=53,132,228
 ForegroundActive=120,174,237
@@ -105,7 +107,7 @@ ForegroundPositive=120,233,171
 ForegroundVisited=192,97,203
 
 [Colors:View]
-BackgroundAlternate=246,246,247
+BackgroundAlternate=255,255,255
 BackgroundNormal=255,255,255
 DecorationFocus=53,132,228
 DecorationHover=53,132,228
@@ -119,8 +121,8 @@ ForegroundPositive=27,133,83
 ForegroundVisited=129,61,156
 
 [Colors:Window]
-BackgroundAlternate=240,240,242
-BackgroundNormal=250,250,251
+BackgroundAlternate=243,243,243
+BackgroundNormal=249,249,249
 DecorationFocus=53,132,228
 DecorationHover=53,132,228
 ForegroundActive=28,113,216

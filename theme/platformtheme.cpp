@@ -326,13 +326,13 @@ void IntideTheme::reload(bool initial)
     };
     const QColor windowBg = groupColor("Colors:Window", "BackgroundNormal",
                                        groupColor("Colors:View", "BackgroundNormal",
-                                                  QColor(0xfa, 0xfa, 0xfb)));
+                                                  QColor(0xf9, 0xf9, 0xf9)));
     const QColor windowFg = groupColor("Colors:Window", "ForegroundNormal", QColor(0x32, 0x32, 0x37));
     const QColor windowFgInactive = groupColor("Colors:Window", "ForegroundInactive", windowFg);
     const QColor viewBg = groupColor("Colors:View", "BackgroundNormal", QColor(0xff, 0xff, 0xff));
     const QColor viewFg = groupColor("Colors:View", "ForegroundNormal", windowFg);
     const QColor viewFgInactive = groupColor("Colors:View", "ForegroundInactive", windowFgInactive);
-    const QColor buttonBg = groupColor("Colors:Button", "BackgroundNormal", QColor(0xef, 0xef, 0xf0));
+    const QColor buttonBg = groupColor("Colors:Button", "BackgroundNormal", QColor(0xfd, 0xfd, 0xfd));
     const QColor buttonFg = groupColor("Colors:Button", "ForegroundNormal", windowFg);
     const QColor buttonFgInactive = groupColor("Colors:Button", "ForegroundInactive", windowFgInactive);
     const QColor selectionBg = groupColor("Colors:Selection", "BackgroundNormal", QColor(0x35, 0x84, 0xe4));

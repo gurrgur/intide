@@ -303,7 +303,7 @@ int main(int argc, char **argv)
 
     // A missing kdeglobals must not crash, and intide's light default returns.
     QFile::remove(path);
-    CHECK(waitFor([&] { return app.palette().color(QPalette::Window) == QColor(250, 250, 251); }));
+    CHECK(waitFor([&] { return app.palette().color(QPalette::Window) == QColor(249, 249, 249); }));
     return 0;
 #undef CHECK
 }
