@@ -79,7 +79,37 @@ public:
             painter->restore();
             return;
         }
+        const auto *item = checkableItem(option);
+        if (element == CE_ItemViewItem && item) {
+            drawCheckableItem(*item, painter, widget);
+            return;
+        }
         QProxyStyle::drawControl(element, option, painter, widget);
+    }
+
+    QRect subElementRect(SubElement element, const QStyleOption *option, const QWidget *widget) const override
+    {
+        if (const auto *item = checkableItem(option)) {
+            if (element == SE_ItemViewItemCheckIndicator)
+                return itemCheckRect(*item);
+            if (element == SE_ItemViewItemDecoration || element == SE_ItemViewItemText) {
+                const auto content = itemBesideCheck(*item, widget);
+                return QProxyStyle::subElementRect(element, &content, widget);
+            }
+        }
+        return QProxyStyle::subElementRect(element, option, widget);
+    }
+
+    QSize sizeFromContents(ContentsType type, const QStyleOption *option, const QSize &size,
+                           const QWidget *widget) const override
+    {
+        const auto *item = checkableItem(option);
+        if (type != CT_ItemViewItem || !item)
+            return QProxyStyle::sizeFromContents(type, option, size, widget);
+        const auto content = itemBesideCheck(*item, widget);
+        QSize result = QProxyStyle::sizeFromContents(type, &content, size, widget);
+        result.rwidth() += itemCheckIndent(*item, widget);
+        return result;
     }
 
     void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter,
@@ -104,6 +134,79 @@ public:
     }
 
 private:
+    // Union gives the checkbox of a list item an empty rectangle and paints it
+    // from the middle of its space. It cannot be clicked and covers the icon.
+    // Lay such items out here: the checkbox, then the item as if it had none.
+    static constexpr int ItemCheckSize = 16;
+    static constexpr int ItemCheckSpacing = 8;
+
+    static const QStyleOptionViewItem *checkableItem(const QStyleOption *option)
+    {
+        const auto *item = qstyleoption_cast<const QStyleOptionViewItem *>(option);
+        return item && item->features & QStyleOptionViewItem::HasCheckIndicator &&
+                (item->decorationPosition == QStyleOptionViewItem::Left ||
+                 item->decorationPosition == QStyleOptionViewItem::Right) ? item : nullptr;
+    }
+
+    static QRect itemCheckRect(const QStyleOptionViewItem &item)
+    {
+        const QRect rect(item.rect.x() + ItemCheckSpacing, item.rect.y() + (item.rect.height() - ItemCheckSize) / 2,
+                         ItemCheckSize, ItemCheckSize);
+        return visualRect(item.direction, item.rect, rect);
+    }
+
+    // How far the icon or text has to move to follow the checkbox.
+    int itemCheckIndent(const QStyleOptionViewItem &item, const QWidget *widget) const
+    {
+        QStyleOptionViewItem plain(item);
+        plain.features &= ~QStyleOptionViewItem::HasCheckIndicator;
+        plain.direction = Qt::LeftToRight;
+        plain.rect = QRect(0, 0, 1000, 100);
+        const bool iconFirst = item.features & QStyleOptionViewItem::HasDecoration &&
+            item.decorationPosition == QStyleOptionViewItem::Left;
+        const QRect first = QProxyStyle::subElementRect(iconFirst ? SE_ItemViewItemDecoration : SE_ItemViewItemText,
+                                                        &plain, widget);
+        return qMax(0, ItemCheckSpacing + ItemCheckSize + ItemCheckSpacing - first.x());
+    }
+
+    QStyleOptionViewItem itemBesideCheck(const QStyleOptionViewItem &item, const QWidget *widget) const
+    {
+        QStyleOptionViewItem content(item);
+        content.features &= ~QStyleOptionViewItem::HasCheckIndicator;
+        const int indent = itemCheckIndent(item, widget);
+        if (item.rect.width() > indent) {
+            const bool rightToLeft = item.direction == Qt::RightToLeft;
+            content.rect.adjust(rightToLeft ? 0 : indent, 0, rightToLeft ? -indent : 0, 0);
+        }
+        return content;
+    }
+
+    void drawCheckableItem(const QStyleOptionViewItem &item, QPainter *painter, const QWidget *widget) const
+    {
+        QStyleOptionViewItem row(item);
+        row.features &= ~(QStyleOptionViewItem::HasCheckIndicator | QStyleOptionViewItem::HasDecoration |
+                          QStyleOptionViewItem::HasDisplay);
+        row.text.clear();
+        row.icon = QIcon();
+        QProxyStyle::drawControl(CE_ItemViewItem, &row, painter, widget);
+
+        // The row has its background and focus frame already.
+        QStyleOptionViewItem content = itemBesideCheck(item, widget);
+        content.features &= ~QStyleOptionViewItem::Alternate;
+        content.state &= ~(State_Selected | State_MouseOver | State_HasFocus);
+        content.backgroundBrush = Qt::NoBrush;
+        QProxyStyle::drawControl(CE_ItemViewItem, &content, painter, widget);
+
+        QStyleOptionButton check;
+        check.rect = itemCheckRect(item);
+        check.direction = item.direction;
+        check.palette = item.palette;
+        check.state = item.state & (State_Enabled | State_Active);
+        check.state |= item.checkState == Qt::Checked ? State_On
+            : item.checkState == Qt::Unchecked ? State_Off : State_NoChange;
+        QProxyStyle::drawPrimitive(PE_IndicatorCheckBox, &check, painter, widget);
+    }
+
     void drawSpinButton(SubControl button, const QIcon &icon, const QStyleOptionSpinBox &option, QPainter *painter,
                         const QWidget *widget) const
     {

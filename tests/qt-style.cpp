@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <QApplication>
+#include <QListWidget>
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QPaintEvent>
@@ -64,6 +65,39 @@ static bool headerFollowsFocus()
     return repaintsOnFocusChange(*menuBar) && repaintsOnFocusChange(*toolBar);
 }
 
+// Union gives a list item's checkbox no size: it could not be clicked and
+// covered the icon.
+static bool listCheckBoxesHaveRoom()
+{
+    QListWidget list;
+    QPixmap pixmap(16, 16);
+    pixmap.fill(Qt::red);
+    QStyleOptionViewItem item;
+    item.initFrom(&list);
+    item.widget = &list;
+    item.rect = QRect(0, 0, 200, 28);
+    item.decorationSize = pixmap.size();
+    item.icon = pixmap;
+    item.text = QStringLiteral("Item");
+    item.checkState = Qt::Checked;
+    item.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::HasDecoration;
+    const auto rect = [&](QStyle::SubElement element) {
+        return list.style()->subElementRect(element, &item, &list);
+    };
+    const auto width = [&] {
+        return list.style()->sizeFromContents(QStyle::CT_ItemViewItem, &item, QSize(), &list).width();
+    };
+    const auto plainText = rect(QStyle::SE_ItemViewItemText);
+    const auto plainWidth = width();
+    item.features |= QStyleOptionViewItem::HasCheckIndicator;
+    const auto check = rect(QStyle::SE_ItemViewItemCheckIndicator);
+    const auto icon = rect(QStyle::SE_ItemViewItemDecoration);
+    const auto text = rect(QStyle::SE_ItemViewItemText);
+    return check.width() >= 16 && check.height() >= 16 && item.rect.contains(check) &&
+        check.right() < icon.left() && icon.right() < text.left() &&
+        width() - plainWidth == text.left() - plainText.left();
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -79,7 +113,7 @@ int main(int argc, char **argv)
         return 1;
     app.setStyle(style);
 
-    if (!headerFollowsFocus())
+    if (!headerFollowsFocus() || !listCheckBoxesHaveRoom())
         return 1;
 
     QTabWidget tabs;
