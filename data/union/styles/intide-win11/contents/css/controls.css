@@ -76,7 +76,7 @@ combobox.flat {
 
     &:hovered,
     &.menu-open { background-color: var(--hover); }
-    &:checked { background-color: var(--hover); border-color: var(--divider); }
+    &:checked { background-color: var(--hover); }
     &:pressed { background-color: var(--pressed); }
 
     &:visual-focus {
@@ -106,13 +106,18 @@ combobox.flat {
     [colorset="complementary"] & {
         color: var(--complementary-text);
         &:hovered,
-        &:checked { background-color: var(--complementary-hover); border-color: transparent; }
+        &:checked { background-color: var(--complementary-hover); }
         &:pressed { background-color: var(--complementary-pressed); }
         &:disabled { color: var(--complementary-text-disabled); }
     }
 }
 
-toolbutton { padding: 4px 6px 4px 6px; }
+toolbutton {
+    padding: 4px 6px 4px 6px;
+
+    /* Qt Widgets leaves the arrow's half out when it pads the icon. */
+    &[display="icon-only"].with-menu-button { padding: 4px 4px 4px 10px; }
+}
 
 toolbutton.raised {
     border-color: var(--stroke);
@@ -135,7 +140,8 @@ toolbar toolbutton,
 applicationheader toolbutton {
     /* KDE's toolbars reserve 22px for their icons. */
     padding: 2px 6px 2px 6px;
-    &[display="icon-only"] { padding: 2px 4px 2px 4px; }
+    &[display="icon-only"],
+    &[display="icon-only"].with-menu-button { padding: 2px 4px 2px 4px; }
 
     &:hovered,
     &.menu-open { background-color: var(--header-hover); }
@@ -169,16 +175,8 @@ delaybutton {
 
     &.with-menu > indicator { layout-alignment: content end center 0; }
 
-    &.with-menu-button > indicator {
-        layout-alignment: content end fill 0;
-        border-top-right-radius: var(--radius);
-        border-bottom-right-radius: var(--radius);
-
-        &:hovered { background-color: var(--hover); }
-        &:pressed { background-color: var(--pressed); }
-    }
-
-    &.with-menu-button.menu-open > indicator { background-color: var(--pressed); }
+    /* No fill of its own: the button's covers both halves. */
+    &.with-menu-button > indicator { layout-alignment: content end fill 0; }
 
     &[display="icon-only"].with-menu > indicator { visibility: hidden; }
 
