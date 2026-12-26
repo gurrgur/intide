@@ -39,6 +39,7 @@ toolbar {
     [colorset="complementary"] & {
         background-color: var(--complementary);
         color: var(--complementary-text);
+        .inactive & { background-color: var(--complementary); }
     }
 
     & > separator {
@@ -284,6 +285,7 @@ scrollbar {
 
     &.noninteractive {
         width: 8px;
+        height: 8px;
         padding: 2px;
         & > handle { inset: 2px; }
     }

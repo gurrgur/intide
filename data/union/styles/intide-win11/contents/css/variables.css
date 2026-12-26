@@ -63,6 +63,8 @@
     --header-hover: mix(var(--header), var(--header-text), 0.09);
     --header-checked: mix(var(--header), var(--header-text), 0.13);
     --header-pressed: mix(var(--header), var(--header-text), 0.17);
+    --complementary-hover: mix(var(--complementary), var(--complementary-text), 0.12);
+    --complementary-pressed: mix(var(--complementary), var(--complementary-text), 0.20);
     --view-hover: mix(var(--view), var(--view-text), 0.05);
     --view-selected: mix(var(--view), var(--view-text), 0.11);
     --view-pressed: mix(var(--view), var(--view-text), 0.14);
@@ -77,7 +79,7 @@
     --thumb-pressed: mix(var(--view), var(--view-text), 0.79);
 
     /* Secondary text */
-    --window-text-dim: mix(var(--window-text), var(--window), 0.43);
+    --window-text-dim: mix(var(--window-text), var(--window), 0.30);
     --view-text-dim: mix(var(--view-text), var(--view), 0.30);
 
     /* Settings that differ from their default */

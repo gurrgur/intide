@@ -105,6 +105,9 @@ combobox.flat {
     &[colorset="complementary"],
     [colorset="complementary"] & {
         color: var(--complementary-text);
+        &:hovered,
+        &:checked { background-color: var(--complementary-hover); border-color: transparent; }
+        &:pressed { background-color: var(--complementary-pressed); }
         &:disabled { color: var(--complementary-text-disabled); }
     }
 }
@@ -138,6 +141,14 @@ applicationheader toolbutton {
     &.menu-open { background-color: var(--header-hover); }
     &:checked { background-color: var(--header-checked); }
     &:pressed { background-color: var(--header-pressed); }
+
+    &[colorset="complementary"],
+    [colorset="complementary"] & {
+        &:hovered,
+        &:checked { background-color: var(--complementary-hover); }
+        &:pressed { background-color: var(--complementary-pressed); }
+    }
+
     &:disabled { background-color: transparent; }
 }
 
