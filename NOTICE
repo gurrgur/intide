@@ -21,10 +21,13 @@ labwc/LICENSE.wayfire.
 
 Qt style
 --------
-data/union/styles/intide-win11 (MIT) is a style for KDE Union. Its selectors
-follow the element structure of Union's Breeze stylesheet (BSD-2-Clause, Arjen
-Hiemstra and contributors), which it neither includes nor imports. Union is not
-vendored here and keeps its own licenses.
+data/union/styles/intide-win11 is a style for KDE Union. Its stylesheets do not
+import Union's Breeze stylesheet, but many of their selectors and some of their
+rules derive from it.
+Copyright (c) 2025-2026 Arjen Hiemstra, Akseli Lahtinen and Niccolò Venerandi.
+BSD-2-Clause licensed; the full text is kept in
+data/union/styles/intide-win11/LICENSE.breeze. Intide's own parts are MIT
+licensed. Union is not vendored here and keeps its own licenses.
 
 Trademarks
 ----------
