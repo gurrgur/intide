@@ -117,6 +117,11 @@ public:
     void drawComplexControl(ComplexControl control, const QStyleOptionComplex *option, QPainter *painter,
                             const QWidget *widget) const override
     {
+        const auto *comboBox = qstyleoption_cast<const QStyleOptionComboBox *>(option);
+        if (control == CC_ComboBox && comboBox) {
+            drawComboBox(*comboBox, painter, widget);
+            return;
+        }
         // Union draws a spin box's arrows itself, as hairlines as wide as the
         // buttons, whatever the stylesheet says. Draw the chevrons of the other
         // controls in their place.
@@ -139,6 +144,8 @@ public:
     }
 
 private:
+    static constexpr int ComboArrowSize = 16;
+
     // Union gives the checkbox of a list item an empty rectangle and paints it
     // from the middle of its space. It cannot be clicked and covers the icon.
     // Lay such items out here: the checkbox, then the item as if it had none.
@@ -215,6 +222,32 @@ private:
         check.state |= item.checkState == Qt::Checked ? State_On
             : item.checkState == Qt::Unchecked ? State_Off : State_NoChange;
         QProxyStyle::drawPrimitive(PE_IndicatorCheckBox, &check, painter, widget);
+    }
+
+    // Union leaves the spacing on both sides of a combo box's arrow, which moves
+    // it away from the edge. Qt Quick has it only between text and arrow. Paint
+    // the plain area around the arrow that much further to the right.
+    void drawComboBox(const QStyleOptionComboBox &option, QPainter *painter, const QWidget *widget) const
+    {
+        // Union mirrors the arrow's rectangle, but not what it paints.
+        QStyleOptionComboBox unmirrored(option);
+        unmirrored.direction = Qt::LeftToRight;
+        const QRect space = proxy()->subControlRect(CC_ComboBox, &unmirrored, SC_ComboBoxArrow, widget);
+        const int spacing = (space.width() - ComboArrowSize) / 2;
+        // In a very narrow box the left border would move into view.
+        if (spacing <= 0 || space.left() - spacing <= option.rect.left() + 1) {
+            QProxyStyle::drawComplexControl(CC_ComboBox, &option, painter, widget);
+            return;
+        }
+        painter->save();
+        painter->setClipRegion(QRegion(option.rect) - space, Qt::IntersectClip);
+        QProxyStyle::drawComplexControl(CC_ComboBox, &option, painter, widget);
+        painter->restore();
+        painter->save();
+        painter->setClipRect(space, Qt::IntersectClip);
+        painter->translate(spacing, 0);
+        QProxyStyle::drawComplexControl(CC_ComboBox, &option, painter, widget);
+        painter->restore();
     }
 
     void drawSpinButton(SubControl button, const QIcon &icon, const QStyleOptionSpinBox &option, QPainter *painter,

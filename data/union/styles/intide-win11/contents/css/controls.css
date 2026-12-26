@@ -193,7 +193,8 @@ delaybutton {
 }
 
 combobox {
-    padding: 4px 8px 4px 8px;
+    /* The arrow's icon has 4px of its own beside the chevron. */
+    padding: 4px 4px 4px 8px;
     layout-alignment: content fill center 0;
     icon-alignment: content start center 0;
     text-alignment: content fill center 0;
@@ -257,7 +258,7 @@ combobox.flat.editable {
 
 combobox.editable,
 combobox.flat.editable {
-    padding: 5px 8px 5px 8px;
+    padding: 5px 4px 5px 8px;
     text-elide: none;
 }
 

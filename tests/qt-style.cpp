@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <QAbstractScrollArea>
 #include <QApplication>
+#include <QComboBox>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMenuBar>
@@ -164,6 +165,33 @@ static bool fileViewFillsScrollBarStrip()
         !stripMatches(panel, Qt::white);
 }
 
+// The spacing beside a combo box's arrow is all on the side of the text.
+static bool comboBoxArrowIsAtTheEnd(QStyle *plainUnion)
+{
+    QComboBox box;
+    box.resize(200, box.sizeHint().height());
+    box.show();
+    QApplication::processEvents();
+    QStyleOptionComboBox option;
+    option.initFrom(&box);
+    option.subControls = QStyle::SC_All;
+    const QRect space = box.style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxArrow, &box);
+    const QRect start(space.topLeft(), QSize(space.width() - 16, space.height()));
+    const QRect end(space.right() - 15, space.top(), 16, space.height());
+    const auto hasInk = [&box](const QRect &area) {
+        const auto image = box.grab(area).toImage();
+        for (int x = 0; x < image.width(); ++x)
+            for (int y = 0; y < image.height(); ++y)
+                if (image.pixel(x, y) != image.pixel(0, 0))
+                    return true;
+        return false;
+    };
+    const bool atTheEnd = space.width() > 16 && !hasInk(start) && hasInk(end);
+    // Union draws no arrow at all without a platform theme that has icons.
+    box.setStyle(plainUnion);
+    return atTheEnd || !hasInk(space);
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -179,7 +207,8 @@ int main(int argc, char **argv)
         return 1;
     app.setStyle(style);
 
-    if (!headerFollowsFocus() || !listCheckBoxesHaveRoom() || !fileViewFillsScrollBarStrip())
+    if (!headerFollowsFocus() || !listCheckBoxesHaveRoom() || !fileViewFillsScrollBarStrip() ||
+        !comboBoxArrowIsAtTheEnd(QStyleFactory::create(QStringLiteral("union"))))
         return 1;
 
     QTabWidget tabs;
