@@ -24,6 +24,12 @@ public:
         QProxyStyle::polish(widget);
         if (isHeaderBar(widget))
             widget->installEventFilter(this);
+        if (isFileView(widget)) {
+            // Dolphin leaves the strip around its file view's scrollbars in
+            // the window color.
+            widget->setBackgroundRole(QPalette::Base);
+            widget->setAutoFillBackground(true);
+        }
         auto *bar = qobject_cast<QTabBar *>(widget);
         const auto *tabs = bar ? qobject_cast<const QTabWidget *>(bar->parentWidget()) : nullptr;
         if (tabs && tabs->documentMode() &&
@@ -37,6 +43,10 @@ public:
     {
         if (isHeaderBar(widget))
             widget->removeEventFilter(this);
+        if (isFileView(widget)) {
+            widget->setBackgroundRole(QPalette::NoRole);
+            widget->setAutoFillBackground(false);
+        }
         QProxyStyle::unpolish(widget);
     }
 
@@ -74,6 +84,11 @@ private:
     static bool isHeaderBar(const QWidget *widget)
     {
         return qobject_cast<const QToolBar *>(widget) || qobject_cast<const QMenuBar *>(widget);
+    }
+
+    static bool isFileView(const QWidget *widget)
+    {
+        return widget->inherits("KItemListContainer");
     }
 };
 
