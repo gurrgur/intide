@@ -177,19 +177,8 @@ tableviewdelegate {
     /* All that Qt Widgets tells about the current item, after a click as well */
     &:active-focus { border: 1px solid var(--current); }
 
-    &:highlighted:active-focus {
-        border: none;
-        background-color: var(--current-selected);
-    }
-
-    /* Only one cell of a row is current: a fill would make the row patchy. */
-    &[position="invalid"]:highlighted:active-focus,
-    &[position="beginning"]:highlighted:active-focus,
-    &[position="middle"]:highlighted:active-focus,
-    &[position="end"]:highlighted:active-focus {
-        border: 1px solid var(--current-cell);
-        background-color: var(--view-selected);
-    }
+    /* The fill is enough. */
+    &:highlighted:active-focus { border: none; }
 
     &:visual-focus,
     &:highlighted:visual-focus {
@@ -204,24 +193,20 @@ tableviewdelegate {
 }
 
 /*
- * Cells in Qt Quick, which have no position. The current one counts as focused
- * even while its table is disabled.
+ * Tables show which cell of the selection takes the keyboard. In Qt Quick one
+ * does even while the table is disabled.
  */
+itemviewitem.inside-table,
 itemdelegate.inside-table,
+tableviewdelegate {
+    &:highlighted:active-focus { border: 1px solid var(--current-cell); }
+    &:highlighted:visual-focus { border: 1px solid var(--accent); }
+    &:highlighted:active-focus:disabled { border: none; }
+}
+
 treeviewdelegate,
 tableviewdelegate {
-    &:highlighted:active-focus {
-        border: 1px solid var(--current-cell);
-        background-color: var(--view-selected);
-    }
-
-    &:highlighted:visual-focus,
     &.editing:highlighted:active-focus { border: 1px solid var(--accent); }
-
-    &:highlighted:active-focus:disabled {
-        border: none;
-        background-color: transparent;
-    }
 }
 
 /* Files in Dolphin */
@@ -229,17 +214,21 @@ graphicsview itemviewitem {
     inset: 1px;
 
     &:highlighted {
+        border: 1px solid var(--file-selected-stroke);
         background-color: var(--file-selected);
 
         &.inactive,
-        .inactive & { background-color: var(--view-selected); }
+        .inactive & {
+            border-color: var(--file-selected-stroke-inactive);
+            background-color: var(--view-selected);
+        }
     }
 }
 
 /*
  * Dolphin draws this on the current file, selected or not, even before a key
  * is pressed: keep it quiet, but visible enough to follow with the keyboard.
- * It lies above the selection and below the icon and name.
+ * Selected files all look the same.
  */
 graphicsview focusframe {
     inset: 1px;
@@ -247,10 +236,7 @@ graphicsview focusframe {
     border-radius: var(--radius);
     background-color: transparent;
 
-    &:highlighted {
-        border: none;
-        background-color: var(--file-current-selected);
-    }
+    &:highlighted { border: none; }
 }
 
 headerviewdelegate {
