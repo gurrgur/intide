@@ -126,7 +126,8 @@ toolbutton.raised {
 
     &:hovered { background-color: var(--button-hover); }
     &:checked { background-color: var(--button-checked); }
-    &:pressed { background-color: var(--button-pressed); }
+    &:pressed,
+    &.menu-open { background-color: var(--button-pressed); }
     &:visual-focus { border: 1px solid var(--accent); }
 
     &:disabled {
