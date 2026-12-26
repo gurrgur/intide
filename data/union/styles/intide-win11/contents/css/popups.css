@@ -54,6 +54,9 @@ popup.combobox itemdelegate {
     &:hovered,
     &:highlighted { background-color: var(--hover); color: var(--window-text); }
     &:pressed { background-color: var(--pressed); }
+
+    /* The highlighted item is always the current one. */
+    &:active-focus { border: none; }
     &:visual-focus { outline: 2px solid var(--accent); }
 
     &:disabled {
