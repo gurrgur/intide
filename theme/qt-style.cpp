@@ -121,10 +121,13 @@ public:
         // buttons, whatever the stylesheet says. Draw the chevrons of the other
         // controls in their place.
         const auto *spinBox = qstyleoption_cast<const QStyleOptionSpinBox *>(option);
+        if (control != CC_SpinBox || !spinBox || spinBox->buttonSymbols != QAbstractSpinBox::UpDownArrows) {
+            QProxyStyle::drawComplexControl(control, option, painter, widget);
+            return;
+        }
         const QIcon up = QIcon::fromTheme(QStringLiteral("intide-chevron-up-symbolic"));
         const QIcon down = QIcon::fromTheme(QStringLiteral("intide-chevron-down-symbolic"));
-        if (control != CC_SpinBox || !spinBox || spinBox->buttonSymbols != QAbstractSpinBox::UpDownArrows ||
-            up.isNull() || down.isNull()) {
+        if (up.isNull() || down.isNull()) {
             QProxyStyle::drawComplexControl(control, option, painter, widget);
             return;
         }
@@ -145,14 +148,14 @@ private:
     static const QStyleOptionViewItem *checkableItem(const QStyleOption *option)
     {
         const auto *item = qstyleoption_cast<const QStyleOptionViewItem *>(option);
-        return item && item->features & QStyleOptionViewItem::HasCheckIndicator &&
-                (item->decorationPosition == QStyleOptionViewItem::Left ||
-                 item->decorationPosition == QStyleOptionViewItem::Right) ? item : nullptr;
+        return item && item->features & QStyleOptionViewItem::HasCheckIndicator ? item : nullptr;
     }
 
     static QRect itemCheckRect(const QStyleOptionViewItem &item)
     {
-        const QRect rect(item.rect.x() + ItemCheckSpacing, item.rect.y() + (item.rect.height() - ItemCheckSize) / 2,
+        // Centered in cells too narrow for the spacing.
+        const int margin = qBound(0, (item.rect.width() - ItemCheckSize) / 2, ItemCheckSpacing);
+        const QRect rect(item.rect.x() + margin, item.rect.y() + (item.rect.height() - ItemCheckSize) / 2,
                          ItemCheckSize, ItemCheckSize);
         return visualRect(item.direction, item.rect, rect);
     }
@@ -160,6 +163,10 @@ private:
     // How far the icon or text has to move to follow the checkbox.
     int itemCheckIndent(const QStyleOptionViewItem &item, const QWidget *widget) const
     {
+        // An icon above or below its text is centered with it in the space left.
+        if (item.decorationPosition == QStyleOptionViewItem::Top ||
+            item.decorationPosition == QStyleOptionViewItem::Bottom)
+            return ItemCheckSpacing + ItemCheckSize;
         QStyleOptionViewItem plain(item);
         plain.features &= ~QStyleOptionViewItem::HasCheckIndicator;
         plain.direction = Qt::LeftToRight;
@@ -175,11 +182,11 @@ private:
     {
         QStyleOptionViewItem content(item);
         content.features &= ~QStyleOptionViewItem::HasCheckIndicator;
-        const int indent = itemCheckIndent(item, widget);
-        if (item.rect.width() > indent) {
-            const bool rightToLeft = item.direction == Qt::RightToLeft;
+        const int indent = qMin(itemCheckIndent(item, widget), item.rect.width());
+        const bool rightToLeft = item.direction == Qt::RightToLeft;
+        // Without a rectangle, as in size hints, there is nothing to move.
+        if (indent > 0)
             content.rect.adjust(rightToLeft ? 0 : indent, 0, rightToLeft ? -indent : 0, 0);
-        }
         return content;
     }
 
@@ -197,7 +204,8 @@ private:
         content.features &= ~QStyleOptionViewItem::Alternate;
         content.state &= ~(State_Selected | State_MouseOver | State_HasFocus);
         content.backgroundBrush = Qt::NoBrush;
-        QProxyStyle::drawControl(CE_ItemViewItem, &content, painter, widget);
+        if (!content.rect.isEmpty())
+            QProxyStyle::drawControl(CE_ItemViewItem, &content, painter, widget);
 
         QStyleOptionButton check;
         check.rect = itemCheckRect(item);
@@ -241,7 +249,8 @@ private:
     // Dolphin's folder panel is the same class, but has the window color.
     static bool isFileView(const QWidget *widget)
     {
-        return widget && widget->inherits("KItemListContainer") && widget->parentWidget() &&
+        return qobject_cast<const QAbstractScrollArea *>(widget) && widget->inherits("KItemListContainer") &&
+            widget->parentWidget() &&
             widget->parentWidget()->inherits("DolphinView");
     }
 

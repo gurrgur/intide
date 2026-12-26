@@ -94,9 +94,23 @@ static bool listCheckBoxesHaveRoom()
     const auto check = rect(QStyle::SE_ItemViewItemCheckIndicator);
     const auto icon = rect(QStyle::SE_ItemViewItemDecoration);
     const auto text = rect(QStyle::SE_ItemViewItemText);
-    return check.width() >= 16 && check.height() >= 16 && item.rect.contains(check) &&
-        check.right() < icon.left() && icon.right() < text.left() &&
-        width() - plainWidth == text.left() - plainText.left();
+    if (check.width() < 16 || check.height() < 16 || !item.rect.contains(check) ||
+        check.right() >= icon.left() || icon.right() >= text.left() ||
+        width() - plainWidth != text.left() - plainText.left())
+        return false;
+
+    // A table column with nothing but the checkbox
+    item.rect.setWidth(20);
+    if (!item.rect.contains(rect(QStyle::SE_ItemViewItemCheckIndicator)))
+        return false;
+
+    // Icons above their text
+    item.rect = QRect(0, 0, 100, 80);
+    item.decorationPosition = QStyleOptionViewItem::Top;
+    item.decorationAlignment = Qt::AlignCenter;
+    const auto topCheck = rect(QStyle::SE_ItemViewItemCheckIndicator);
+    return topCheck.width() >= 16 && item.rect.contains(topCheck) &&
+        !topCheck.intersects(rect(QStyle::SE_ItemViewItemDecoration));
 }
 
 // Named like Dolphin's widgets, which the style recognizes by class.
@@ -132,9 +146,17 @@ static bool fileViewFillsScrollBarStrip()
         parent.resize(200, 100);
         parent.show();
         QApplication::processEvents();
-        const auto image = parent.grab().toImage();
-        const int y = image.height() / 2;
-        return image.pixel(image.width() - 2, y) == image.pixel(2, y);
+        const auto matches = [&] {
+            const auto image = parent.grab().toImage();
+            const int y = image.height() / 2;
+            return image.pixel(image.width() - 2, y) == image.pixel(2, y);
+        };
+        const bool before = matches();
+        // Dolphin changes it when the other pane becomes active.
+        palette.setColor(QPalette::Base, Qt::red);
+        container.viewport()->setPalette(palette);
+        QApplication::processEvents();
+        return before && matches();
     };
     DolphinView active, inactive;
     QWidget panel;
