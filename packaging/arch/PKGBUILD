@@ -6,7 +6,7 @@ pkgver=0.1.1
 pkgrel=1
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
-license=('MIT')
+license=('MIT' 'BSD-2-Clause')
 depends=('labwc-intide>=0.20.2-78' 'python' 'python-gobject' 'gtk3' 'gtk4' 'gtk4-layer-shell' 'libadwaita'
          'libnm' 'networkmanager' 'bluez' 'upower' 'wireplumber' 'pipewire'
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
