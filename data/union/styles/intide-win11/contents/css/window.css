@@ -1,0 +1,320 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Windows and the areas in them: bars, frames, docks, dividers, scrollbars. */
+
+* {
+    icon-size: var(--icon);
+}
+
+applicationwindow,
+page,
+pane,
+widget {
+    background-color: var(--window);
+    color: var(--window-text);
+}
+
+pane { padding: 8px; }
+
+toolbar {
+    height: var(--bar-height);
+    padding: 5px 6px 5px 6px;
+    background-color: var(--window);
+    color: var(--window-text);
+
+    &.footer { border-top: 1px solid var(--divider); }
+
+    &.header,
+    &[colorset="header"],
+    [colorset="header"] & {
+        background-color: var(--header);
+        .inactive & { background-color: var(--header-inactive); }
+    }
+
+    &.header { border-bottom: 1px solid var(--divider); }
+
+    &.header[colorset="window"] { background-color: var(--window); }
+
+    &[colorset="complementary"],
+    [colorset="complementary"] & {
+        background-color: var(--complementary);
+        color: var(--complementary-text);
+    }
+
+    & > separator {
+        width: 1px;
+        height: 1px;
+        background-color: var(--divider);
+    }
+
+    & > handle {
+        width: 4px;
+        height: 4px;
+        border-left: 1px solid var(--divider);
+        border-right: 1px solid var(--divider);
+    }
+}
+
+toolseparator {
+    background-color: var(--divider);
+
+    &.horizontal {
+        width: var(--control-height);
+        height: 1px;
+        inset: 0px 4px 0px 4px;
+    }
+
+    &.vertical {
+        width: 1px;
+        height: var(--control-height);
+        inset: 4px 0px 4px 0px;
+    }
+}
+
+menubar {
+    background-color: var(--header);
+    .inactive & { background-color: var(--header-inactive); }
+}
+
+menubaritem {
+    width: 16px;
+    height: 24px;
+    padding: 4px 8px 4px 8px;
+    border-radius: var(--radius);
+    color: var(--header-text);
+    text-alignment-horizontal: center;
+    text-alignment-vertical: center;
+
+    &:hovered,
+    &:highlighted { background-color: var(--header-hover); }
+    &:pressed { background-color: var(--header-pressed); }
+    &:disabled {
+        background-color: transparent;
+        color: var(--header-text-disabled);
+    }
+}
+
+statusbar {
+    background-color: var(--window);
+    border-top: 1px solid var(--divider);
+}
+
+/* Frames */
+frame,
+framemenu,
+framewindow,
+groupbox {
+    padding: 8px;
+    border: 1px solid var(--divider);
+    border-radius: var(--radius);
+}
+
+groupbox {
+    width: 200px;
+    spacing: 4px;
+    background-color: var(--window);
+    color: var(--window-text);
+    icon-alignment: content start start 0;
+    text-alignment: content start start 1;
+
+    & > header { color: var(--window-text); }
+}
+
+panel.flat,
+groupbox.flat {
+    background-color: transparent;
+    border: none;
+}
+
+frame,
+listview,
+treeview,
+tableview,
+columnview,
+scrollview,
+textfield,
+textarea {
+    &[shape="no-frame"] { border: none; }
+
+    &[shape="panel"],
+    &[shape="box"] {
+        border: 1px solid var(--divider);
+        border-radius: var(--radius);
+        background-color: var(--view);
+    }
+
+    &[shape="vertical-line"],
+    &[shape="horizontal-line"] {
+        padding: 0px;
+        inset: 1px;
+        border: none;
+        border-radius: 0px;
+        background-color: var(--divider);
+    }
+
+    &[shape="vertical-line"] { width: 1px; }
+    &[shape="horizontal-line"] { height: 1px; }
+
+    &:visual-focus { border: 1px solid var(--accent); }
+
+    /* Apps ask for a line on the side that meets another area */
+    &.dock-left,
+    &.dock-right,
+    &.dock-top,
+    &.dock-bottom,
+    &.left-edge,
+    &.right-edge,
+    &.top-edge,
+    &.bottom-edge {
+        border: none;
+        border-radius: 0px;
+    }
+
+    &.left-edge { border-left: 1px solid var(--divider); }
+    &.right-edge { border-right: 1px solid var(--divider); }
+    &.top-edge { border-top: 1px solid var(--divider); }
+    &.bottom-edge { border-bottom: 1px solid var(--divider); }
+}
+
+scrollview {
+    &.vertical-scroll { padding-right: 14px; }
+    &.horizontal-scroll { padding-bottom: 14px; }
+
+    &.framed-background {
+        background-color: var(--view);
+        border: 1px solid var(--divider);
+        border-radius: var(--radius);
+    }
+}
+
+splitter {
+    width: 1px;
+    background-color: var(--divider);
+}
+
+splitview {
+    & handle {
+        width: 1px;
+        height: 1px;
+        background-color: var(--divider);
+    }
+
+    /* Room to grab the line */
+    &.horizontal handle { margin-left: 6px; margin-right: 6px; }
+    &.vertical handle { margin-top: 6px; margin-bottom: 6px; }
+}
+
+dockwidget {
+    width: 16px;
+    height: 16px;
+    padding: 6px;
+    background-color: var(--window);
+    color: var(--window-text);
+    icon-alignment: content start center 0;
+    text-alignment: content start center 1;
+
+    floatbutton,
+    closebutton {
+        width: 16px;
+        height: 16px;
+    }
+
+    floatbutton {
+        layout-alignment: content end center 0;
+        icon-name: "window-restore";
+    }
+
+    closebutton {
+        layout-alignment: content end center 1;
+        icon-name: "intide-close-symbolic";
+    }
+}
+
+/* Windows inside a window (QMdiArea) */
+titlebar {
+    width: 16px;
+    height: 16px;
+    background-color: var(--header);
+    color: var(--header-text);
+    icon-alignment: content start fill 0;
+    text-alignment: content center fill 1;
+
+    systemmenu,
+    minimizebutton,
+    maximizebutton,
+    closebutton,
+    normalbutton,
+    shadebutton,
+    helpbutton {
+        width: 16px;
+        height: 16px;
+    }
+
+    systemmenu { layout-alignment: content start fill 0; icon-name: "application-menu-symbolic"; }
+    normalbutton { layout-alignment: content start fill 1; }
+    shadebutton { layout-alignment: content start fill 2; icon-name: "window-shade-symbolic"; }
+    helpbutton { layout-alignment: content start fill -1; icon-name: "help-contextual-symbolic"; }
+    minimizebutton { layout-alignment: content end fill 0; icon-name: "window-minimize-symbolic"; }
+    maximizebutton { layout-alignment: content end fill 1; icon-name: "window-maximize-symbolic"; }
+    closebutton { layout-alignment: content end fill 2; icon-name: "window-close-symbolic"; }
+
+    &.maximized maximizebutton { icon-name: "window-restore-symbolic"; }
+    &.minimized minimizebutton { icon-name: "empty"; }
+}
+
+/*
+ * A thin thumb in a wider strip. Inset the paint: the strip is what the mouse
+ * can grab. Qt Quick ignores the inset of a handle, and pads the bar instead.
+ */
+scrollbar {
+    width: 14px;
+    height: 14px;
+    padding: 5px;
+    background-color: transparent;
+
+    & > handle {
+        inset: 5px;
+        border-radius: 2px;
+        background-color: var(--thumb);
+
+        &:hovered { background-color: var(--thumb-hover); }
+        &:pressed { background-color: var(--thumb-pressed); }
+        &:disabled { background-color: var(--track); }
+    }
+
+    &.noninteractive {
+        width: 8px;
+        padding: 2px;
+        & > handle { inset: 2px; }
+    }
+}
+
+scrollareacorner {
+    background-color: var(--window);
+    color: var(--window-text);
+}
+
+rubberband {
+    background-color: modify-color(var(--accent) set-alpha 0.2);
+    border: 1px solid var(--accent);
+}
+
+/*
+ * Intide's own icons are gray: apps without KDE's icon loader draw them as they
+ * are, in light and dark mode; the others give them the text color.
+ */
+
+/* Arrows that apps and Qt draw on their own, such as in Dolphin's path bar */
+indicatorarrowup { icon-name: "intide-chevron-up-symbolic"; color: var(--window-text); }
+indicatorarrowdown { icon-name: "intide-chevron-down-symbolic"; color: var(--window-text); }
+indicatorarrowleft { icon-name: "intide-chevron-left-symbolic"; color: var(--window-text); }
+indicatorarrowright { icon-name: "intide-chevron-right-symbolic"; color: var(--window-text); }
+indicatorbuttondropdown { icon-name: "intide-chevron-down-symbolic"; color: var(--window-text); }
+
+/* Qt's pixel metrics: only the width counts */
+smalliconsize { width: 16px; }
+listviewiconsize { width: 22px; }
+iconviewiconsize { width: 32px; }
+largeiconsize,
+messageboxiconsize { width: 48px; }
+textcursorwidth { width: 1px; }

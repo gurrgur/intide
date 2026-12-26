@@ -1,0 +1,184 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Elements of Kirigami and other Qt Quick apps. */
+
+applicationheader {
+    background-color: var(--header);
+    color: var(--header-text);
+
+    &.with-separator { border-bottom: 1px solid var(--divider); }
+
+    .inactive & {
+        background-color: var(--header-inactive);
+        color: var(--header-inactive-text);
+    }
+
+    &[colorset="window"] {
+        background-color: var(--window);
+        color: var(--window-text);
+    }
+}
+
+drawer,
+overlaydrawer {
+    background-color: var(--view);
+    color: var(--view-text);
+
+    &.modal,
+    &[colorset="window"] {
+        background-color: var(--window);
+        color: var(--window-text);
+    }
+}
+
+card {
+    border: 1px solid var(--stroke);
+    border-radius: var(--popup-radius);
+    background-color: var(--view);
+    color: var(--view-text);
+
+    &:hovered { background-color: var(--view-hover); }
+    &:pressed { background-color: var(--view-pressed); }
+    &:disabled { color: var(--view-text-disabled); }
+}
+
+chip {
+    width: 24px;
+    height: 24px;
+    padding: 4px 8px 4px 8px;
+    spacing: 4px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    background-color: var(--button);
+    color: var(--button-text);
+    layout-alignment: content fill fill 0;
+    icon-alignment: content start center 0;
+    text-alignment: content fill center 0;
+
+    &:hovered { background-color: var(--button-hover); }
+    &:pressed { background-color: var(--button-pressed); }
+
+    & > .indicator {
+        width: 16px;
+        height: 16px;
+        layout-alignment: item end center 0;
+        icon-name: "edit-delete-remove";
+    }
+}
+
+heading {
+    color: var(--window-text);
+
+    &.primary { font-weight: 600; }
+    &.secondary { color: var(--window-text-dim); }
+    &.level-1 { font-size: 135%; }
+    &.level-2 { font-size: 120%; }
+    &.level-3 { font-size: 115%; }
+    &.level-4 { font-size: 110%; }
+}
+
+inlinemessage {
+    padding: 6px 8px 6px 8px;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background-color: mix(var(--window), var(--accent), 0.12);
+    color: var(--window-text);
+
+    &[type="positive"] {
+        border: 1px solid var(--positive);
+        background-color: mix(var(--window), var(--positive), 0.12);
+    }
+
+    &[type="warning"] {
+        border: 1px solid var(--neutral);
+        background-color: mix(var(--window), var(--neutral), 0.12);
+    }
+
+    &[type="error"] {
+        border: 1px solid var(--negative);
+        background-color: mix(var(--window), var(--negative), 0.12);
+    }
+
+    /* Across the whole window, with a line on the side of the page */
+    &[position="header"],
+    &[position="footer"] {
+        border-left: none;
+        border-right: none;
+        border-radius: 0px;
+    }
+
+    &[position="header"] { border-top: none; }
+    &[position="footer"] { border-bottom: none; }
+}
+
+navigationtabbar {
+    background-color: var(--window);
+    &.header { border-bottom: 1px solid var(--divider); }
+    &.footer { border-top: 1px solid var(--divider); }
+}
+
+navigationtabbutton {
+    height: 48px;
+    padding: 4px;
+    inset: 4px;
+    spacing: 4px;
+    border-radius: var(--radius);
+    color: var(--window-text);
+    icon-size: 22px;
+    layout-alignment: content fill fill 0;
+    icon-alignment-horizontal: start;
+    text-alignment-horizontal: start;
+
+    &:hovered { background-color: var(--hover); }
+    &:checked { background-color: var(--view-selected); }
+    &:pressed { background-color: var(--pressed); }
+    &:disabled { color: var(--window-text-disabled); }
+
+    &[display="text-beside-icon"] {
+        height: 0px;
+        padding: 10px 12px 10px 12px;
+        spacing: 12px;
+        icon-size: var(--icon);
+    }
+
+    &[display="text-under-icon"] {
+        icon-alignment: content center stack-center 0;
+        text-alignment: content center stack-center 1;
+    }
+}
+
+pageindicator { spacing: 4px; }
+
+pageindicatordelegate {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background-color: var(--thumb);
+
+    &:pressed { background-color: var(--thumb-pressed); }
+    &.current { background-color: var(--window-text); }
+}
+
+monthgrid,
+dayofweekrow,
+weeknumbercolumn {
+    border: 1px solid var(--divider);
+    background-color: var(--view);
+
+    & > label {
+        color: var(--view-text);
+        text-alignment-horizontal: center;
+        text-alignment-vertical: center;
+    }
+}
+
+monthgrid label {
+    color: var(--view-text-disabled);
+    &.current-month { color: var(--view-text); }
+
+    &.today {
+        border-radius: var(--radius);
+        background-color: var(--accent);
+        color: #ffffff;
+    }
+}

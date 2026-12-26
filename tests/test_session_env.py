@@ -73,7 +73,7 @@ EMPTY=
                                       text=True, check=True).stdout.strip()
 
             self.assertEqual(run(), "<> <> <>")
-            for path in ("plugins/styles/UnionWidgetsStyle.so", "styles/breeze/contents/css/style.css",
+            for path in ("plugins/styles/UnionWidgetsStyle.so",
                          "styles/intide-win11/contents/css/style.css"):
                 file = tmp / path
                 file.parent.mkdir(parents=True, exist_ok=True)

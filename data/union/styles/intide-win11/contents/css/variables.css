@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: MIT */
+
+/*
+ * Union keeps the first definition of a variable, and drops rules that use one
+ * defined later. Define each once, before its first use.
+ *
+ * Union also reads the two-value form of padding, inset and margin the wrong
+ * way round, as horizontal and vertical. Write out all four values.
+ */
+
+:root {
+    /* Sizes. A control's height includes its padding and border. */
+    --radius: 4px;
+    --popup-radius: 8px;
+    --icon: 16px;
+    --control-height: 28px;
+    --row-height: 28px;
+    --bar-height: 36px;
+
+    /* Color scheme */
+    --accent: custom-color("kcolorscheme", "active", "selection", "background", "normal");
+    --accent-text: custom-color("kcolorscheme", "active", "selection", "foreground", "text");
+    --window: custom-color("kcolorscheme", "active", "window", "background", "normal");
+    --window-alternate: custom-color("kcolorscheme", "active", "window", "background", "alternate");
+    --window-text: custom-color("kcolorscheme", "active", "window", "foreground", "text");
+    --view: custom-color("kcolorscheme", "active", "view", "background", "normal");
+    --view-alternate: custom-color("kcolorscheme", "active", "view", "background", "alternate");
+    --view-text: custom-color("kcolorscheme", "active", "view", "foreground", "text");
+    --button: custom-color("kcolorscheme", "active", "button", "background", "normal");
+    --button-text: custom-color("kcolorscheme", "active", "button", "foreground", "text");
+    --header: custom-color("kcolorscheme", "active", "header", "background", "normal");
+    --header-text: custom-color("kcolorscheme", "active", "header", "foreground", "text");
+    --header-inactive: custom-color("kcolorscheme", "inactive", "header", "background", "normal");
+    --header-inactive-text: custom-color("kcolorscheme", "inactive", "header", "foreground", "text");
+    --complementary: custom-color("kcolorscheme", "active", "complementary", "background", "normal");
+    --complementary-text: custom-color("kcolorscheme", "active", "complementary", "foreground", "text");
+    --tooltip: custom-color("kcolorscheme", "active", "tooltip", "background", "normal");
+    --tooltip-text: custom-color("kcolorscheme", "active", "tooltip", "foreground", "text");
+    --positive: custom-color("kcolorscheme", "active", "view", "foreground", "positive");
+    --neutral: custom-color("kcolorscheme", "active", "view", "foreground", "neutral");
+    --negative: custom-color("kcolorscheme", "active", "view", "foreground", "negative");
+
+    /* Disabled */
+    --window-text-disabled: custom-color("kcolorscheme", "disabled", "window", "foreground", "text");
+    --view-text-disabled: custom-color("kcolorscheme", "disabled", "view", "foreground", "text");
+    --button-text-disabled: custom-color("kcolorscheme", "disabled", "button", "foreground", "text");
+    --header-text-disabled: custom-color("kcolorscheme", "disabled", "header", "foreground", "text");
+    --complementary-text-disabled: custom-color("kcolorscheme", "disabled", "complementary", "foreground", "text");
+    --disabled: mix(var(--window), var(--window-text), 0.04);
+    --disabled-mark: mix(var(--window), var(--window-text), 0.35);
+
+    /* Lines: between areas, around controls, around empty checkboxes */
+    --divider: mix(var(--window), var(--window-text), 0.09);
+    --stroke: mix(var(--window), var(--window-text), 0.15);
+    --stroke-strong: mix(var(--window), var(--window-text), 0.42);
+
+    /* Fills. Lists and sidebars select in gray; the accent is for files. */
+    --hover: mix(var(--window), var(--window-text), 0.08);
+    --pressed: mix(var(--window), var(--window-text), 0.15);
+    --button-hover: mix(var(--button), var(--button-text), 0.06);
+    --button-checked: mix(var(--button), var(--button-text), 0.12);
+    --button-pressed: mix(var(--button), var(--button-text), 0.18);
+    --header-hover: mix(var(--header), var(--header-text), 0.09);
+    --header-checked: mix(var(--header), var(--header-text), 0.13);
+    --header-pressed: mix(var(--header), var(--header-text), 0.17);
+    --view-hover: mix(var(--view), var(--view-text), 0.05);
+    --view-selected: mix(var(--view), var(--view-text), 0.11);
+    --view-pressed: mix(var(--view), var(--view-text), 0.14);
+
+    /* Scrollbars, sliders and progress bars */
+    --track: mix(var(--view), var(--view-text), 0.20);
+    --thumb: mix(var(--view), var(--view-text), 0.34);
+    --thumb-hover: mix(var(--view), var(--view-text), 0.65);
+    --thumb-pressed: mix(var(--view), var(--view-text), 0.79);
+
+    /* Secondary text */
+    --window-text-dim: mix(var(--window-text), var(--window), 0.43);
+    --view-text-dim: mix(var(--view-text), var(--view), 0.30);
+
+    /* Settings that differ from their default */
+    --changed: mix(var(--view), var(--neutral), 0.15);
+}

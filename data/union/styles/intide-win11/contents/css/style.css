@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Installed alongside Union's Breeze style, like Breeze's own variants. */
-@import "overrides.css";
-@import "../../../breeze/contents/css/style.css";
-@import "intide-variables.css";
+/*
+ * A complete style of its own: it imports nothing from Union's Breeze style,
+ * so every element Union knows needs a rule here.
+ */
+@import "variables.css";
+@import "window.css";
 @import "controls.css";
-@import "surfaces.css";
-@import "widgets.css";
+@import "items.css";
+@import "popups.css";
+@import "kirigami.css";

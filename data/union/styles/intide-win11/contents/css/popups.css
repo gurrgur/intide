@@ -1,0 +1,145 @@
+/* SPDX-License-Identifier: MIT */
+
+menu,
+popup,
+popup.combobox {
+    padding: 4px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--popup-radius);
+    background-color: var(--window);
+    color: var(--window-text);
+    box-shadow: 0px 2px 20px 0px rgba(0, 0, 0, 0.2);
+
+    &:disabled { color: var(--window-text-disabled); }
+}
+
+/* Room for the shadow */
+menu { margin: 20px; }
+
+menuitem {
+    width: 150px;
+    height: var(--row-height);
+    padding: 6px 8px 6px 8px; /* Qt Quick puts the text at the top of it. */
+    spacing: 6px;
+    border-radius: var(--radius);
+    color: var(--window-text);
+    icon-alignment: content start center 0;
+    text-alignment: content start center 1;
+
+    arrow {
+        width: 16px;
+        height: 16px;
+        layout-alignment: content end center 1;
+        icon-name: "intide-chevron-right-symbolic";
+    }
+
+    shortcuttext {
+        spacing: 32px;
+        color: var(--window-text-dim);
+        text-alignment: content end center 0;
+        &:disabled { color: var(--window-text-disabled); }
+    }
+
+    /* Section titles, which Qt Widgets draws as items */
+    &.with-title {
+        font-size: 11px;
+        font-weight: normal;
+        color: var(--window-text-dim);
+    }
+}
+
+menuitem,
+popup.combobox itemviewitem,
+popup.combobox itemdelegate {
+    &:hovered,
+    &:highlighted { background-color: var(--hover); color: var(--window-text); }
+    &:pressed { background-color: var(--pressed); }
+    &:visual-focus { outline: 2px solid var(--accent); }
+
+    &:disabled {
+        background-color: transparent;
+        color: var(--window-text-disabled);
+    }
+}
+
+popup.combobox itemviewitem,
+popup.combobox itemdelegate,
+popup.combobox menuitem {
+    height: var(--row-height);
+    inset: 0px;
+    padding: 4px 8px 4px 8px;
+    border-radius: var(--radius);
+}
+
+/* Qt Widgets adds the insets to the row and subtracts them from the paint. */
+menuseparator {
+    height: 5px;
+    inset: 2px 8px 2px 8px;
+    layout-alignment-horizontal: fill;
+    background-color: var(--divider);
+
+    &.with-title {
+        height: 20px;
+        inset: 0px;
+        padding: 0px 8px 0px 8px;
+        background-color: transparent;
+        color: var(--window-text-dim);
+        text-alignment: content start center 0;
+    }
+}
+
+/*
+ * Qt Quick only adds them. There the separator is a direct child of the menu,
+ * in Qt Widgets it is not.
+ */
+menu > menuseparator {
+    height: 1px;
+    inset: 4px 8px 4px 8px;
+}
+
+dialog {
+    padding: 12px;
+    spacing: 8px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--popup-radius);
+    background-color: var(--window);
+    color: var(--window-text);
+    box-shadow: 0px 1px 32px 0px rgba(0, 0, 0, 0.3);
+    icon-alignment-horizontal: center;
+    text-alignment-horizontal: center;
+
+    .header {
+        padding: 8px;
+        font-size: 20px;
+    }
+
+    /* The page list of KDE's settings dialogs */
+    listview.panel-left,
+    listview.panel-right {
+        border: none;
+        border-radius: 0px;
+        background-color: var(--view);
+    }
+
+    listview.panel-left { border-right: 1px solid var(--divider); }
+    listview.panel-right { border-left: 1px solid var(--divider); }
+}
+
+dialogbuttonbox {
+    padding: 8px;
+    spacing: 8px;
+}
+
+overlay { background-color: rgba(0, 0, 0, 0.2); }
+overlay.modal { background-color: rgba(0, 0, 0, 0.3); }
+
+tooltip {
+    width: 16px;
+    height: 24px;
+    padding: 4px 8px 4px 8px;
+    border: 1px solid mix(var(--tooltip), var(--tooltip-text), 0.15);
+    border-radius: var(--radius);
+    background-color: var(--tooltip);
+    color: var(--tooltip-text);
+    box-shadow: 0px 2px 12px 0px rgba(0, 0, 0, 0.2);
+}

@@ -1,0 +1,274 @@
+/* SPDX-License-Identifier: MIT */
+
+/* Rows of lists, tables, trees and file views. */
+
+itemdelegate,
+checkdelegate,
+radiodelegate,
+switchdelegate,
+swipedelegate,
+itemviewitem {
+    width: 16px;
+    height: var(--row-height);
+    padding: 4px 8px 4px 8px;
+    spacing: 8px;
+    border-radius: var(--radius);
+    color: var(--view-text);
+    icon-size: 22px;
+    layout-alignment: content fill fill 0;
+    icon-alignment: content start center 0;
+    text-alignment: content fill center 0;
+    text-wrap-mode: wrap;
+
+    & > * { layout-alignment: content fill fill 0; }
+    & > indicator { layout-alignment: content start center -1; }
+
+    &.alternating-colors { background-color: var(--view-alternate); }
+
+    &[display="text-under-icon"] {
+        width: 48px;
+        height: 48px;
+        icon-size: 32px;
+        icon-alignment: content center stack-center 0;
+        text-alignment: content center stack-center 1;
+    }
+}
+
+/* Rows in Qt Quick lists stand clear of the edges, and each has a gap above. */
+itemdelegate,
+checkdelegate,
+radiodelegate,
+switchdelegate,
+swipedelegate {
+    inset: 2px 4px 0px 4px;
+    padding: 5px 12px 3px 12px;
+
+    &.last-in-list {
+        inset-bottom: 2px;
+        padding-bottom: 5px;
+    }
+
+    &.inside-table {
+        inset: 0px;
+        padding: 4px 8px 4px 8px;
+        border-radius: 0px;
+        text-wrap-mode: no-wrap;
+    }
+}
+
+checkdelegate[display="text-under-icon"] > indicator,
+radiodelegate[display="text-under-icon"] > indicator {
+    layout-alignment: content start start -1;
+    margin-right: -16px;
+}
+
+switchdelegate[display="text-under-icon"] > indicator {
+    layout-alignment: content start start -1;
+    margin-right: -36px;
+}
+
+/* Item views in Qt Widgets */
+itemviewitem {
+    icon-size: var(--icon);
+    padding: 2px 4px 2px 4px;
+    inset: 1px 2px 1px 2px;
+    text-wrap-mode: no-wrap;
+    text-elide: right;
+
+    & > checkbox {
+        width: 16px;
+        height: 16px;
+    }
+
+    /* Cells of one row join up. */
+    &[position="invalid"] { inset: 0px; border-radius: 0px; }
+
+    &[position="beginning"] {
+        inset-right: 0px;
+        border-top-right-radius: 0px;
+        border-bottom-right-radius: 0px;
+    }
+
+    &[position="middle"] {
+        inset-left: 0px;
+        inset-right: 0px;
+        border-radius: 0px;
+    }
+
+    &[position="end"] {
+        inset-left: 0px;
+        border-top-left-radius: 0px;
+        border-bottom-left-radius: 0px;
+    }
+
+    &.inside-table {
+        inset: 0px;
+        border-radius: 0px;
+    }
+
+    &.inside-list[display="text-below-icon"],
+    &.inside-list[display="text-above-icon"] { text-wrap-mode: wrap; }
+}
+
+treeviewdelegate,
+tableviewdelegate {
+    width: 24px;
+    height: var(--row-height);
+    padding: 4px;
+    spacing: 4px;
+    background-color: var(--view);
+    color: var(--view-text);
+    layout-alignment: content fill center 0;
+    icon-alignment: content start center 1;
+    text-alignment: content fill center 2;
+    text-elide: right;
+
+    &.alternating-colors { background-color: var(--view-alternate); }
+    &.editing { border: 1px solid var(--accent); }
+    &.selected > label { color: var(--view-text); }
+}
+
+treeviewdelegate {
+    spacing: 0px;
+    text-wrap-mode: no-wrap;
+
+    & > * { layout-alignment: content fill fill 0; }
+
+    & > indentation {
+        width: 20px;
+        layout-alignment: item start center 0;
+    }
+
+    & > indicator {
+        width: 20px;
+        height: 16px;
+        layout-alignment: item start center 1;
+        icon-name: "intide-chevron-right-symbolic";
+        color: var(--view-text);
+    }
+
+    &.expanded > indicator { icon-name: "intide-chevron-down-symbolic"; }
+    &:disabled > indicator { color: var(--view-text-disabled); }
+
+    & > radiobutton,
+    & > checkbox {
+        layout-alignment: content fill center 0;
+        icon-alignment: content start center 1;
+        text-alignment: content fill center 2;
+        text-wrap-mode: no-wrap;
+    }
+}
+
+itemdelegate,
+checkdelegate,
+radiodelegate,
+switchdelegate,
+swipedelegate,
+itemviewitem,
+treeviewdelegate,
+tableviewdelegate {
+    &:hovered { background-color: var(--view-hover); }
+
+    &:highlighted,
+    &.selected { background-color: var(--view-selected); }
+
+    &:pressed { background-color: var(--view-pressed); }
+
+    &:visual-focus {
+        border: 1px solid var(--accent);
+        outline: 2px solid var(--accent);
+    }
+
+    &:disabled {
+        background-color: transparent;
+        color: var(--view-text-disabled);
+    }
+}
+
+/* Files in Dolphin */
+graphicsview itemviewitem {
+    inset: 1px;
+
+    &:highlighted {
+        background-color: mix(var(--view), var(--accent), 0.24);
+
+        &.inactive,
+        .inactive & { background-color: var(--view-selected); }
+    }
+}
+
+/*
+ * Dolphin frames the current file, selected or not, even before a key is
+ * pressed: keep it quiet, but visible enough to follow with the keyboard.
+ */
+graphicsview focusframe {
+    inset: 1px;
+    border: 1px solid mix(var(--view), var(--view-text), 0.22);
+    border-radius: var(--radius);
+    background-color: transparent;
+
+    &:highlighted { border: 1px solid mix(var(--view), var(--accent), 0.55); }
+}
+
+headerviewdelegate {
+    width: 32px;
+    height: var(--row-height);
+    padding: 4px 8px 4px 8px;
+    border-right: 1px solid var(--divider);
+    border-bottom: 1px solid var(--divider);
+    background-color: var(--view);
+    color: var(--view-text-dim);
+    layout-alignment: content fill center 0;
+    icon-alignment: content start center 0;
+    text-alignment: content start center 1;
+    text-wrap-mode: no-wrap;
+    text-elide: right;
+
+    & > indicator {
+        width: 16px;
+        height: 16px;
+        layout-alignment: content end center 0;
+        color: var(--view-text-dim);
+    }
+
+    /* Qt Quick takes the icon from the indicator, Qt Widgets from the header. */
+    &.sort-ascending,
+    &.sort-ascending > indicator { icon-name: "intide-chevron-up-symbolic"; }
+    &.sort-descending,
+    &.sort-descending > indicator { icon-name: "intide-chevron-down-symbolic"; }
+
+    &:hovered { background-color: var(--view-hover); }
+    &:pressed { background-color: var(--view-pressed); }
+
+    /* Dolphin draws the space beside its columns as disabled headers. */
+    &:disabled {
+        border-right: none;
+        background-color: var(--view);
+        color: var(--view-text-disabled);
+    }
+}
+
+selectionrectangle {
+    border: 1px solid var(--accent);
+    background-color: var(--accent);
+    color: var(--accent);
+
+    &:disabled {
+        border-color: var(--track);
+        background-color: var(--track);
+        color: var(--track);
+    }
+}
+
+selectionrectanglehandle {
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    background-color: var(--button);
+
+    &:visual-focus {
+        border-color: var(--accent);
+        outline: 2px solid var(--accent);
+    }
+}

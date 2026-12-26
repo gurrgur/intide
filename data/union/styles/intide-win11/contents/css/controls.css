@@ -1,168 +1,682 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Flat tabs; an accent line on the page side marks the open one. */
-tabbutton,
-tabbutton.immutable {
-    background-color: transparent;
-    color: var(--window-text-color);
-    border: none;
-    border-radius: 0px;
+/*
+ * Buttons, fields, checkboxes, tabs and sliders. States are in rising priority:
+ * Union applies the last of several matching ones.
+ *
+ * Qt Widgets does not paint outlines, so keyboard focus has to show in the
+ * border as well.
+ */
 
-    &[direction="top"],
-    &[direction="bottom"] {
-        padding-left: 10px;
-        padding-right: 10px;
-
-        &[display="icon-only"] {
-            padding-left: var(--medium-spacing);
-            padding-right: var(--medium-spacing);
-        }
-    }
-
-    &[direction="top"] { border: none; border-bottom: 2px solid transparent; }
-    &[direction="bottom"] { border: none; border-top: 2px solid transparent; }
-    &[direction="left"] { border: none; border-right: 2px solid transparent; }
-    &[direction="right"] { border: none; border-left: 2px solid transparent; }
-
-    &:hovered,
-    &:pressed {
-        background-color: var(--intide-hover);
-        color: var(--window-text-color);
-    }
-
-    &:checked,
-    &:highlighted {
-        background-color: transparent;
-        color: var(--window-text-color);
-        border: none;
-        border-radius: 0px;
-
-        &[direction="top"],
-        &[direction="bottom"],
-        &[direction="left"],
-        &[direction="right"] {
-            border: none;
-            border-radius: 0px;
-        }
-
-        &[direction="top"] { border-bottom: 2px solid var(--highlight-color); }
-        &[direction="bottom"] { border-top: 2px solid var(--highlight-color); }
-        &[direction="left"] { border-right: 2px solid var(--highlight-color); }
-        &[direction="right"] { border-left: 2px solid var(--highlight-color); }
-    }
-
-    &:visual-focus {
-        background-color: var(--intide-hover);
-        outline: 2px solid var(--highlight-color);
-    }
-
-    &:disabled {
-        background-color: transparent;
-        color: var(--tab-disabled-text-color);
-    }
-
-    & > closebutton:hovered,
-    & > closebutton:pressed {
-        background-color: var(--intide-pressed);
-        color: var(--window-text-color);
-        border-radius: var(--corner-radius);
-    }
-}
-
-tabwidget {
-    background-color: var(--window-background-color);
-    border: 1px solid var(--intide-divider);
-    border-radius: 0px;
-}
-
-/* In rising priority: Union applies the last of several matching states. */
 button,
 roundbutton,
 delaybutton,
-toolbutton.raised {
-    &:hovered { background-color: var(--intide-button-hover); }
-    &:checked { background-color: var(--button-active-checked-color); }
-    &:pressed { background-color: var(--intide-button-pressed); }
-    &:disabled { background-color: var(--button-disabled-background-color); }
-}
+toolbutton,
+combobox {
+    width: var(--control-height);
+    height: var(--control-height);
+    padding: 4px 12px 4px 12px;
+    spacing: 6px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    background-color: var(--button);
+    color: var(--button-text);
+    layout-alignment: content fill fill 0;
+    icon-alignment-horizontal: center;
+    text-alignment-horizontal: center;
 
-/*
- * Keyboard focus. Qt Widgets does not paint outlines, so the border has to
- * show it as well.
- */
-button:visual-focus,
-button.flat:visual-focus,
-toolbutton:visual-focus,
-toolbutton.raised:visual-focus,
-roundbutton:visual-focus,
-roundbutton.flat:visual-focus,
-delaybutton:visual-focus,
-checkbox:visual-focus > indicator,
-radiobutton:visual-focus > indicator {
-    border: 1px solid var(--highlight-color);
-    outline: 2px solid var(--highlight-color);
-}
+    &:hovered { background-color: var(--button-hover); }
+    &:checked { background-color: var(--button-checked); }
+    &:pressed { background-color: var(--button-pressed); }
 
-/* Checked ones have an accent border already. */
-checkbox:checked:visual-focus > indicator,
-radiobutton:checked:visual-focus > indicator,
-switch:visual-focus > indicator {
-    border: 1px solid var(--window-text-color);
-}
-
-/* Only the bottom edge takes the accent color. */
-textfield,
-searchfield,
-textarea,
-spinbox {
-    &:hovered {
-        border: 1px solid var(--intide-stroke);
+    &:visual-focus {
+        border: 1px solid var(--accent);
+        outline: 2px solid var(--accent);
     }
+
+    &:disabled {
+        background-color: var(--disabled);
+        border-color: var(--divider);
+        color: var(--button-text-disabled);
+    }
+
+    &[display="icon-only"] { padding: 4px; }
+
+    &[display="text-under-icon"] {
+        icon-alignment-vertical: stack-center;
+        text-alignment-vertical: stack-center;
+    }
+
+    &.changed {
+        background-color: var(--changed);
+        border: 1px solid var(--neutral);
+    }
+}
+
+roundbutton {
+    padding: 4px;
+    border-radius: 14px;
+}
+
+delaybutton > fill {
+    border-radius: var(--radius);
+    background-color: var(--accent);
+}
+
+/* Flat until hovered */
+toolbutton,
+button.flat,
+roundbutton.flat,
+combobox.flat {
+    border: 1px solid transparent;
+    background-color: transparent;
+    color: var(--window-text);
+
+    &:hovered,
+    &.menu-open { background-color: var(--hover); }
+    &:checked { background-color: var(--hover); border-color: var(--divider); }
+    &:pressed { background-color: var(--pressed); }
+
+    &:visual-focus {
+        border: 1px solid var(--accent);
+        outline: 2px solid var(--accent);
+    }
+
+    &:disabled {
+        border-color: transparent;
+        background-color: transparent;
+        color: var(--window-text-disabled);
+    }
+
+    &[colorset="view"],
+    [colorset="view"] & {
+        color: var(--view-text);
+        &:disabled { color: var(--view-text-disabled); }
+    }
+
+    &[colorset="header"],
+    [colorset="header"] & {
+        color: var(--header-text);
+        &:disabled { color: var(--header-text-disabled); }
+    }
+
+    &[colorset="complementary"],
+    [colorset="complementary"] & {
+        color: var(--complementary-text);
+        &:disabled { color: var(--complementary-text-disabled); }
+    }
+}
+
+toolbutton { padding: 4px 6px 4px 6px; }
+
+toolbutton.raised {
+    border-color: var(--stroke);
+    background-color: var(--button);
+    color: var(--button-text);
+
+    &:hovered { background-color: var(--button-hover); }
+    &:checked { background-color: var(--button-checked); }
+    &:pressed { background-color: var(--button-pressed); }
+    &:visual-focus { border: 1px solid var(--accent); }
+
+    &:disabled {
+        background-color: var(--disabled);
+        border-color: var(--divider);
+        color: var(--button-text-disabled);
+    }
+}
+
+toolbar toolbutton,
+applicationheader toolbutton {
+    /* KDE's toolbars reserve 22px for their icons. */
+    padding: 2px 6px 2px 6px;
+    &[display="icon-only"] { padding: 2px 4px 2px 4px; }
+
+    &:hovered,
+    &.menu-open { background-color: var(--header-hover); }
+    &:checked { background-color: var(--header-checked); }
+    &:pressed { background-color: var(--header-pressed); }
+    &:disabled { background-color: transparent; }
+}
+
+/* The arrow of buttons with a menu */
+button,
+toolbutton,
+roundbutton,
+delaybutton {
+    &.with-menu > indicator,
+    &.with-menu-button > indicator {
+        visibility: visible;
+        width: 16px;
+        height: 16px;
+        padding: 0px 1px 0px 1px;
+        icon-name: "intide-chevron-down-symbolic";
+        icon-color: var(--button-text);
+    }
+
+    &.with-menu > indicator { layout-alignment: content end center 0; }
+
+    &.with-menu-button > indicator {
+        layout-alignment: content end fill 0;
+        border-top-right-radius: var(--radius);
+        border-bottom-right-radius: var(--radius);
+
+        &:hovered { background-color: var(--hover); }
+        &:pressed { background-color: var(--pressed); }
+    }
+
+    &.with-menu-button.menu-open > indicator { background-color: var(--pressed); }
+
+    &[display="icon-only"].with-menu > indicator { visibility: hidden; }
+
+    /* Buttons with a press-and-hold menu, such as Back, look like others. */
+    &.with-inline-arrow > indicator {
+        visibility: hidden;
+        width: 0px;
+        height: 0px;
+    }
+}
+
+combobox {
+    padding: 4px 8px 4px 8px;
+    layout-alignment: content fill center 0;
+    icon-alignment: content start center 0;
+    text-alignment: content fill center 0;
+    text-wrap-mode: no-wrap;
+    text-elide: right;
+
+    & > indicator {
+        visibility: visible;
+        width: 16px;
+        height: 16px;
+        layout-alignment: content end center 0;
+        icon-name: "intide-chevron-down-symbolic";
+        icon-color: var(--button-text);
+    }
+
+    &:disabled > indicator { icon-color: var(--button-text-disabled); }
+}
+
+/* Text fields. Only the bottom edge takes the accent color. */
+textfield,
+textarea,
+searchfield,
+spinbox,
+combobox.editable,
+combobox.flat.editable {
+    height: var(--control-height);
+    /* Qt Widgets sizes fields by their padding alone. */
+    padding: 6px 8px 6px 8px;
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius);
+    background-color: var(--view);
+    color: var(--view-text);
+
+    &:hovered,
+    &:pressed { background-color: var(--view); }
 
     &:active-focus,
     &:visual-focus {
-        border: 1px solid var(--intide-stroke);
-        border-bottom: 2px solid var(--highlight-color);
+        border: 1px solid var(--stroke);
+        border-bottom: 2px solid var(--accent);
         outline: none;
+    }
+
+    &:disabled {
+        background-color: var(--disabled);
+        border: 1px solid var(--divider);
+        color: var(--view-text-disabled);
+    }
+
+    & > .placeholder { color: var(--view-text-dim); }
+    &:disabled > .placeholder { color: var(--view-text-disabled); }
+
+    &.changed {
+        background-color: var(--changed);
+        border: 1px solid var(--neutral);
+    }
+}
+
+combobox.editable,
+combobox.flat.editable {
+    padding: 5px 8px 5px 8px;
+    text-elide: none;
+}
+
+textfield,
+textarea,
+searchfield { width: 200px; }
+
+textfield {
+    text-alignment: content start center 0;
+
+    &.inside-table {
+        border: none;
+        border-radius: 0px;
+    }
+}
+
+textarea { text-alignment: content start start 0; }
+
+searchfield {
+    layout-alignment: content fill fill 1;
+    text-alignment: content fill center 0;
+
+    & > searchindicator,
+    & > clearindicator {
+        width: 16px;
+        height: 16px;
+    }
+
+    & > searchindicator {
+        layout-alignment: content start fill 0;
+        margin-right: 6px;
+        icon-name: "search";
+    }
+
+    & > clearindicator {
+        layout-alignment: content end fill 2;
+        margin-left: 6px;
+        icon-name: "edit-clear";
+    }
+}
+
+/* Qt Quick puts the buttons at both ends; Qt Widgets, "constrained", stacks them. */
+spinbox {
+    width: 24px;
+    layout-alignment: content fill fill 0;
+    text-alignment: content center fill 0;
+
+    & > indicator {
+        width: var(--control-height);
+        height: 16px;
+        layout-alignment-container: item;
+        layout-alignment-vertical: fill;
+        color: var(--button-text);
+
+        &:hovered { background-color: var(--button-hover); }
+        &:pressed { background-color: var(--button-pressed); }
+        &:disabled { color: var(--button-text-disabled); }
+
+        &.decrease {
+            layout-alignment-horizontal: start;
+            icon-name: "intide-chevron-down-symbolic";
+        }
+
+        &.increase {
+            layout-alignment-horizontal: end;
+            icon-name: "intide-chevron-up-symbolic";
+        }
+    }
+
+    &.constrained {
+        layout-alignment: item start fill 0;
+        text-alignment: item start fill 0;
+
+        & > indicator {
+            width: 20px;
+            height: 14px; /* Two of them make up the field's height. */
+            margin-right: 2px;
+            layout-alignment: item end stack-fill 0;
+
+            &.decrease { layout-alignment-order: 1; }
+        }
+    }
+}
+
+/* Checkboxes and radio buttons, also in menus and lists */
+checkbox,
+radiobutton,
+switch {
+    padding: 0px 2px 0px 2px;
+    spacing: 6px;
+    color: var(--window-text);
+    icon-alignment-horizontal: start;
+    text-alignment: content fill center 0;
+    text-wrap-mode: wrap;
+
+    &:disabled { color: var(--window-text-disabled); }
+}
+
+checkbox,
+radiobutton {
+    width: 20px;
+    height: 20px;
+}
+
+checkbox,
+checkdelegate,
+radiobutton,
+radiodelegate,
+menuitem {
+    & > indicator {
+        width: 16px;
+        height: 16px;
+        layout-alignment: content start center -1;
+        border: 1px solid var(--stroke-strong);
+        border-radius: var(--radius);
+        background-color: var(--view);
+        color: var(--view-text);
+    }
+
+    &:hovered > indicator { background-color: var(--view-hover); }
+    &:pressed > indicator { background-color: var(--view-pressed); }
+
+    &:visual-focus > indicator {
+        border: 1px solid var(--accent);
+        outline: 2px solid var(--accent);
+    }
+
+    &:disabled > indicator {
+        border-color: var(--stroke);
+        background-color: var(--disabled);
+    }
+
+    &.changed > indicator {
+        background-color: var(--changed);
+        border: 1px solid var(--neutral);
     }
 }
 
 checkbox,
 checkdelegate,
 menuitem {
-    &:checked > indicator {
-        background-color: var(--highlight-color);
-        border-color: var(--highlight-color);
-        /* White in light mode too, where the selection's text color is dark. */
-        background-image: url("../../../breeze/contents/images/checkmark.svg") mask #ffffff;
+    &.indeterminate > indicator {
+        background-image: url("../images/indeterminate.svg") mask var(--view-text);
     }
+
+    &:checked > indicator {
+        border-color: var(--accent);
+        background-color: var(--accent);
+        /* White in light mode too, where the selection's text color is dark. */
+        background-image: url("../images/check.svg") mask #ffffff;
+    }
+
+    /* The border is accent colored already. */
+    &:checked:visual-focus > indicator { border: 1px solid var(--window-text); }
 
     &:checked:disabled > indicator {
-        background-color: var(--checkable-indicator-disabled-background-color);
-        border-color: var(--checkable-indicator-disabled-border-color);
-        background-image-mask-color: var(--checkable-indicator-disabled-text-color);
+        border-color: var(--stroke);
+        background-color: var(--disabled);
+        background-image-mask-color: var(--disabled-mark);
     }
 }
 
-menuitem.exclusive:checked > indicator {
-    background-color: var(--view-background-color);
-    background-image: url("../../../breeze/contents/images/radio.svg") mask var(--highlight-color);
+radiobutton,
+radiodelegate,
+menuitem.exclusive {
+    & > indicator { border-radius: 8px; }
+
+    &:checked > indicator {
+        border-color: var(--accent);
+        background-color: var(--view);
+        background-image: url("../images/radio.svg") mask var(--accent);
+    }
+
+    &:checked:visual-focus > indicator { border: 1px solid var(--window-text); }
+
+    &:checked:disabled > indicator {
+        border-color: var(--stroke);
+        background-color: var(--disabled);
+        background-image-mask-color: var(--disabled-mark);
+    }
 }
 
-menuitem.exclusive:checked:disabled > indicator {
-    background-color: var(--checkable-indicator-disabled-background-color);
-    background-image: url("../../../breeze/contents/images/radio.svg") mask var(--checkable-indicator-disabled-text-color);
+switch,
+switchdelegate {
+    & > indicator {
+        width: 36px;
+        height: 18px;
+        layout-alignment-container: content;
+        layout-alignment-horizontal: start;
+        border: 1px solid var(--stroke-strong);
+        border-radius: 9px;
+        background-color: transparent;
+
+        & > handle {
+            width: 12px;
+            height: 12px;
+            margin-left: 3px;
+            margin-right: 3px;
+            border-radius: 6px;
+            background-color: mix(var(--window), var(--window-text), 0.60);
+        }
+    }
+
+    &:hovered > indicator { background-color: var(--hover); }
+
+    &:checked > indicator {
+        border-color: var(--accent);
+        background-color: var(--accent);
+        /* White in light mode too, like checkmarks. */
+        & > handle { background-color: #ffffff; }
+    }
+
+    &:visual-focus > indicator {
+        border: 1px solid var(--window-text);
+        & > handle { outline: 2px solid var(--view-text); }
+    }
+
+    &:disabled > indicator {
+        border-color: var(--stroke);
+        background-color: var(--disabled);
+        & > handle { background-color: var(--disabled-mark); }
+    }
 }
 
-spinbox > indicator {
+/* Flat tabs; an accent line on the page side marks the open one. */
+tabbutton,
+tabbutton.immutable {
+    width: 60px;
+    height: 28px;
+    padding: 4px 12px 4px 12px;
+    spacing: 6px;
+    background-color: transparent;
+    color: var(--window-text);
+    icon-alignment: content start center 0;
+    text-alignment: content center center 0;
+    text-wrap-mode: no-wrap;
+
+    &[direction="top"] { border-bottom: 2px solid transparent; }
+    &[direction="bottom"] { border-top: 2px solid transparent; }
+
+    &[direction="left"],
+    &[direction="right"] {
+        width: 28px;
+        height: 60px;
+        padding: 12px 4px 12px 4px;
+    }
+
+    &[direction="left"] { border-right: 2px solid transparent; }
+    &[direction="right"] { border-left: 2px solid transparent; }
+
+    &[display="icon-only"] {
+        icon-alignment: content center center 0;
+
+        &[direction="top"],
+        &[direction="bottom"] { width: 16px; padding: 4px 6px 4px 6px; }
+        &[direction="left"],
+        &[direction="right"] { height: 16px; padding: 6px 4px 6px 4px; }
+    }
+
     &:hovered,
-    &:pressed,
-    &.increase:hovered,
-    &.increase:pressed,
-    &.decrease:hovered,
-    &.decrease:pressed {
-        border: 1px solid var(--intide-stroke);
+    &:pressed { background-color: var(--hover); }
+
+    /* Qt Widgets marks the open tab as highlighted. */
+    &:checked,
+    &:highlighted {
+        background-color: transparent;
+
+        &[direction="top"] { border-bottom: 2px solid var(--accent); }
+        &[direction="bottom"] { border-top: 2px solid var(--accent); }
+        &[direction="left"] { border-right: 2px solid var(--accent); }
+        &[direction="right"] { border-left: 2px solid var(--accent); }
     }
 
-    &:pressed { background-color: var(--intide-button-pressed); }
+    &:visual-focus {
+        background-color: var(--hover);
+        outline: 2px solid var(--accent);
+    }
+
+    &:disabled {
+        background-color: transparent;
+        color: var(--window-text-disabled);
+    }
+
+    & > closebutton {
+        width: 16px;
+        height: 16px;
+        layout-alignment: content end center 0;
+        border-radius: var(--radius);
+        icon-name: "intide-close-symbolic";
+
+        &:hovered,
+        &:pressed { background-color: var(--pressed); }
+        &:disabled { icon-color: var(--window-text-disabled); }
+    }
+}
+
+tabbutton.immutable { text-elide: none; }
+
+tabbar {
+    width: 60px;
+    height: 28px;
+    spacing: 0px;
+
+    &[direction="top"] { border-bottom: 1px solid var(--divider); }
+    &[direction="bottom"] { border-top: 1px solid var(--divider); }
+    &[direction="left"] { border-right: 1px solid var(--divider); }
+    &[direction="right"] { border-left: 1px solid var(--divider); }
+
+    /* Kate's tool bars, beside its own frames */
+    &.kmultitabbar[direction="top"],
+    &.kmultitabbar[direction="bottom"] { border: none; }
+}
+
+tabwidget {
+    padding: 8px;
+    border: 1px solid var(--divider);
+    background-color: var(--window);
+
+    /* Tuck the frame under the tab bar's line */
+    &[direction="top"] { inset-top: 1px; }
+    &[direction="bottom"] { inset-bottom: 1px; }
+    &[direction="left"] { inset-left: 1px; }
+    &[direction="right"] { inset-right: 1px; }
+}
+
+tabscrollbutton {
+    width: 24px;
+    height: 28px;
+    layout-alignment: content center center 0;
+    icon-alignment: content fill fill 0;
+}
+
+/* Sliders and progress bars */
+progressbar,
+slider,
+rangeslider {
+    border-radius: 2px;
+    background-color: var(--track);
+
+    &.horizontal { width: 160px; height: 4px; }
+    &.vertical { width: 4px; height: 160px; }
+
+    & > track,
+    & > chunk,
+    & > fill {
+        border-radius: 2px;
+        background-color: var(--accent);
+    }
+
+    &:disabled {
+        background-color: var(--divider);
+
+        & > track,
+        & > chunk,
+        & > fill { background-color: var(--track); }
+    }
+}
+
+progressbar {
+    text-alignment: content center center 0;
+    & > chunk { width: 32px; }
+}
+
+slider,
+rangeslider {
+    & > handle {
+        width: 18px;
+        height: 18px;
+        border: 3px solid var(--view);
+        border-radius: 9px;
+        background-color: var(--accent);
+
+        &:hovered,
+        &:pressed { background-color: mix(var(--accent), var(--view-text), 0.20); }
+        &:active-focus { outline: 2px solid var(--accent); }
+        &:disabled { background-color: var(--thumb); }
+    }
+
+    &:visual-focus > handle { border-color: var(--window-text); outline: 2px solid var(--accent); }
+
+    & > tickmark {
+        background-color: var(--stroke);
+        &.active { background-color: var(--accent); }
+    }
+
+    &.horizontal > tickmark { width: 1px; height: 6px; margin-top: 2px; }
+    &.vertical > tickmark { width: 6px; height: 1px; margin-left: 2px; }
+
+    &.changed > fill { background-color: var(--neutral); }
+}
+
+dial {
+    width: 64px;
+    height: 64px;
+    border: 1px solid var(--stroke);
+    border-radius: 32px;
+    background-color: var(--button);
+
+    &:hovered { background-color: var(--button-hover); }
+    &:visual-focus { border-color: var(--accent); }
+    &:disabled { background-color: var(--disabled); border-color: var(--divider); }
+
+    & > handle {
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background-color: var(--accent);
+        &:disabled { background-color: var(--track); }
+    }
+
+    & > tickmark { background-color: var(--stroke); }
+}
+
+/* Papirus has a cogwheel, not a spinner, at 32px. */
+busyindicator {
+    width: 36px;
+    height: 36px;
+    icon-name: "process-working-symbolic";
+}
+
+tumbler {
+    width: 60px;
+    height: 160px;
+    background-color: var(--view);
+
+    text {
+        color: var(--view-text-dim);
+        text-alignment-horizontal: center;
+        &:highlighted { color: var(--view-text); }
+    }
+}
+
+label {
+    color: var(--window-text);
+
+    &:disabled { color: var(--window-text-disabled); }
+
+    &[colorset="complementary"],
+    [colorset="complementary"] & { color: var(--complementary-text); }
 }

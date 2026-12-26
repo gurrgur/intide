@@ -57,7 +57,6 @@ user_env=$("$helper" session-env "$config_dir/environment") && eval "$user_env"
 # so launchers cannot inherit the previous session’s style override.
 export QT_STYLE_OVERRIDE= UNION_STYLE_NAME= QT_QUICK_CONTROLS_STYLE=
 if [ -r "@qt6_plugindir@/styles/UnionWidgetsStyle.so" ] &&
-   [ -r "@union_styledir@/breeze/contents/css/style.css" ] &&
    [ -r "@union_styledir@/intide-win11/contents/css/style.css" ]; then
     export QT_STYLE_OVERRIDE=union UNION_STYLE_NAME=intide-win11 QT_QUICK_CONTROLS_STYLE=org.kde.union
     if [ -r "@qt6_plugindir@/styles/libintide-union.so" ]; then
