@@ -51,6 +51,8 @@ combobox {
         background-color: var(--changed);
         border: 1px solid var(--neutral);
     }
+
+    &.changed:visual-focus { border: 1px solid var(--accent); }
 }
 
 roundbutton {
@@ -235,6 +237,9 @@ combobox.flat.editable {
         background-color: var(--changed);
         border: 1px solid var(--neutral);
     }
+
+    &.changed:active-focus,
+    &.changed:visual-focus { border-bottom: 2px solid var(--accent); }
 }
 
 combobox.editable,
@@ -445,6 +450,11 @@ switchdelegate {
 
     &:hovered > indicator { background-color: var(--hover); }
 
+    &.changed > indicator {
+        background-color: var(--changed);
+        border: 1px solid var(--neutral);
+    }
+
     &:checked > indicator {
         border-color: var(--accent);
         background-color: var(--accent);
@@ -462,6 +472,16 @@ switchdelegate {
         background-color: var(--disabled);
         & > handle { background-color: var(--disabled-mark); }
     }
+}
+
+/* Checked ones keep their fill, so that the mark stays readable. */
+checkbox,
+checkdelegate,
+radiobutton,
+radiodelegate,
+switch,
+switchdelegate {
+    &.changed:checked > indicator { border: 1px solid var(--neutral); }
 }
 
 /* Flat tabs; an accent line on the page side marks the open one. */
