@@ -10,7 +10,7 @@ scrollbar.vertical {
     & > handle {
         background-color: var(--intide-scroll-thumb);
         border: none;
-        border-radius: 4px;
+        border-radius: 2px;
 
         &:hovered { background-color: mix(var(--view-background-color), var(--view-text-color), 0.65); }
         &:pressed { background-color: mix(var(--view-background-color), var(--view-text-color), 0.79); }
@@ -20,7 +20,7 @@ scrollbar.vertical {
 
 scrollbar.horizontal > handle,
 scrollbar.vertical > handle {
-    inset: 7px;
+    inset: 8px;
 }
 
 scrollbar.horizontal.noninteractive > handle,
@@ -108,8 +108,13 @@ switchdelegate {
         }
     }
 
-    &:hovered > indicator,
-    &:hovered > indicator > handle { border-color: var(--intide-divider); }
+    & > indicator,
+    &:hovered > indicator {
+        background-color: transparent;
+        border: 1px solid var(--checkable-indicator-active-border-color);
+    }
+
+    & > indicator > handle { background-color: var(--checkable-indicator-active-highlight-border-color); }
 
     &:checked > indicator {
         background-color: var(--highlight-color);
@@ -134,12 +139,17 @@ combobox.flat.editable {
 
     &:hovered,
     &:pressed {
-        background-color: var(--intide-hover);
-        border-color: var(--intide-divider);
+        background-color: var(--intide-button-hover);
+        border-color: var(--intide-stroke);
         & > indicator { icon-color: var(--button-active-text-color); }
     }
 
-    &:visual-focus { outline: 2px solid var(--highlight-color); }
+    &:pressed { background-color: var(--intide-button-pressed); }
+
+    &:visual-focus {
+        border: 1px solid var(--highlight-color);
+        outline: 2px solid var(--highlight-color);
+    }
 
     &:disabled {
         background-color: var(--view-disabled-background-color);
@@ -159,8 +169,14 @@ applicationheader toolbutton.with-menu-button {
         border: none;
     }
 
+    &:visual-focus { border: 1px solid var(--highlight-color); }
+
+    /* The divider shows up with the button's hover fill. */
+    &:hovered > indicator { border-left: 1px solid var(--intide-stroke); }
+
     & > indicator {
-        border-left: 1px solid var(--intide-divider);
+        border: none;
+        border-left: 1px solid transparent;
         border-top-right-radius: var(--corner-radius);
         border-bottom-right-radius: var(--corner-radius);
         &:hovered {
@@ -180,10 +196,35 @@ applicationheader toolbutton.with-menu-button {
     }
 }
 
+/* The corner arrow of buttons with a press-and-hold menu, such as Back. */
+toolbutton.with-inline-arrow > indicator {
+    visibility: hidden;
+    width: 0px;
+    height: 0px;
+    icon-color: transparent;
+}
+
+/* Editable ones are text fields: see controls.css. */
+combobox.editable,
+combobox.flat.editable {
+    &:hovered,
+    &:pressed {
+        background-color: var(--view-background-color);
+    }
+
+    &:active-focus,
+    &:visual-focus {
+        background-color: var(--view-background-color);
+        border: 1px solid var(--intide-stroke);
+        border-bottom: 2px solid var(--highlight-color);
+        outline: none;
+    }
+}
+
 popup.combobox {
     padding: 4px;
     background-color: var(--window-background-color);
-    border-color: var(--intide-divider);
+    border-color: var(--intide-stroke);
     border-radius: 8px;
 
     itemviewitem,

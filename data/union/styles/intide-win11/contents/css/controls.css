@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: MIT */
 
-/* Round the outer corners; keep the page-facing edge flush. */
+/* Flat tabs; an accent line on the page side marks the open one. */
 tabbutton,
 tabbutton.immutable {
-    border: 1px solid transparent;
-    border-radius: var(--corner-radius);
+    background-color: transparent;
+    color: var(--window-text-color);
+    border: none;
+    border-radius: 0px;
 
     &[direction="top"],
     &[direction="bottom"] {
@@ -17,86 +19,150 @@ tabbutton.immutable {
         }
     }
 
+    &[direction="top"] { border: none; border-bottom: 2px solid transparent; }
+    &[direction="bottom"] { border: none; border-top: 2px solid transparent; }
+    &[direction="left"] { border: none; border-right: 2px solid transparent; }
+    &[direction="right"] { border: none; border-left: 2px solid transparent; }
+
     &:hovered,
     &:pressed {
-        background-color: var(--intide-tab-hover);
+        background-color: var(--intide-hover);
+        color: var(--window-text-color);
     }
 
     &:checked,
     &:highlighted {
-        background-color: var(--intide-tab-page);
-        color: var(--view-text-color);
-        border: 1px solid var(--intide-tab-border);
-        border-radius: var(--corner-radius);
+        background-color: transparent;
+        color: var(--window-text-color);
+        border: none;
+        border-radius: 0px;
 
         &[direction="top"],
         &[direction="bottom"],
         &[direction="left"],
         &[direction="right"] {
-            border: 1px solid var(--intide-tab-border);
-            border-radius: var(--corner-radius);
+            border: none;
+            border-radius: 0px;
         }
 
-        &[direction="top"] {
-            border-bottom-color: var(--intide-tab-page);
-            border-bottom-left-radius: 0px;
-            border-bottom-right-radius: 0px;
-        }
-        &[direction="bottom"] {
-            border-top-color: var(--intide-tab-page);
-            border-top-left-radius: 0px;
-            border-top-right-radius: 0px;
-        }
-        &[direction="left"] {
-            border-right-color: var(--intide-tab-page);
-            border-top-right-radius: 0px;
-            border-bottom-right-radius: 0px;
-        }
-        &[direction="right"] {
-            border-left-color: var(--intide-tab-page);
-            border-top-left-radius: 0px;
-            border-bottom-left-radius: 0px;
-        }
+        &[direction="top"] { border-bottom: 2px solid var(--highlight-color); }
+        &[direction="bottom"] { border-top: 2px solid var(--highlight-color); }
+        &[direction="left"] { border-right: 2px solid var(--highlight-color); }
+        &[direction="right"] { border-left: 2px solid var(--highlight-color); }
     }
 
     &:visual-focus {
+        background-color: var(--intide-hover);
         outline: 2px solid var(--highlight-color);
     }
 
     &:disabled {
-        background-color: var(--tab-disabled-background-color);
+        background-color: transparent;
         color: var(--tab-disabled-text-color);
     }
 
     & > closebutton:hovered,
     & > closebutton:pressed {
-        background-color: var(--intide-tab-hover);
-        color: var(--tab-open-text-color);
-        border-radius: 0px;
+        background-color: var(--intide-pressed);
+        color: var(--window-text-color);
+        border-radius: var(--corner-radius);
     }
 }
 
 tabwidget {
-    background-color: var(--intide-tab-page);
-    border: 1px solid var(--intide-tab-border);
+    background-color: var(--window-background-color);
+    border: 1px solid var(--intide-divider);
     border-radius: 0px;
 }
 
-textfield:active-focus,
-searchfield:active-focus,
-textarea:active-focus,
-spinbox:active-focus {
-    border-bottom: 2px solid var(--highlight-color);
+/* In rising priority: Union applies the last of several matching states. */
+button,
+roundbutton,
+delaybutton,
+toolbutton.raised {
+    &:hovered { background-color: var(--intide-button-hover); }
+    &:checked { background-color: var(--button-active-checked-color); }
+    &:pressed { background-color: var(--intide-button-pressed); }
+    &:disabled { background-color: var(--button-disabled-background-color); }
 }
 
-checkbox:checked > indicator {
-    background-color: var(--highlight-color);
-    border-color: var(--highlight-color);
-    background-image: url("../../../breeze/contents/images/checkmark.svg") mask #ffffff;
+/*
+ * Keyboard focus. Qt Widgets does not paint outlines, so the border has to
+ * show it as well.
+ */
+button:visual-focus,
+button.flat:visual-focus,
+toolbutton:visual-focus,
+toolbutton.raised:visual-focus,
+roundbutton:visual-focus,
+roundbutton.flat:visual-focus,
+delaybutton:visual-focus,
+checkbox:visual-focus > indicator,
+radiobutton:visual-focus > indicator {
+    border: 1px solid var(--highlight-color);
+    outline: 2px solid var(--highlight-color);
 }
 
-checkbox:checked:disabled > indicator {
+/* Checked ones have an accent border already. */
+checkbox:checked:visual-focus > indicator,
+radiobutton:checked:visual-focus > indicator,
+switch:visual-focus > indicator {
+    border: 1px solid var(--window-text-color);
+}
+
+/* Only the bottom edge takes the accent color. */
+textfield,
+searchfield,
+textarea,
+spinbox {
+    &:hovered {
+        border: 1px solid var(--intide-stroke);
+    }
+
+    &:active-focus,
+    &:visual-focus {
+        border: 1px solid var(--intide-stroke);
+        border-bottom: 2px solid var(--highlight-color);
+        outline: none;
+    }
+}
+
+checkbox,
+checkdelegate,
+menuitem {
+    &:checked > indicator {
+        background-color: var(--highlight-color);
+        border-color: var(--highlight-color);
+        /* White in light mode too, where the selection's text color is dark. */
+        background-image: url("../../../breeze/contents/images/checkmark.svg") mask #ffffff;
+    }
+
+    &:checked:disabled > indicator {
+        background-color: var(--checkable-indicator-disabled-background-color);
+        border-color: var(--checkable-indicator-disabled-border-color);
+        background-image-mask-color: var(--checkable-indicator-disabled-text-color);
+    }
+}
+
+menuitem.exclusive:checked > indicator {
+    background-color: var(--view-background-color);
+    background-image: url("../../../breeze/contents/images/radio.svg") mask var(--highlight-color);
+}
+
+menuitem.exclusive:checked:disabled > indicator {
     background-color: var(--checkable-indicator-disabled-background-color);
-    border-color: var(--checkable-indicator-disabled-border-color);
-    background-image-mask-color: var(--checkable-indicator-disabled-text-color);
+    background-image: url("../../../breeze/contents/images/radio.svg") mask var(--checkable-indicator-disabled-text-color);
+}
+
+spinbox > indicator {
+    &:hovered,
+    &:pressed,
+    &.increase:hovered,
+    &.increase:pressed,
+    &.decrease:hovered,
+    &.decrease:pressed {
+        border: 1px solid var(--intide-stroke);
+    }
+
+    &:pressed { background-color: var(--intide-button-pressed); }
 }

@@ -3,7 +3,7 @@
 menu {
     border-radius: 8px;
     padding: 4px;
-    border-color: var(--intide-divider);
+    border-color: var(--intide-stroke);
 }
 
 menuitem,
@@ -37,7 +37,7 @@ menubaritem {
 }
 
 menuitem {
-    height: 32px;
+    height: 30px;
     padding: 5px 8px;
 }
 
@@ -67,8 +67,8 @@ menuitem.with-title {
 }
 
 toolbar.header {
-    height: 38px;
-    padding: 3px 6px;
+    height: 40px;
+    padding: 4px 6px;
     border: none;
     border-bottom: 1px solid var(--intide-divider);
     background-color: var(--header-active-background-color);
@@ -114,7 +114,7 @@ applicationheader toolbutton {
     }
 
     &:visual-focus {
-        border-color: transparent;
+        border-color: var(--highlight-color);
         outline: 2px solid var(--highlight-color);
     }
 
@@ -129,6 +129,8 @@ checkdelegate,
 radiodelegate,
 switchdelegate,
 swipedelegate,
+treeviewdelegate,
+tableviewdelegate,
 itemviewitem,
 graphicsview itemviewitem {
     &:hovered {
@@ -142,30 +144,77 @@ graphicsview itemviewitem {
         color: var(--view-text-color);
     }
 
-    &:highlighted {
-        background-color: mix(var(--view-background-color), var(--highlight-color), 0.24);
+    /* Lists and sidebars select in gray; the accent color is for files. */
+    &:highlighted,
+    &.selected {
+        background-color: var(--intide-view-selection);
         border-color: transparent;
         color: var(--view-text-color);
-
-        &.inactive,
-        .inactive & {
-            background-color: var(--intide-view-inactive-selection);
-        }
     }
 
     &:disabled {
         color: var(--window-disabled-text-color);
     }
 
-    &:active-focus,
-    &:visual-focus {
+    &:active-focus {
         border-color: transparent;
+        outline: none;
+    }
+
+    &:visual-focus {
+        border: 1px solid var(--highlight-color);
         outline: 2px solid var(--highlight-color);
     }
 }
 
+graphicsview itemviewitem {
+    inset: 1px;
+
+    &:highlighted {
+        background-color: mix(var(--view-background-color), var(--highlight-color), 0.24);
+
+        &.inactive,
+        .inactive & {
+            background-color: var(--intide-view-selection);
+        }
+    }
+}
+
 /* Dolphin draws the file focus frame separately from its selection fill. */
-graphicsview focusframe,
+graphicsview focusframe {
+    border: 1px solid mix(var(--view-background-color), var(--view-text-color), 0.40);
+}
+
+/* Faint on the selection, but enough to find the current one of many files. */
 graphicsview focusframe:highlighted {
-    border: 2px solid var(--highlight-color);
+    border: 1px solid mix(var(--view-background-color), var(--highlight-color), 0.55);
+}
+
+treeviewdelegate.selected > label,
+tableviewdelegate.selected > label {
+    color: var(--view-text-color);
+}
+
+toolbar.header toolseparator,
+applicationheader toolseparator {
+    background-color: var(--intide-divider);
+}
+
+headerviewdelegate {
+    height: 30px;
+    padding: 4px 8px;
+    background-color: var(--view-background-color);
+    color: mix(var(--view-text-color), var(--view-background-color), 0.30);
+    border: none;
+    border-right: 1px solid var(--intide-divider);
+    border-bottom: 1px solid var(--intide-divider);
+    text-alignment: content start center 1;
+
+    /* Dolphin draws the space beside its columns as disabled headers. */
+    &:disabled {
+        background-color: var(--view-background-color);
+        color: var(--view-disabled-text-color);
+        border: none;
+        border-bottom: 1px solid var(--intide-divider);
+    }
 }

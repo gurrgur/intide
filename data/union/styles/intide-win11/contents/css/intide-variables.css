@@ -9,12 +9,12 @@
 :root {
     --intide-hover: mix(var(--window-background-color), var(--window-text-color), 0.08);
     --intide-pressed: mix(var(--window-background-color), var(--window-text-color), 0.15);
-    --intide-divider: mix(var(--window-background-color), var(--window-text-color), 0.19);
-    --intide-view-hover: mix(var(--view-background-color), var(--view-text-color), 0.08);
-    --intide-view-inactive-selection: mix(var(--view-background-color), var(--view-text-color), 0.17);
-    --intide-tab-hover: var(--intide-hover);
-    --intide-tab-page: var(--view-background-color);
-    --intide-tab-border: mix(var(--view-background-color), var(--view-text-color), 0.22);
+    --intide-button-hover: mix(var(--button-active-background-color), var(--button-active-text-color), 0.06);
+    --intide-button-pressed: mix(var(--button-active-background-color), var(--button-active-text-color), 0.18);
+    --intide-divider: mix(var(--window-background-color), var(--window-text-color), 0.09);
+    --intide-stroke: mix(var(--window-background-color), var(--window-text-color), 0.15);
+    --intide-view-hover: mix(var(--view-background-color), var(--view-text-color), 0.05);
+    --intide-view-selection: mix(var(--view-background-color), var(--view-text-color), 0.11);
     --intide-bar-track: mix(var(--view-background-color), var(--view-text-color), 0.20);
-    --intide-scroll-thumb: mix(var(--view-background-color), var(--view-text-color), 0.48);
+    --intide-scroll-thumb: mix(var(--view-background-color), var(--view-text-color), 0.34);
 }

@@ -8,9 +8,25 @@
 
 :root {
     --corner-radius: 4px;
-    --button-default-size: 34px;
+    --button-shadow: none;
     --tab-default-height: 30px;
     --tab-highlight-size: 0px;
     --tab-background-color: transparent;
     --button-active-highlight-color: mix(custom-color("kcolorscheme", "active", "button", "background", "normal"), custom-color("kcolorscheme", "active", "selection", "background", "normal"), 0.15);
+
+    /* Dividers between areas (as --intide-divider) */
+    --window-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.09);
+    --window-active-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.09);
+    --window-inactive-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.09);
+    --header-active-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.09);
+    --header-inactive-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.09);
+
+    /* Control outlines (as --intide-stroke), without an accent on hover */
+    --view-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.15);
+    --button-active-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.15);
+    --button-active-border-highlight-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.15);
+
+    /* Empty checkboxes have nothing but their outline */
+    --checkable-indicator-active-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.42);
+    --checkable-indicator-active-highlight-border-color: mix(custom-color("kcolorscheme", "active", "window", "background", "normal"), custom-color("kcolorscheme", "active", "window", "foreground", "text"), 0.60);
 }
