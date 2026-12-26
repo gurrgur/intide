@@ -39,7 +39,9 @@ const PLUGIN_DIRS: &[&str] = &[
     "/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins",
     "/usr/lib/x86_64-linux-gnu/qt6/plugins", "/usr/lib/aarch64-linux-gnu/qt6/plugins",
 ];
-const GENERATED_MARK: &str = "X-Intide-Generated";
+/// Earlier versions generated .colors files for KColorSchemeManager; they carry
+/// one of these marks and are removed (files without it belong to the user).
+const GENERATED_MARKS: &[&str] = &["X-Intide-Generated=true", "X-WFDE-Generated=true"];
 
 pub type Rgb = (u8, u8, u8);
 
@@ -388,18 +390,15 @@ pub struct MergeOptions<'a> {
     pub icon_theme: Option<&'a str>,
     pub decoration: Option<(Rgb, Rgb)>,
     pub fonts: &'a [(String, String)],
-    pub ui_scheme_id: Option<&'a str>,
 }
 
 /// kdeglobals contents with the scheme's colors copied in.
 pub fn merge(kdeglobals_text: &str, scheme_id: &str, scheme_text: &str, o: &MergeOptions<'_>) -> String {
     let mut groups: Groups = parse(kdeglobals_text).into_iter().filter(|(g, _)| !owned(g.as_deref())).collect();
+    drop_ui_scheme(&mut groups);
     let scheme = compose_scheme(scheme_text, o.accent_hex, o.decoration);
     // Plain keys first, so the color groups always end up last (stable output).
     set_key(&mut groups, "General", "ColorScheme", scheme_id);
-    if let Some(ui) = o.ui_scheme_id {
-        set_key(&mut groups, "UiSettings", "ColorScheme", ui);
-    }
     for (key, value) in o.fonts {
         set_key(&mut groups, "General", key, value);
     }
@@ -416,6 +415,22 @@ pub fn merge(kdeglobals_text: &str, scheme_id: &str, scheme_text: &str, o: &Merg
         }
     }
     serialize(&groups)
+}
+
+/// Removes the `[UiSettings] ColorScheme` earlier versions wrote (always equal
+/// to `[General] ColorScheme`). KColorSchemeManager treats that key as the
+/// user's own choice and never follows a light/dark switch; Intide's platform
+/// theme keeps KDE apps on kdeglobals instead.
+fn drop_ui_scheme(groups: &mut Groups) {
+    let Some(written) = entry(groups, "General", "ColorScheme").filter(|id| !id.is_empty()) else { return };
+    groups.retain_mut(|(name, lines)| {
+        if name.as_deref() != Some("UiSettings") {
+            return true;
+        }
+        let before = lines.len();
+        lines.retain(|l| !l.split_once('=').is_some_and(|(k, v)| k.trim() == "ColorScheme" && v.trim() == written));
+        lines.len() == before || lines.iter().any(|l| !l.trim().is_empty())
+    });
 }
 
 pub fn kdeglobals_path() -> PathBuf {
@@ -465,48 +480,14 @@ pub fn changed_groups(old: &str, new: &str) -> BTreeMap<String, Vec<String>> {
     changed
 }
 
-pub fn generated_scheme_path(id: &str) -> PathBuf {
-    paths::xdg_data_home().join("color-schemes").join(format!("{id}.colors"))
-}
-
-fn generated_scheme_text(scheme: &Groups, id: &str, name: &str) -> String {
-    let mut groups: Groups = vec![(
-        Some("General".into()),
-        vec![format!("Name={name}"), format!("ColorScheme={id}"), format!("{GENERATED_MARK}=true")],
-    )];
-    groups.extend(scheme.iter().filter(|(g, _)| owned(g.as_deref())).cloned());
-    if let Some(contrast) = entry(scheme, "KDE", "contrast").filter(|c| !c.is_empty()) {
-        groups.push((Some("KDE".into()), vec![format!("contrast={contrast}")]));
-    }
-    serialize(&groups)
-}
-
-/// A .colors file KColorSchemeManager can activate, carrying the merged colors.
-/// A user file with that id is left alone and used instead.
-fn write_generated_scheme(scheme: &Groups, id: &str, name: &str) {
-    let path = generated_scheme_path(id);
-    let text = generated_scheme_text(scheme, id, name);
-    let old = fs::read_to_string(&path).ok();
-    if old.as_deref().is_some_and(|o| !o.contains(GENERATED_MARK)) {
-        return; // the user's own scheme with this id wins
-    }
-    if old.as_deref() != Some(text.as_str()) {
-        let _ = crate::fsutil::atomic_write_create(&path, text.as_bytes());
-    }
-}
-
-fn remove_old_generated_schemes(keep: &str) {
-    let path = generated_scheme_path(keep);
-    let Some(dir) = path.parent() else { return };
+fn remove_generated_schemes(dir: &Path) {
     let Ok(read) = fs::read_dir(dir) else { return };
     for e in read.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        let Some(id) = name.strip_suffix(".colors") else { continue };
-        if id == keep {
-            continue;
-        }
-        if fs::read_to_string(e.path()).is_ok_and(|t| t.contains(GENERATED_MARK)) {
-            let _ = fs::remove_file(e.path());
+        let path = e.path();
+        if path.extension().is_some_and(|x| x == "colors")
+            && fs::read_to_string(&path).is_ok_and(|t| t.lines().any(|l| GENERATED_MARKS.contains(&l.trim())))
+        {
+            let _ = fs::remove_file(path);
         }
     }
 }
@@ -523,6 +504,8 @@ pub struct Apply<'a> {
 
 /// Write kdeglobals and tell running apps. Returns true if anything changed.
 pub fn apply(a: &Apply<'_>, path: Option<&Path>, bus: Option<&gio::DBusConnection>) -> std::io::Result<bool> {
+    // Before choosing: an old generated file would shadow the bundled scheme.
+    remove_generated_schemes(&paths::xdg_data_home().join("color-schemes"));
     let Some((id, scheme_path)) = desired(a.dark, a.light_id, a.dark_id) else { return Ok(false) };
     let path = path.map(Path::to_owned).unwrap_or_else(kdeglobals_path);
     let old = match fs::read_to_string(&path) {
@@ -531,22 +514,16 @@ pub fn apply(a: &Apply<'_>, path: Option<&Path>, bus: Option<&gio::DBusConnectio
         Err(_) => return Ok(false),
     };
     let scheme_text = fs::read_to_string(&scheme_path)?;
-    let scheme = compose_scheme(&scheme_text, a.accent_hex, a.decoration);
-    let name = entry(&parse(&scheme_text), "General", "Name").filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
-    write_generated_scheme(&scheme, &id, &name);
     let new = merge(&old, &id, &scheme_text, &MergeOptions {
         accent_hex: a.accent_hex,
         icon_theme: a.icon_theme,
         decoration: a.decoration,
         fonts: a.fonts,
-        ui_scheme_id: Some(&id),
     });
     if new == old {
-        remove_old_generated_schemes(&id);
         return Ok(false);
     }
     crate::fsutil::atomic_write_create(&path, new.as_bytes())?;
-    remove_old_generated_schemes(&id);
     notify(&changed_groups(&old, &new), bus);
     Ok(true)
 }
@@ -693,7 +670,6 @@ mod tests {
             icon_theme: Some("Papirus"),
             decoration: Some(((32, 32, 32), (43, 43, 43))),
             fonts: &fonts,
-            ui_scheme_id: Some("Test"),
         });
         assert!(out.contains("foo=bar"));
         assert!(!out.contains("9,9,9"));
@@ -708,6 +684,43 @@ mod tests {
         let changed = changed_groups(old, &out);
         assert!(changed["Colors:View"].is_empty());
         assert!(changed["General"].contains(&"ColorScheme".to_owned()));
+    }
+
+    fn merge_plain(old: &str) -> String {
+        merge(old, "IntideDark", SCHEME, &MergeOptions { accent_hex: None, icon_theme: None, decoration: None, fonts: &[] })
+    }
+
+    #[test]
+    fn merge_does_not_pin_kde_apps_to_a_scheme() {
+        assert!(!merge_plain("").contains("[UiSettings]"));
+        // The key an earlier version wrote goes, other keys of the group stay.
+        let old = "[General]\nColorScheme=IntideLight\n\n[UiSettings]\nColorScheme=IntideLight\n";
+        assert!(!merge_plain(old).contains("UiSettings"));
+        let out = merge_plain(&format!("{old}foo=bar\n"));
+        assert!(out.contains("[UiSettings]\nfoo=bar\n"));
+        assert!(!out.contains("IntideLight"));
+        // A scheme the user chose is kept.
+        let out = merge_plain("[General]\nColorScheme=IntideLight\n\n[UiSettings]\nColorScheme=Mine\n");
+        assert!(out.contains("[UiSettings]\nColorScheme=Mine\n"));
+    }
+
+    #[test]
+    fn removes_only_generated_schemes() {
+        let dir = std::env::temp_dir().join(format!("intide-qt-theme-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for (name, text) in [
+            ("IntideDark.colors", "[General]\nX-Intide-Generated=true\n"),
+            ("WFDEDark.colors", "[General]\nX-WFDE-Generated=true\n"),
+            ("Mine.colors", "[General]\nName=Mine\n"),
+            ("notes.txt", "X-Intide-Generated=true\n"),
+        ] {
+            fs::write(dir.join(name), text).unwrap();
+        }
+        remove_generated_schemes(&dir);
+        let mut left: Vec<_> = fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["Mine.colors", "notes.txt"]);
     }
 
     #[test]
