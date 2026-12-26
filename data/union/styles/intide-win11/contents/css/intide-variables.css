@@ -1,0 +1,20 @@
+/* SPDX-License-Identifier: MIT */
+
+/*
+ * Intide's own variables, imported after Breeze's, which they build on. Define
+ * each one before it is used: a reference to a later variable breaks the rules
+ * that depend on it.
+ */
+
+:root {
+    --intide-hover: mix(var(--window-background-color), var(--window-text-color), 0.08);
+    --intide-pressed: mix(var(--window-background-color), var(--window-text-color), 0.15);
+    --intide-divider: mix(var(--window-background-color), var(--window-text-color), 0.19);
+    --intide-view-hover: mix(var(--view-background-color), var(--view-text-color), 0.08);
+    --intide-view-inactive-selection: mix(var(--view-background-color), var(--view-text-color), 0.17);
+    --intide-tab-hover: var(--intide-hover);
+    --intide-tab-page: var(--view-background-color);
+    --intide-tab-border: mix(var(--view-background-color), var(--view-text-color), 0.22);
+    --intide-bar-track: mix(var(--view-background-color), var(--view-text-color), 0.20);
+    --intide-scroll-thumb: mix(var(--view-background-color), var(--view-text-color), 0.48);
+}

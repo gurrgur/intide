@@ -1,17 +1,5 @@
 /* SPDX-License-Identifier: MIT */
 
-:root {
-    --corner-radius: 4px;
-    --button-default-size: 34px;
-    --tab-default-height: 30px;
-    --tab-highlight-size: 0px;
-    --tab-background-color: transparent;
-    --intide-tab-hover: mix(var(--window-background-color), var(--window-text-color), 0.08);
-    --intide-tab-page: var(--view-background-color);
-    --intide-tab-border: mix(var(--intide-tab-page), var(--view-text-color), 0.22);
-    --button-active-highlight-color: mix(var(--button-active-background-color), var(--highlight-color), 0.15);
-}
-
 /* Round the outer corners; keep the page-facing edge flush. */
 tabbutton,
 tabbutton.immutable {

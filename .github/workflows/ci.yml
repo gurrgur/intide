@@ -25,7 +25,7 @@ jobs:
           meson setup build-labwc --prefix=/usr
           meson compile -C build-labwc
       - name: Meson tests
-        run: xvfb-run -a meson test -C build-labwc --print-errorlogs labwc_backend labwc_config labwc_overview session_env labwc_session session_lifetime display_backend display_native labwc_frames
+        run: xvfb-run -a meson test -C build-labwc --print-errorlogs labwc_backend labwc_config labwc_overview session_env labwc_session session_lifetime display_backend display_native labwc_frames union_style
       - name: Headless Python tests
         run: |
           xvfb-run -a python3 -m unittest -v \

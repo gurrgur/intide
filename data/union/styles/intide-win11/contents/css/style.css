@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT */
 
 /* Installed alongside Union's Breeze style, like Breeze's own variants. */
+@import "overrides.css";
 @import "../../../breeze/contents/css/style.css";
+@import "intide-variables.css";
 @import "controls.css";
 @import "surfaces.css";
 @import "widgets.css";

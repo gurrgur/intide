@@ -18,7 +18,8 @@ subdir('native/display')
 test_env = environment()
 test_env.set('PYTHONPATH', meson.project_source_root())
 foreach check : ['labwc_backend', 'labwc_config', 'labwc_overview', 'labwc_settings', 'session_env', 'labwc_session', 'session_lifetime',
-                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui', 'shell_icons', 'theme_fallback']
+                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui', 'shell_icons', 'theme_fallback',
+                 'union_style']
     test(check, python, args: [meson.project_source_root() / 'tests' / ('test_' + check + '.py')],
          env: test_env, timeout: 120)
 endforeach
