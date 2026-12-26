@@ -92,7 +92,7 @@ spinbox:active-focus {
 checkbox:checked > indicator {
     background-color: var(--highlight-color);
     border-color: var(--highlight-color);
-    background-image: url("../../../breeze/contents/images/checkmark.svg") mask var(--highlight-text-color);
+    background-image: url("../../../breeze/contents/images/checkmark.svg") mask #ffffff;
 }
 
 checkbox:checked:disabled > indicator {

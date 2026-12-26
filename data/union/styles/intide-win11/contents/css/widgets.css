@@ -114,7 +114,8 @@ switchdelegate {
     &:checked > indicator {
         background-color: var(--highlight-color);
         border-color: var(--highlight-color);
-        & > handle { background-color: var(--highlight-text-color); }
+        /* White in light mode too, like checkmarks. */
+        & > handle { background-color: #ffffff; }
     }
 
     &:visual-focus > indicator > handle { outline: 2px solid var(--view-text-color); }
