@@ -67,6 +67,9 @@
     --view-selected: mix(var(--view), var(--view-text), 0.11);
     --view-pressed: mix(var(--view), var(--view-text), 0.14);
 
+    /* The current item of a list, selected or not */
+    --current: mix(var(--view), var(--view-text), 0.34);
+
     /* Scrollbars, sliders and progress bars */
     --track: mix(var(--view), var(--view-text), 0.20);
     --thumb: mix(var(--view), var(--view-text), 0.34);
