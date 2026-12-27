@@ -119,8 +119,8 @@ TILES = [rect(x, y, 4, 4, 1.2) for x in (2.5, 9.5) for y in (2.5, 9.5)]
 KEYBOARD = [rect(1.5, 3.5, 13, 9, 2), "M5.5 9.5H10.5"]
 KEYS = [circle(x, 6.5, 0.6) for x in (3.5, 6.5, 9.5, 12.5)]
 
-# A tall panel beside two tiles, on whole pixels at the 24px of the taskbar.
-START = [rect(4 / 3, 4 / 3, 6, 40 / 3, 1.6), rect(26 / 3, 4 / 3, 6, 6, 1.6), rect(26 / 3, 26 / 3, 6, 6, 1.6)]
+# A tall panel beside two tiles, on whole pixels at the 20px of the taskbar.
+START = [rect(1.6, 1.6, 5.6, 12.8, 1.6), rect(8.8, 1.6, 5.6, 5.6, 1.6), rect(8.8, 8.8, 5.6, 5.6, 1.6)]
 # The lower window ends 1px before the upper one.
 TASK_VIEW = [rect(1.5, 4.5, 10, 10, 2), "M4.7 2.3A2 2 0 0 1 6.4 1.5H12.5A2 2 0 0 1 14.5 3.5V9.6A2 2 0 0 1 13.7 11.3"]
 RESTORE = [rect(3.5, 5.5, 7, 7, 1.5), "M6.2 3.5H11A1.5 1.5 0 0 1 12.5 5V9.8"]

@@ -364,7 +364,7 @@ impl Taskbar {
             image.add_css_class("distro-logo");
             image
         } else {
-            gtk::Image::builder().icon_name("intide-start-symbolic").pixel_size(24).build()
+            gtk::Image::builder().icon_name("intide-start-symbolic").pixel_size(20).build()
         };
         self.start_button.set_child(Some(&image));
     }
