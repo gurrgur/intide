@@ -29,6 +29,14 @@ BSD-2-Clause licensed; the full text is kept in
 data/union/styles/intide-win11/LICENSE.breeze. Intide's own parts are MIT
 licensed. Union is not vendored here and keeps its own licenses.
 
+Icon theme
+----------
+About half of the drawings in data/icon-themes/Intide are Phosphor Icons 2.1.1
+(https://phosphoricons.com), some of them moved by half a pixel. The originals are
+in tools/icon-theme/phosphor.
+Copyright (c) 2023 Phosphor Icons. MIT licensed; the full text is kept in
+data/icon-themes/Intide/LICENSE.phosphor. The other drawings are Intide's own.
+
 Trademarks
 ----------
 Windows is a trademark of Microsoft Corporation. Intide is not affiliated with,
