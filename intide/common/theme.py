@@ -3,7 +3,7 @@
 - org.gnome.desktop.interface color-scheme: GTK4/libadwaita, portals, Firefox,
   Chromium/Electron, labwc frames (synced through intide-helper).
 - gtk-theme: GTK3 apps (adw-gtk3 / adw-gtk3-dark when installed).
-- icon-theme: Papirus / Papirus-Dark follow the mode if one of them is in use.
+- icon-theme: Intide, Papirus and breeze follow the mode if one of them is in use.
 - gtk-3.0/4.0 settings.ini: if they name a theme, it follows too. GTK 3 reads
   them at startup, and tools that can't use the portal look there.
 
@@ -55,7 +55,9 @@ def set_dark(dark):
             else:
                 s.set_string("gtk-theme", "Adwaita-dark" if dark else "Adwaita")
         icons = s.get_string("icon-theme")
-        if icons.startswith("Papirus"):
+        if icons in ("Intide", "Intide-Dark"):
+            s.set_string("icon-theme", "Intide-Dark" if dark else "Intide")
+        elif icons.startswith("Papirus"):
             s.set_string("icon-theme", "Papirus-Dark" if dark else "Papirus")
         elif icons.startswith("breeze"):
             s.set_string("icon-theme", "breeze-dark" if dark else "breeze")

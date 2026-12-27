@@ -3,7 +3,7 @@
 //! - `org.gnome.desktop.interface color-scheme`: GTK4/libadwaita, portals,
 //!   Firefox, Chromium/Electron.
 //! - `gtk-theme`: GTK3 apps (adw-gtk3 / adw-gtk3-dark when installed).
-//! - `icon-theme`: Papirus / breeze follow the mode if one of them is in use.
+//! - `icon-theme`: Intide, Papirus and breeze follow the mode if one of them is in use.
 //! - gtk-3.0/4.0 settings.ini: if they name a theme, it follows too.
 //! - labwc: theme name, decoration palette and title bar font.
 //!
@@ -69,7 +69,9 @@ pub fn set_dark(dark: bool) -> Result<(), labwc_config::Error> {
             let _ = s.set_string("gtk-theme", theme);
         }
         let icons = s.string("icon-theme");
-        if icons.starts_with("Papirus") {
+        if matches!(icons.as_str(), "Intide" | "Intide-Dark") {
+            let _ = s.set_string("icon-theme", if dark { "Intide-Dark" } else { "Intide" });
+        } else if icons.starts_with("Papirus") {
             let _ = s.set_string("icon-theme", if dark { "Papirus-Dark" } else { "Papirus" });
         } else if icons.starts_with("breeze") {
             let _ = s.set_string("icon-theme", if dark { "breeze-dark" } else { "breeze" });
