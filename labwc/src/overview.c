@@ -52,6 +52,8 @@
 
 /* Wayfire overview defaults; visual constants are not user settings. */
 #define CARD_SCALE 0.85
+/* Desktop corners relative to the theme's window cornerRadius. */
+#define CARD_RADIUS_FACTOR 2.0
 #define WORKSPACE_GAP 32.0
 /* Keep the shadow within the gap so it cannot shade the next card. */
 #define CARD_SHADOW_SPREAD 18.0
@@ -1359,7 +1361,8 @@ apply(void)
 	for (int i = 0; i < state.nr_cards; i++) {
 		struct card *card = &state.cards[i];
 		struct rect rect = card_rect(i, p, pos);
-		float radius = fmin(rc.corner_radius * pc, fmin(rect.width, rect.height) / 2);
+		float radius = fmin(CARD_RADIUS_FACTOR * rc.corner_radius * pc,
+			fmin(rect.width, rect.height) / 2);
 		if (card->shadow) {
 			place_card_shadow(card->shadow, rect, full.width, pc, radius);
 		}
