@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="840" height="470" viewBox="0 0 840 470" font-family="Adwaita Sans, sans-serif" fill="#191b22">
+  <title>Intide Start menu — two color proposals</title>
+  <desc>Sunwake pairs a rising sun with a curling wave. Facet turns the current panel and two tiles into a diamond. Both shown enlarged and at 20 pixels on light and dark taskbars.</desc>
+  <defs>
+    <linearGradient id="sun" x2=".3" y2="1">
+      <stop stop-color="#ffcd35"/><stop offset="1" stop-color="#ff6335"/>
+    </linearGradient>
+    <linearGradient id="sea" x1=".2" x2=".65" y2="1">
+      <stop stop-color="#11dfc7"/><stop offset="1" stop-color="#0083ee"/>
+    </linearGradient>
+    <linearGradient id="swell" x1=".1" y1=".8" x2="1" y2=".4">
+      <stop stop-color="#364ee9"/><stop offset="1" stop-color="#05bafa"/>
+    </linearGradient>
+    <symbol id="sunwake" viewBox="0 0 100 100">
+      <circle cx="60" cy="36" r="28" fill="url(#sun)"/>
+      <path fill="url(#sea)" d="M47 4C16 9-2 38 6 65 20 112 96 105 96 48 83 65 70 72 52 71 17 69 11 25 47 4Z"/>
+      <path fill="url(#swell)" d="M6 65C28 90 76 81 96 48 96 105 20 112 6 65Z"/>
+    </symbol>
+
+    <linearGradient id="panel" x1="1" x2="0" y2="1">
+      <stop stop-color="#25ddad"/><stop offset="1" stop-color="#0094df"/>
+    </linearGradient>
+    <linearGradient id="tile" x2=".8" y2="1">
+      <stop stop-color="#ae70ff"/><stop offset="1" stop-color="#6750eb"/>
+    </linearGradient>
+    <symbol id="facet" viewBox="0 0 100 100">
+      <path fill="url(#panel)" d="M7 43 43 7Q50 0 57 7L72.5 22.5 22.5 72.5 7 57Q0 50 7 43Z"/>
+      <path fill="url(#tile)" d="M77 27.5 93 43Q100 50 93 57L77 72.5 54.5 50Z"/>
+      <path fill="#ff7050" d="M27.5 77 50 54.5 72.5 77 57 93Q50 100 43 93Z"/>
+    </symbol>
+
+    <g id="stage">
+      <path fill="#ececec" d="M0 0H190V204H0Z"/>
+      <path fill="#1c1c1c" d="M190 0H380V204H190Z"/>
+    </g>
+    <g id="taskbar" font-size="12" font-weight="600">
+      <rect width="380" height="44" rx="8"/>
+      <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="58" y="15" width="13" height="11" rx="2"/><path d="M62 29H72Q74 29 74 27V19"/>
+        <path d="M266 20q7-7 14 0m-11 3q4-4 8 0m-5 3q1-1 2 0M287 20h3l4-4v12l-4-4h-3zM297 19q3 3 0 6m2-8q5 5 0 10"/>
+      </g>
+      <path fill="#5b98df" d="M97 16q0-2 2-2h6l3 3h7q2 0 2 2v9H97Z"/>
+      <rect x="97" y="19" width="20" height="11" rx="2" fill="#8ac2ff"/>
+      <rect x="139" y="13.5" width="20" height="17" rx="3" fill="#393940" stroke="#88888d"/>
+      <path d="m143 18 4 4-4 4m6 0h5" fill="none" stroke="white" stroke-width="1.5"/>
+      <text x="362" y="26" text-anchor="end" fill="currentColor">12:36</text>
+    </g>
+    <g id="context">
+      <use xlink:href="#stage"/>
+      <use xlink:href="#taskbar" y="220" fill="#ececec" color="#1b1b1b"/>
+      <use xlink:href="#taskbar" y="272" fill="#1c1c1c" color="#fff"/>
+    </g>
+  </defs>
+
+  <rect width="840" height="470" fill="#fff"/>
+  <text x="30" y="41" font-size="22" font-weight="700">Intide / Start menu</text>
+  <text x="770" y="38" font-size="13" fill="#5c616b" text-anchor="end">Current · 20 px</text>
+  <g transform="translate(785 21) scale(1.25)" stroke="#1b1b1b" fill="none">
+    <rect x="1.6" y="1.6" width="5.6" height="12.8" rx="1.6"/>
+    <rect x="8.8" y="1.6" width="5.6" height="5.6" rx="1.6"/>
+    <rect x="8.8" y="8.8" width="5.6" height="5.6" rx="1.6"/>
+  </g>
+  <path d="M30 61H810" stroke="#e1e2e5"/>
+  <g transform="translate(30 122)">
+    <text y="-17" font-size="18" font-weight="700">A · Sunwake</text>
+    <text x="380" y="-17" text-anchor="end" font-size="13" fill="#5c616b">Sun and tide</text>
+    <use xlink:href="#context"/>
+    <use xlink:href="#sunwake" x="35" y="42" width="120" height="120"/>
+    <use xlink:href="#sunwake" x="225" y="42" width="120" height="120"/>
+    <use xlink:href="#sunwake" x="14" y="232" width="20" height="20"/>
+    <use xlink:href="#sunwake" x="14" y="284" width="20" height="20"/>
+  </g>
+  <g transform="translate(430 122)">
+    <text y="-17" font-size="18" font-weight="700">B · Facet</text>
+    <text x="380" y="-17" text-anchor="end" font-size="13" fill="#5c616b">Three tiles, turned 45°</text>
+    <use xlink:href="#context"/>
+    <use xlink:href="#facet" x="35" y="42" width="120" height="120"/>
+    <use xlink:href="#facet" x="225" y="42" width="120" height="120"/>
+    <use xlink:href="#facet" x="14" y="232" width="20" height="20"/>
+    <use xlink:href="#facet" x="14" y="284" width="20" height="20"/>
+  </g>
+</svg>
