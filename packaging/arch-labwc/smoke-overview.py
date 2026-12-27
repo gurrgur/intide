@@ -595,15 +595,16 @@ def rendering(s):
         require(ImageChops.difference(first, image).getbbox() is not None, 'enabled opening animation absent')
         pattern(first, RED)
     if s.radius:
-        # The card is 85% of the usable output, with a radius derived from
-        # the native theme. A rectangular card would paint this corner.
+        # The card is 85% of the usable output, with twice the theme's
+        # corner radius. A rectangular card, or one rounded only as much as
+        # windows are, would paint this corner.
         x, y = round(96*s.scale), round(54*s.scale)
         outside = image.getpixel((x-2, y-2))
-        corner = image.getpixel((x+1, y+1))
+        corner = image.getpixel((x+5, y+5))
         inside = image.getpixel((x+round(32*s.scale), y+round(32*s.scale)))
         require(inside != outside, 'desktop card is missing')
         if rounded and not s.shadows:
-            require(corner == outside, 'desktop card corner is not rounded')
+            require(corner == outside, 'desktop card corner is not rounded enough')
         elif not rounded:
             require(corner == inside, 'desktop card did not fall back to square corners')
     s.move(*[v/s.scale for v in center(pattern(image, RED))])
