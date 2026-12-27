@@ -130,6 +130,7 @@ install_subdir('data/icon-themes/Intide/symbolic', install_dir: datadir / 'icons
 # Color icons, see tools/icon-theme/build.py
 install_symlink('papirus', pointing_to: '../Papirus', install_dir: datadir / 'icons/Intide')
 install_symlink('papirus', pointing_to: '../Papirus-Dark', install_dir: datadir / 'icons/Intide-Dark')
+meson.add_install_script(python, files('tools/icon-theme/install_plain.py'), datadir / 'icons')
 install_subdir('data/labwc/themes', install_dir: datadir)
 install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
 install_data('data/libinput/90-intide-tablet.quirks', install_dir: datadir / 'libinput')

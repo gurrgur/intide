@@ -59,7 +59,7 @@ class IconThemeTest(unittest.TestCase):
             with mock.patch.object(personalization, "_icon_bases", return_value=[directory, str(THEME.parent)]):
                 self.assertEqual(personalization._theme_names("icons"), ["Intide", "Intide-Dark"])
 
-    def test_app_icons_stay_in_color(self):
+    def test_app_icons_stay_in_color_and_toolbar_icons_are_thin(self):
         # GLib adds NAME-symbolic to the names of an app's icon, and GTK tries
         # all names in one theme before it turns to the next.
         script = """
@@ -71,11 +71,16 @@ theme = Gtk.IconTheme.new()
 theme.set_search_path([sys.argv[1]])
 for name in ("Intide", "Intide-Dark"):
     theme.set_theme_name(name)
-    for icon, file in (("preferences-system", "preferences-system.svg"),
-                       ("folder", "folder.svg"),
-                       ("folder-symbolic", "folder-symbolic.svg")):
-        found = theme.lookup_by_gicon(Gio.ThemedIcon.new(icon), 32, 1, 0, 0).get_file()
-        assert found.get_basename() == file, f"{name}: {found.get_path()}"
+    for icon, size, scale, file in (
+            ("preferences-system", 32, 1, "32x32/apps/preferences-system.svg"),
+            ("folder", 32, 1, "32x32/places/folder.svg"),
+            ("folder-symbolic", 32, 1, "symbolic/folder-symbolic.svg"),
+            # Toolbars and menus of Qt apps.
+            ("edit-copy", 16, 1, "plain/16/edit-copy.svg"),
+            ("edit-copy", 22, 1, "plain/22/edit-copy.svg"),
+            ("edit-copy", 22, 2, "plain/22@2x/edit-copy.svg")):
+        found = theme.lookup_by_gicon(Gio.ThemedIcon.new(icon), size, scale, 0, 0).get_file()
+        assert found.get_path().endswith("/" + file), f"{name}: {found.get_path()}"
 """
         with tempfile.TemporaryDirectory(prefix="intide-icon-theme-") as directory:
             icons = Path(directory)
@@ -83,10 +88,13 @@ for name in ("Intide", "Intide-Dark"):
                 shutil.copytree(THEME.parent / name, icons / name)
                 shutil.copytree(ICONS, icons / name / "symbolic", dirs_exist_ok=True)
                 (icons / name / "papirus").symlink_to(f"../{parent}")
-                for file in ("apps/preferences-system.svg", "places/folder.svg"):
-                    path = icons / parent / "32x32" / file
+                for file in ("32x32/apps/preferences-system.svg", "32x32/places/folder.svg",
+                             "22x22/actions/edit-copy.svg"):
+                    path = icons / parent / file
                     path.parent.mkdir(parents=True)
                     path.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>')
+            subprocess.run([sys.executable, ROOT / "tools/icon-theme/install_plain.py", directory], check=True, timeout=15,
+                           env={k: v for k, v in os.environ.items() if k != "DESTDIR"})
             env = {**os.environ, "HOME": directory, "XDG_DATA_HOME": directory,
                    "XDG_DATA_DIRS": directory, "XDG_CACHE_HOME": directory}
             result = subprocess.run([sys.executable, "-c", script, directory],

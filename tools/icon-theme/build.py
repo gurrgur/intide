@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 import glyphs  # noqa: E402
+import install_plain  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "data/icon-themes"
@@ -47,7 +48,9 @@ Name={name}
 Comment=Thin symbolic icons for the Intide desktop
 Inherits={parents}
 Example=folder
+FollowsColorScheme=true
 Directories={directories}
+ScaledDirectories={scaled}
 
 [symbolic]
 Size=16
@@ -58,9 +61,13 @@ Type=Scalable
 
 
 def index(name, parents):
-    directories = ",".join(["symbolic", *(path for _, path in COLOR)])
-    return INDEX.format(name=name, parents=parents, directories=directories) + "".join(
-        f"\n[{path}]\nSize={size}\nType=Fixed\n" for size, path in COLOR)
+    own = [(size, f"plain/{size}") for size in install_plain.SIZES]
+    scaled = [(size, scale, f"plain/{size}@{scale}x") for size in install_plain.SIZES for scale in install_plain.SCALES]
+    # The first directory of the right size wins, so the own drawings come first.
+    directories = ",".join(["symbolic", *(path for _, path in own + COLOR)])
+    return (INDEX.format(name=name, parents=parents, directories=directories, scaled=",".join(p for _, _, p in scaled))
+            + "".join(f"\n[{path}]\nSize={size}\nType=Fixed\n" for size, path in own + COLOR)
+            + "".join(f"\n[{path}]\nSize={size}\nScale={scale}\nType=Fixed\n" for size, scale, path in scaled))
 
 
 def icon(paths, box="0 0 16 16"):
@@ -143,10 +150,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="intide-icons-") as tmp, ThreadPoolExecutor(min(8, os.cpu_count())) as pool:
         tmp = Path(tmp)
         core = dict(zip(glyphs.CORE, pool.map(lambda kv: outline(*kv, tmp), glyphs.CORE.items())))
-        names = sorted(set(glyphs.PHOSPHOR.values()))
+        names = sorted({*glyphs.PHOSPHOR.values(), *glyphs.QT_PHOSPHOR.values()})
         adapted = dict(zip(names, pool.map(phosphor, names)))
     icons = {**core, **{k: core[v] for k, v in glyphs.SHARED.items()},
-             **{k: adapted[v] for k, v in glyphs.PHOSPHOR.items()}}
+             **{k: adapted[v] for k, v in {**glyphs.PHOSPHOR, **glyphs.QT_PHOSPHOR}.items()}}
+    icons.update({k: icons[v] for k, v in glyphs.QT_SHARED.items()})
     shutil.rmtree(OUT, ignore_errors=True)
     for name, parents in THEMES.items():
         (OUT / name).mkdir(parents=True)

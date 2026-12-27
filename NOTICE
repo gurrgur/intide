@@ -31,7 +31,7 @@ licensed. Union is not vendored here and keeps its own licenses.
 
 Icon theme
 ----------
-About half of the drawings in data/icon-themes/Intide are Phosphor Icons 2.1.1
+About two thirds of the drawings in data/icon-themes/Intide are Phosphor Icons 2.1.1
 (https://phosphoricons.com), some of them moved by half a pixel. The originals are
 in tools/icon-theme/phosphor.
 Copyright (c) 2023 Phosphor Icons. MIT licensed; the full text is kept in
