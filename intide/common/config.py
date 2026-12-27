@@ -71,11 +71,6 @@ DEFAULTS = {
         "wallpaper_mode": "fill",     # fill | fit | stretch | center
         "wallpaper_color": "#1c3f6e",
         "wallpaper_solid": False,
-        "tides": "off",               # off | lunation | lowrise
-        "tides_location": "timezone",  # timezone | manual
-        "tides_latitude": 0.0,
-        "tides_longitude": 0.0,
-        "tides_motion": "auto",        # auto | static
         "transparency": True,
         "dark_shell": True,
         "qt_light_scheme": "IntideLight",  # KDE color scheme ids (.colors file names) for Qt apps
@@ -135,16 +130,10 @@ class Config(GObject.Object):
         try:
             with open(self.path) as f:
                 self._user = json.load(f)
-        except FileNotFoundError:
-            # Seed new profiles only. Existing profiles without a Tides key keep their wallpaper.
-            self._user = {"appearance": {"tides": "lowrise"}}
         except (OSError, ValueError):
             self._user = {}
         if not isinstance(self._user, dict):
             self._user = {}
-        appearance = self._user.get("appearance")
-        if isinstance(appearance, dict) and appearance.get("tides") == "almanac":
-            appearance["tides"] = "lowrise"
         self._data = _merge(DEFAULTS, self._user)
 
     def _on_file_changed(self, monitor, file, other, event):
@@ -205,7 +194,7 @@ class Config(GObject.Object):
     def _save(self, user):
         directory = os.path.dirname(self.path)
         os.makedirs(directory, exist_ok=True)
-        # shell.json may contain precise coordinates. Never expose them via umask.
+        # Settings are private. Never expose them via umask.
         tmp = tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False)
         try:
             with tmp:

@@ -34,8 +34,7 @@ fn escape(text: &str) -> String {
 }
 
 fn wallpaper(config: &Config) -> Option<String> {
-    // Never flash a previously selected picture while Tides is rendering.
-    if config.bool("appearance.wallpaper_solid") || intide_tides::mode(config).is_some() {
+    if config.bool("appearance.wallpaper_solid") {
         return None;
     }
     let raw = config.string("appearance.wallpaper");
@@ -262,10 +261,6 @@ window.focused:not(.hidden) #window-box {{
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
 }}
 
-#window-box.compact #info-box {{ margin-top: 16px; }}
-#window-box.compact #clock-label {{ font-size: 68px; }}
-#window-box.compact #date-label {{ font-size: 18px; }}
-
 #login-box {{
   margin-bottom: 24px;
 }}
@@ -403,17 +398,6 @@ pub fn lock_args(mut args: Vec<String>) -> Vec<String> {
     args
 }
 
-fn tides_module() -> Option<PathBuf> {
-    const MODULE: &str = "libintide_lock_tides.so";
-    let path = if option_env!("INTIDE_INSTALLED_LIBEXEC_DIR").is_none() && std::env::var_os("INTIDE_LIBEXEC_DIR").is_none() {
-        // Plain Cargo builds put the module next to the executable.
-        std::env::current_exe().ok()?.with_file_name(MODULE)
-    } else {
-        paths::libexec_dir().join(MODULE)
-    };
-    (path.is_absolute() && path.is_file()).then_some(path)
-}
-
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // For tests: the GtkBuilder layout gtklock would get, without locking.
@@ -440,16 +424,7 @@ fn main() -> ExitCode {
     if !preview && !args.iter().any(|a| a == "-d" || a == "--daemonize") {
         args.insert(0, "-d".into());
     }
-    let mut lock = Command::new("gtklock");
-    if intide_tides::mode(&Config::get()).is_some() {
-        // Scope the GTK3 module to this process, not gtklock's child commands.
-        if let Some(module) = tides_module() {
-            lock.arg(format!("--gtk-module={}", module.display()));
-        } else {
-            eprintln!("intide-lock: Tides module unavailable, using the background color");
-        }
-    }
-    let err = lock.arg("-c").arg(&config).args(&args).exec();
+    let err = Command::new("gtklock").arg("-c").arg(&config).args(&args).exec();
     eprintln!("intide-lock: cannot run gtklock: {err}");
     ExitCode::FAILURE
 }

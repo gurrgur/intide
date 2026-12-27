@@ -77,7 +77,7 @@ impl Desktop {
         let desktop = Rc::new(Desktop { window, picture, popover: RefCell::new(None) });
         let weak = Rc::downgrade(&desktop);
         Config::get().connect_changed(move |k| {
-            if (k == "appearance" || k.starts_with("appearance.wallpaper") || k.starts_with("appearance.tides"))
+            if (k == "appearance" || k.starts_with("appearance.wallpaper"))
                 && let Some(d) = weak.upgrade()
             {
                 d.update();
@@ -98,11 +98,6 @@ impl Desktop {
 
     fn update(&self) {
         let config = Config::get();
-        if let Some(monitor) = gtk4_layer_shell::LayerShell::monitor(&self.window)
-            && crate::tides::apply(&self.picture, &monitor)
-        {
-            return;
-        }
         let raw = config.string("appearance.wallpaper");
         let path = match raw.strip_prefix('~') {
             Some(rest) => PathBuf::from(format!("{}{rest}", paths::home().display())),

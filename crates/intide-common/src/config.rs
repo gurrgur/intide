@@ -75,11 +75,6 @@ pub fn defaults() -> Value {
             "wallpaper_mode": "fill",     // fill | fit | stretch | center
             "wallpaper_color": "#1c3f6e",
             "wallpaper_solid": false,
-            "tides": "off",               // off | lunation | lowrise
-            "tides_location": "timezone",  // timezone | manual
-            "tides_latitude": 0.0,
-            "tides_longitude": 0.0,
-            "tides_motion": "auto",        // auto | static
             "transparency": true,
             "dark_shell": true,           // taskbar, Start and flyouts stay dark in light mode
             "qt_light_scheme": "IntideLight", // KDE color scheme ids (.colors file names) for Qt apps
@@ -231,19 +226,11 @@ impl Config {
     }
 
     fn load(&self) {
-        // Seed new profiles only. Existing profiles without a Tides key keep their wallpaper.
-        let mut user = match fs::read(&self.path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({"appearance": {"tides": "lowrise"}}),
-            Ok(bytes) => serde_json::from_slice::<Value>(&bytes)
-                .ok()
-                .filter(Value::is_object)
-                .unwrap_or_else(|| json!({})),
-            Err(_) => json!({}),
-        };
-        // Keep the dynamic background enabled when upgrading from the retired mode.
-        if user["appearance"]["tides"] == "almanac" {
-            user["appearance"]["tides"] = json!("lowrise");
-        }
+        let user = fs::read(&self.path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}));
         *self.data.borrow_mut() = merge(&defaults(), &user);
         *self.user.borrow_mut() = user;
     }
@@ -377,27 +364,10 @@ mod tests {
     }
 
     #[test]
-    fn existing_wallpaper_does_not_enable_tides() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("shell.json");
-        fs::write(&path, r#"{"appearance":{"wallpaper":"photo.jpg"}}"#).unwrap();
-        assert_eq!(Config::new(path).string("appearance.tides"), "off");
-    }
-
-    #[test]
-    fn retired_tides_mode_becomes_lowrise() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("shell.json");
-        fs::write(&path, r#"{"appearance":{"tides":"almanac"}}"#).unwrap();
-        assert_eq!(Config::new(path).string("appearance.tides"), "lowrise");
-    }
-
-    #[test]
     fn set_persists_sorted_user_values() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("shell.json");
         let config = Config::new(path.clone());
-        assert_eq!(config.string("appearance.tides"), "lowrise");
         let seen = Rc::new(RefCell::new(Vec::new()));
         let s = seen.clone();
         config.connect_changed(move |k| s.borrow_mut().push(k.to_owned()));
@@ -405,7 +375,7 @@ mod tests {
         config.set("taskbar.alignment", "center");
         assert_eq!(*seen.borrow(), vec!["taskbar.alignment"]);
         let saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-        assert_eq!(saved, json!({"appearance": {"tides": "lowrise"}, "taskbar": {"alignment": "center"}}));
+        assert_eq!(saved, json!({"taskbar": {"alignment": "center"}}));
         assert_eq!(Config::new(path).string("taskbar.alignment"), "center");
     }
 }

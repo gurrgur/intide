@@ -25,77 +25,6 @@ def _wallpapers():
     return sorted(set(files))[:60]
 
 
-def _tides_settings(p):
-    g = W.group(p, _("Tides"))
-    location = W.combo_row(g, _("Location"), ConfigKey("appearance.tides_location"),
-                           [("timezone", _("Time zone")), ("manual", _("Manual"))],
-                           subtitle=_("Your location is estimated from a city in your time zone. "
-                                      "Enter coordinates for greater accuracy. No IP lookup."))
-
-    def coordinate(title, key, limit):
-        binding = ConfigKey(key)
-        row = Adw.SpinRow.new_with_range(-limit, limit, 0.01)
-        row.set_title(title)
-        row.set_digits(4)
-        row.set_update_policy(Gtk.SpinButtonUpdatePolicy.IF_VALID)
-
-        pending = 0
-
-        def cancel():
-            nonlocal pending
-            if pending:
-                GLib.source_remove(pending)
-                pending = 0
-
-        def refresh():
-            cancel()
-            value = binding.get()
-            if type(value) not in (float, int) or value != value:
-                value = 0.0
-            with row.handler_block(changed_id):
-                row.set_value(max(-limit, min(limit, value)))
-
-        def commit():
-            nonlocal pending
-            pending = 0
-            if not W._save(binding, round(row.get_value(), 4), row):
-                refresh()
-            return GLib.SOURCE_REMOVE
-
-        def changed(*args):
-            nonlocal pending
-            cancel()
-            pending = GLib.timeout_add(400, commit)
-
-        def unrealize(*args):
-            if pending:
-                cancel()
-                commit()
-
-        changed_id = row.connect("notify::value", changed)
-        row.connect("unrealize", unrealize)
-        refresh()
-        binding.watch(refresh)
-        g.add(row)
-        return row
-
-    lat = coordinate(_("Latitude (°)"), "appearance.tides_latitude", 90)
-    lon = coordinate(_("Longitude (°)"), "appearance.tides_longitude", 180)
-
-    def show_coordinates(*args):
-        manual = location.get_selected() == 1
-        lat.set_visible(manual)
-        lon.set_visible(manual)
-    location.connect("notify::selected", show_coordinates)
-    show_coordinates()
-
-    W.combo_row(g, _("Motion"), ConfigKey("appearance.tides_motion"),
-                [("auto", _("Automatic")), ("static", _("Static"))],
-                subtitle=_("Automatic slows animation on battery and stops it on low power. "
-                           "Static still follows daylight."))
-    return g
-
-
 def background():
     cfg = Config.get()
     p = W.page()
@@ -105,13 +34,9 @@ def background():
     preview.set_overflow(Gtk.Overflow.HIDDEN)
     g.add(preview)
 
-    modes = ("lunation", "lowrise")
     kind = W.row(Adw.ComboRow, _("Personalize your background"))
-    kind.set_model(Gtk.StringList.new([_("Picture"), _("Solid color"), _("Tides")]))
+    kind.set_model(Gtk.StringList.new([_("Picture"), _("Solid color")]))
     g.add(kind)
-    mode = W.row(Adw.ComboRow, _("Mode"))
-    mode.set_model(Gtk.StringList.new([_("Lunation"), _("Lowrise")]))
-    g.add(mode)
 
     def update_preview():
         path = os.path.expanduser(cfg["appearance.wallpaper"] or "") if kind.get_selected() == 0 else ""
@@ -126,8 +51,6 @@ def background():
         else:
             preview.set_paintable(None)
             preview.set_visible(False)
-
-    tides = _tides_settings(p)
 
     pics = W.group(p, "Recent images")
     flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=5, min_children_per_line=2,
@@ -195,48 +118,31 @@ def background():
     colors.add(crow)
 
     def display():
-        dynamic = kind.get_selected() == 2
-        mode.set_visible(dynamic)
-        tides.set_visible(dynamic)
-        colors.set_visible(not dynamic)
         pics.set_visible(kind.get_selected() == 0)
         if pics.get_visible():
             populate()
-        mode.set_subtitle((
-            _("Centered Sun or Moon following local time and the actual lunar phase."),
-            _("The centered Sun or Moon stays lower in the sky, following local time and lunar phase."),
-        )[mode.get_selected()])
         update_preview()
 
     def refresh(config, key):
-        if key not in ("appearance.tides", "appearance.wallpaper", "appearance.wallpaper_solid"):
+        if key not in ("appearance.wallpaper", "appearance.wallpaper_solid"):
             return
-        current = config["appearance.tides"]
-        with kind.handler_block(kind_id), mode.handler_block(mode_id):
-            if current in modes:
-                mode.set_selected(modes.index(current))
-                kind.set_selected(2)
-            else:
-                kind.set_selected(1 if config.lookup("appearance.wallpaper_solid") else 0)
+        with kind.handler_block(kind_id):
+            kind.set_selected(1 if config.lookup("appearance.wallpaper_solid") else 0)
         display()
 
     def on_kind(*args):
-        selected = kind.get_selected()
         try:
             with cfg.handler_block(config_id):
-                if selected != 2:
-                    cfg.set("appearance.wallpaper_solid", selected == 1)
-                cfg.set("appearance.tides", modes[mode.get_selected()] if selected == 2 else "off")
+                cfg.set("appearance.wallpaper_solid", kind.get_selected() == 1)
         except OSError as error:
             W.toast(kind, str(error))
-            refresh(cfg, "appearance.tides")
+            refresh(cfg, "appearance.wallpaper_solid")
             return
         display()
 
     kind_id = kind.connect("notify::selected", on_kind)
-    mode_id = mode.connect("notify::selected", on_kind)
     config_id = cfg.connect("changed", refresh)
-    refresh(cfg, "appearance.tides")
+    refresh(cfg, "appearance.wallpaper_solid")
     return p
 
 

@@ -14,7 +14,4 @@ done
 cargo build --release --locked --manifest-path "$source_root/Cargo.toml" --target-dir "$target_dir" $packages
 for program do
     cp "$target_dir/release/$program" "$outdir/$program"
-    if [ "$program" = intide-lock ]; then
-        cp "$target_dir/release/libintide_lock_tides.so" "$outdir/"
-    fi
 done

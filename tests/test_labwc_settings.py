@@ -29,7 +29,7 @@ class LabwcSettingsGtkTest(unittest.TestCase):
                             log.seek(0)
                             self.fail(log.read().decode())
                         time.sleep(.03)
-                    for suite in ("labwc_settings_gtk4", "tides_gtk4"):
+                    for suite in ("labwc_settings_gtk4", "background_gtk4"):
                         subprocess.run([sys.executable, f"tests/{suite}.py", "-v"],
                                        cwd=root, env=env, check=True, timeout=30)
                 finally:

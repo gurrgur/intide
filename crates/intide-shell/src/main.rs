@@ -14,7 +14,6 @@ mod startmenu;
 mod surface;
 mod taskbar;
 mod tasks;
-mod tides;
 mod tray;
 mod windows;
 

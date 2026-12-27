@@ -15,12 +15,12 @@ class ConfigTest(unittest.TestCase):
             self.addCleanup(cfg._monitor.cancel)
             with patch.object(config.os, "replace", side_effect=OSError("read-only")):
                 with self.assertRaises(OSError):
-                    cfg.set("appearance.tides_motion", "static")
-            self.assertEqual(cfg["appearance.tides_motion"], "auto")
+                    cfg.set("appearance.wallpaper_solid", True)
+            self.assertFalse(cfg["appearance.wallpaper_solid"])
             self.assertEqual(list(Path(directory).iterdir()), [])
             cfg.set("taskbar.seconds", True)
             cfg._load()
-            self.assertEqual(cfg["appearance.tides_motion"], "auto")
+            self.assertFalse(cfg["appearance.wallpaper_solid"])
 
     def test_removed_taskbar_search_is_optional_and_legacy_values_survive(self):
         self.assertNotIn("search", config.DEFAULTS["taskbar"])
