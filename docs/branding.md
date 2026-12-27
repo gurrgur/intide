@@ -20,7 +20,7 @@ Avoid mixed casing (`InTide`, `IntiDE`) in user-facing copy and identifiers.
 - **Systemd user units (`session/systemd/`):** `intide-session.target`, `intide-shell.service`, `intide-kanshi.service`, `intide-polkit-agent.service`, `skip-in-intide.conf`
 - **Packages (`crates/`, `intide/`):** Rust crates `intide-common`, `intide-shell`, `intide-lock`, `intide-services`, `intide-helper`; Python package `intide/` (replacing `wfde/`)
 - **Directories:** `/usr/lib/intide`, `/usr/share/intide`, `~/.config/intide`
-- **Themes & assets (`data/`):** `Intide` / `Intide-Dark` (labwc themes), `IntideLight.colors` / `IntideDark.colors` (color schemes), `intide-win11` (union style), `intide-logo-light` / `intide-logo-dark` / `intide-*-symbolic` (icons), `90-intide-tablet.quirks`
+- **Themes & assets (`data/`):** `Intide` / `Intide-Dark` (labwc themes), `IntideLight.colors` / `IntideDark.colors` (color schemes), `intide-win11` (union style), `intide-*-symbolic` (icons), `90-intide-tablet.quirks`
 
 ## Start-Menu Icon
 
