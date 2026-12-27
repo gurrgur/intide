@@ -332,7 +332,7 @@ def _qt_colors(p):
 
 
 def _theme_names(kind):
-    """kind: "gtk3" (has gtk-3.0/), "icons" (has index.theme and real icons), "cursors"."""
+    """kind: "gtk3" (has gtk-3.0/), "icons" (has index.theme and a directory of icons), "cursors"."""
     if kind == "gtk3":
         bases = [os.path.expanduser("~/.themes"), os.path.expanduser("~/.local/share/themes")] + \
             [os.path.join(d, "themes") for d in GLib.get_system_data_dirs()]
@@ -351,7 +351,8 @@ def _theme_names(kind):
             elif kind == "cursors" and os.path.isdir(os.path.join(d, "cursors")):
                 names.add(n)
             elif kind == "icons" and os.path.isfile(os.path.join(d, "index.theme")) and n not in (
-                    "default", "hicolor", "locolor") and len(os.listdir(d)) > 2:
+                    "default", "hicolor", "locolor") and any(
+                    e != "cursors" and os.path.isdir(os.path.join(d, e)) for e in os.listdir(d)):
                 names.add(n)
     return sorted(names, key=str.lower)
 
