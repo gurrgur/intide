@@ -26,6 +26,17 @@ Copyright: 2026 gurrgur
 License: Expat and BSD-2-Clause
 Comment: The stylesheets derive in part from the Breeze style of KDE Union.
 
+Files: data/icon-themes/Intide/*
+Copyright: 2026 gurrgur
+ 2023 Phosphor Icons
+License: Expat
+Comment: About two thirds of the drawings are Phosphor Icons, some of them
+ moved by half a pixel. The others are Intide's own.
+
+Files: tools/icon-theme/phosphor/*
+Copyright: 2023 Phosphor Icons
+License: Expat
+
 License: BSD-2-Clause
  Redistribution and use in source and binary forms, with or without
  modification, are permitted provided that the following conditions are met:
