@@ -1,5 +1,5 @@
 project('intide', 'c', 'cpp',
-    version: '0.1.3',
+    version: '0.1.4',
     license: 'MIT',
     meson_version: '>=0.61.0',
     default_options: ['cpp_std=c++17', 'warning_level=2', 'buildtype=release'])

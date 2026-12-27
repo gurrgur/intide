@@ -1,3 +1,20 @@
+intide (0.1.4+intide73) resolute; urgency=medium
+
+  * Remove the animated Tides wallpaper. The background is a picture or a
+    solid color again.
+  * Add a default wallpaper with a variant for light and dark mode. It is
+    shown on the desktop and the lock screen unless you have chosen a
+    picture.
+  * Show the wallpaper beneath the translucent taskbar.
+  * Use a symbolic icon for the Start button, and make the Task View icon
+    smaller.
+  * Give Qt and KDE apps the thin icons, and keep app and folder icons in
+    color.
+  * Give the buttons of KDE's path bar more room.
+  * Center the content of the tiles on the home page of Settings.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Sun, 27 Dec 2026 20:50:06 +0100
+
 intide (0.1.3+intide72) resolute; urgency=medium
 
   * Add the Intide icon theme: thin symbolic icons with a variant for dark
