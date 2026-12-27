@@ -16,14 +16,24 @@ use intide_common::signal::Signal;
 
 pub const TASKBAR_HEIGHT: i32 = 40;
 
+/// How a layer surface relates to the space panels reserve.
+#[derive(Clone, Copy)]
+pub enum Exclusive {
+    /// Reserve the surface's own size, like a panel.
+    Auto,
+    /// Reserve nothing and stay out of space reserved by panels.
+    Avoid,
+    /// Reserve nothing and extend beneath panels to the output's edges.
+    Ignore,
+}
+
 pub struct LayerOptions<'a> {
     pub layer: Layer,
     pub anchors: &'a [Edge],
     pub monitor: Option<&'a gdk::Monitor>,
     pub namespace: &'a str,
     pub keyboard: KeyboardMode,
-    /// `None`: leave alone; `Some(-1)`: automatic; otherwise a fixed zone.
-    pub exclusive: Option<i32>,
+    pub exclusive: Exclusive,
     pub margins: &'a [(Edge, i32)],
 }
 
@@ -35,7 +45,7 @@ impl Default for LayerOptions<'_> {
             monitor: None,
             namespace: "intide",
             keyboard: KeyboardMode::None,
-            exclusive: None,
+            exclusive: Exclusive::Avoid,
             margins: &[],
         }
     }
@@ -53,9 +63,9 @@ pub fn layer_window(win: &gtk::Window, o: LayerOptions<'_>) {
     }
     win.set_keyboard_mode(o.keyboard);
     match o.exclusive {
-        Some(-1) => win.auto_exclusive_zone_enable(),
-        Some(z) => win.set_exclusive_zone(z),
-        None => {}
+        Exclusive::Auto => win.auto_exclusive_zone_enable(),
+        Exclusive::Avoid => win.set_exclusive_zone(0),
+        Exclusive::Ignore => win.set_exclusive_zone(-1),
     }
     for (e, m) in o.margins {
         win.set_margin(*e, *m);
@@ -245,7 +255,7 @@ impl Flyout {
             namespace: &self.namespace,
             keyboard: self.keyboard,
             anchors: &[Edge::Top, Edge::Bottom, Edge::Left, Edge::Right],
-            exclusive: Some(0),
+            exclusive: Exclusive::Avoid,
             ..Default::default()
         });
     }

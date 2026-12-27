@@ -15,7 +15,7 @@ use intide_services::power::Power;
 
 use crate::clock::Clock;
 use crate::previews::PreviewManager;
-use crate::surface::{FlyoutManager, LayerOptions, Side, TASKBAR_HEIGHT, layer_window};
+use crate::surface::{Exclusive, FlyoutManager, LayerOptions, Side, TASKBAR_HEIGHT, layer_window};
 use crate::tasks::TaskList;
 use crate::tray::Tray;
 
@@ -192,7 +192,7 @@ impl Taskbar {
             monitor: Some(monitor),
             namespace: "intide-taskbar",
             keyboard: KeyboardMode::None,
-            exclusive: Some(-1),
+            exclusive: Exclusive::Auto,
             ..Default::default()
         });
         window.add_css_class("taskbar-window");

@@ -11,7 +11,7 @@ use intide_common::apps::{launch_preferred, spawn};
 use intide_common::config::Config;
 use intide_common::{theme, wallpaper};
 
-use crate::surface::{LayerOptions, layer_window};
+use crate::surface::{Exclusive, LayerOptions, layer_window};
 
 thread_local! {
     static TEXTURE: RefCell<Option<((PathBuf, std::time::SystemTime), Option<gdk::Texture>)>> = const { RefCell::new(None) };
@@ -70,7 +70,8 @@ impl Desktop {
             monitor: Some(monitor),
             namespace: "intide-desktop",
             keyboard: KeyboardMode::None,
-            exclusive: Some(-1),
+            // The taskbar is translucent: the wallpaper continues beneath it.
+            exclusive: Exclusive::Ignore,
             ..Default::default()
         });
         window.add_css_class("desktop");

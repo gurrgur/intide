@@ -28,7 +28,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
 use intide_common::config::Config;
 use intide_common::labwc_config::LabwcConfig;
 
-use crate::surface::{LayerOptions, layer_window};
+use crate::surface::{Exclusive, LayerOptions, layer_window};
 
 #[allow(non_upper_case_globals, non_camel_case_types, unused_imports, clippy::all)]
 mod protocol {
@@ -419,7 +419,7 @@ impl TouchKeyboard {
             anchors: &[Edge::Bottom, Edge::Left, Edge::Right],
             namespace: "intide-touch-keyboard",
             keyboard: KeyboardMode::None,
-            exclusive: Some(-1),
+            exclusive: Exclusive::Auto,
             ..Default::default()
         });
         window.add_css_class("touch-keyboard-window");
