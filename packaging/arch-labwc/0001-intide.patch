@@ -7496,10 +7496,10 @@ index 0000000..86b5e10
 +}
 diff --git a/src/overview.c b/src/overview.c
 new file mode 100644
-index 0000000..c73352c
+index 0000000..ff6f71b
 --- /dev/null
 +++ b/src/overview.c
-@@ -0,0 +1,2678 @@
+@@ -0,0 +1,2681 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Compositor-side window overview (port of the Wayfire overview plugin).
@@ -7554,6 +7554,8 @@ index 0000000..c73352c
 +
 +/* Wayfire overview defaults; visual constants are not user settings. */
 +#define CARD_SCALE 0.85
++/* Desktop corners relative to the theme's window cornerRadius. */
++#define CARD_RADIUS_FACTOR 2.0
 +#define WORKSPACE_GAP 32.0
 +/* Keep the shadow within the gap so it cannot shade the next card. */
 +#define CARD_SHADOW_SPREAD 18.0
@@ -8861,7 +8863,8 @@ index 0000000..c73352c
 +	for (int i = 0; i < state.nr_cards; i++) {
 +		struct card *card = &state.cards[i];
 +		struct rect rect = card_rect(i, p, pos);
-+		float radius = fmin(rc.corner_radius * pc, fmin(rect.width, rect.height) / 2);
++		float radius = fmin(CARD_RADIUS_FACTOR * rc.corner_radius * pc,
++			fmin(rect.width, rect.height) / 2);
 +		if (card->shadow) {
 +			place_card_shadow(card->shadow, rect, full.width, pc, radius);
 +		}

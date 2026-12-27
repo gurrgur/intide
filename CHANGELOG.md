@@ -4,6 +4,12 @@ Release notes for the patched labwc fork (`packaging/arch-labwc`), newest first.
 The package's reference documentation is in
 [`packaging/arch-labwc/README.md`](packaging/arch-labwc/README.md).
 
+## Rounder desktops in the overview (pkgrel 80)
+
+Desktop cards in the overview are rounded by twice the theme's `cornerRadius`,
+16 px instead of 8 with the Intide themes. Their shadow and edge follow. Windows
+keep their radius, and themes with square windows keep square cards.
+
 ## Windows turn inactive under popups and the overview (pkgrel 79)
 
 Opening the start menu, another taskbar popup or menu, or the overview takes the
