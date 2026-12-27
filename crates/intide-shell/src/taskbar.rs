@@ -206,7 +206,7 @@ impl Taskbar {
         start_button.set_tooltip_text(Some("Apps"));
         let taskview = gtk::Button::new();
         taskview.add_css_class("taskbar-button");
-        taskview.set_child(Some(&gtk::Image::builder().icon_name("intide-taskview-symbolic").pixel_size(20).build()));
+        taskview.set_child(Some(&gtk::Image::builder().icon_name("intide-taskview-symbolic").pixel_size(16).build()));
         taskview.set_tooltip_text(Some("Overview"));
         let start_group = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         start_group.append(&start_button);
