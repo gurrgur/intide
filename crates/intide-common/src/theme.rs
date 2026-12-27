@@ -59,6 +59,11 @@ pub fn is_dark() -> bool {
     settings().is_some_and(|s| s.string("color-scheme") == "prefer-dark")
 }
 
+/// The variant of the Intide icon theme for the mode, if `current` is one of them.
+pub(crate) fn intide_icons(current: &str, dark: bool) -> Option<&'static str> {
+    matches!(current, "Intide" | "Intide-Dark").then_some(if dark { "Intide-Dark" } else { "Intide" })
+}
+
 pub fn set_dark(dark: bool) -> Result<(), labwc_config::Error> {
     if let Some(s) = settings() {
         let _ = s.set_string("color-scheme", if dark { "prefer-dark" } else { "prefer-light" });
@@ -68,22 +73,25 @@ pub fn set_dark(dark: bool) -> Result<(), labwc_config::Error> {
             let theme = if theme_exists(want) { want } else if dark { "Adwaita-dark" } else { "Adwaita" };
             let _ = s.set_string("gtk-theme", theme);
         }
-        let icons = s.string("icon-theme");
-        if matches!(icons.as_str(), "Intide" | "Intide-Dark") {
-            let _ = s.set_string("icon-theme", if dark { "Intide-Dark" } else { "Intide" });
+        // The default holds in Intide sessions only. Writing it, or its dark
+        // variant, would make it the choice for every other desktop too.
+        let chosen = || s.user_value("icon-theme").and_then(|v| v.get::<String>());
+        let icons = chosen().unwrap_or_default();
+        if let Some(variant) = intide_icons(&icons, dark) {
+            let _ = s.set_string("icon-theme", variant);
         } else if icons.starts_with("Papirus") {
             let _ = s.set_string("icon-theme", if dark { "Papirus-Dark" } else { "Papirus" });
         } else if icons.starts_with("breeze") {
             let _ = s.set_string("icon-theme", if dark { "breeze-dark" } else { "breeze" });
         }
-        sync_settings_ini(&s.string("gtk-theme"), &s.string("icon-theme"));
+        sync_settings_ini(&s.string("gtk-theme"), chosen().as_deref());
     }
     sync_labwc(dark, true)
 }
 
 /// Update theme names in existing gtk-3.0/4.0 settings.ini files (only lines
 /// that are already there; prefer-dark stays as it is).
-fn sync_settings_ini(gtk_theme: &str, icon_theme: &str) {
+fn sync_settings_ini(gtk_theme: &str, icon_theme: Option<&str>) {
     for sub in ["gtk-3.0", "gtk-4.0"] {
         let path: PathBuf = paths::xdg_config_home().join(sub).join("settings.ini");
         let Ok(text) = fs::read_to_string(&path) else { continue };
@@ -94,7 +102,7 @@ fn sync_settings_ini(gtk_theme: &str, icon_theme: &str) {
                 let key = line.split('=').next().unwrap_or_default().trim();
                 let new = match key {
                     "gtk-theme-name" => Some(gtk_theme),
-                    "gtk-icon-theme-name" => Some(icon_theme),
+                    "gtk-icon-theme-name" => icon_theme,
                     _ => None,
                 };
                 match new {
@@ -394,6 +402,15 @@ mod tests {
         assert_eq!(c.root.find("windowRules/windowRule").unwrap().attrs.len(), 2);
         assert!(c.outline_rules().unwrap().is_empty());
         assert!(!dir.join("themerc-override").exists());
+    }
+
+    #[test]
+    fn only_intide_icons_are_paired() {
+        for name in ["Intide", "Intide-Dark"] {
+            assert_eq!(intide_icons(name, true), Some("Intide-Dark"));
+            assert_eq!(intide_icons(name, false), Some("Intide"));
+        }
+        assert_eq!(intide_icons("Papirus", true), None);
     }
 
     #[test]

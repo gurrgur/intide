@@ -54,14 +54,19 @@ def set_dark(dark):
                 s.set_string("gtk-theme", want)
             else:
                 s.set_string("gtk-theme", "Adwaita-dark" if dark else "Adwaita")
-        icons = s.get_string("icon-theme")
+        # The default holds in Intide sessions only. Writing it, or its dark
+        # variant, would make it the choice for every other desktop too.
+        def chosen():
+            value = s.get_user_value("icon-theme")
+            return value.get_string() if value is not None else ""
+        icons = chosen()
         if icons in ("Intide", "Intide-Dark"):
             s.set_string("icon-theme", "Intide-Dark" if dark else "Intide")
         elif icons.startswith("Papirus"):
             s.set_string("icon-theme", "Papirus-Dark" if dark else "Papirus")
         elif icons.startswith("breeze"):
             s.set_string("icon-theme", "breeze-dark" if dark else "breeze")
-        _sync_settings_ini(s.get_string("gtk-theme"), s.get_string("icon-theme"))
+        _sync_settings_ini(s.get_string("gtk-theme"), chosen())
     _sync_labwc(dark)
 
 

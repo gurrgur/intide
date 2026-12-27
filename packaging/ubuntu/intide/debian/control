@@ -71,6 +71,7 @@ Depends:
  ${python3:Depends},
  ${shlibs:Depends},
 Recommends:
+ breeze-icon-theme,
  gammastep,
  rtkit,
  gnome-keyring,

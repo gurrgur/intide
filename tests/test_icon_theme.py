@@ -10,6 +10,7 @@ from unittest import mock
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))  # not an installed intide
 THEME = ROOT / "data/icon-themes/Intide"
 ICONS = THEME / "symbolic"
 SOURCES = [*ROOT.glob("crates/**/*.rs"), *ROOT.glob("intide/**/*.py")]
@@ -56,24 +57,6 @@ class IconThemeTest(unittest.TestCase):
                 (Path(directory) / name / "index.theme").touch()
             with mock.patch.object(personalization, "_icon_bases", return_value=[directory, str(THEME.parent)]):
                 self.assertEqual(personalization._theme_names("icons"), ["Intide", "Intide-Dark"])
-
-    def test_theme_follows_dark_mode(self):
-        script = """
-import sys
-sys.path.insert(0, sys.argv[1])
-from intide.common import theme
-settings = theme.settings()
-settings.set_string("icon-theme", "Intide")
-for dark, name in ((True, "Intide-Dark"), (False, "Intide")):
-    theme.set_dark(dark)
-    assert settings.get_string("icon-theme") == name, settings.get_string("icon-theme")
-"""
-        with tempfile.TemporaryDirectory(prefix="intide-icon-theme-") as directory:
-            env = {**os.environ, "HOME": directory, "XDG_CONFIG_HOME": directory, "XDG_DATA_HOME": directory,
-                   "GSETTINGS_BACKEND": "memory", "INTIDE_HELPER": "true"}
-            result = subprocess.run([sys.executable, "-c", script, str(ROOT)],
-                                    env=env, capture_output=True, text=True, timeout=15)
-            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_gtk_finds_the_icons_in_the_theme(self):
         script = """

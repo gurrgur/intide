@@ -1,0 +1,4 @@
+# Defaults in Intide sessions only (XDG_CURRENT_DESKTOP=intide). They apply where
+# the user has not chosen a value.
+[org.gnome.desktop.interface:intide]
+icon-theme='Intide'

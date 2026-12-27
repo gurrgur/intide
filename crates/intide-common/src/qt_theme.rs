@@ -579,6 +579,8 @@ fn sync_now(settings: Option<&gio::Settings>) {
     let accent = config.bool("appearance.qt_accent").then(|| theme::accent_hex(&theme::accent()));
     let dark = theme::is_dark();
     let icons = settings.map(|s| s.string("icon-theme")).unwrap_or_default();
+    // GSettings keeps the name of the default in dark mode (see theme::set_dark).
+    let icons = theme::intide_icons(&icons, dark).unwrap_or(&icons);
     let fonts = settings
         .map(|s| kde_fonts(&s.string("font-name"), &s.string("monospace-font-name")))
         .unwrap_or_default();
@@ -590,7 +592,7 @@ fn sync_now(settings: Option<&gio::Settings>) {
             light_id: &light_id,
             dark_id: &dark_id,
             accent_hex: accent,
-            icon_theme: Some(icons.as_str()).filter(|i| !i.is_empty()),
+            icon_theme: Some(icons).filter(|i| !i.is_empty()),
             decoration: Some(decoration_colors(dark)),
             fonts: &fonts,
         },

@@ -18,7 +18,7 @@ subdir('native/display')
 test_env = environment()
 test_env.set('PYTHONPATH', meson.project_source_root())
 foreach check : ['labwc_backend', 'labwc_config', 'labwc_overview', 'labwc_settings', 'session_env', 'labwc_session', 'session_lifetime',
-                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui', 'shell_icons', 'icon_theme', 'theme_fallback',
+                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui', 'shell_icons', 'icon_theme', 'icon_default', 'theme_fallback',
                  'union_style']
     test(check, python, args: [meson.project_source_root() / 'tests' / ('test_' + check + '.py')],
          env: test_env, timeout: 120)
@@ -132,6 +132,8 @@ install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
 install_data('data/libinput/90-intide-tablet.quirks', install_dir: datadir / 'libinput')
 configure_file(input: 'data/labwc/autostart', output: 'autostart', configuration: conf,
                install: true, install_dir: pkgdatadir / 'labwc', install_mode: 'rw-r--r--')
+install_data('data/10_intide.gschema.override', install_dir: datadir / 'glib-2.0' / 'schemas')
+import('gnome').post_install(glib_compile_schemas: true)
 install_data('data/org.intide.Settings.desktop', install_dir: datadir / 'applications')
 
 # Session

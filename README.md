@@ -24,7 +24,7 @@ Qt and KDE apps follow light/dark mode, accent color, and fonts live without Pla
 
 ## Icons
 
-The **Intide** icon theme has thin symbolic icons for the shell, Settings and common app actions. It is not the default yet: choose it in Settings under Themes & fonts. **Intide-Dark** has the same drawings and follows dark mode by itself. App icons and names they lack come from Breeze or Adwaita. To change a drawing, edit [`tools/icon-theme/glyphs.py`](tools/icon-theme/glyphs.py) and run `tools/icon-theme/build.py` (needs Inkscape, rsvg-convert and Pillow); the result is checked in.
+The **Intide** icon theme has thin symbolic icons for the shell, Settings and common app actions. It is the default in Intide sessions unless you have chosen another one, which you can do in Settings under Themes & fonts. **Intide-Dark** has the same drawings and follows dark mode by itself. App icons and names they lack come from Breeze or Adwaita. To change a drawing, edit [`tools/icon-theme/glyphs.py`](tools/icon-theme/glyphs.py) and run `tools/icon-theme/build.py` (needs Inkscape, rsvg-convert and Pillow); the result is checked in.
 
 ## Install
 
