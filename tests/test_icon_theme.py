@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,40 @@ class IconThemeTest(unittest.TestCase):
                 (Path(directory) / name / "index.theme").touch()
             with mock.patch.object(personalization, "_icon_bases", return_value=[directory, str(THEME.parent)]):
                 self.assertEqual(personalization._theme_names("icons"), ["Intide", "Intide-Dark"])
+
+    def test_app_icons_stay_in_color(self):
+        # GLib adds NAME-symbolic to the names of an app's icon, and GTK tries
+        # all names in one theme before it turns to the next.
+        script = """
+import sys
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, Gtk
+theme = Gtk.IconTheme.new()
+theme.set_search_path([sys.argv[1]])
+for name in ("Intide", "Intide-Dark"):
+    theme.set_theme_name(name)
+    for icon, file in (("preferences-system", "preferences-system.svg"),
+                       ("folder", "folder.svg"),
+                       ("folder-symbolic", "folder-symbolic.svg")):
+        found = theme.lookup_by_gicon(Gio.ThemedIcon.new(icon), 32, 1, 0, 0).get_file()
+        assert found.get_basename() == file, f"{name}: {found.get_path()}"
+"""
+        with tempfile.TemporaryDirectory(prefix="intide-icon-theme-") as directory:
+            icons = Path(directory)
+            for name, parent in (("Intide", "Papirus"), ("Intide-Dark", "Papirus-Dark")):
+                shutil.copytree(THEME.parent / name, icons / name)
+                shutil.copytree(ICONS, icons / name / "symbolic", dirs_exist_ok=True)
+                (icons / name / "papirus").symlink_to(f"../{parent}")
+                for file in ("apps/preferences-system.svg", "places/folder.svg"):
+                    path = icons / parent / "32x32" / file
+                    path.parent.mkdir(parents=True)
+                    path.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"/>')
+            env = {**os.environ, "HOME": directory, "XDG_DATA_HOME": directory,
+                   "XDG_DATA_DIRS": directory, "XDG_CACHE_HOME": directory}
+            result = subprocess.run([sys.executable, "-c", script, directory],
+                                    env=env, capture_output=True, text=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_gtk_finds_the_icons_in_the_theme(self):
         script = """

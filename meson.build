@@ -1,7 +1,7 @@
 project('intide', 'c', 'cpp',
     version: '0.1.3',
     license: 'MIT',
-    meson_version: '>=0.60.0',
+    meson_version: '>=0.61.0',
     default_options: ['cpp_std=c++17', 'warning_level=2', 'buildtype=release'])
 
 prefix      = get_option('prefix')
@@ -127,6 +127,9 @@ install_subdir('data/union/icons/hicolor', install_dir: datadir / 'icons')
 install_subdir('data/icon-themes/Intide', install_dir: datadir / 'icons')
 install_subdir('data/icon-themes/Intide-Dark', install_dir: datadir / 'icons')
 install_subdir('data/icon-themes/Intide/symbolic', install_dir: datadir / 'icons/Intide-Dark')
+# Color icons, see tools/icon-theme/build.py
+install_symlink('papirus', pointing_to: '../Papirus', install_dir: datadir / 'icons/Intide')
+install_symlink('papirus', pointing_to: '../Papirus-Dark', install_dir: datadir / 'icons/Intide-Dark')
 install_subdir('data/labwc/themes', install_dir: datadir)
 install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
 install_data('data/libinput/90-intide-tablet.quirks', install_dir: datadir / 'libinput')

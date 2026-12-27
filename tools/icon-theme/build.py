@@ -36,12 +36,18 @@ THEMES = {
     "Intide": "Papirus,Adwaita,hicolor",
     "Intide-Dark": "Papirus-Dark,Papirus,Adwaita,hicolor",
 }
+# GTK looks for every name of an icon in one theme before it tries the next, and GLib
+# adds NAME-symbolic to the names of app, file and folder icons. So the color icons
+# must be in this theme, or its symbolic ones would replace them. The installed
+# "papirus" is a link to the first parent (see meson.build).
+COLOR = [(size, f"papirus/{size}x{size}/{context}") for size in (16, 22, 24, 32, 48, 64)
+         for context in ("actions", "apps", "categories", "devices", "emblems", "mimetypes", "places", "status")]
 INDEX = """[Icon Theme]
 Name={name}
 Comment=Thin symbolic icons for the Intide desktop
 Inherits={parents}
 Example=folder
-Directories=symbolic
+Directories={directories}
 
 [symbolic]
 Size=16
@@ -49,6 +55,12 @@ MinSize=8
 MaxSize=512
 Type=Scalable
 """
+
+
+def index(name, parents):
+    directories = ",".join(["symbolic", *(path for _, path in COLOR)])
+    return INDEX.format(name=name, parents=parents, directories=directories) + "".join(
+        f"\n[{path}]\nSize={size}\nType=Fixed\n" for size, path in COLOR)
 
 
 def icon(paths, box="0 0 16 16"):
@@ -138,7 +150,7 @@ def main():
     shutil.rmtree(OUT, ignore_errors=True)
     for name, parents in THEMES.items():
         (OUT / name).mkdir(parents=True)
-        (OUT / name / "index.theme").write_text(INDEX.format(name=name, parents=parents))
+        (OUT / name / "index.theme").write_text(index(name, parents))
     shutil.copy(HERE / "phosphor/LICENSE", OUT / "Intide/LICENSE.phosphor")
     symbolic = OUT / "Intide/symbolic"
     symbolic.mkdir()
