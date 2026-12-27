@@ -22,6 +22,10 @@ The `labwc-intide` fork adds rounded Win11 frames with SVG captions, opt-in outl
 
 Qt and KDE apps follow light/dark mode, accent color, and fonts live without Plasma. Intide writes `~/.config/kdeglobals` and runs its own Qt platform theme (`QT_QPA_PLATFORMTHEME=intide`), matching KDE header toolbars to the active window frame. With [KDE Union](https://github.com/KDE/union) installed, Intide applies its **Intide Win11** style to Qt Widgets and Qt Quick/Kirigami apps; without it (including stock Ubuntu 26.04), Qt keeps its default style with the KDE palette.
 
+## Icons
+
+The **Intide** icon theme has thin symbolic icons for the shell, Settings and common app actions. It is not the default yet: choose it in Settings under Themes & fonts. **Intide-Dark** has the same drawings and follows dark mode by itself. App icons and names they lack come from Breeze or Adwaita. To change a drawing, edit [`tools/icon-theme/glyphs.py`](tools/icon-theme/glyphs.py) and run `tools/icon-theme/build.py` (needs Inkscape, rsvg-convert and Pillow); the result is checked in.
+
 ## Install
 
 Prebuilt Arch and Ubuntu `.deb` packages are on [GitHub Releases](https://github.com/gurrgur/intide/releases).

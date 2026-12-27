@@ -18,7 +18,7 @@ subdir('native/display')
 test_env = environment()
 test_env.set('PYTHONPATH', meson.project_source_root())
 foreach check : ['labwc_backend', 'labwc_config', 'labwc_overview', 'labwc_settings', 'session_env', 'labwc_session', 'session_lifetime',
-                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui', 'shell_icons', 'theme_fallback',
+                 'display_backend', 'display_native', 'display_labwc', 'labwc_frames', 'labwc_frames_ui', 'shell_icons', 'icon_theme', 'theme_fallback',
                  'union_style']
     test(check, python, args: [meson.project_source_root() / 'tests' / ('test_' + check + '.py')],
          env: test_env, timeout: 120)
@@ -124,6 +124,9 @@ install_data('data/color-schemes/IntideLight.colors', 'data/color-schemes/Intide
              install_dir: datadir / 'color-schemes')
 install_subdir('data/union/styles/intide-win11', install_dir: datadir / 'union' / 'styles')
 install_subdir('data/union/icons/hicolor', install_dir: datadir / 'icons')
+install_subdir('data/icon-themes/Intide', install_dir: datadir / 'icons')
+install_subdir('data/icon-themes/Intide-Dark', install_dir: datadir / 'icons')
+install_subdir('data/icon-themes/Intide/symbolic', install_dir: datadir / 'icons/Intide-Dark')
 install_subdir('data/labwc/themes', install_dir: datadir)
 install_data('data/labwc/rc.xml', install_dir: pkgdatadir / 'labwc')
 install_data('data/libinput/90-intide-tablet.quirks', install_dir: datadir / 'libinput')
