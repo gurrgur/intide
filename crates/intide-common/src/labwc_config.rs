@@ -119,6 +119,8 @@ pub const DEFAULT_OUTLINE_PATTERNS: &[&str] = &[
     "chromium", "google-chrome", "google-chrome-beta", "google-chrome-unstable",
     "code", "com.microsoft.VSCode", "obsidian", "md.obsidian.Obsidian", "Zotero",
     "*chrome-*", "*msedge-*", "*brave-*",
+    // Intty's app ID, and that of windows opened through `intty --server`.
+    "intty", "inttyclient",
 ];
 
 const ENV: &[(&str, &str)] = &[
