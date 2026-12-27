@@ -12,7 +12,7 @@ depends=('labwc-intide>=0.20.2-78' 'python' 'python-gobject' 'gtk3' 'gtk4' 'gtk4
          'xdg-desktop-portal' 'xdg-desktop-portal-gtk' 'xdg-desktop-portal-wlr'
          'gsettings-desktop-schemas' 'wlr-randr' 'wlopm' 'kanshi' 'swayidle>=1.9.1' 'gtklock' 'polkit-gnome'
          'grim' 'slurp' 'wl-clipboard' 'libnotify' 'xorg-xwayland'
-         'cairo' 'pango' 'librsvg' 'glib2' 'json-c' 'wayland' 'qt6-base>=6.12' 'kconfig' 'union>=6.8' 'breeze-icons')
+         'cairo' 'pango' 'librsvg' 'glib2' 'json-c' 'wayland' 'qt6-base>=6.12' 'kconfig' 'union>=6.8' 'papirus-icon-theme')
 # The shell, lock screen and session helper are Rust: no runtime dependencies beyond the libraries above.
 optdepends=('rtkit: keeps the compositor responsive when apps load every CPU'
             'power-profiles-daemon: power mode in quick settings'

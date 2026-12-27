@@ -71,10 +71,10 @@ Depends:
  ${python3:Depends},
  ${shlibs:Depends},
 Recommends:
- breeze-icon-theme,
  gammastep,
  rtkit,
  gnome-keyring,
+ papirus-icon-theme,
  network-manager-gnome,
  power-profiles-daemon,
  qtwayland5,

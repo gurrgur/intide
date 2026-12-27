@@ -1,7 +1,7 @@
 [Icon Theme]
 Name=Intide
 Comment=Thin symbolic icons for the Intide desktop
-Inherits=breeze,Adwaita,hicolor
+Inherits=Papirus,Adwaita,hicolor
 Example=folder
 Directories=symbolic
 

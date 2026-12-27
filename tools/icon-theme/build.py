@@ -28,13 +28,13 @@ GAP = 1  # px between a shape and the one that lies on it
 HEAD = ('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="{box}">\n'
         '  <style id="current-color-scheme" type="text/css">.ColorScheme-Text {{ color: #808080; }}</style>\n')
 PATH = '  <path class="ColorScheme-Text" fill="currentColor"{extra} d="{d}"/>\n'
-# Breeze comes first: Adwaita leads to AdwaitaLegacy, whose old PNG icons Qt and GTK 3
-# apps would get for every name without -symbolic. Breeze's own icons need the variant
+# Papirus comes first: Adwaita leads to AdwaitaLegacy, whose old PNG icons Qt and GTK 3
+# apps would get for every name without -symbolic. Papirus's own icons need the variant
 # for the mode. Both themes install the same drawings, as inheriting Intide from
-# Intide-Dark would lead to the light Breeze first.
+# Intide-Dark would lead to the light Papirus first.
 THEMES = {
-    "Intide": "breeze,Adwaita,hicolor",
-    "Intide-Dark": "breeze-dark,breeze,Adwaita,hicolor",
+    "Intide": "Papirus,Adwaita,hicolor",
+    "Intide-Dark": "Papirus-Dark,Papirus,Adwaita,hicolor",
 }
 INDEX = """[Icon Theme]
 Name={name}
