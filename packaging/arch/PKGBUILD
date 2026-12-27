@@ -3,7 +3,7 @@
 # Installation is a separate deliberate step; log out before replacing labwc.
 pkgname=intide
 pkgver=0.1.3
-pkgrel=2
+pkgrel=3
 pkgdesc='Windows 10/11 style desktop environment on the labwc compositor'
 arch=('x86_64')
 license=('MIT' 'BSD-2-Clause')
