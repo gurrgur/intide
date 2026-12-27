@@ -10,6 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "data/icons"
 
 class ShellIconsTest(unittest.TestCase):
+    def test_symbolic_icons_have_no_strokes(self):
+        # GTK fills every plain path, so a stroked outline becomes a solid shape.
+        icons = list(ICONS.glob("**/*-symbolic.svg"))
+        self.assertTrue(icons)
+        for icon in icons:
+            self.assertNotIn("stroke", icon.read_text(), icon.name)
+
     def test_missing_icon_lookup_terminates_with_placeholder(self):
         script = """
 import sys

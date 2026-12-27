@@ -20,6 +20,7 @@ import glyphs  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "data/icon-themes"
+SHELL = HERE.parents[1] / "data/icons/hicolor/scalable/actions"  # for use with any icon theme
 SVG = "http://www.w3.org/2000/svg"
 DIM = "0.35"
 GAP = 1  # px between a shape and the one that lies on it
@@ -147,6 +148,7 @@ def main():
         (symbolic / f"{name}-symbolic-rtl.svg").write_text(icons[other])
     for name in glyphs.MIRRORED:
         (symbolic / f"{name}-symbolic-rtl.svg").write_text(mirror(icons[name]))
+    shutil.copy(symbolic / "intide-taskview-symbolic.svg", SHELL)
     print(f"{len(icons)} icons: {len(core)} own drawings, {len(adapted)} from Phosphor")
 
 
