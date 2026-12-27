@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1120" height="734" viewBox="0 0 1120 734" font-family="Adwaita Sans, sans-serif" fill="#211e30">
+  <title>Intide Start menu · Petals and folds</title>
+  <desc>Eight launcher marks in apricot, coral, raspberry and violet. Each appears at 140 pixels, then at 20 and 16 pixels on both taskbar colors.</desc>
+  <defs>
+    <linearGradient id="apricot" x1=".2" x2=".55" y2="1">
+      <stop stop-color="#ffcf70"/><stop offset=".52" stop-color="#ff793b"/><stop offset="1" stop-color="#ef2644"/>
+    </linearGradient>
+    <linearGradient id="coral" x1=".12" y1=".1" x2=".74" y2=".92">
+      <stop stop-color="#ffb076"/><stop offset=".48" stop-color="#ff5250"/><stop offset="1" stop-color="#ac053c"/>
+    </linearGradient>
+    <linearGradient id="rose" x1=".93" x2=".24" y2=".85">
+      <stop stop-color="#ffa3a6"/><stop offset=".46" stop-color="#fa3854"/><stop offset="1" stop-color="#a20040"/>
+    </linearGradient>
+    <linearGradient id="berry" x1=".12" x2=".66" y2=".94">
+      <stop stop-color="#ff7b96"/><stop offset=".45" stop-color="#df165e"/><stop offset="1" stop-color="#ae165e"/>
+    </linearGradient>
+    <linearGradient id="iris" x1=".1" x2=".72" y2="1">
+      <stop stop-color="#e684dc"/><stop offset=".44" stop-color="#a838ae"/><stop offset="1" stop-color="#653ad3"/>
+    </linearGradient>
+    <linearGradient id="silk" x1=".95" x2=".15" y2=".94">
+      <stop stop-color="#ff83bb"/><stop offset=".38" stop-color="#d02a91"/><stop offset="1" stop-color="#7934bd"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".1" y1=".8" x2=".9" y2=".2">
+      <stop stop-color="#471376"/><stop offset=".5" stop-color="#9c094b"/><stop offset="1" stop-color="#de2151"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".85" y2=".7">
+      <stop stop-color="#fff5de" stop-opacity=".8"/><stop offset="1" stop-color="#ffc5dc" stop-opacity="0"/>
+    </linearGradient>
+
+    <g id="camellia">
+      <path fill="url(#apricot)" d="M22 48C19 23 34 8 50 8S82 22 78 49L52 76Z"/>
+      <path fill="url(#rose)" d="M42 70C43 38 66 13 83 19 103 26 88 60 60 78Z"/>
+      <path fill="url(#coral)" d="M54 77C26 76 4 41 10 29 17 15 46 20 57 56Z"/>
+      <path fill="url(#edge)" d="M10 29C5 42 39 39 45 70 37 44 3 43 10 29Z"/>
+      <path fill="url(#berry)" d="M65 70C63 38 39 28 32 39 26 48 44 53 45 76Z"/>
+      <path fill="url(#rose)" d="M45 75C37 48 62 57 74 35 81 53 69 75 54 84Z"/>
+      <path fill="url(#edge)" d="M44 62C47 50 64 54 74 35 67 55 48 53 44 62Z"/>
+      <path fill="url(#iris)" d="M57 89C24 95 26 72 5 64 0 62 2 56 6 53 20 41 52 59 57 89Z"/>
+      <path fill="url(#silk)" d="M32 87C51 85 48 65 69 56 87 48 98 53 98 61 98 65 89 65 81 76 69 93 47 97 32 87Z"/>
+      <path fill="url(#edge)" d="M32 87C51 85 48 65 69 56 50 67 52 87 32 87Z"/>
+    </g>
+
+    <g id="splice">
+      <path fill="url(#fold)" d="M10 31 68 13 90 69 32 87Z"/>
+      <path fill="url(#apricot)" d="M10 31Q7 24 16 21L63 6Q73 3 81 12L92 25 37 43Q26 47 19 40Z"/>
+      <path fill="url(#silk)" d="M90 69Q93 76 84 79L37 94Q27 97 19 88L8 75 63 57Q74 53 81 60Z"/>
+    </g>
+
+    <g id="orchid">
+      <path fill="url(#iris)" d="M48 54C22 45 6 71 16 85 27 100 48 85 48 54Z"/>
+      <path fill="url(#silk)" d="M52 54C78 45 94 71 84 85 73 100 52 85 52 54Z"/>
+      <path fill="url(#coral)" d="M50 64C21 60 4 46 4 24 4 12 13 7 24 12 42 19 49 39 50 64Z"/>
+      <path fill="url(#rose)" d="M50 64C79 60 96 46 96 24 96 12 87 7 76 12 58 19 51 39 50 64Z"/>
+      <path fill="url(#edge)" d="M8 14C8 42 29 41 50 64 30 48 1 43 8 14Z"/>
+      <path fill="url(#edge)" d="M92 14C92 42 71 41 50 64 70 48 99 43 92 14Z"/>
+    </g>
+
+    <g id="mosaic">
+      <path fill="url(#iris)" d="M5 22Q5 10 17 10C33 10 46 23 46 41V90H35C18 90 5 77 5 60Z"/>
+      <path fill="url(#apricot)" d="M54 46V36C54 20 66 10 82 10H95V20C95 36 83 46 67 46Z"/>
+      <path fill="url(#rose)" d="M54 54H67C83 54 95 64 95 80V90H82C66 90 54 80 54 64Z"/>
+    </g>
+
+    <g id="script">
+      <path fill="url(#apricot)" d="M54 31C40 30 45 5 68 5H79C78 21 70 32 54 31Z"/>
+      <path fill="url(#fold)" d="M27 89C16 65 47 46 63 40 70 45 55 64 52 73 62 75 74 69 84 61 78 82 45 107 27 89Z"/>
+      <path fill="url(#rose)" d="M16 62C22 40 54 31 63 40 69 46 59 58 48 69 37 80 31 87 37 94 4 87 42 53 39 52 32 52 22 57 16 62Z"/>
+    </g>
+
+    <g id="floret">
+      <path fill="url(#apricot)" d="M50 3Q79 34 50 65 21 34 50 3Z"/>
+      <path fill="url(#berry)" d="M7 25C35 36 50 63 47 95 19 85 3 66 7 25Z"/>
+      <path fill="url(#iris)" d="M93 25C65 36 50 63 53 95 81 85 97 66 93 25Z"/>
+    </g>
+
+    <g id="rosette" fill="url(#apricot)">
+      <path id="curl" fill="inherit" d="M14 23C39-10 87 5 73 39Q70 46 63 50C63 29 40 18 14 23Z"/>
+      <use xlink:href="#curl" fill="url(#coral)" transform="rotate(90 50 50)"/>
+      <use xlink:href="#curl" fill="url(#berry)" transform="rotate(180 50 50)"/>
+      <use xlink:href="#curl" fill="url(#iris)" transform="rotate(270 50 50)"/>
+    </g>
+
+    <g id="pleat">
+      <path fill="url(#apricot)" d="M19 48 43 9Q50-1 57 9L81 48 50 92Z"/>
+      <path fill="url(#coral)" d="M50 95 6 42Q1 35 8 29L21 18Q27 13 31 24Z"/>
+      <path fill="url(#rose)" d="M50 95 94 42Q99 35 92 29L79 18Q73 13 69 24Z"/>
+      <path fill="url(#iris)" d="M6 42Q12 49 25 51C50 55 53 75 50 95L17 78Q12 75 11 70Z"/>
+      <path fill="url(#silk)" d="M94 42Q88 49 75 51C50 55 47 75 50 95L83 78Q88 75 89 70Z"/>
+    </g>
+
+    <g id="samples">
+      <path fill="#ececec" d="M-100 0H0V44H-100Q-106 44-106 38V6Q-106 0-100 0Z"/>
+      <path fill="#1c1c1c" d="M0 0H100Q106 0 106 6V38Q106 44 100 44H0Z"/>
+    </g>
+  </defs>
+  <rect width="1120" height="734" fill="#f7f8fb"/>
+  <text x="38" y="46" font-weight="700" font-size="24">Intide / Petals and folds</text>
+  <text x="1082" y="44" text-anchor="end" font-size="14" fill="#575269">Start menu · 140 / 20 / 16 px</text>
+  <path stroke="#dcdfe8" d="M38 68H1082M38 394H1082M290 88V374M560 88V374M830 88V374M290 414V700M560 414V700M830 414V700"/>
+  <g font-size="17" font-weight="600" text-anchor="middle">
+    <g transform="translate(155 100)">
+      <use xlink:href="#camellia" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">01 · Camellia</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#camellia" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#camellia" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#camellia" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#camellia" transform="translate(66 215) scale(.16)"/>
+    </g>
+    <g transform="translate(425 100)">
+      <use xlink:href="#splice" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">02 · Splice</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#splice" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#splice" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#splice" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#splice" transform="translate(66 215) scale(.16)"/>
+    </g>
+    <g transform="translate(695 100)">
+      <use xlink:href="#orchid" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">03 · Orchid</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#orchid" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#orchid" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#orchid" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#orchid" transform="translate(66 215) scale(.16)"/>
+    </g>
+    <g transform="translate(965 100)">
+      <use xlink:href="#mosaic" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">04 · Mosaic</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#mosaic" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#mosaic" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#mosaic" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#mosaic" transform="translate(66 215) scale(.16)"/>
+    </g>
+    <g transform="translate(155 426)">
+      <use xlink:href="#script" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">05 · Script</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#script" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#script" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#script" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#script" transform="translate(66 215) scale(.16)"/>
+    </g>
+    <g transform="translate(425 426)">
+      <use xlink:href="#floret" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">06 · Floret</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#floret" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#floret" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#floret" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#floret" transform="translate(66 215) scale(.16)"/>
+    </g>
+    <g transform="translate(695 426)">
+      <use xlink:href="#rosette" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">07 · Rosette</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#rosette" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#rosette" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#rosette" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#rosette" transform="translate(66 215) scale(.16)"/>
+    </g>
+    <g transform="translate(965 426)">
+      <use xlink:href="#pleat" transform="translate(-70 0) scale(1.4)"/>
+      <text y="178">08 · Pleat</text>
+      <use xlink:href="#samples" y="201"/>
+      <use xlink:href="#pleat" transform="translate(-84 213) scale(.2)"/>
+      <use xlink:href="#pleat" transform="translate(-40 215) scale(.16)"/>
+      <use xlink:href="#pleat" transform="translate(22 213) scale(.2)"/>
+      <use xlink:href="#pleat" transform="translate(66 215) scale(.16)"/>
+    </g>
+  </g>
+</svg>
