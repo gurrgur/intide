@@ -19,12 +19,6 @@ use gio::prelude::*;
 use intide_common::config::Config;
 use intide_common::{paths, theme};
 
-const FALLBACK_WALLPAPERS: &[&str] = &[
-    "/usr/share/backgrounds/gnome/adwaita-d.jpg",
-    "/usr/share/backgrounds/gnome/adwaita-l.jpg",
-    "/usr/share/backgrounds/default.png",
-];
-
 fn css_url(path: &str) -> String {
     format!("url(\"file://{}\")", path.replace('\\', "\\\\").replace('"', "\\\""))
 }
@@ -34,19 +28,8 @@ fn escape(text: &str) -> String {
 }
 
 fn wallpaper(config: &Config) -> Option<String> {
-    if config.bool("appearance.wallpaper_solid") {
-        return None;
-    }
-    let raw = config.string("appearance.wallpaper");
-    let path = match raw.strip_prefix('~') {
-        Some(rest) => format!("{}{rest}", paths::home().display()),
-        None => raw.clone(),
-    };
-    if !path.is_empty() {
-        // A wallpaper is set but missing: don't guess, use the color.
-        return Path::new(&path).is_file().then_some(path);
-    }
-    FALLBACK_WALLPAPERS.iter().find(|p| Path::new(p).is_file()).map(|p| p.to_string())
+    let path = intide_common::wallpaper::picture(config, theme::is_dark())?;
+    path.is_file().then(|| path.to_string_lossy().into_owned())
 }
 
 fn avatar() -> Option<String> {

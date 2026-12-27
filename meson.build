@@ -119,6 +119,7 @@ install_data('data/shell.css', 'data/shell-dark.css', 'data/shell-light.css', 'd
              'data/mozilla-chrome.css',
              install_dir: pkgdatadir)
 install_subdir('data/icons', install_dir: pkgdatadir)
+install_subdir('data/backgrounds', install_dir: pkgdatadir)
 install_subdir('data/caption-icons', install_dir: pkgdatadir)
 install_data('data/color-schemes/IntideLight.colors', 'data/color-schemes/IntideDark.colors',
              install_dir: datadir / 'color-schemes')

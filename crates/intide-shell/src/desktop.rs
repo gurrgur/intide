@@ -9,7 +9,7 @@ use gtk::{gdk, gio, glib};
 use gtk4_layer_shell::{Edge, KeyboardMode, Layer};
 use intide_common::apps::{launch_preferred, spawn};
 use intide_common::config::Config;
-use intide_common::paths;
+use intide_common::{theme, wallpaper};
 
 use crate::surface::{LayerOptions, layer_window};
 
@@ -57,6 +57,8 @@ pub struct Desktop {
     pub window: gtk::Window,
     picture: gtk::Picture,
     popover: RefCell<Option<gtk::PopoverMenu>>,
+    // Kept for its color-scheme signal.
+    interface: Option<gio::Settings>,
 }
 
 impl Desktop {
@@ -74,7 +76,7 @@ impl Desktop {
         window.add_css_class("desktop");
         let picture = gtk::Picture::builder().can_shrink(true).hexpand(true).vexpand(true).build();
         window.set_child(Some(&picture));
-        let desktop = Rc::new(Desktop { window, picture, popover: RefCell::new(None) });
+        let desktop = Rc::new(Desktop { window, picture, popover: RefCell::new(None), interface: theme::settings() });
         let weak = Rc::downgrade(&desktop);
         Config::get().connect_changed(move |k| {
             if (k == "appearance" || k.starts_with("appearance.wallpaper"))
@@ -83,6 +85,14 @@ impl Desktop {
                 d.update();
             }
         });
+        if let Some(interface) = &desktop.interface {
+            let weak = Rc::downgrade(&desktop);
+            interface.connect_changed(Some("color-scheme"), move |_, _| {
+                if let Some(d) = weak.upgrade() {
+                    d.update();
+                }
+            });
+        }
         let rc = gtk::GestureClick::builder().button(3).build();
         let weak = Rc::downgrade(&desktop);
         rc.connect_pressed(move |_, _, x, y| {
@@ -98,22 +108,7 @@ impl Desktop {
 
     fn update(&self) {
         let config = Config::get();
-        let raw = config.string("appearance.wallpaper");
-        let path = match raw.strip_prefix('~') {
-            Some(rest) => PathBuf::from(format!("{}{rest}", paths::home().display())),
-            None => PathBuf::from(&raw),
-        };
-        let solid = config.bool("appearance.wallpaper_solid");
-        let mut tex = if solid || raw.is_empty() { None } else { texture(&path) };
-        if !solid && raw.is_empty() {
-            for candidate in ["/usr/share/backgrounds/gnome/adwaita-d.jpg", "/usr/share/backgrounds/gnome/adwaita-l.jpg", "/usr/share/backgrounds/default.png"] {
-                let p = PathBuf::from(candidate);
-                if p.exists() {
-                    tex = texture(&p);
-                    break;
-                }
-            }
-        }
+        let tex = wallpaper::picture(&config, theme::is_dark()).and_then(|path| texture(&path));
         self.picture.set_paintable(tex.as_ref());
         self.picture.set_content_fit(match config.string("appearance.wallpaper_mode").as_str() {
             "fit" => gtk::ContentFit::Contain,

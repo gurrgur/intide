@@ -6,6 +6,7 @@ from gettext import gettext as _
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
+from intide import data_path
 from intide.common import theme, thumbnails
 from intide.common.config import Config
 from intide.settings import widgets as W
@@ -25,6 +26,11 @@ def _wallpapers():
     return sorted(set(files))[:60]
 
 
+def _default_wallpaper():
+    """The default is a pair of pictures, for light and for dark mode."""
+    return data_path("backgrounds", "intide-dark.jpg" if theme.is_dark() else "intide-light.jpg")
+
+
 def background():
     cfg = Config.get()
     p = W.page()
@@ -39,7 +45,9 @@ def background():
     g.add(kind)
 
     def update_preview():
-        path = os.path.expanduser(cfg["appearance.wallpaper"] or "") if kind.get_selected() == 0 else ""
+        path = ""
+        if kind.get_selected() == 0:
+            path = os.path.expanduser(cfg["appearance.wallpaper"] or _default_wallpaper())
         preview.want = path
         if path and os.path.exists(path):
             # Decoding a full-size wallpaper on the UI thread stalls the page.
@@ -57,6 +65,7 @@ def background():
                        row_spacing=8, column_spacing=8, homogeneous=True)
     pics.add(flow)
     scanned = False
+    default_pic = None
 
     def choose_picture(path):
         cfg.set("appearance.wallpaper", path)
@@ -64,22 +73,37 @@ def background():
         kind.set_selected(0)
 
     def populate():
-        nonlocal scanned
+        nonlocal scanned, default_pic
         if scanned:
             return
         scanned = True
-        for path in _wallpapers():
+        for path in ("", *_wallpapers()):  # "" is the default
             btn = Gtk.Button()
             btn.add_css_class("flat")
             pic = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, width_request=140, height_request=90,
                               can_shrink=True)
             pic.add_css_class("wallpaper-thumb")
             pic.set_overflow(Gtk.Overflow.HIDDEN)
-            thumbnails.load(path, "large", pic.set_paintable)
             btn.set_child(pic)
-            btn.set_tooltip_text(os.path.basename(path))
+            if path:
+                thumbnails.load(path, "large", pic.set_paintable)
+                btn.set_tooltip_text(os.path.basename(path))
+            else:
+                default_pic = pic
+                btn.set_tooltip_text(_("Intide (follows light and dark mode)"))
             btn.connect("clicked", lambda *_, path=path: choose_picture(path))
             flow.append(btn)
+        show_default()
+
+    def show_default():
+        if default_pic is not None:
+            thumbnails.load(_default_wallpaper(), "large", default_pic.set_paintable)
+
+    def mode_changed():
+        show_default()
+        update_preview()
+    p.color_scheme = GSetting("org.gnome.desktop.interface", "color-scheme")  # keeps the signal alive
+    p.color_scheme.watch(mode_changed)
 
     browse = W.row(Adw.ActionRow, "Choose a photo")
     bb = Gtk.Button(label="Browse photos", valign=Gtk.Align.CENTER)

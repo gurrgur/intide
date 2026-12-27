@@ -15,6 +15,7 @@ pub mod session_styles;
 pub mod signal;
 pub mod theme;
 pub mod view_rules;
+pub mod wallpaper;
 pub mod xml;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

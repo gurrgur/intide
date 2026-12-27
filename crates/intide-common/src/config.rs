@@ -71,7 +71,7 @@ pub fn defaults() -> Value {
             "longitude": 0.0,
         },
         "appearance": {
-            "wallpaper": "",
+            "wallpaper": "",              // empty: the Intide pair for light and dark mode
             "wallpaper_mode": "fill",     // fill | fit | stretch | center
             "wallpaper_color": "#1c3f6e",
             "wallpaper_solid": false,

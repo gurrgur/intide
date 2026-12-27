@@ -1,9 +1,15 @@
 """Run with PYTHONPATH=. xvfb-run -a python3 tests/background_gtk4.py."""
+import gc
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+
+os.environ['GSETTINGS_BACKEND'] = 'memory'  # never the user's settings
+
+from gi.repository import GLib
 
 from intide.common import config
 from intide.settings.widgets import Adw, Gtk
@@ -77,13 +83,38 @@ class BackgroundTest(unittest.TestCase):
             scan.assert_not_called()
             kind.set_selected(0)
             flow = next(w for w in descendants(page) if isinstance(w, Gtk.FlowBox))
-            button = next(w for w in descendants(flow) if isinstance(w, Gtk.Button))
+            default, button = [w for w in descendants(flow) if isinstance(w, Gtk.Button)]
             button.emit('clicked')
             self.assertEqual(cfg['appearance.wallpaper'], 'photo.jpg')
             self.assertFalse(cfg['appearance.wallpaper_solid'])
             kind.set_selected(1)
             kind.set_selected(0)
             scan.assert_called_once_with()
+            default.emit('clicked')
+            self.assertEqual(cfg['appearance.wallpaper'], '')
+
+    def test_default_follows_the_mode(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(config, 'CONFIG_DIR', directory),
+            patch.object(config.Config, '_instance', None),
+            patch.object(personalization, '_wallpapers', list),
+            patch.object(personalization.thumbnails, 'load') as load,
+        ):
+            Adw.init()
+            self.addCleanup(config.Config.get()._monitor.cancel)
+            settings = personalization.GSetting('org.gnome.desktop.interface', 'color-scheme')
+            settings.set('default')
+            page = personalization.background()
+            preview = next(w for w in descendants(page) if isinstance(w, Gtk.Picture))
+            self.assertTrue(preview.get_visible())
+            for scheme, name in (('prefer-dark', 'intide-dark.jpg'), ('default', 'intide-light.jpg')):
+                load.reset_mock()
+                gc.collect()
+                settings.set(scheme)
+                while GLib.MainContext.default().iteration(False):
+                    pass
+                self.assertEqual({Path(c.args[0]).name for c in load.call_args_list}, {name})
 
 
 if __name__ == '__main__':
