@@ -5,7 +5,7 @@ half pixels, so straight edges are sharp at 16px. Where one shape lies on anothe
 one, the lower shape is cut back to leave a 1px gap, like the tucked triangles of
 the Intide logo.
 """
-from math import cos, radians, sin
+from math import cos, hypot, radians, sin
 
 
 def n(v):
@@ -89,19 +89,25 @@ MOON = "M6.3 1.9A6.4 6.4 0 1 0 14.1 9.7A5.3 5.3 0 0 1 6.3 1.9Z"
 # --- system -----------------------------------------------------------------
 
 
-def hexagon(r, corner):
-    """Hexagon with round corners, the point up."""
-    pts = [(8 + r * sin(radians(a)), 8 - r * cos(radians(a))) for a in range(0, 360, 60)]
+def cog(teeth, outer, inner, tip, foot, corner):
+    """Cog wheel with round corners. tip, foot: half the width of a tooth, in radians."""
+    pts = []
+    for i in range(teeth):
+        a = radians(360 * i / teeth)
+        pts += [(8 + r * sin(a + d), 8 - r * cos(a + d))
+                for r, d in ((inner, -foot), (outer, -tip), (outer, tip), (inner, foot))]
     d = ""
     for i, (x, y) in enumerate(pts):
-        (px, py), (qx, qy) = pts[i - 1], pts[(i + 1) % 6]
-        a = (x + (px - x) * corner / r, y + (py - y) * corner / r)
-        b = (x + (qx - x) * corner / r, y + (qy - y) * corner / r)
-        d += f"{'L' if d else 'M'}{n(a[0])} {n(a[1])}Q{n(x)} {n(y)} {n(b[0])} {n(b[1])}"
+        ends = []
+        for qx, qy in (pts[i - 1], pts[(i + 1) % len(pts)]):
+            length = hypot(qx - x, qy - y)
+            k = min(corner, length * 0.48) / length
+            ends.append(f"{n(x + (qx - x) * k)} {n(y + (qy - y) * k)}")
+        d += f"{'L' if d else 'M'}{ends[0]}Q{n(x)} {n(y)} {ends[1]}"
     return d + "Z"
 
 
-SETTINGS = [hexagon(7.5, 2), circle(8, 8, 2.2)]
+SETTINGS = [cog(6, 6.8, 5, 0.24, 0.38, 1.1), circle(8, 8, 2.2)]
 LOCK = [rect(3.5, 6.5, 9, 7, 2)]
 SCREEN = [rect(1.5, 2.5, 13, 9, 2), "M8 11.5V13.5M5.5 13.5H10.5"]
 FRAME = rect(1.5, 2.5, 13, 11, 2)
