@@ -321,8 +321,8 @@ class SettingsWindow(Adw.ApplicationWindow):
                             max_children_per_line=4, column_spacing=12, row_spacing=12, valign=Gtk.Align.START)
         for cid, ctitle, icon, _ in CATEGORIES:
             b = Gtk.Box(spacing=14, margin_top=14, margin_bottom=14, margin_start=14, margin_end=14)
-            b.append(Gtk.Image(icon_name=icon, pixel_size=32, valign=Gtk.Align.START))
-            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            b.append(Gtk.Image(icon_name=icon, pixel_size=32, valign=Gtk.Align.CENTER))
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
             t = Gtk.Label(label=ctitle, xalign=0, wrap=True)
             t.add_css_class("heading")
             sub = Gtk.Label(label=CATEGORY_SUBTITLES.get(cid, ""), xalign=0, wrap=True, max_width_chars=24,
