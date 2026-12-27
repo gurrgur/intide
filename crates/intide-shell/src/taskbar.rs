@@ -1,7 +1,5 @@
 //! The taskbar: one per monitor.
 
-mod dip;
-
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
@@ -175,7 +173,6 @@ pub struct Taskbar {
     touch_keyboard: gtk::Button,
     left: gtk::Box,
     start_button: gtk::Button,
-    start_icon: gtk::DrawingArea,
     taskview: gtk::Button,
     pub tasklist: Rc<TaskList>,
     _tray: Rc<Tray>,
@@ -206,7 +203,6 @@ impl Taskbar {
         let start_button = gtk::Button::new();
         start_button.add_css_class("taskbar-button");
         start_button.add_css_class("start-button");
-        let start_icon = dip::icon(&start_button);
         start_button.set_tooltip_text(Some("Apps"));
         let taskview = gtk::Button::new();
         taskview.add_css_class("taskbar-button");
@@ -256,7 +252,6 @@ impl Taskbar {
             bar,
             left,
             start_button,
-            start_icon,
             taskview,
             tasklist,
             _tray: tray,
@@ -364,12 +359,14 @@ impl Taskbar {
     }
 
     fn update_start_icon(&self) {
-        if Config::get().string("appearance.start_logo") == "distro" && let Some(image) = distro_logo() {
+        let image = if Config::get().string("appearance.start_logo") == "distro" && let Some(image) = distro_logo() {
             image.set_pixel_size(22);
-            self.start_button.set_child(Some(&image));
+            image.add_css_class("distro-logo");
+            image
         } else {
-            self.start_button.set_child(Some(&self.start_icon));
-        }
+            gtk::Image::builder().icon_name("intide-start-symbolic").pixel_size(24).build()
+        };
+        self.start_button.set_child(Some(&image));
     }
 
     fn apply_config(&self) {

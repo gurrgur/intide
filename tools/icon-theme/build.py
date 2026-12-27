@@ -148,7 +148,8 @@ def main():
         (symbolic / f"{name}-symbolic-rtl.svg").write_text(icons[other])
     for name in glyphs.MIRRORED:
         (symbolic / f"{name}-symbolic-rtl.svg").write_text(mirror(icons[name]))
-    shutil.copy(symbolic / "intide-taskview-symbolic.svg", SHELL)
+    for name in ("start", "taskview"):
+        shutil.copy(symbolic / f"intide-{name}-symbolic.svg", SHELL)
     print(f"{len(icons)} icons: {len(core)} own drawings, {len(adapted)} from Phosphor")
 
 

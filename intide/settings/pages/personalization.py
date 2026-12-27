@@ -402,8 +402,8 @@ def start():
     p = W.page()
     cfg = Config.get()
     lg = W.group(p, "Start button")
-    W.combo_row(lg, "Logo", ConfigKey("appearance.start_logo"),
-                [("intide", "intide"), ("distro", "Distribution logo")])
+    W.combo_row(lg, "Icon", ConfigKey("appearance.start_logo"),
+                [("intide", "Tiles"), ("distro", "Distribution logo")])
     g = W.group(p, "Folders", "Choose which folders appear on Start next to the power button")
     from intide.settings.shell_info import FOLDERS
 

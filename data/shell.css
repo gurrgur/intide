@@ -69,8 +69,11 @@ window.flyout-surface {
 }
 
 .start-button image {
-  color: var(--accent-bg-color);
   transition: transform 120ms ease-out;
+}
+
+.start-button image.distro-logo {
+  color: var(--accent-bg-color);
 }
 
 .start-button:active image {
