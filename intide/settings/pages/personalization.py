@@ -96,8 +96,14 @@ def background():
         show_default()
 
     def show_default():
-        if default_pic is not None:
-            thumbnails.load(_default_wallpaper(), "large", default_pic.set_paintable)
+        if default_pic is None:
+            return
+        path = _default_wallpaper()
+
+        def show(tex):
+            if path == _default_wallpaper():  # the mode may have changed again
+                default_pic.set_paintable(tex)
+        thumbnails.load(path, "large", show)
 
     def mode_changed():
         show_default()
