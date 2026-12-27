@@ -414,7 +414,9 @@ def updates(s):
         box = pattern(image, RED)
         changed = ImageChops.difference(before, image).getbbox()
         require(changed is not None, 'overview title did not redraw')
-        require(changed[1] >= box[3] - 30*s.scale and changed[3] <= box[3] + 30*s.scale,
+        # The title sits below the app icon, whose lower half (24px) hangs
+        # under the window, plus a 4px gap. Allow for snapshot edge rounding.
+        require(changed[1] >= box[3] + 26*s.scale and changed[3] <= box[3] + 56*s.scale,
                 f'title update changed content outside native label band: {changed}')
     s.expect('title-after', title_changed)
     # Source buffer damage must refresh thumbnail content, not only title labels.
