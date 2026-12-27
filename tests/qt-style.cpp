@@ -2,12 +2,15 @@
 #include <QAbstractScrollArea>
 #include <QApplication>
 #include <QComboBox>
+#include <QHBoxLayout>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMenuBar>
 #include <QPaintEvent>
+#include <QPainter>
 #include <QPalette>
 #include <QPluginLoader>
+#include <QPushButton>
 #include <QStyleFactory>
 #include <QStylePlugin>
 #include <QTabBar>
@@ -192,6 +195,135 @@ static bool comboBoxArrowIsAtTheEnd(QStyle *plainUnion)
     return atTheEnd || !hasInk(space);
 }
 
+// Named like the path bar of KDE's file widgets and painted the same way.
+class KUrlNavigator : public QWidget
+{
+    Q_OBJECT
+public:
+    using QWidget::QWidget;
+    bool framed = true;
+    int resizes = 0;
+
+protected:
+    void resizeEvent(QResizeEvent *) override { ++resizes; }
+    void paintEvent(QPaintEvent *) override
+    {
+        if (!framed)
+            return;
+        QPainter painter(this);
+        QStyleOptionFrame option;
+        option.initFrom(this);
+        option.frameShape = QFrame::StyledPanel;
+        style()->drawPrimitive(QStyle::PE_PanelLineEdit, &option, &painter, this);
+    }
+};
+
+namespace KDEPrivate
+{
+class KUrlNavigatorButton : public QPushButton
+{
+    Q_OBJECT
+public:
+    explicit KUrlNavigatorButton(QWidget *parent)
+        : QPushButton(parent)
+    {
+        setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        setMinimumHeight(28);
+    }
+    QSize sizeHint() const override { return {60, 28}; }
+    bool highlighted = false;
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        QStyleOptionButton option;
+        option.initFrom(this);
+        option.features = QStyleOptionButton::Flat;
+        option.state |= QStyle::State_MouseOver;
+        if (highlighted)
+            style()->drawPrimitive(QStyle::PE_PanelButtonCommand, &option, &painter, this);
+    }
+};
+}
+
+// Path bar buttons are wider than KDE makes them. Their fill starts before the
+// button, keeps clear of the bar's border and follows the button's state.
+static bool pathBarButtonsHaveRoom()
+{
+    // Union crashes when a field has no parent.
+    QWidget window;
+    KUrlNavigator bar(&window);
+    auto *layout = new QHBoxLayout(&bar);
+    layout->setSpacing(0);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto *first = new KDEPrivate::KUrlNavigatorButton(&bar);
+    auto *second = new KDEPrivate::KUrlNavigatorButton(&bar);
+    layout->addWidget(first);
+    layout->addWidget(second);
+    layout->addStretch();
+    bar.setFixedSize(300, 28);
+    window.show();
+    // Changes of the fill are painted after the button.
+    const auto settledImage = [&bar] {
+        for (int i = 0; i < 3; ++i) {
+            bar.grab();
+            QApplication::processEvents();
+        }
+        return bar.grab().toImage();
+    };
+    const auto plain = settledImage();
+    if (first->x() <= 0 || first->width() <= first->sizeHint().width() || second->x() != first->geometry().right() + 1)
+        return false;
+
+    const auto changedArea = [&plain](const QImage &image) {
+        QRect area;
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                if (image.pixel(x, y) != plain.pixel(x, y))
+                    area |= QRect(x, y, 1, 1);
+        return area;
+    };
+    const auto isFill = [&](const QRect &area) {
+        return second->geometry().adjusted(-4, 3, 0, -3).contains(area) && area.left() < second->x();
+    };
+    second->highlighted = true;
+    const auto hovered = settledImage();
+    second->setDown(true);
+    const auto pressed = settledImage();
+    if (!isFill(changedArea(hovered)) || !isFill(changedArea(pressed)) || pressed == hovered)
+        return false;
+    second->setDown(false);
+    second->highlighted = false;
+    if (settledImage() != plain)
+        return false;
+
+    // KDE goes back to its own width with every new text. It has to lay out the
+    // bar again then, because it hides the buttons that do not fit.
+    const int width = second->width();
+    bar.resizes = 0;
+    second->setMinimumWidth(second->sizeHint().width());
+    settledImage();
+    if (second->width() != width || !bar.resizes)
+        return false;
+
+    // Without its frame, the bar does not paint and the button has to.
+    bar.framed = false;
+    const auto frameless = settledImage();
+    second->highlighted = true;
+    if (settledImage() == frameless)
+        return false;
+
+    // The text field that replaces the buttons has a frame of its own.
+    first->hide();
+    second->hide();
+    auto *field = new QComboBox(&bar);
+    layout->insertWidget(0, field);
+    field->show();
+    settledImage();
+    return field->x() == 0;
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -208,7 +340,7 @@ int main(int argc, char **argv)
     app.setStyle(style);
 
     if (!headerFollowsFocus() || !listCheckBoxesHaveRoom() || !fileViewFillsScrollBarStrip() ||
-        !comboBoxArrowIsAtTheEnd(QStyleFactory::create(QStringLiteral("union"))))
+        !comboBoxArrowIsAtTheEnd(QStyleFactory::create(QStringLiteral("union"))) || !pathBarButtonsHaveRoom())
         return 1;
 
     QTabWidget tabs;

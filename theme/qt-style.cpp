@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
+#include <QAbstractButton>
 #include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
 #include <QEvent>
+#include <QLayout>
 #include <QIcon>
 #include <QMenuBar>
 #include <QPainter>
@@ -13,6 +15,8 @@
 #include <QTabWidget>
 #include <QToolBar>
 #include <QtGlobal>
+
+#include "qt-path-bar.h"
 
 class IntideStyle final : public QProxyStyle
 {
@@ -29,6 +33,10 @@ public:
             widget->installEventFilter(this);
         if (isFileView(widget) || isFileView(viewportOwner(widget)))
             widget->installEventFilter(this);
+        if (PathBar::isBar(widget) || PathBar::isButton(widget))
+            widget->installEventFilter(this);
+        if (PathBar::isBar(widget))
+            PathBar::updateMargins(widget);
         auto *bar = qobject_cast<QTabBar *>(widget);
         const auto *tabs = bar ? qobject_cast<const QTabWidget *>(bar->parentWidget()) : nullptr;
         if (tabs && tabs->documentMode() &&
@@ -44,6 +52,10 @@ public:
             widget->removeEventFilter(this);
         if (isFileView(widget) || isFileView(viewportOwner(widget)))
             widget->removeEventFilter(this);
+        if (PathBar::isBar(widget) || PathBar::isButton(widget))
+            widget->removeEventFilter(this);
+        if (PathBar::isBar(widget) && widget->layout())
+            widget->layout()->setContentsMargins(0, 0, 0, 0);
         QProxyStyle::unpolish(widget);
     }
 
@@ -62,7 +74,34 @@ public:
         // Dolphin tints the viewport of an inactive split pane.
         if (event->type() == QEvent::PaletteChange && isFileView(viewportOwner(widget)))
             widget->parentWidget()->update();
+        if (PathBar::isBar(widget) || PathBar::isButton(widget))
+            PathBar::handleEvent(widget, event);
         return QProxyStyle::eventFilter(object, event);
+    }
+
+    void drawPrimitive(PrimitiveElement element, const QStyleOption *option, QPainter *painter,
+                       const QWidget *widget) const override
+    {
+        if (element == PE_PanelLineEdit && PathBar::isBar(widget)) {
+            QProxyStyle::drawPrimitive(element, option, painter, widget);
+            const_cast<QWidget *>(widget)->setProperty(PathBar::HasFrame, true);
+            drawPathBarHighlights(painter, widget);
+            return;
+        }
+        if (element == PE_PanelButtonCommand && PathBar::isButton(widget) &&
+            widget->parentWidget()->property(PathBar::HasFrame).toBool()) {
+            PathBar::buttonPaintsPanel(const_cast<QWidget *>(widget));
+            return;
+        }
+        if ((element == PE_IndicatorArrowRight || element == PE_IndicatorArrowLeft) && option &&
+            PathBar::isMenuButton(widget)) {
+            // Center the arrow in the fill instead of the button.
+            QStyleOption arrow(*option);
+            arrow.rect.translate(-PathBar::Padding / 2, 0);
+            QProxyStyle::drawPrimitive(element, &arrow, painter, widget);
+            return;
+        }
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
     }
 
     void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter,
@@ -248,6 +287,22 @@ private:
         painter->translate(spacing, 0);
         QProxyStyle::drawComplexControl(CC_ComboBox, &option, painter, widget);
         painter->restore();
+    }
+
+    void drawPathBarHighlights(QPainter *painter, const QWidget *bar) const
+    {
+        for (const auto *button : bar->findChildren<QAbstractButton *>(Qt::FindDirectChildrenOnly)) {
+            if (!button->isVisible() || PathBar::highlightOf(button) == PathBar::NoHighlight)
+                continue;
+            QStyleOptionButton fill;
+            fill.initFrom(button);
+            fill.rect = PathBar::fillRect(button);
+            fill.features = QStyleOptionButton::Flat;
+            fill.state |= State_MouseOver;
+            if (PathBar::highlightOf(button) == PathBar::Pressed)
+                fill.state |= State_Sunken;
+            QProxyStyle::drawPrimitive(PE_PanelButtonCommand, &fill, painter, button);
+        }
     }
 
     void drawSpinButton(SubControl button, const QIcon &icon, const QStyleOptionSpinBox &option, QPainter *painter,
