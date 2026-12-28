@@ -4,7 +4,7 @@ Comment=Thin symbolic icons for the Intide desktop
 Inherits=Papirus,Adwaita,hicolor
 Example=folder
 FollowsColorScheme=true
-Directories=symbolic,plain/16,plain/22,plain/24,folders/22,folders/24,folders/32,folders/48,folders/64,papirus/16x16/actions,papirus/16x16/apps,papirus/16x16/categories,papirus/16x16/devices,papirus/16x16/emblems,papirus/16x16/mimetypes,papirus/16x16/places,papirus/16x16/status,papirus/22x22/actions,papirus/22x22/apps,papirus/22x22/categories,papirus/22x22/devices,papirus/22x22/emblems,papirus/22x22/mimetypes,papirus/22x22/places,papirus/22x22/status,papirus/24x24/actions,papirus/24x24/apps,papirus/24x24/categories,papirus/24x24/devices,papirus/24x24/emblems,papirus/24x24/mimetypes,papirus/24x24/places,papirus/24x24/status,papirus/32x32/actions,papirus/32x32/apps,papirus/32x32/categories,papirus/32x32/devices,papirus/32x32/emblems,papirus/32x32/mimetypes,papirus/32x32/places,papirus/32x32/status,papirus/48x48/actions,papirus/48x48/apps,papirus/48x48/categories,papirus/48x48/devices,papirus/48x48/emblems,papirus/48x48/mimetypes,papirus/48x48/places,papirus/48x48/status,papirus/64x64/actions,papirus/64x64/apps,papirus/64x64/categories,papirus/64x64/devices,papirus/64x64/emblems,papirus/64x64/mimetypes,papirus/64x64/places,papirus/64x64/status
+Directories=symbolic,plain/16,plain/22,plain/24,folders/16,folders/22,folders/24,folders/32,folders/48,folders/64,papirus/16x16/actions,papirus/16x16/apps,papirus/16x16/categories,papirus/16x16/devices,papirus/16x16/emblems,papirus/16x16/mimetypes,papirus/16x16/places,papirus/16x16/status,papirus/22x22/actions,papirus/22x22/apps,papirus/22x22/categories,papirus/22x22/devices,papirus/22x22/emblems,papirus/22x22/mimetypes,papirus/22x22/places,papirus/22x22/status,papirus/24x24/actions,papirus/24x24/apps,papirus/24x24/categories,papirus/24x24/devices,papirus/24x24/emblems,papirus/24x24/mimetypes,papirus/24x24/places,papirus/24x24/status,papirus/32x32/actions,papirus/32x32/apps,papirus/32x32/categories,papirus/32x32/devices,papirus/32x32/emblems,papirus/32x32/mimetypes,papirus/32x32/places,papirus/32x32/status,papirus/48x48/actions,papirus/48x48/apps,papirus/48x48/categories,papirus/48x48/devices,papirus/48x48/emblems,papirus/48x48/mimetypes,papirus/48x48/places,papirus/48x48/status,papirus/64x64/actions,papirus/64x64/apps,papirus/64x64/categories,papirus/64x64/devices,papirus/64x64/emblems,papirus/64x64/mimetypes,papirus/64x64/places,papirus/64x64/status
 ScaledDirectories=plain/16@2x,plain/16@3x,plain/22@2x,plain/22@3x,plain/24@2x,plain/24@3x,folders/22@2x,folders/24@2x,folders/32@2x,folders/22@3x,folders/24@3x
 
 [symbolic]
@@ -23,6 +23,10 @@ Type=Fixed
 
 [plain/24]
 Size=24
+Type=Fixed
+
+[folders/16]
+Size=16
 Type=Fixed
 
 [folders/22]

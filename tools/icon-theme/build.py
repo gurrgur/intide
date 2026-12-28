@@ -63,7 +63,7 @@ Type=Scalable
 
 def index(name, parents):
     own = [(size, f"plain/{size}") for size in install_plain.SIZES]
-    own += [(size, f"folders/{size}") for size in folders.SIZES]
+    own += [(size, f"folders/{size}") for size in (16, *folders.SIZES)]
     scaled = [(size, scale, f"plain/{size}@{scale}x") for size in install_plain.SIZES for scale in install_plain.SCALES]
     scaled += [(size, scale, f"folders/{size}@{scale}x") for size, scale in folders.SCALED]
     # The first directory of the right size wins, so the own drawings and folders come first.

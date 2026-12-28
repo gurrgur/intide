@@ -77,6 +77,8 @@ for name in ("Intide", "Intide-Dark"):
             ("folder-download", 48, 1, "folders/48/folder-download.svg"),
             ("folder", 24, 2, "folders/24@2x/folder.svg"),
             ("folder", 16, 1, "plain/16/folder.svg"),
+            ("org.kde.dolphin", 16, 1, "folders/16/org.kde.dolphin.svg"),
+            ("org.kde.dolphin", 32, 1, "folders/32/org.kde.dolphin.svg"),
             # The Open button of Qt apps.
             ("folder-open", 24, 2, "plain/24@2x/folder-open.svg"),
             ("folder-symbolic", 32, 1, "symbolic/folder-symbolic.svg"),

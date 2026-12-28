@@ -46,12 +46,10 @@ def install(icons):
                 link = directory.with_name(f"{size}@{scale}x")
                 link.unlink(missing_ok=True)
                 link.symlink_to(str(size))
-        drawings = {str(size): size for size in folders.SIZES}
-        drawings.update({f"{size}@{scale}x": drawing for (size, scale), drawing in folders.SCALED.items()})
-        for path, size in drawings.items():
+        for path, size, links in folders.directories():
             directory = icons / theme / "folders" / path
             directory.mkdir(parents=True, exist_ok=True)
-            for name, target in folders.links():
+            for name, target in links:
                 link = directory / f"{name}.svg"
                 link.unlink(missing_ok=True)
                 link.symlink_to(f"../../papirus/{size}x{size}/places/{target}.svg")

@@ -3,7 +3,7 @@
 Papirus draws every folder in many colors, as folder-COLOR.svg, folder-COLOR-music.svg
 and so on; the names apps ask for are links to the blue ones. install_plain.py makes
 the same links to COLOR. At 16px folders are symbols without color, from Intide or
-Papirus, and stay so.
+Papirus, and stay so. Only app icons get the colored folder there.
 """
 COLOR = "paleorange"
 SIZES = (22, 24, 32, 48, 64)
@@ -70,9 +70,21 @@ ALIASES = {
     "stock_open": "folder-open",
 }
 
+# Apps whose icon in Papirus is a blue folder of its own.
+APPS = {"org.kde.dolphin": "folder"}
 
-def links():
+
+def directories():
+    """Every directory of links, the size of its drawings and its links."""
+    yield "16", 16, links(APPS)
+    drawings = {str(size): size for size in SIZES}
+    drawings.update({f"{size}@{scale}x": drawing for (size, scale), drawing in SCALED.items()})
+    for path, size in drawings.items():
+        yield path, size, links({**dict(zip(NAMES, NAMES)), **ALIASES, **APPS})
+
+
+def links(names):
     """Every icon name and the Papirus file it stands for."""
-    for name, drawing in [*((n, n) for n in NAMES), *ALIASES.items()]:
+    for name, drawing in names.items():
         kind, _, rest = drawing.partition("-")  # folder or user
         yield name, "-".join(filter(None, (kind, COLOR, rest)))
