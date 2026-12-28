@@ -5,7 +5,7 @@ A familiar and elegant Wayland desktop built on GTK 4, libadwaita, and a patched
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/desktop-dark.webp">
   <source media="(prefers-color-scheme: light)" srcset="docs/media/desktop-light.webp">
-  <img src="docs/media/desktop-dark.webp" alt="Intide desktop">
+  <img src="docs/media/desktop-dark.webp" alt="Intide desktop with the Start menu open">
 </picture>
 
 **Experimental preview.** Requires the patched `labwc-intide` compositor from this repo; stock `labwc` runs with Task View and overview features disabled. See [port status](docs/labwc-port.md) and [CHANGELOG.md](CHANGELOG.md).
