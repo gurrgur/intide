@@ -24,4 +24,4 @@ Avoid mixed casing (`InTide`, `IntiDE`) in user-facing copy and identifiers.
 
 ## Start-Menu Icon
 
-A tall panel beside two tiles, `intide-start-symbolic`, in the foreground color of the taskbar. It is drawn like every other icon of the theme, in [`tools/icon-theme/glyphs.py`](../tools/icon-theme/glyphs.py), and shown with any icon theme. Settings → Start can show the distribution logo instead.
+Four outlined, rounded tiles in a 2×2 grid, `intide-start-symbolic`, in the foreground color of the taskbar. It is drawn like every other icon of the theme, in [`tools/icon-theme/glyphs.py`](../tools/icon-theme/glyphs.py), and shown with any icon theme. Settings → Start can show the distribution logo instead.
