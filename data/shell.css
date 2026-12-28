@@ -199,8 +199,9 @@ window.flyout-surface {
   font-feature-settings: "tnum";
 }
 
-.clock .clock-date {
-  color: var(--intide-fg-dim);
+/* time and date; the badge stays bold */
+.clock label:not(.notif-badge) {
+  font-weight: normal;
 }
 
 .notif-badge {

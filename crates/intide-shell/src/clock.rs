@@ -31,9 +31,8 @@ impl Clock {
         button.add_css_class("clock");
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let text = gtk::Box::builder().orientation(gtk::Orientation::Vertical).valign(gtk::Align::Center).build();
-        let time = gtk::Label::new(None);
-        let date = gtk::Label::new(None);
-        date.add_css_class("clock-date");
+        let time = gtk::Label::builder().halign(gtk::Align::End).build();
+        let date = gtk::Label::builder().halign(gtk::Align::End).build();
         text.append(&time);
         text.append(&date);
         row.append(&text);
