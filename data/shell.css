@@ -16,7 +16,8 @@ window.flyout-surface {
  *
  * Buttons are square, full-height boxes with no margins, so the bottom row of
  * pixels hits the button above it, the bottom-left pixel is Start and the
- * bottom-right pixel is Show desktop. GTK 4 hit-tests with border-radius, so
+ * bottom-right pixel is the clock, or Show desktop if that is turned on.
+ * GTK 4 hit-tests with border-radius, so
  * the rounded hover/active shape is drawn by the button's child instead
  * ("> *:not(popover)"), inside the button's transparent padding. */
 

@@ -25,7 +25,7 @@ pub fn defaults() -> Value {
             "task_view": true,
             "buttons_on": "all",          // all | own: which taskbar shows a window
             "current_workspace_only": true,
-            "show_desktop": true,
+            "show_desktop": false,
             "tray_overflow": false,       // true: icons go behind the ^ button (Windows 10)
             "touch_keyboard": "auto",     // auto (touchscreen or pen) | always | never: tray button
             "seconds": false,

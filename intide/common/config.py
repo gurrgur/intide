@@ -21,7 +21,7 @@ DEFAULTS = {
         "task_view": True,
         "buttons_on": "all",          # all | own: which taskbar shows a window
         "current_workspace_only": True,
-        "show_desktop": True,
+        "show_desktop": False,
         "tray_overflow": False,       # True: icons go behind the ^ button (Windows 10)
         "touch_keyboard": "auto",     # auto (touchscreen or pen) | always | never: tray button
         "seconds": False,
