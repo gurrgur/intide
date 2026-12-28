@@ -90,7 +90,6 @@ done
 status=$?
 
 # Compositor is gone: stop session services and forget their environment.
-"$helper" session-styles disable || true
 if command -v systemctl >/dev/null; then
     systemctl --user stop intide-session.target intide-shell.service intide-polkit-agent.service intide-kanshi.service 2>/dev/null
     # unset-environment rejects the whole list if a name repeats, which happens
@@ -106,4 +105,6 @@ if command -v systemctl >/dev/null; then
     # shellcheck disable=SC2086
     systemctl --user unset-environment $unique 2>/dev/null
 fi
+# After the shell stopped: it puts the styling back when it goes missing.
+"$helper" session-styles disable || true
 exit $status
