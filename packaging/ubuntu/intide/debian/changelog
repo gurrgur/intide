@@ -1,3 +1,20 @@
+intide (0.1.5+intide74) resolute; urgency=medium
+
+  * Show folders and Dolphin in pale orange. This needs papirus-icon-theme,
+    which is now a dependency.
+  * Draw the Start icon as four outlined tiles.
+  * Align the taskbar clock to the right and use regular weight.
+  * Hide the Show desktop button by default.
+  * Keep black and white tray icons legible when the taskbar and the apps
+    differ in light and dark mode.
+  * Make selected text in Qt apps legible in light mode.
+  * Outline Intty windows by default.
+  * Round the corner of Thunderbird's close button.
+  * Put back the GTK styling when another tool overwrites gtk.css, and
+    remove the app styling only after the shell has stopped.
+
+ -- gurrgur <marcus.gursch@gmail.com>  Mon, 28 Dec 2026 15:26:48 +0100
+
 intide (0.1.4+intide73) resolute; urgency=medium
 
   * Remove the animated Tides wallpaper. The background is a picture or a
