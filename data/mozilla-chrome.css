@@ -66,6 +66,16 @@
   &:not(:hover):-moz-window-inactive > .toolbarbutton-icon { opacity: 0.4 !important; }
 }
 
+/* Firefox clips its content to the window's corners. Thunderbird only rounds
+ * the toolbox background, so the close button has to round its own corner:
+ * 8px as in gtk3-session.css, because env(-moz-gtk-csd-titlebar-radius) only
+ * works in Gecko's own sheets. */
+@media (-moz-gtk-csd-transparency-available) {
+  :root[customtitlebar][sizemode="normal"]:not([tiled]) #navigation-toolbox .titlebar-close {
+    border-start-end-radius: 8px !important;
+  }
+}
+
 .titlebar-min > .toolbarbutton-icon { mask-image: url("caption-icons/minimize-symbolic.svg") !important; }
 .titlebar-max > .toolbarbutton-icon { mask-image: url("caption-icons/maximize-symbolic.svg") !important; }
 .titlebar-restore > .toolbarbutton-icon { mask-image: url("caption-icons/restore-symbolic.svg") !important; }
