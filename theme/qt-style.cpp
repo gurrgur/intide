@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: MIT
 #include <QAbstractButton>
+#include <QAbstractItemView>
 #include <QAbstractScrollArea>
 #include <QAbstractSpinBox>
+#include <QApplication>
 #include <QEvent>
 #include <QLayout>
+#include <QHeaderView>
 #include <QIcon>
+#include <QLabel>
+#include <QLineEdit>
 #include <QMenuBar>
 #include <QPainter>
+#include <QPlainTextEdit>
 #include <QProxyStyle>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStylePlugin>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTextEdit>
 #include <QToolBar>
 #include <QtGlobal>
 
@@ -37,6 +44,13 @@ public:
             widget->installEventFilter(this);
         if (PathBar::isBar(widget))
             PathBar::updateMargins(widget);
+        if (hasPaleSelection(widget)) {
+            widget->installEventFilter(this);
+            setSelectedTextColor(widget, widget->palette().color(QPalette::Text));
+        } else if (selectsText(widget) && isInPaleSelection(widget)) {
+            // Such as an editor, which inherited the color of the view.
+            setSelectedTextColor(widget, QApplication::palette().color(QPalette::HighlightedText));
+        }
         auto *bar = qobject_cast<QTabBar *>(widget);
         const auto *tabs = bar ? qobject_cast<const QTabWidget *>(bar->parentWidget()) : nullptr;
         if (tabs && tabs->documentMode() &&
@@ -56,6 +70,8 @@ public:
             widget->removeEventFilter(this);
         if (PathBar::isBar(widget) && widget->layout())
             widget->layout()->setContentsMargins(0, 0, 0, 0);
+        if (hasPaleSelection(widget))
+            widget->removeEventFilter(this);
         QProxyStyle::unpolish(widget);
     }
 
@@ -76,6 +92,8 @@ public:
             widget->parentWidget()->update();
         if (PathBar::isBar(widget) || PathBar::isButton(widget))
             PathBar::handleEvent(widget, event);
+        if (event->type() == QEvent::PaletteChange && hasPaleSelection(widget))
+            setSelectedTextColor(widget, widget->palette().color(QPalette::Text));
         return QProxyStyle::eventFilter(object, event);
     }
 
@@ -340,6 +358,49 @@ private:
         return qobject_cast<const QAbstractScrollArea *>(widget) && widget->inherits("KItemListContainer") &&
             widget->parentWidget() &&
             widget->parentWidget()->inherits("DolphinView");
+    }
+
+    // The palette's color for selected text is meant for the accent color, but
+    // the stylesheet fills the selected items of views in a pale one. Union uses
+    // the stylesheet's text color. Dolphin and the delegates of some apps paint
+    // the text themselves, in the color of the palette.
+    static bool hasPaleSelection(const QWidget *widget)
+    {
+        // Union ignores the stylesheet's text color in widgets with a palette of
+        // their own. Headers have a dim one, and nothing to select.
+        if (qobject_cast<const QHeaderView *>(widget))
+            return false;
+        return qobject_cast<const QAbstractItemView *>(widget) || widget->inherits("KItemListContainer");
+    }
+
+    static bool isInPaleSelection(const QWidget *widget)
+    {
+        while (!widget->isWindow() && (widget = widget->parentWidget()))
+            if (hasPaleSelection(widget))
+                return true;
+        return false;
+    }
+
+    static bool selectsText(const QWidget *widget)
+    {
+        if (const auto *label = qobject_cast<const QLabel *>(widget))
+            return label->textInteractionFlags() & Qt::TextSelectableByMouse;
+        return qobject_cast<const QLineEdit *>(widget) || qobject_cast<const QTextEdit *>(widget) ||
+            qobject_cast<const QPlainTextEdit *>(widget);
+    }
+
+    static void setSelectedTextColor(QWidget *widget, const QColor &color)
+    {
+        // Some widgets answer a new palette with another one: do it only once.
+        static bool changing = false;
+        if (changing)
+            return;
+        QPalette palette = widget->palette();
+        palette.setColor(QPalette::Active, QPalette::HighlightedText, color);
+        palette.setColor(QPalette::Inactive, QPalette::HighlightedText, color);
+        changing = true;
+        widget->setPalette(palette);
+        changing = false;
     }
 
     static const QWidget *viewportOwner(const QWidget *widget)

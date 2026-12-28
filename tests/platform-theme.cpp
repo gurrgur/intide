@@ -52,7 +52,7 @@ ForegroundNegative=192,28,28
 
 [Colors:Selection]
 BackgroundNormal=53,132,228
-ForegroundNormal=255,255,255
+ForegroundNormal=16,16,16
 ForegroundInactive=210,228,252
 
 [Colors:Tooltip]
@@ -214,6 +214,7 @@ int main(int argc, char **argv)
     CHECK(palette->color(QPalette::Accent) == QColor(53, 132, 228));
 #endif
     CHECK(palette->color(QPalette::Highlight) == QColor(53, 132, 228));
+    // The scheme's dark text is for pale list items, not for the accent color.
     CHECK(palette->color(QPalette::HighlightedText) == QColor(255, 255, 255));
     CHECK(palette->color(QPalette::ToolTipBase) == QColor(255, 255, 255));
     CHECK(palette->color(QPalette::Link) == QColor(29, 107, 209));

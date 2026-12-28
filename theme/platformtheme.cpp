@@ -336,7 +336,12 @@ void IntideTheme::reload(bool initial)
     const QColor buttonFg = groupColor("Colors:Button", "ForegroundNormal", windowFg);
     const QColor buttonFgInactive = groupColor("Colors:Button", "ForegroundInactive", windowFgInactive);
     const QColor selectionBg = groupColor("Colors:Selection", "BackgroundNormal", QColor(0x35, 0x84, 0xe4));
-    const QColor selectionFg = groupColor("Colors:Selection", "ForegroundNormal", QColor(0xff, 0xff, 0xff));
+    // Dark text, as in intide's light scheme, suits list items, which intide's
+    // widget style fills in a pale color. Text fields fill selected text in
+    // the accent color itself and take both colors from the palette.
+    QColor selectionFg = groupColor("Colors:Selection", "ForegroundNormal", QColor(0xff, 0xff, 0xff));
+    if (isDark(selectionBg) && isDark(selectionFg))
+        selectionFg = Qt::white;
     const QColor selectionFgInactive =
         groupColor("Colors:Selection", "ForegroundInactive", selectionFg);
     const QColor tooltipBg = groupColor("Colors:Tooltip", "BackgroundNormal", viewBg);

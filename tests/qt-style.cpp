@@ -3,6 +3,9 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMenuBar>
@@ -16,6 +19,7 @@
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolBar>
+#include <QTreeWidget>
 
 template<typename Bar>
 class CountingBar : public Bar
@@ -324,6 +328,78 @@ static bool pathBarButtonsHaveRoom()
     return field->x() == 0;
 }
 
+// Selected items are pale, selected text has the accent color: their texts need
+// different colors, in the editor of an item too. Some widgets, like KDE's text
+// field, answer every new palette with one of their own. That must not go on
+// forever.
+class StubbornView : public QListWidget
+{
+protected:
+    void changeEvent(QEvent *event) override
+    {
+        QListWidget::changeEvent(event);
+        if (event->type() != QEvent::PaletteChange)
+            return;
+        QPalette own = palette();
+        own.setColor(QPalette::HighlightedText, Qt::red);
+        setPalette(own);
+    }
+};
+
+static bool selectedTextIsLegible()
+{
+    const QPalette original = QApplication::palette();
+    QPalette palette = original;
+    palette.setColor(QPalette::Text, QColor(50, 50, 55));
+    palette.setColor(QPalette::HighlightedText, Qt::white);
+    QApplication::setPalette(palette);
+    const auto selectedText = [](const QWidget &widget) { return widget.palette().color(QPalette::HighlightedText); };
+
+    // Union crashes when a field has no parent.
+    QWidget window;
+    QLineEdit field(&window);
+    window.show();
+    QListWidget list;
+    auto *item = new QListWidgetItem(QStringLiteral("Item"), &list);
+    item->setFlags(item->flags() | Qt::ItemIsEditable);
+    list.show();
+    list.editItem(item);
+    QApplication::processEvents();
+    const auto *editor = list.findChild<QLineEdit *>();
+    if (selectedText(field) != Qt::white || selectedText(list) != QColor(50, 50, 55) || !editor ||
+        selectedText(*editor) != Qt::white)
+        return false;
+
+    // As when the color scheme changes
+    palette.setColor(QPalette::Text, QColor(10, 20, 30));
+    QApplication::setPalette(palette);
+    QApplication::processEvents();
+    if (selectedText(list) != QColor(10, 20, 30) || selectedText(*editor) != Qt::white)
+        return false;
+
+    // Dolphin paints the names of files itself.
+    KItemListContainer files;
+    QLabel label(QStringLiteral("Label"), &files);
+    label.setTextInteractionFlags(Qt::TextSelectableByMouse);
+    files.show();
+    QApplication::processEvents();
+    if (selectedText(files) != QColor(10, 20, 30) || selectedText(label) != Qt::white)
+        return false;
+
+    // Union takes a palette of its own as a reason to ignore the stylesheet.
+    QTreeWidget tree;
+    tree.show();
+    QApplication::processEvents();
+    if (tree.header()->testAttribute(Qt::WA_SetPalette) || selectedText(tree) != QColor(10, 20, 30))
+        return false;
+
+    StubbornView stubborn;
+    stubborn.show();
+    QApplication::processEvents();
+    QApplication::setPalette(original);
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -340,7 +416,8 @@ int main(int argc, char **argv)
     app.setStyle(style);
 
     if (!headerFollowsFocus() || !listCheckBoxesHaveRoom() || !fileViewFillsScrollBarStrip() ||
-        !comboBoxArrowIsAtTheEnd(QStyleFactory::create(QStringLiteral("union"))) || !pathBarButtonsHaveRoom())
+        !comboBoxArrowIsAtTheEnd(QStyleFactory::create(QStringLiteral("union"))) || !pathBarButtonsHaveRoom() ||
+        !selectedTextIsLegible())
         return 1;
 
     QTabWidget tabs;
