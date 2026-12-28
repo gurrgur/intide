@@ -31,6 +31,10 @@ without a one-pixel gap or overlap. Outside the client, decoration thickness is
 separately, so all four borders match. Referenced rects never claim opaque
 coverage. Client-owned CSD strokes may legitimately need filtering.
 
+A client may build its window from adjacent surfaces, like Intty and libdecor with
+their titlebar subsurface, so that no single buffer holds the client box. Each edge
+then follows the largest buffer that overlaps the client and reaches that edge.
+
 Rounded corners (pkgrel 45) are drawn by the renderer from analytic rounded-rect
 shapes in framebuffer pixels: the client and caption trees are clipped to the
 border's inner edge and each corner is a small rect clipped to the outer edge with

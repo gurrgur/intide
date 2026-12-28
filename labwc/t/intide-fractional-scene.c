@@ -448,6 +448,103 @@ static void csd_inset_edges(void) {
 	puts("CSD inset: outline meets the client's own rounded edges and its shadow at 1.5 OK");
 }
 
+/*
+ * A client may build its window from adjacent surfaces: Intty and libdecor put
+ * the titlebar in a subsurface above the content, so no buffer holds the whole
+ * window. Its outline still follows the buffers: one pixel thick, flush, and
+ * the same size wherever the window is.
+ */
+static void split_client_edges(bool anchored) {
+	const double scale = 1.5;
+	struct wlr_output *output = wlr_headless_add_output(backend, 200, 150);
+	assert(output && wlr_output_init_render(output, allocator, renderer));
+	struct wlr_output_state initial;
+	wlr_output_state_init(&initial);
+	wlr_output_state_set_enabled(&initial, true);
+	wlr_output_state_set_custom_mode(&initial, 200, 150, 60000);
+	wlr_output_state_set_scale(&initial, scale);
+	assert(wlr_output_commit_state(output, &initial));
+	wlr_output_state_finish(&initial);
+	struct wlr_scene *scene = wlr_scene_create();
+	assert(scene);
+	assert(wlr_scene_rect_create(&scene->tree, 200, 150, (float[4]){0, 0, 1, 1}));
+	struct wlr_scene_tree *window = wlr_scene_tree_create(&scene->tree);
+	struct wlr_scene_tree *content = wlr_scene_tree_create(window);
+	struct wlr_scene_tree *frame = wlr_scene_tree_create(window);
+	assert(window && content && frame);
+	window->node.frame_reference_root = true;
+	/* As in an XDG surface tree: parts keep fixed pixel offsets. */
+	content->node.projection_anchor = anchored;
+	/* 45x35 window: 10 logical pixels of titlebar, 25 of content, and a
+	 * resize handle outside its left edge. Odd sizes end in half a pixel. */
+	const struct { struct wlr_box logical; int width, height; } parts[] = {
+		{{0, 10, 45, 25}, 68, 38}, {{0, 0, 45, 10}, 68, 15}, {{-5, 0, 5, 35}, 8, 53},
+	};
+	const struct wlr_drm_format_set *formats = wlr_renderer_get_render_formats(renderer);
+	const struct wlr_drm_format *format = wlr_drm_format_set_get(formats, DRM_FORMAT_ARGB8888);
+	assert(format);
+	struct wlr_buffer *buffers[3];
+	for (int i = 0; i < 3; i++) {
+		buffers[i] = wlr_allocator_create_buffer(allocator, parts[i].width, parts[i].height, format);
+		assert(buffers[i]);
+		paint_point = paint_timeline ? paint_point + 1 : 0;
+		struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(renderer, buffers[i],
+			&(struct wlr_buffer_pass_options){.signal_timeline = paint_timeline, .signal_point = paint_point});
+		assert(pass);
+		/* The handle is transparent, the window red. */
+		float alpha = i < 2 ? 1 : 0;
+		wlr_render_pass_add_rect(pass, &(struct wlr_render_rect_options){
+			.box = {0, 0, parts[i].width, parts[i].height},
+			.color = {alpha, 0, 0, alpha}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
+		assert(wlr_render_pass_submit(pass));
+		struct wlr_scene_buffer *part = wlr_scene_buffer_create(content, buffers[i]);
+		assert(part);
+		wlr_scene_buffer_set_buffer_with_options(part, buffers[i],
+			&(struct wlr_scene_buffer_set_buffer_options){.wait_timeline = paint_timeline, .wait_point = paint_point});
+		part->native_size = true;
+		wlr_scene_buffer_set_dest_size(part, parts[i].logical.width, parts[i].logical.height);
+		wlr_scene_node_set_position(&part->node, parts[i].logical.x, parts[i].logical.y);
+	}
+	const struct wlr_box edges[4] = {{-1, -1, 47, 1}, {-1, 35, 47, 1}, {-1, 0, 1, 35}, {45, 0, 1, 35}};
+	for (int i = 0; i < 4; i++) {
+		struct wlr_scene_rect *edge = wlr_scene_rect_create(frame, edges[i].width, edges[i].height,
+			(float[4]){0, 1, 0, 1});
+		assert(edge);
+		wlr_scene_node_set_position(&edge->node, edges[i].x, edges[i].y);
+		edge->node.frame_reference = window;
+		edge->node.frame_client = (struct wlr_fbox){-edges[i].x, -edges[i].y, 45, 35};
+	}
+	struct wlr_scene_output *so = wlr_scene_output_create(scene, output);
+	assert(so);
+	for (int step = 0; step < 8; step++) {
+		/* Half logical pixels too: labwc keeps fractional positions. */
+		double at = 20 + step * .5;
+		wlr_scene_node_set_position(&window->node, at, at);
+		uint32_t *pixels = capture(so);
+		int origin = round(at * scale);
+		for (int axis = 0; axis < 2; axis++) {
+			/* Across the middle of the window: blue, 1 green, red, 1 green, blue */
+			int size = axis ? 53 : 68, across = origin + 30;
+			for (int i = origin - 4; i < origin + size + 4; i++) {
+				uint32_t want = i < origin - 1 || i > origin + size ? 0x0000ff :
+					i < origin || i == origin + size ? 0x00ff00 : 0xff0000;
+				uint32_t got = axis ? pixel(pixels, output, across, i) : pixel(pixels, output, i, across);
+				if (got != want) {
+					fprintf(stderr, "split client at %.1f: %s pixel %d is %06x, not %06x\n",
+						at, axis ? "vertical" : "horizontal", i - origin, got, want);
+					abort();
+				}
+			}
+		}
+		free(pixels);
+	}
+	wlr_scene_node_destroy(&scene->tree.node);
+	for (int i = 0; i < 3; i++) wlr_buffer_drop(buffers[i]);
+	wlr_output_destroy(output);
+	printf("split client%s: outline stays one pixel and flush while moving at 1.5 OK\n",
+		anchored ? " (anchored)" : "");
+}
+
 int main(void) {
 	precise_geometry();
 	/* One renderer, like a compositor: reconfigure outputs, not EGL contexts. */
@@ -465,6 +562,8 @@ int main(void) {
 		assert(paint_timeline);
 	}
 	csd_inset_edges();
+	split_client_edges(false);
+	split_client_edges(true);
 	const double scales[] = {.75, 1, 1.25, 1.5, 1.75, 1.99, 2, 2.25};
 	for (size_t i = 0; i < sizeof(scales) / sizeof(scales[0]); i++) {
 		for (int transform = 0; transform < 8; transform++) {

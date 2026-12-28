@@ -198,6 +198,40 @@ static struct wlr_box scene_project_box(struct wlr_scene_node *node,
 }
 
 
+/* @client's edges as drawn by one buffer with the logical box @logical (layout
+ * coordinates). An edge outside the buffer has no meaningful result. */
+static struct wlr_box buffer_project_client(struct wlr_scene_buffer *buffer,
+		struct wlr_fbox logical, struct wlr_fbox client,
+		double output_x, double output_y, double scale, bool native) {
+	double x = logical.x, y = logical.y;
+	struct wlr_box projected = scene_project_box(&buffer->node, x - output_x, y - output_y, scale);
+	/*
+	 * A native-size buffer was drawn at the output scale, so the client
+	 * placed its geometry inset at inset * scale: 10 at 1.25 is 12.5,
+	 * drawn from pixel 13. The buffer's own ratio (1251 / 1001 px) is a
+	 * hair below the scale and rounded that to 12, leaving a one-pixel
+	 * gap between the outline and the left and top window edges.
+	 */
+	double sx = native ? scale : projected.width / logical.width;
+	double sy = native ? scale : projected.height / logical.height;
+	int left = round((client.x - x) * sx), top = round((client.y - y) * sy);
+	/*
+	 * Its right and bottom edges are rounded on their own, like the
+	 * left and top (Chromium's ScaleToRoundedRect): 19 + 563 at 1.5
+	 * ends at 873, where 29 + round(563 * 1.5) gave 874 and left a
+	 * one-pixel gap beside the toolbar of every odd-sized window.
+	 * Its page layer paints a pixel past that edge at some sizes;
+	 * the content clip cuts it at the outline. A scaled buffer maps
+	 * linearly; geometry reaching the buffer's edge ends where its
+	 * pixels end.
+	 */
+	int right = client.x + client.width >= x + logical.width - 1e-6 ? projected.width :
+		(int)fmin(round((client.x + client.width - x) * sx), projected.width);
+	int bottom = client.y + client.height >= y + logical.height - 1e-6 ? projected.height :
+		(int)fmin(round((client.y + client.height - y) * sy), projected.height);
+	return (struct wlr_box){projected.x + left, projected.y + top, right - left, bottom - top};
+}
+
 /* Project a client boundary through the same native viewport as its pixels,
  * including XDG geometry insets and fractional-content subsurfaces. */
 static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr_fbox client,
@@ -222,35 +256,78 @@ static bool scene_project_reference_mode(struct wlr_scene_node *root, struct wlr
 		if (client.x < x - 1e-6 || client.y < y - 1e-6 ||
 				client.x + client.width > x + logical.width + 1e-6 ||
 				client.y + client.height > y + logical.height + 1e-6) return false;
-		struct wlr_box projected = scene_project_box(root, x - output_x, y - output_y, scale);
-		/*
-		 * A native-size buffer was drawn at the output scale, so the client
-		 * placed its geometry inset at inset * scale: 10 at 1.25 is 12.5,
-		 * drawn from pixel 13. The buffer's own ratio (1251 / 1001 px) is a
-		 * hair below the scale and rounded that to 12, leaving a one-pixel
-		 * gap between the outline and the left and top window edges.
-		 */
-		double sx = native_only ? scale : projected.width / logical.width;
-		double sy = native_only ? scale : projected.height / logical.height;
-		int left = round((client.x - x) * sx), top = round((client.y - y) * sy);
-		/*
-		 * Its right and bottom edges are rounded on their own, like the
-		 * left and top (Chromium's ScaleToRoundedRect): 19 + 563 at 1.5
-		 * ends at 873, where 29 + round(563 * 1.5) gave 874 and left a
-		 * one-pixel gap beside the toolbar of every odd-sized window.
-		 * Its page layer paints a pixel past that edge at some sizes;
-		 * the content clip cuts it at the outline. A scaled buffer maps
-		 * linearly; geometry reaching the buffer's edge ends where its
-		 * pixels end.
-		 */
-		int right = client.x + client.width >= x + logical.width - 1e-6 ? projected.width :
-			(int)fmin(round((client.x + client.width - x) * sx), projected.width);
-		int bottom = client.y + client.height >= y + logical.height - 1e-6 ? projected.height :
-			(int)fmin(round((client.y + client.height - y) * sy), projected.height);
-		*result = (struct wlr_box){projected.x + left, projected.y + top, right - left, bottom - top};
+		*result = buffer_project_client(buffer, logical, client,
+			output_x, output_y, scale, native_only);
 		return true;
 	}
 	return false;
+}
+
+/* Client edges found so far, each from the buffer covering most of the client. */
+struct split_client {
+	double left_area, top_area, right_area, bottom_area;
+	int left, top, right, bottom;
+};
+
+static void split_client_visit(struct wlr_scene_node *root, struct wlr_fbox client,
+		double output_x, double output_y, double scale, struct split_client *split) {
+	if (!root->enabled) return;
+	if (root->type == WLR_SCENE_NODE_TREE) {
+		struct wlr_scene_tree *tree = wlr_scene_tree_from_node(root);
+		struct wlr_scene_node *child;
+		wl_list_for_each_reverse(child, &tree->children, link) {
+			split_client_visit(child, client, output_x, output_y, scale, split);
+		}
+		return;
+	}
+	if (root->type != WLR_SCENE_NODE_BUFFER || root->animation_snapshot
+			|| root->frame_reference) return;
+	struct wlr_scene_buffer *buffer = wlr_scene_buffer_from_node(root);
+	double x, y, width, height;
+	wlr_scene_node_coords_f(root, &x, &y);
+	struct wlr_fbox logical = scene_node_box(root, x, y);
+	double client_right = client.x + client.width, client_bottom = client.y + client.height;
+	double right = x + logical.width, bottom = y + logical.height;
+	double overlap_x = fmin(right, client_right) - fmax(x, client.x);
+	double overlap_y = fmin(bottom, client_bottom) - fmax(y, client.y);
+	/* Resize handles and shadows only touch the client from outside. */
+	if (overlap_x <= 1e-6 || overlap_y <= 1e-6) return;
+	double area = overlap_x * overlap_y;
+	struct wlr_box box = buffer_project_client(buffer, logical, client, output_x, output_y,
+		scale, scene_native_size(buffer, scale, &width, &height));
+	if (x <= client.x + 1e-6 && area > split->left_area) {
+		split->left_area = area;
+		split->left = box.x;
+	}
+	if (y <= client.y + 1e-6 && area > split->top_area) {
+		split->top_area = area;
+		split->top = box.y;
+	}
+	if (right >= client_right - 1e-6 && area > split->right_area) {
+		split->right_area = area;
+		split->right = box.x + box.width;
+	}
+	if (bottom >= client_bottom - 1e-6 && area > split->bottom_area) {
+		split->bottom_area = area;
+		split->bottom = box.y + box.height;
+	}
+}
+
+/*
+ * No buffer holds the whole client when it draws its titlebar in a subsurface
+ * next to the content (Intty, libdecor). Take each edge from the largest
+ * buffer that reaches it. Rounding the logical edges instead moves the outline
+ * against the native-size buffers, and changes its thickness, with position.
+ */
+static bool scene_project_split_client(struct wlr_scene_node *root, struct wlr_fbox client,
+		double output_x, double output_y, double scale, struct wlr_box *result) {
+	struct split_client split = {0};
+	split_client_visit(root, client, output_x, output_y, scale, &split);
+	if (split.left_area <= 0 || split.top_area <= 0 ||
+			split.right_area <= 0 || split.bottom_area <= 0) return false;
+	*result = (struct wlr_box){split.left, split.top,
+		split.right - split.left, split.bottom - split.top};
+	return true;
 }
 
 static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox client,
@@ -259,5 +336,6 @@ static bool scene_project_reference(struct wlr_scene_node *root, struct wlr_fbox
 		return false;
 	}
 	return scene_project_reference_mode(root, client, output_x, output_y, scale, result, true) ||
-		scene_project_reference_mode(root, client, output_x, output_y, scale, result, false);
+		scene_project_reference_mode(root, client, output_x, output_y, scale, result, false) ||
+		scene_project_split_client(root, client, output_x, output_y, scale, result);
 }
