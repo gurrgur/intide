@@ -6,7 +6,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use gtk::prelude::*;
-use gtk::{gdk, gdk_pixbuf, gio, glib};
+use gtk::{gdk, gdk_pixbuf, gio, glib, graphene, gsk};
 use intide_common::config::Config;
 use intide_common::signal::Signal;
 
@@ -203,6 +203,69 @@ fn split(item: &str) -> (String, String) {
         Some(i) if i > 0 => (item[..i].to_owned(), item[i..].to_owned()),
         _ => (item.to_owned(), "/StatusNotifierItem".to_owned()),
     }
+}
+
+/// Inverts an icon (premultiplied RGBA) drawn only in near-black on a dark
+/// taskbar, or only in near-white on a light one. Returns whether it did.
+fn invert_if_illegible(pixels: &mut [u8], dark_taskbar: bool) -> bool {
+    // Fainter pixels are soft edges and shadows; their color is imprecise.
+    const MIN_ALPHA: u8 = 64;
+    // How far from pure black or white, and from gray, a color may be.
+    const MAX_DISTANCE: u32 = 0x60;
+    const MAX_CHROMA: u32 = 0x20;
+    let mut visible = false;
+    for p in pixels.chunks_exact(4).filter(|p| p[3] >= MIN_ALPHA) {
+        visible = true;
+        let channel = |c: u8| (u32::from(c) * 255 / u32::from(p[3])).min(255);
+        let (r, g, b) = (channel(p[0]), channel(p[1]), channel(p[2]));
+        let (min, max) = (r.min(g).min(b), r.max(g).max(b));
+        let distance = if dark_taskbar { max } else { 255 - min };
+        if distance > MAX_DISTANCE || max - min > MAX_CHROMA {
+            return false;
+        }
+    }
+    if visible {
+        for p in pixels.chunks_exact_mut(4) {
+            let alpha = p[3];
+            for c in &mut p[..3] {
+                *c = alpha.saturating_sub(*c);
+            }
+        }
+    }
+    visible
+}
+
+/// Apps pick black or white tray icons by the app color scheme, which differs
+/// from the taskbar's with "Dark taskbar and Start" in light mode. Returns a
+/// legible version of such an icon, or the icon itself if it needs none.
+fn legible(icon: gdk::Paintable, size: i32, dark_taskbar: bool) -> gdk::Paintable {
+    // GTK already draws symbolic icons in the text color.
+    if icon.downcast_ref::<gtk::IconPaintable>().is_some_and(|i| i.is_symbolic()) {
+        return icon;
+    }
+    // Keep the aspect ratio, as GtkImage does.
+    let ratio = Some(icon.intrinsic_aspect_ratio()).filter(|r| *r > 0.0).unwrap_or(1.0);
+    let side = f64::from(size);
+    let (w, h) = if ratio >= 1.0 { (side, side / ratio) } else { (side * ratio, side) };
+    let snapshot = gtk::Snapshot::new();
+    snapshot.translate(&graphene::Point::new(((side - w) / 2.0) as f32, ((side - h) / 2.0) as f32));
+    icon.snapshot(&snapshot, w, h);
+    let Some(node) = snapshot.to_node() else { return icon };
+    let renderer = gsk::CairoRenderer::new();
+    if renderer.realize(None::<&gdk::Surface>).is_err() {
+        return icon;
+    }
+    let texture = renderer.render_texture(&node, Some(&graphene::Rect::new(0.0, 0.0, size as f32, size as f32)));
+    renderer.unrealize();
+    let format = gdk::MemoryFormat::R8g8b8a8Premultiplied;
+    let mut downloader = gdk::TextureDownloader::new(&texture);
+    downloader.set_format(format);
+    let (bytes, stride) = downloader.download_bytes();
+    let mut pixels = bytes.to_vec();
+    if !invert_if_illegible(&mut pixels, dark_taskbar) {
+        return icon;
+    }
+    gdk::MemoryTexture::new(size, size, format, &glib::Bytes::from_owned(pixels), stride).upcast()
 }
 
 /// Client-side state of one SNI item, shared by all taskbars.
@@ -403,6 +466,13 @@ impl TrayModel {
             changed: Signal::new(),
         });
         MODEL.with(|c| *c.borrow_mut() = Some(model.clone()));
+        // Icons are recolored to suit the taskbar.
+        let weak = Rc::downgrade(&model);
+        adw::StyleManager::default().connect_dark_notify(move |_| {
+            if let Some(m) = weak.upgrade() {
+                m.changed.notify();
+            }
+        });
         if let Some(w) = Watcher::get() {
             let weak = Rc::downgrade(&model);
             w.item_added.connect(move |i| {
@@ -513,11 +583,17 @@ fn tray_icon(item: &Rc<TrayItem>) -> gtk::Button {
         let (item, image, button) = (item.clone(), image.downgrade(), button.downgrade());
         move || {
             let (Some(image), Some(button)) = (image.upgrade(), button.upgrade()) else { return };
-            image.set_paintable(Some(&item.paintable(16, button.scale_factor().max(1))));
+            let scale = button.scale_factor().max(1);
+            let dark = adw::StyleManager::default().is_dark();
+            image.set_paintable(Some(&legible(item.paintable(16, scale), 16 * scale, dark)));
             button.set_tooltip_text(Some(&item.title()));
         }
     };
     update();
+    let update = Rc::new(update);
+    // The scale is only known once the button is on a monitor.
+    let on_scale = update.clone();
+    button.connect_scale_factor_notify(move |_| on_scale());
     let id = item.changed.connect(move |_| update());
     let it = item.clone();
     button.connect_destroy(move |_| it.changed.disconnect(id));
@@ -590,6 +666,34 @@ impl Tray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inverts_only_illegible_icons() {
+        let clear = [0, 0, 0, 0];
+        let (black, white) = ([0, 0, 0, 255], [255, 255, 255, 255]);
+        let run = |icon: &[[u8; 4]], dark| {
+            let mut pixels = icon.concat();
+            invert_if_illegible(&mut pixels, dark).then_some(pixels)
+        };
+        // Soft edges keep their alpha, and stay premultiplied.
+        assert_eq!(run(&[clear, black, [0, 0, 0, 100]], true), Some([clear, white, [100, 100, 100, 100]].concat()));
+        assert_eq!(run(&[clear, white, [100, 100, 100, 100]], false), Some([clear, black, [0, 0, 0, 100]].concat()));
+        // Dark gray symbols, such as Adwaita's #2e3436
+        assert!(run(&[[0x2e, 0x34, 0x36, 255]], true).is_some());
+        // Already legible
+        assert_eq!(run(&[clear, white], true), None);
+        assert_eq!(run(&[clear, black], false), None);
+        // Colored, two-tone, mid-gray and empty icons
+        for dark in [true, false] {
+            assert_eq!(run(&[[0, 0, 90, 255]], dark), None);
+            assert_eq!(run(&[[255, 255, 180, 255]], dark), None);
+            assert_eq!(run(&[black, [220, 30, 30, 255]], dark), None);
+            assert_eq!(run(&[white, [220, 30, 30, 255]], dark), None);
+            assert_eq!(run(&[black, white], dark), None);
+            assert_eq!(run(&[[128, 128, 128, 255]], dark), None);
+            assert_eq!(run(&[clear], dark), None);
+        }
+    }
 
     #[test]
     fn popover_unparented_when_button_destroyed() {
