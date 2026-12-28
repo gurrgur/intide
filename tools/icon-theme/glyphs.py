@@ -119,15 +119,16 @@ TILES = [rect(x, y, 4, 4, 1.2) for x in (2.5, 9.5) for y in (2.5, 9.5)]
 KEYBOARD = [rect(1.5, 3.5, 13, 9, 2), "M5.5 9.5H10.5"]
 KEYS = [circle(x, 6.5, 0.6) for x in (3.5, 6.5, 9.5, 12.5)]
 
-# Four outlined tiles, on whole pixels at the 20px of the taskbar on a 2x screen. The
-# line is heavier than 1px, so they are filled rings: the inner edge runs backwards.
+# Four outlined tiles, on whole pixels at the 20px of the taskbar. Their 0.8 line is as
+# wide there as the 1px line of the 16px task view icon. Strokes are always 1px, so the
+# tiles are filled rings: the inner edge runs backwards.
 def tile(x, y):
-    c = "a0.68 0.68 0 0 0 "
-    return (rect(x, y, 6, 6, 1.88) + f"M{n(x + 1.88)} {n(y + 1.2)}{c}-0.68 0.68v2.24{c}0.68 0.68"
-            f"h2.24{c}0.68 -0.68v-2.24{c}-0.68 -0.68Z")
+    c = "a0.8 0.8 0 0 0 "
+    return (rect(x, y, 5.6, 5.6, 1.6) + f"M{n(x + 1.6)} {n(y + 0.8)}{c}-0.8 0.8v2.4{c}0.8 0.8"
+            f"h2.4{c}0.8 -0.8v-2.4{c}-0.8 -0.8Z")
 
 
-START = [tile(x, y) for x in (1.2, 8.8) for y in (1.2, 8.8)]
+START = [tile(x, y) for x in (1.6, 8.8) for y in (1.6, 8.8)]
 # The lower window ends 1px before the upper one.
 TASK_VIEW = [rect(1.5, 4.5, 10, 10, 2), "M4.7 2.3A2 2 0 0 1 6.4 1.5H12.5A2 2 0 0 1 14.5 3.5V9.6A2 2 0 0 1 13.7 11.3"]
 RESTORE = [rect(3.5, 5.5, 7, 7, 1.5), "M6.2 3.5H11A1.5 1.5 0 0 1 12.5 5V9.8"]
