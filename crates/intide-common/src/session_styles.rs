@@ -18,11 +18,20 @@
 //! skips a missing import silently). Imports go first and carry a marker
 //! comment; everything else in the files is kept. Symlinked files belong to
 //! another tool and are left alone.
+//!
+//! Theming tools (e.g. Rewaita, at login and on every light/dark change)
+//! overwrite the GTK user stylesheets, so the shell puts the import back
+//! ([`Watch`]).
 
+use std::cell::Cell;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
+
+use gio::prelude::*;
 
 use crate::paths;
 
@@ -216,20 +225,92 @@ pub fn enable(datadir: &Path, session: Option<&Path>, config_home_dir: Option<&P
             errors.push(e.to_string());
         }
     }
-    let mut targets: Vec<(PathBuf, PathBuf)> =
-        GTK_USER_CSS.iter().map(|(d, f)| (config_home.join(d).join("gtk.css"), session.join(f))).collect();
+    errors.extend(import_gtk(&session, &config_home));
     for profile in mozilla_profiles(&home, &config_home) {
-        targets.push((profile.join("chrome/userChrome.css"), session.join("mozilla.css")));
         if let Err(e) = update(&profile.join("user.js"), |t| with_prefs(t.unwrap_or_default())) {
             errors.push(e.to_string());
         }
-    }
-    for (path, imported) in targets {
-        if let Err(e) = update(&path, |t| with_import(t.unwrap_or_default(), &imported)) {
+        let imported = session.join("mozilla.css");
+        if let Err(e) = update(&profile.join("chrome/userChrome.css"), |t| with_import(t.unwrap_or_default(), &imported)) {
             errors.push(e.to_string());
         }
     }
     errors
+}
+
+/// Import the session's stylesheets from the GTK user stylesheets. Does
+/// nothing while no session has them enabled. Returns errors.
+fn import_gtk(session: &Path, config_home: &Path) -> Vec<String> {
+    let mut errors = Vec::new();
+    for (dir, name) in GTK_USER_CSS {
+        let imported = session.join(name);
+        if !imported.exists() {
+            continue;
+        }
+        if let Err(e) = update(&config_home.join(dir).join("gtk.css"), |t| with_import(t.unwrap_or_default(), &imported)) {
+            errors.push(e.to_string());
+        }
+    }
+    errors
+}
+
+/// Puts the import back when another tool overwrites a GTK user stylesheet.
+/// Runs in the shell.
+pub struct Watch {
+    _monitors: Vec<gio::FileMonitor>,
+}
+
+impl Watch {
+    pub fn new() -> Watch {
+        let Ok(session) = session_dir() else { return Watch { _monitors: Vec::new() } };
+        Watch::at(session, config_home())
+    }
+
+    fn at(session: PathBuf, config_home: PathBuf) -> Watch {
+        let restore = {
+            let config_home = config_home.clone();
+            move || {
+                for e in import_gtk(&session, &config_home) {
+                    eprintln!("intide: session styling: {e}");
+                }
+            }
+        };
+        let pending = Rc::new(Cell::new(false));
+        let queue: Rc<dyn Fn()> = {
+            let restore = restore.clone();
+            Rc::new(move || {
+                // Let the other tool finish writing.
+                if pending.replace(true) {
+                    return;
+                }
+                let (restore, pending) = (restore.clone(), pending.clone());
+                glib::timeout_add_local_once(Duration::from_millis(150), move || {
+                    pending.set(false);
+                    restore();
+                });
+            })
+        };
+        let monitors = GTK_USER_CSS
+            .iter()
+            .filter_map(|(dir, _)| {
+                let monitor = gio::File::for_path(config_home.join(dir).join("gtk.css"))
+                    .monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+                    .ok()?;
+                let q = queue.clone();
+                monitor.connect_changed(move |_, _, _, _| q());
+                Some(monitor)
+            })
+            .collect();
+        // It may have been overwritten between login and now.
+        restore();
+        Watch { _monitors: monitors }
+    }
+}
+
+impl Default for Watch {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// Undo [`enable`] for other sessions. Returns errors. Mozilla profiles keep
@@ -288,5 +369,42 @@ mod tests {
         assert_eq!(fs::read_to_string(config.join("gtk-4.0/gtk.css")).unwrap(), "window { color: red; }\n");
         assert!(!config.join("gtk-3.0/gtk.css").exists());
         assert!(!session.join("gtk-4.0.css").exists());
+    }
+
+    #[test]
+    fn watch_restores_overwritten_import() {
+        let root = tempfile::tempdir().unwrap();
+        let (data, session, config, home) =
+            (root.path().join("data"), root.path().join("rt/intide"), root.path().join("cfg"), root.path().join("home"));
+        let css = config.join("gtk-3.0/gtk.css");
+        let imported = || fs::read_to_string(&css).is_ok_and(|t| t.contains(MARKER));
+        // The global context, as in the shell: GLib timeouts always run there.
+        let context = glib::MainContext::default();
+        context
+            .with_thread_default(|| {
+                let wait = |done: &dyn Fn() -> bool| {
+                    let end = std::time::Instant::now() + Duration::from_secs(5);
+                    while !done() && std::time::Instant::now() < end {
+                        context.iteration(false);
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                };
+                assert!(enable(&data, Some(&session), Some(&config), Some(&home)).is_empty());
+                // Overwritten before the shell starts.
+                fs::write(&css, "@import url(\"other.css\");\n").unwrap();
+                let _watch = Watch::at(session.clone(), config.clone());
+                assert!(imported());
+                // Overwritten while it runs; the other tool's text stays.
+                fs::write(&css, "@import url(\"other.css\");\n").unwrap();
+                wait(&imported);
+                assert!(imported());
+                assert!(fs::read_to_string(&css).unwrap().ends_with("@import url(\"other.css\");\n"));
+                // Not after the session ended.
+                assert!(disable(Some(&session), Some(&config)).is_empty());
+                let end = std::time::Instant::now() + Duration::from_millis(500);
+                wait(&|| std::time::Instant::now() >= end);
+                assert!(!imported());
+            })
+            .unwrap();
     }
 }

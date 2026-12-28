@@ -28,7 +28,7 @@ use intide_common::apps::{launch_preferred, open_uri, spawn};
 use intide_common::config::Config;
 use intide_common::ipc::Labwc;
 use intide_common::labwc_config::LabwcConfig;
-use intide_common::{paths, qt_theme, theme};
+use intide_common::{paths, qt_theme, session_styles, theme};
 use intide_services::audio::{Audio, SINK, SOURCE, volume_icon};
 use intide_services::bluetooth::{AgentRequest, Bluetooth};
 use intide_services::brightness::Brightness;
@@ -215,6 +215,7 @@ impl Shell {
         glib::idle_add_local_once(move || {
             if let Some(s) = w.upgrade() {
                 s._keep.borrow_mut().push(Box::new(qt_theme::Sync::new()));
+                s._keep.borrow_mut().push(Box::new(session_styles::Watch::new()));
             }
         });
     }
