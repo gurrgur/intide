@@ -4,6 +4,13 @@ Release notes for the patched labwc fork (`packaging/arch-labwc`), newest first.
 The package's reference documentation is in
 [`packaging/arch-labwc/README.md`](packaging/arch-labwc/README.md).
 
+## Steady outline around Intty (pkgrel 81)
+
+At fractional scales the outline of an outline-only window whose titlebar is a
+separate subsurface, like Intty's, changed between one and two pixels while the
+window moved. It now follows the window's own pixels, as it already did for
+windows drawn into one buffer.
+
 ## Rounder desktops in the overview (pkgrel 80)
 
 Desktop cards in the overview are rounded by twice the theme's `cornerRadius`,
