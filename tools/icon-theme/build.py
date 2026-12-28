@@ -16,6 +16,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
+import folders  # noqa: E402
 import glyphs  # noqa: E402
 import install_plain  # noqa: E402
 
@@ -62,8 +63,10 @@ Type=Scalable
 
 def index(name, parents):
     own = [(size, f"plain/{size}") for size in install_plain.SIZES]
+    own += [(size, f"folders/{size}") for size in folders.SIZES]
     scaled = [(size, scale, f"plain/{size}@{scale}x") for size in install_plain.SIZES for scale in install_plain.SCALES]
-    # The first directory of the right size wins, so the own drawings come first.
+    scaled += [(size, scale, f"folders/{size}@{scale}x") for size, scale in folders.SCALED]
+    # The first directory of the right size wins, so the own drawings and folders come first.
     directories = ",".join(["symbolic", *(path for _, path in own + COLOR)])
     return (INDEX.format(name=name, parents=parents, directories=directories, scaled=",".join(p for _, _, p in scaled))
             + "".join(f"\n[{path}]\nSize={size}\nType=Fixed\n" for size, path in own + COLOR)

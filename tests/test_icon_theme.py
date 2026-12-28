@@ -73,7 +73,12 @@ for name in ("Intide", "Intide-Dark"):
     theme.set_theme_name(name)
     for icon, size, scale, file in (
             ("preferences-system", 32, 1, "32x32/apps/preferences-system.svg"),
-            ("folder", 32, 1, "32x32/places/folder.svg"),
+            ("folder", 32, 1, "folders/32/folder.svg"),
+            ("folder-download", 48, 1, "folders/48/folder-download.svg"),
+            ("folder", 24, 2, "folders/24@2x/folder.svg"),
+            ("folder", 16, 1, "plain/16/folder.svg"),
+            # The Open button of Qt apps.
+            ("folder-open", 24, 2, "plain/24@2x/folder-open.svg"),
             ("folder-symbolic", 32, 1, "symbolic/folder-symbolic.svg"),
             # Toolbars and menus of Qt apps.
             ("edit-copy", 16, 1, "plain/16/edit-copy.svg"),
@@ -100,6 +105,18 @@ for name in ("Intide", "Intide-Dark"):
             result = subprocess.run([sys.executable, "-c", script, directory],
                                     env=env, capture_output=True, text=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(Path("/usr/share/icons/Papirus/index.theme").exists(), "needs Papirus")
+    def test_every_folder_exists_in_papirus(self):
+        with tempfile.TemporaryDirectory(prefix="intide-icon-theme-") as directory:
+            icons = Path(directory)
+            subprocess.run([sys.executable, ROOT / "tools/icon-theme/install_plain.py", directory], check=True, timeout=15,
+                           env={k: v for k, v in os.environ.items() if k != "DESTDIR"})
+            for name, parent in (("Intide", "Papirus"), ("Intide-Dark", "Papirus-Dark")):
+                (icons / name / "papirus").symlink_to(f"/usr/share/icons/{parent}")
+                links = list((icons / name / "folders").glob("*/*.svg"))
+                self.assertGreater(len(links), 1000)
+                self.assertEqual([str(link) for link in links if not link.exists()], [])
 
     def test_gtk_finds_the_icons_in_the_theme(self):
         script = """
